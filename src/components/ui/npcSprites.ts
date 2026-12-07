@@ -10,6 +10,7 @@ import { charSpriteUrl, resolveCharSpriteId } from './charSprites'
 // 共 10 種 NPC 分組標籤 + 全 12 職業 × 6 核心身分 × 男女（36 套）高清像素立繪差分。
 
 import { namedNpcById } from '@/engine/data'
+import type { CharOutfitContext } from '@/engine/charOutfits'
 import { npcKind } from '@/engine/npcs'
 import { shopTypeOfNpc } from '@/engine/trade'
 import type { NpcRecord } from '@/engine/types'
@@ -69,7 +70,7 @@ export function classifyNpcSprite(
     class?: string
     character?: { class?: string }
   },
-  opts: { staff?: boolean; hasQuest?: boolean } = {},
+  opts: { staff?: boolean; hasQuest?: boolean; outfitContext?: CharOutfitContext } = {},
 ): NpcSpriteInfo {
   const gender = resolveSpriteGender(rec.gender)
   const gText = gender === 'female' ? '女' : '男'
@@ -84,6 +85,7 @@ export function classifyNpcSprite(
     occupation: rec.occupation,
     staff: opts.staff,
     hasQuest: opts.hasQuest,
+    outfitContext: opts.outfitContext,
   })
 
   // 1. 小孩優先判定且強制只能為普通人
@@ -522,7 +524,7 @@ export function npcCharSpriteUrl(
     class?: string
     character?: { class?: string }
   },
-  opts: { staff?: boolean; hasQuest?: boolean } = {},
+  opts: { staff?: boolean; hasQuest?: boolean; outfitContext?: CharOutfitContext } = {},
   pose: HeroPose = 'idle_down',
 ): string {
   const info = classifyNpcSprite(rec, opts)

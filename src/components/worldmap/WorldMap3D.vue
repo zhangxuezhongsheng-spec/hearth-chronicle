@@ -85,6 +85,7 @@ const partyVisuals = computed(() =>
   extractPartyVisualMembers(game.state?.party, {
     leaderId: partyCtrl.leaderId,
     followEnabled: partyCtrl.followEnabled,
+    outfitContext: { state: game.state, outskirts: true },
   }),
 )
 let nearbyNode: WorldNode | null = null

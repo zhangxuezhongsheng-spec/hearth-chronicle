@@ -175,13 +175,17 @@ function unmark(target: string) {
 .folded .who { margin-left: auto; color: var(--accent); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fold { margin-left: auto; }
 /* 日誌底部的一條：標題、AI 開關、對象、能力、文字框與送出排成一排；放不下時文字框連同送出鈕換到下一行 */
-.action-bar { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; }
-.action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.action-bar { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .action-row h3 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); white-space: nowrap; }
 .action-row h3 :deep(.game-icon) { color: var(--accent); }
-.action-row .target, .action-row .ability { flex: 0 1 140px; }
-.send { flex: 1 1 300px; display: flex; gap: 6px; align-items: flex-end; }
-.send textarea.free { flex: 1; margin: 0; min-height: 36px; resize: none; overflow-y: hidden; }
+.action-row .target, .action-row .ability { flex: 0 1 140px; min-width: 0; max-width: 100%; }
+.send { flex: 1 1 260px; min-width: 0; max-width: 100%; display: flex; gap: 6px; align-items: flex-end; box-sizing: border-box; }
+.send textarea.free { flex: 1; min-width: 0; width: 0; margin: 0; min-height: 36px; resize: none; overflow-y: hidden; box-sizing: border-box; }
+@media (max-width: 720px) {
+  .action-row .target, .action-row .ability { flex: 1 1 120px; }
+  .send { flex: 1 1 100%; }
+}
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: var(--fs-sm); background: #0003; }
 .chip.main { border-color: var(--accent); }

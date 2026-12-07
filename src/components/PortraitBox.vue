@@ -4,7 +4,8 @@ import { cyclePoolPortrait, resolvePoolPortrait } from '@/engine/portraitPool'
 import { portraitSubject } from '@/narrator/imageInfo'
 import { useGame } from '@/stores/game'
 import { useImageSettings } from '@/stores/image'
-import { builtinPortrait, portraitKey, TWEAKS, usePortraits } from '@/stores/portraits'
+import { builtinPortrait, portraitKey, resolveBuiltinPortrait, TWEAKS, usePortraits } from '@/stores/portraits'
+import CharOutfitPicker from './ui/CharOutfitPicker.vue'
 import GameIcon from './ui/GameIcon.vue'
 
 // 角色的形象插圖（一般模式）：顯示、生成（插圖設定的服務）、✨ 微調（以這張為底重畫）、翻看舊版、上傳、刪除；點圖片放大。
@@ -17,10 +18,13 @@ const image = useImageSettings()
 const portraits = usePortraits()
 const s = computed(() => game.state!)
 const key = computed(() => portraitKey(s.value, props.id))
-const customOrBuiltinUrl = computed(() => portraits.urls[key.value])
+const record = computed(() => portraits.records[key.value])
+const customOrBuiltinUrl = computed(() => {
+  if (record.value) return portraits.urls[key.value] ?? null
+  return resolveBuiltinPortrait(props.id, { state: s.value, area: game.area }) ?? portraits.urls[key.value] ?? null
+})
 const pool = computed(() => (customOrBuiltinUrl.value ? undefined : resolvePoolPortrait(s.value, props.id)))
 const url = computed(() => customOrBuiltinUrl.value || pool.value?.full || null)
-const record = computed(() => portraits.records[key.value])
 // 顯示的是固定 NPC 的內建形象圖（還沒有自己的圖）
 const builtin = computed(() => !!customOrBuiltinUrl.value && !record.value)
 // 顯示的是通用職業立繪池（還沒有自訂或固定 NPC 圖）
@@ -109,6 +113,7 @@ const name = computed(() => portraitSubject(s.value, props.id)?.name ?? '')
         </div>
       </div>
       <div class="side">
+        <CharOutfitPicker v-if="large" :id="id" />
         <div v-if="job && job.stage !== 'error'" class="small">
           {{ STAGE[job.stage] }}
           <button class="small" @click="portraits.cancel(key)">取消</button>

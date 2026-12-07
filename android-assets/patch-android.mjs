@@ -67,3 +67,41 @@ if (fs.existsSync(anydpi)) {
   fs.rmSync(anydpi, { recursive: true, force: true })
   console.log('Removed default mipmap-anydpi-v26 adaptive XMLs')
 }
+
+// 4. Force UTF-8 encoding for text assets (.js/.mjs/.css/.html/.json/.svg) in Capacitor WebViewLocalServer
+// Prevents Android WebView from decoding offline UTF-8 JS modules as ISO-8859-1 / Latin-1 (which triggers SyntaxError: Invalid or unexpected token)
+const capServerPath = path.resolve(androidDir, '../node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/WebViewLocalServer.java')
+if (fs.existsSync(capServerPath)) {
+  let java = fs.readFileSync(capServerPath, 'utf8')
+  const oldBlock = `            String mimeType = getMimeType(path, responseStream);
+            int statusCode = getStatusCode(responseStream, handler.getStatusCode());
+            return new WebResourceResponse(
+                mimeType,
+                handler.getEncoding(),
+                statusCode,
+                handler.getReasonPhrase(),
+                handler.getResponseHeaders(),
+                responseStream
+            );`
+  const newBlock = `            String mimeType = getMimeType(path, responseStream);
+            int statusCode = getStatusCode(responseStream, handler.getStatusCode());
+            String enc = handler.getEncoding();
+            if (enc == null && (ext.equals(".js") || ext.equals(".mjs") || ext.equals(".css") || ext.equals(".html") || ext.equals(".json") || ext.equals(".svg"))) {
+                enc = "utf-8";
+            }
+            return new WebResourceResponse(
+                mimeType,
+                enc,
+                statusCode,
+                handler.getReasonPhrase(),
+                handler.getResponseHeaders(),
+                responseStream
+            );`
+  if (java.includes(oldBlock)) {
+    java = java.replace(oldBlock, newBlock)
+    fs.writeFileSync(capServerPath, java, 'utf8')
+    console.log('Patched Capacitor WebViewLocalServer.java to force UTF-8 encoding for JS/CSS/HTML/JSON assets')
+  } else {
+    console.log('Skipped WebViewLocalServer.java patch (pattern already patched or changed)')
+  }
+}

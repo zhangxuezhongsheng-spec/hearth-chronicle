@@ -73,8 +73,8 @@ watch(
 )
 
 const doing = computed(() => (targetNpc.value ? npcActivity(s.value, targetNpc.value, game.area) : ''))
-const spriteInfo = computed(() => (targetNpc.value ? classifyNpcSprite(targetNpc.value.rec, { staff: targetNpc.value.staff }) : null))
-const spriteUrl = computed(() => (targetNpc.value ? npcCharSpriteUrl(targetNpc.value.rec, { staff: targetNpc.value.staff }, 'idle_down') : ''))
+const spriteInfo = computed(() => (targetNpc.value ? classifyNpcSprite(targetNpc.value.rec, { staff: targetNpc.value.staff, outfitContext: { state: s.value, area: game.area } }) : null))
+const spriteUrl = computed(() => (targetNpc.value ? npcCharSpriteUrl(targetNpc.value.rec, { staff: targetNpc.value.staff, outfitContext: { state: s.value, area: game.area } }, 'idle_down') : ''))
 const hostile = computed(() => (targetNpc.value ? isHostile(s.value, targetNpc.value.rec) : false))
 const captive = computed(() => (targetNpc.value ? !!s.value.captives?.npcs.includes(targetNpc.value.rec.id) : false))
 const tags = computed(() => (targetNpc.value?.rec.tags ?? []).map((t) => tagDef(t)).filter((t) => !!t))

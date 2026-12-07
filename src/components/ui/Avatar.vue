@@ -4,14 +4,18 @@ import { genderDef } from '@/engine/data'
 import { npcRecord } from '@/engine/npcs'
 import { resolvePoolPortrait } from '@/engine/portraitPool'
 import { useGame } from '@/stores/game'
-import { portraitKey, usePortraits } from '@/stores/portraits'
+import { portraitKey, resolveBuiltinPortrait, usePortraits } from '@/stores/portraits'
 
 // 小頭像：有自訂／固定 NPC 形象圖時優先顯示，其次自動顯示通用職業立繪池的「頭部特寫頭像」，都沒有時顯示姓氏印章
 const props = withDefaults(defineProps<{ id: string; size?: number }>(), { size: 44 })
 const game = useGame()
 const portraits = usePortraits()
 const key = computed(() => (game.state ? portraitKey(game.state, props.id) : ''))
-const customOrBuiltinUrl = computed(() => (key.value ? portraits.urls[key.value] : null))
+const customOrBuiltinUrl = computed(() => {
+  if (!key.value) return null
+  if (portraits.records[key.value]) return portraits.urls[key.value] ?? null
+  return resolveBuiltinPortrait(props.id, { state: game.state, area: game.area }) ?? portraits.urls[key.value] ?? null
+})
 const pool = computed(() => (customOrBuiltinUrl.value ? undefined : resolvePoolPortrait(game.state, props.id)))
 const url = computed(() => customOrBuiltinUrl.value || pool.value?.avatar || null)
 const isPoolHead = computed(() => !customOrBuiltinUrl.value && !!pool.value?.avatar)

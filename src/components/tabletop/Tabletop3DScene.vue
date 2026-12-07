@@ -77,6 +77,7 @@ const emit = defineEmits<{
   'atlas-frame': [frame: AtlasFramePayload]
   'open-world-map': []
   'atlas-user-pan': []
+  'webgl-lost': []
 }>()
 const container = ref<HTMLElement | null>(null)
 const hoveringFlatMap = ref(false)
@@ -430,7 +431,7 @@ let battleDiorama: BattleDiorama3D | null = null
 let combatObject: CSS3DObject | null = null
 let combatProgress = 0
 let lastCombatTime = 0
-const combatCamera = new THREE.PerspectiveCamera(45, 1, 0.2, 120)
+const combatCamera = new THREE.PerspectiveCamera(45, 1, 0.2, 220)
 const combatTarget = new THREE.Vector3(BOOK_SPINE_X, OPEN_SURFACE_Y, BOOK_CENTER_Z)
 const combatBasePitch = Math.atan2(8.6, 10)
 let combatOrbitYawGoal = 0
@@ -451,27 +452,39 @@ const smoothstep = (edge0: number, edge1: number, x: number) => {
 
 /** Reserve the screen-space HUD, moving the camera over the fixed-position open tome on the table. */
 function fitCombatCamera(width: number, height: number) {
-  const w = Math.max(1, width)
-  const h = Math.max(1, height)
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 32 || height < 32) return
+  if (!Number.isFinite(combatOrbitYawCur)) combatOrbitYawCur = 0
+  if (!Number.isFinite(combatOrbitPitchCur)) combatOrbitPitchCur = combatBasePitch
+  if (!Number.isFinite(combatZoomCur)) combatZoomCur = 1
+  combatOrbitPitchCur = THREE.MathUtils.clamp(combatOrbitPitchCur, 0.28, 1.24)
+  combatZoomCur = THREE.MathUtils.clamp(combatZoomCur, 0.74, 1.38)
+  const w = Math.max(32, width)
+  const h = Math.max(32, height)
   const left = props.mobileCombat ? Math.min(8, w * 0.015) : Math.min(28, w * 0.025)
   const right = props.mobileCombat ? Math.min(8, w * 0.015) : Math.min(340, w * 0.3)
   const top = props.mobileCombat ? Math.min(36, h * 0.07) : Math.min(168, h * 0.22)
   const bottom = props.mobileCombat ? Math.min(24, h * 0.05) : Math.min(186, h * 0.25)
+  combatCamera.aspect = w / h
   combatCamera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h)
-  const terrainLift = battleDiorama ? battleDiorama.getMaxTileHeight() : 0.36
-  const cardTop = Math.max(
-    OPEN_SURFACE_Y + terrainLift + 0.98,
-    ...Array.from(standees, (entry) => OPEN_SURFACE_Y + terrainLift + entry.placement.height * SURFACE_SCALE),
-  )
+  const rawLift = battleDiorama ? battleDiorama.getMaxTileHeight() : 0.36
+  const terrainLift = Number.isFinite(rawLift) ? THREE.MathUtils.clamp(rawLift, 0, 2.5) : 0.36
+  let cardTop = OPEN_SURFACE_Y + terrainLift + 0.98
+  for (const entry of standees) {
+    const sh = entry.placement.height
+    if (Number.isFinite(sh) && sh > 0) {
+      cardTop = Math.max(cardTop, OPEN_SURFACE_Y + terrainLift + Math.min(sh, 480) * SURFACE_SCALE)
+    }
+  }
   combatDirection.set(
     Math.sin(combatOrbitYawCur) * Math.cos(combatOrbitPitchCur),
     Math.sin(combatOrbitPitchCur),
     Math.cos(combatOrbitYawCur) * Math.cos(combatOrbitPitchCur),
   ).normalize()
   let distance = 6.2
+  const maxSafeDistance = 42
   const halfX = BOOK_COVER_W + 0.2
   const halfZ = BOOK_COVER_D / 2 + 0.16
-  for (let attempt = 0; attempt < 120; attempt++) {
+  for (let attempt = 0; attempt < 96; attempt++) {
     combatCamera.position.copy(combatTarget).addScaledVector(combatDirection, distance)
     combatCamera.lookAt(combatTarget)
     combatCamera.updateMatrixWorld(true)
@@ -485,10 +498,11 @@ function fitCombatCamera(width: number, height: number) {
         }),
       ),
     )
-    if (fits) break
-    distance *= 1.032
+    if (fits || distance >= maxSafeDistance) break
+    distance = Math.min(maxSafeDistance, distance * 1.032)
   }
-  combatCamera.position.copy(combatTarget).addScaledVector(combatDirection, distance * combatZoomCur)
+  const finalDistance = THREE.MathUtils.clamp(distance * combatZoomCur, 4.5, maxSafeDistance * 1.25)
+  combatCamera.position.copy(combatTarget).addScaledVector(combatDirection, finalDistance)
   combatCamera.lookAt(combatTarget)
   combatCamera.updateMatrixWorld(true)
 }
@@ -1958,15 +1972,19 @@ onMounted(() => {
   scene.background = new THREE.Color(0x120c08)
   scene.fog = new THREE.FogExp2(0x160e09, 0.0135)
 
-  camera = new THREE.PerspectiveCamera(DEFAULT_LOOK.fov, Math.max(1, el.clientWidth) / Math.max(1, el.clientHeight), 0.06, 120)
+  camera = new THREE.PerspectiveCamera(DEFAULT_LOOK.fov, Math.max(1, el.clientWidth) / Math.max(1, el.clientHeight), 0.06, 220)
   camera.rotation.order = 'YXZ'
   camera.position.copy(EYE_POS)
 
   const isTouchOrCompact = window.matchMedia?.('(pointer: coarse)').matches || el.clientWidth < 960
   const resolveTargetDpr = () => {
     const raw = window.devicePixelRatio || 1
+    if (props.mobileCombat) {
+      // 手機 3D 戰典限制在 1.5× DPR，顯著降低顯存與填充壓力，避免戰鬥途中 GPU 回收觸發黑屏
+      return Math.min(raw, 1.5)
+    }
     if (props.combatActive || combatProgress > 0.05) {
-      return Math.min(raw, props.mobileCombat || isTouchOrCompact ? 2.25 : 2)
+      return Math.min(raw, isTouchOrCompact ? 1.75 : 2)
     }
     if (atlasPhase !== 'idle') {
       return Math.min(raw, isTouchOrCompact ? 1.5 : 1.75)
@@ -1981,20 +1999,69 @@ onMounted(() => {
     } catch (err) {
       console.warn('WebGL 無法初始化，3D 桌面已自動切換為 2D 兼容背景：', err)
       webglUnavailable.value = true
+      emit('webgl-lost')
       return
     }
   }
   renderer.setPixelRatio(resolveTargetDpr())
-  renderer.setSize(el.clientWidth, el.clientHeight)
+  renderer.setSize(Math.max(1, el.clientWidth), Math.max(1, el.clientHeight))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.16
-  const onContextLost = (e: Event) => { e.preventDefault() }
+  let webglContextLost = false
+  let contextLostTimer: ReturnType<typeof setTimeout> | null = null
+  const onContextLost = (e: Event) => {
+    e.preventDefault()
+    webglContextLost = true
+    if (contextLostTimer) clearTimeout(contextLostTimer)
+    contextLostTimer = setTimeout(() => {
+      if (!webglContextLost) return
+      console.warn('[Tabletop3DScene] WebGL context lost and did not restore in time; falling back to 2D')
+      webglUnavailable.value = true
+      emit('webgl-lost')
+    }, 1500)
+  }
+  const onContextRestored = () => {
+    if (contextLostTimer) {
+      clearTimeout(contextLostTimer)
+      contextLostTimer = null
+    }
+    webglContextLost = false
+    webglUnavailable.value = false
+    if (container.value && renderer && camera && scene) {
+      const nw = container.value.clientWidth
+      const nh = container.value.clientHeight
+      if (nw >= 32 && nh >= 32) {
+        renderer.setPixelRatio(resolveTargetDpr())
+        renderer.setSize(nw, nh)
+        camera.aspect = nw / nh
+        camera.updateProjectionMatrix()
+        fitCombatCamera(nw, nh)
+      }
+      renderer.shadowMap.needsUpdate = true
+      try {
+        renderer.render(scene, camera)
+      } catch { /* ignore */ }
+    }
+  }
   renderer.domElement.addEventListener('webglcontextlost', onContextLost, false)
-  ;(renderer.domElement as HTMLCanvasElement & { __onCtxLost?: (e: Event) => void }).__onCtxLost = onContextLost
+  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored, false)
+  const domExt = renderer.domElement as HTMLCanvasElement & {
+    __onCtxLost?: (e: Event) => void
+    __onCtxRestored?: () => void
+    __clearCtxTimer?: () => void
+  }
+  domExt.__onCtxLost = onContextLost
+  domExt.__onCtxRestored = onContextRestored
+  domExt.__clearCtxTimer = () => {
+    if (contextLostTimer) {
+      clearTimeout(contextLostTimer)
+      contextLostTimer = null
+    }
+  }
   el.appendChild(renderer.domElement)
 
   // Three independent stacking contexts enforce ground < trees < party/enemies.
@@ -2045,11 +2112,16 @@ onMounted(() => {
     battleDiorama?.setMovePath(cells, danger)
   }
   attackDiceViewport.value = { width: Math.max(1, el.clientWidth), height: Math.max(1, el.clientHeight) }
-  try {
-    attackDice3D = new TabletopAttackDice3D(el.clientWidth, el.clientHeight)
-    el.appendChild(attackDice3D.domElement)
-  } catch (err) {
-    console.warn('3D 實體骰子無法初始化 WebGL，將自動降級為數值擲骰：', err)
+  if (!props.mobileCombat) {
+    try {
+      attackDice3D = new TabletopAttackDice3D(el.clientWidth, el.clientHeight)
+      el.appendChild(attackDice3D.domElement)
+    } catch (err) {
+      console.warn('3D 實體骰子無法初始化 WebGL，將自動降級為數值擲骰：', err)
+      attackDice3D = null
+    }
+  } else {
+    // 手機 3D 戰鬥避免同時建立第二個高解析 WebGL 上下文，防止 GPU 顯存回收導致戰鬥主畫面黑屏
     attackDice3D = null
   }
   const rollAttackDice = (specs: readonly AttackDieSpec[], meta: AttackDiceRollMeta) => {
@@ -2319,9 +2391,11 @@ onMounted(() => {
   tabletopProps.push(chess, candelabra.group, dice, compassScroll, goblet)
 
   ro = new ResizeObserver(() => {
-    if (!container.value || !renderer || !camera) return
-    const nw = Math.max(1, container.value.clientWidth)
-    const nh = Math.max(1, container.value.clientHeight)
+    if (!container.value || !renderer || !camera || webglContextLost) return
+    const nw = container.value.clientWidth
+    const nh = container.value.clientHeight
+    // 忽略手機切屏、彈窗或輸入法過渡瞬間的 0×0 塌陷尺寸，避免把畫布縮成 1×1 或將相機算飛黑屏
+    if (nw < 32 || nh < 32) return
     camera.aspect = nw / nh
     camera.updateProjectionMatrix()
     renderer.setSize(nw, nh)
@@ -2339,10 +2413,14 @@ onMounted(() => {
     if (blend > 0 && view?.enabled) {
       camera.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX * blend, view.offsetY * blend, view.width, view.height)
     } else if (camera.view?.enabled) camera.clearViewOffset()
-    renderer.render(scene!, camera)
-    cssRenderer?.render(cssScene!, camera)
-    obstacleRenderer?.render(obstacleScene!, camera)
-    unitRenderer?.render(unitScene!, camera)
+    try {
+      renderer.render(scene!, camera)
+      cssRenderer?.render(cssScene!, camera)
+      obstacleRenderer?.render(obstacleScene!, camera)
+      unitRenderer?.render(unitScene!, camera)
+    } catch (err) {
+      console.warn('[Tabletop3DScene] resize render error:', err)
+    }
   })
   ro.observe(el)
 
@@ -2410,7 +2488,13 @@ onMounted(() => {
     // ==================== 3D 世界地圖大木桌推拉隔斷轉場狀態機 ====================
     // 依當前模式動態切換 WebGL 清晰度：3D 戰鬥拉滿高分抗鋸齒清晰度（最高 2.25×／2× DPR），大世界輿圖維持顯存安全上限
     const targetPr = resolveTargetDpr()
-    if (Math.abs(renderer!.getPixelRatio() - targetPr) > 0.01 && container.value) {
+    if (
+      !webglContextLost
+      && Math.abs(renderer!.getPixelRatio() - targetPr) > 0.01
+      && container.value
+      && container.value.clientWidth >= 32
+      && container.value.clientHeight >= 32
+    ) {
       renderer!.setPixelRatio(targetPr)
       renderer!.setSize(container.value.clientWidth, container.value.clientHeight)
     }
@@ -2761,30 +2845,35 @@ onMounted(() => {
         }
       }
     } else if (camera!.view?.enabled) camera!.clearViewOffset()
-    renderer!.render(scene!, camera!)
-    // 非戰鬥合書狀態下略過 3 層 CSS3DRenderer DOM 矩陣更新，大幅降低探索畫面主執行緒負擔
-    if (!bookIdleClosed || !bookWasClosed) {
-      cssRenderer?.render(cssScene!, camera!)
-      obstacleRenderer?.render(obstacleScene!, camera!)
-      unitRenderer?.render(unitScene!, camera!)
-    }
-    if (attackDice3D?.isActive) {
-      attackDice3D.updateAndRender(camera!, dt)
-      if (attackDice3D.isActive && container.value) {
-        const rect = container.value.getBoundingClientRect()
-        attackDiceViewport.value = { width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight) }
-        attackDiceTelemetry.value = attackDice3D.getTelemetry(
-          camera!,
-          Math.max(1, container.value.clientWidth),
-          Math.max(1, container.value.clientHeight),
-          rect.left,
-          rect.top,
-        )
-      } else {
+    if (webglContextLost || !renderer || !scene || !camera) return
+    try {
+      renderer.render(scene, camera)
+      // 非戰鬥合書狀態下略過 3 層 CSS3DRenderer DOM 矩陣更新，大幅降低探索畫面主執行緒負擔
+      if (!bookIdleClosed || !bookWasClosed) {
+        cssRenderer?.render(cssScene!, camera)
+        obstacleRenderer?.render(obstacleScene!, camera)
+        unitRenderer?.render(unitScene!, camera)
+      }
+      if (attackDice3D?.isActive) {
+        attackDice3D.updateAndRender(camera, dt)
+        if (attackDice3D.isActive && container.value) {
+          const rect = container.value.getBoundingClientRect()
+          attackDiceViewport.value = { width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight) }
+          attackDiceTelemetry.value = attackDice3D.getTelemetry(
+            camera,
+            Math.max(1, container.value.clientWidth),
+            Math.max(1, container.value.clientHeight),
+            rect.left,
+            rect.top,
+          )
+        } else {
+          attackDiceTelemetry.value = null
+        }
+      } else if (attackDiceTelemetry.value) {
         attackDiceTelemetry.value = null
       }
-    } else if (attackDiceTelemetry.value) {
-      attackDiceTelemetry.value = null
+    } catch (err) {
+      console.warn('[Tabletop3DScene] frame render error:', err)
     }
   }
   ;(el as HTMLElement & { __onVisChange?: () => void }).__onVisChange = onVisibilityChange
@@ -2842,8 +2931,14 @@ onBeforeUnmount(() => {
   battleBook = null
   disposeObject3D(scene)
   if (renderer) {
-    const dom = renderer.domElement as HTMLCanvasElement & { __onCtxLost?: (e: Event) => void }
+    const dom = renderer.domElement as HTMLCanvasElement & {
+      __onCtxLost?: (e: Event) => void
+      __onCtxRestored?: () => void
+      __clearCtxTimer?: () => void
+    }
+    dom.__clearCtxTimer?.()
     if (dom.__onCtxLost) dom.removeEventListener('webglcontextlost', dom.__onCtxLost)
+    if (dom.__onCtxRestored) dom.removeEventListener('webglcontextrestored', dom.__onCtxRestored)
     disposeRenderer(renderer)
     renderer = null
   }

@@ -37,6 +37,7 @@ import { BODIES, BODY_NAME, type Body } from '@/engine/traits'
 import ContentIcon from '../icons/ContentIcon.vue'
 import PortraitBox from '../PortraitBox.vue'
 import Avatar from '../ui/Avatar.vue'
+import CharOutfitPicker from '../ui/CharOutfitPicker.vue'
 import GameIcon from '../ui/GameIcon.vue'
 import AbilityCategoryChips from '../ui/AbilityCategoryChips.vue'
 import { abilityCategory, abilityCategoryName } from '@/engine/abilityCategory'
@@ -288,6 +289,7 @@ const perkMasteryShown = computed(() => {
       <button v-for="x in s.party" :key="x.id" :class="{ on: x.id === m.id }" @click="emit('update:member', x.id)">
         <Avatar :id="x.id" :size="26" />{{ x.name }}
       </button>
+      <CharOutfitPicker :id="m.id" compact />
     </div>
     <nav v-if="!isMobile" class="tabs">
       <button v-for="t in tabs" :key="t.id" :class="{ on: t.id === tab }" @click="emit('update:tab', t.id)">

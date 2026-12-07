@@ -198,7 +198,7 @@ describe('Kingdom Come style 3D world map fast travel & encounter choices', () =
     const visuals = extractPartyVisualMembers(sampleParty)
     expect(visuals.length).toBe(MAX_VISUAL_PARTY)
     expect(visuals.map((v) => v.id)).toEqual(['pc', 'npc_amber', 'npc_lina', 'npc_aurelia'])
-    expect(visuals.map((v) => v.spriteId)).toEqual(['hero', 'npc_amber', 'ranger_f', 'npc_aurelia'])
+    expect(visuals.map((v) => v.spriteId)).toEqual(['hero', 'npc_amber', 'npc_lina', 'npc_aurelia'])
 
     // Verify camera-relative 4-direction sprite facing
     expect(resolveScreenDirection(Math.PI / 2, 0)).toBe('right')
@@ -253,7 +253,7 @@ describe('Kingdom Come style 3D world map fast travel & encounter choices', () =
       expect(leadPose).not.toBeNull()
       const poses4 = atlas.getTravelerPartyPoses()
       expect(poses4.length).toBe(4)
-      expect(poses4.map((p) => p.spriteId)).toEqual(['hero', 'npc_amber', 'ranger_f', 'npc_aurelia'])
+      expect(poses4.map((p) => p.spriteId)).toEqual(['hero', 'npc_amber', 'npc_lina', 'npc_aurelia'])
 
       for (let i = 1; i < poses4.length; i++) {
         const prev = poses4[i - 1]!

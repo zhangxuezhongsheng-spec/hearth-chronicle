@@ -876,20 +876,21 @@ function isUnitDefending(c: Combatant): boolean {
 }
 
 function resolveCombatantSpriteInput(c: Combatant): SpriteResolveInput | undefined {
+  const st = game.state
+  const outfitContext = { state: st, area: game.area }
   if (c.defId && enemies[c.defId]) {
     if (hasCustomCharSprite(c.defId)) {
-      return { id: c.defId, role: 'npc', classId: 'fighter', gender: 'male' }
+      return { id: c.defId, role: 'npc', classId: 'fighter', gender: 'male', outfitContext }
     }
     return undefined
   }
-  const st = game.state
   if (c.id === 'pc') {
     const pc = st?.party.find((m) => m.id === 'pc') ?? st?.party?.[0]
     return { role: 'pc', classId: pc?.class, gender: pc?.gender, tags: pc?.tags }
   }
   const member = st?.party.find((m) => m.id === c.id)
   if (member) {
-    return { id: c.npcId ?? member.id, role: 'party', classId: member.class, gender: member.gender, tags: member.tags }
+    return { id: c.npcId ?? member.id, role: 'party', classId: member.class, gender: member.gender, tags: member.tags, outfitContext }
   }
   const npc = c.npcId ? st?.npcs?.[c.npcId] : undefined
   if (npc) {
@@ -902,9 +903,10 @@ function resolveCombatantSpriteInput(c: Combatant): SpriteResolveInput | undefin
       tags: npc.tags,
       keeper: npc.keeper,
       occupation: npc.occupation,
+      outfitContext,
     }
   }
-  if (c.npcId) return { id: c.npcId, role: 'npc', kind: 'adventurer' }
+  if (c.npcId) return { id: c.npcId, role: 'npc', kind: 'adventurer', outfitContext }
   return undefined
 }
 
@@ -927,12 +929,12 @@ function resolveCombatantSpriteId(c: Combatant): string {
   if (input) return resolveCharSpriteId(input)
   const st = game.state
   const npc = c.npcId ? st?.npcs?.[c.npcId] : undefined
-  if (npc) return classifyNpcSprite(npc).spriteId
+  if (npc) return classifyNpcSprite(npc, { outfitContext: { state: st, area: game.area } }).spriteId
   return resolveCharSpriteId({ role: 'npc', kind: 'adventurer', classId: 'fighter', gender: 'male' })
 }
 
 watch(
-  () => props.combat.combatants.map((c) => `${c.id}:${c.npcId ?? ''}:${c.defId ?? ''}`).join(','),
+  () => props.combat.combatants.map((c) => `${c.id}:${c.npcId ?? ''}:${c.defId ?? ''}:${resolveCombatantSpriteId(c)}`).join(','),
   () => {
     for (const c of props.combat.combatants) {
       if (isPixelMonster(c)) {

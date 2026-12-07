@@ -1411,7 +1411,11 @@ const people = computed(() => {
 })
 
 function spriteFor(p: PresentNpc): NpcSpriteInfo {
-  return classifyNpcSprite(p.rec, { staff: p.staff, hasQuest: marks.value.npcs.has(p.rec.id) })
+  return classifyNpcSprite(p.rec, {
+    staff: p.staff,
+    hasQuest: marks.value.npcs.has(p.rec.id),
+    outfitContext: { state: game.state, area: area.value },
+  })
 }
 
 function peopleTitle(list: PresentNpc[]): string {
@@ -1429,7 +1433,11 @@ function cellSprite(list: PresentNpc[]): CellSprite | null {
   const lead = classified[0]!
   return {
     info: lead.info,
-    url: npcCharSpriteUrl(lead.p.rec, { staff: lead.p.staff, hasQuest: marks.value.npcs.has(lead.p.rec.id) }, 'idle_down'),
+    url: npcCharSpriteUrl(
+      lead.p.rec,
+      { staff: lead.p.staff, hasQuest: marks.value.npcs.has(lead.p.rec.id), outfitContext: { state: game.state, area: area.value } },
+      'idle_down',
+    ),
     count: list.length,
     quest: list.some((p) => marks.value.npcs.has(p.rec.id)),
     hostile: list.some((p) => isHostile(game.state!, p.rec)),
@@ -1442,6 +1450,7 @@ const mapPartyVisuals = computed(() =>
   extractPartyVisualMembers(game.state?.party, {
     leaderId: inCampArea.value ? null : partyCtrl.leaderId,
     followEnabled: inCampArea.value ? false : partyCtrl.followEnabled,
+    outfitContext: { state: game.state, area: area.value },
   }),
 )
 const activeLeaderVisual = computed(() => mapPartyVisuals.value[0] ?? null)
@@ -2060,7 +2069,7 @@ const npcMetaMap = computed(() => {
   const m = new Map<string, { p: PresentNpc; info: NpcSpriteInfo; quest: boolean; hostile: boolean }>()
   for (const p of game.hereBase) {
     const quest = marks.value.npcs.has(p.rec.id)
-    const info = classifyNpcSprite(p.rec, { staff: p.staff, hasQuest: quest })
+    const info = classifyNpcSprite(p.rec, { staff: p.staff, hasQuest: quest, outfitContext: { state: game.state, area: area.value } })
     m.set(p.rec.id, { p, info, quest, hostile: isHostile(game.state!, p.rec) })
   }
   return m
@@ -2286,7 +2295,7 @@ function rebuildLiveNpcViews(force = false) {
       label: `${entry.p.rec.name}（${entry.info.label}${squadTip}${actTip}${entry.quest ? '・有任務' : ''}）`,
       fx: a.fx - 0.5,
       fy: a.fy - 0.5,
-      url: npcCharSpriteUrl(entry.p.rec, { staff: entry.p.staff, hasQuest: entry.quest }, pose),
+      url: npcCharSpriteUrl(entry.p.rec, { staff: entry.p.staff, hasQuest: entry.quest, outfitContext: { state: game.state, area: area.value } }, pose),
       walking: a.walking,
       fighting: a.state === 'fight',
       fleeing: a.state === 'flee',

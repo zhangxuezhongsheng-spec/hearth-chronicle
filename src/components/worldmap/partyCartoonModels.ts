@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { CharOutfitContext } from '@/engine/charOutfits'
 import { namedNpcById } from '@/engine/data'
 import { charSpriteUrl, resolveCharSpriteId } from '@/components/ui/charSprites'
 import type { HeroDirection, HeroPose } from '@/components/ui/heroSprites'
@@ -39,7 +40,7 @@ export function extractPartyVisualMembers(
       }[]
     | undefined
     | null,
-  opts?: { leaderId?: string | null; followEnabled?: boolean },
+  opts?: { leaderId?: string | null; followEnabled?: boolean; outfitContext?: CharOutfitContext },
 ): PartyVisualMember[] {
   if (!party || party.length === 0) return []
   const ordered = orderPartyForMap(
@@ -61,6 +62,7 @@ export function extractPartyVisualMembers(
       tags,
       keeper: npc?.keeper,
       occupation: npc?.occupation,
+      outfitContext: opts?.outfitContext,
     })
     return {
       id: m.id,

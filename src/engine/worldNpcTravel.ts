@@ -188,6 +188,7 @@ export function worldNpcTravelers(state: GameState | null | undefined, extraDays
       tags: rec.tags,
       keeper: rec.keeper,
       occupation: rec.occupation,
+      outfitContext: { state, outskirts: true },
     })
 
     out.push({

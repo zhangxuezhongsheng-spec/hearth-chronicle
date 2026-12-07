@@ -1539,6 +1539,8 @@ export interface GameState {
   campLog?: CampNoteEntry[]
   /** 目前是否正身處長休專屬特殊地圖（旅店客房／野外營地／安全房／私宅），離開或入睡時還原回原座標 */
   campSession?: CampSessionState | null
+  /** 入隊角色自選外觀裝束（角色 ID → 裝束模式，例如 npc_anastasia: 'royal' | 'traveler'；缺省或 'auto' 為依場景自動切換） */
+  charOutfits?: Record<string, string>
 }
 
 /** 長休記事本事件類型 */
@@ -1586,6 +1588,18 @@ export interface CampSessionState {
   playedEventIds: string[]
   /** 今晚長休期間已自由聊天過的隊友 id */
   talkedNpcs: string[]
+  /** 今晚營地整備剩餘精力（預設 2 點，供料理／磨刀／冥想使用；擲骰與守夜獨立計次） */
+  actionsLeft?: number
+  /** 今晚已完成的營地活動類型（cook / sharpen / meditate / watch） */
+  doneActions?: string[]
+  /** 今晚在營地準備好、待黎明睡醒後正式套用到全隊的次日 Buff 狀態 id */
+  pendingBuffs?: string[]
+  /** 野外／安全房排班守夜的隊員 id（顯著降低夜襲機率並附帶警戒守夜 Buff） */
+  watchMemberId?: string
+  /** 今晚營地擲骰小賭局已玩次數（每晚最多 2 局） */
+  diceGamesPlayed?: number
+  /** 今晚營地小事紀錄 */
+  activityLog?: string[]
 }
 
 export interface Deal {

@@ -292,13 +292,15 @@ export type RestPlace = 'inn' | 'safe' | 'home' | 'slave_room' | 'camp'
  * 在野外紮營長休：每人 1 份乾糧，照這裡的機率可能被襲擊（帶帳篷減半）。
  * 被襲擊就開始戰鬥、這次沒睡成（乾糧不扣）；沒事就長休 longRestHours 小時。
  */
-export function campRest(state: GameState): Report | CombatState {
+export function campRest(state: GameState, opts?: { watchReduction?: number }): Report | CombatState {
   const blocked = longRestBlocked(state, 'camp')
   if (blocked) throw new Error(blocked)
   const need = state.party.length
   if ((state.inventory.find((i) => i.name === '乾糧')?.qty ?? 0) < need) throw new Error(`需要 ${need} 份乾糧`)
   const area = currentArea(state)
-  if (withRng(state, (rng) => rng.chance(ambushChance(state)))) {
+  const reduction = Math.max(0, Math.min(0.85, opts?.watchReduction ?? 0))
+  const effectiveAmbush = ambushChance(state) * (1 - reduction)
+  if (withRng(state, (rng) => rng.chance(effectiveAmbush))) {
     // 洞窟、遺跡類的臨時地圖：和短休一樣用那張地圖對應的地下城層
     return startCombat(state, ambushGroup(state), { scene: `${area.name}（紮營時遭到襲擊）`, intent: '紮營過夜時遭到襲擊', deploy: true })
   }

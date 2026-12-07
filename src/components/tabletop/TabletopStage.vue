@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { combatProjectionKey, type CombatProjection } from './combatProjection'
+import { computeTabletopHudScale } from './hudScale'
 import mapUrl from '../../../assets/map/elondia-map.webp'
 import eastMapUrl from '../../../assets/map/yanhua-map.webp'
 import worldOverviewUrl from '../../../assets/map/world-overview.webp'
@@ -28,6 +29,7 @@ import TabletopHeroCard from './TabletopHeroCard.vue'
 import TabletopLogTome from './TabletopLogTome.vue'
 import TabletopTopHud from './TabletopTopHud.vue'
 import TabletopNpcLocator from './TabletopNpcLocator.vue'
+import CampActivityOverlay from '@/components/camp/CampActivityOverlay.vue'
 import CampRestTheatre from '@/components/camp/CampRestTheatre.vue'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
 import { canCampHere, innCost, isDungeonCampfire, longRestBlocked, type RestPlace } from '@/engine/rest'
@@ -120,6 +122,11 @@ const partyVisuals = computed(() =>
   extractPartyVisualMembers(game.state?.party, {
     leaderId: partyCtrl.leaderId,
     followEnabled: partyCtrl.followEnabled,
+    outfitContext: {
+      state: game.state,
+      area: game.area,
+      ...(fastTravel.journey.value?.onWorldMap ? { outskirts: true } : {}),
+    },
   }),
 )
 
@@ -206,6 +213,16 @@ const showCampNotebook = ref(false)
 function openDrawer(tab: 'place' | 'people') {
   drawerTab.value = drawerTab.value === tab ? null : tab
 }
+const DESKTOP_PEOPLE_PAUSE_TOKEN = 'desktop-people-drawer'
+watch(
+  () => !inCombat.value && drawerTab.value === 'people',
+  (viewingPeople) => {
+    if (viewingPeople) game.acquireWorldPause(DESKTOP_PEOPLE_PAUSE_TOKEN)
+    else game.releaseWorldPause(DESKTOP_PEOPLE_PAUSE_TOKEN)
+  },
+  { flush: 'sync' },
+)
+onBeforeUnmount(() => game.releaseWorldPause(DESKTOP_PEOPLE_PAUSE_TOKEN))
 
 const inCampMap = computed(() => game.inCampMap)
 const campLogList = computed(() => game.campLogEntries)
@@ -411,6 +428,27 @@ watch(inWorldMapView, (open) => {
   })
 })
 
+/** 視窗化自適應等比例縮放：視窗變窄或變矮時同比例縮小桌面懸浮 HUD，確保所有卡片、按鈕與沙盒地圖互不重疊 */
+const vpW = ref(typeof window !== 'undefined' ? window.innerWidth : 1920)
+const vpH = ref(typeof window !== 'undefined' ? window.innerHeight : 1080)
+const hudScale = computed(() => computeTabletopHudScale(vpW.value, vpH.value, !tomeHidden.value))
+const dmInnerRef = ref<HTMLElement | null>(null)
+const dmRawH = ref(182)
+let dmResizeObs: ResizeObserver | null = null
+
+function syncViewportSize() {
+  if (typeof window === 'undefined') return
+  vpW.value = window.innerWidth
+  vpH.value = window.innerHeight
+}
+
+function measureDmHeight() {
+  const el = dmInnerRef.value
+  if (!el) return
+  const h = el.offsetHeight
+  if (Number.isFinite(h) && h > 0) dmRawH.value = Math.ceil(h)
+}
+
 function onFirstUserGesture() {
   if (!audioState.value.muted) {
     tavernAudio.ensureStarted()
@@ -418,6 +456,13 @@ function onFirstUserGesture() {
 }
 
 onMounted(() => {
+  syncViewportSize()
+  window.addEventListener('resize', syncViewportSize, { passive: true })
+  measureDmHeight()
+  if (typeof ResizeObserver !== 'undefined' && dmInnerRef.value) {
+    dmResizeObs = new ResizeObserver(measureDmHeight)
+    dmResizeObs.observe(dmInnerRef.value)
+  }
   unsubAudio = tavernAudio.subscribe((st) => {
     audioState.value = st
   })
@@ -427,6 +472,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncViewportSize)
+  dmResizeObs?.disconnect()
+  dmResizeObs = null
   unsubAudio?.()
   unsubAudio = null
   window.removeEventListener('pointerdown', onFirstUserGesture)
@@ -436,7 +484,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="tabletop-root" :class="{ combat: inCombat, 'free-view': isFreeTableView }">
+  <div
+    class="tabletop-root"
+    :class="{ combat: inCombat, 'free-view': isFreeTableView, 'hud-scaled': hudScale < 0.999 }"
+    :style="{ '--hud-scale': String(hudScale), '--dm-raw-h': `${dmRawH}px` }"
+  >
     <!-- 底層真正 3D 建模跑團大木桌（涵蓋全屏底層，支援 3D 賞桌、戰典展開、以及左右推拉隔斷轉場揭示的真 3D 沙盤世界地圖！） -->
     <Tabletop3DScene
       ref="scene3dRef"
@@ -530,14 +582,16 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="dm-top-slot">
-          <TabletopDmScreen
-            :collapsed="dmCollapsed"
-            @toggle="dmCollapsed = !dmCollapsed"
-            @open-world-map="openWorldMap"
-            @open-notebook="emit('openNotebook')"
-            @open-rest-more="showRestDialog = true"
-          />
-          <TabletopNpcDialogue />
+          <div ref="dmInnerRef" class="dm-top-inner">
+            <TabletopDmScreen
+              :collapsed="dmCollapsed"
+              @toggle="dmCollapsed = !dmCollapsed"
+              @open-world-map="openWorldMap"
+              @open-notebook="emit('openNotebook')"
+              @open-rest-more="showRestDialog = true"
+            />
+            <TabletopNpcDialogue />
+          </div>
         </div>
 
         <!-- 連接頂部三欄與沙盒地圖板的短鐵鏈吊環，確保視覺與運動完全一體 -->
@@ -846,6 +900,9 @@ onBeforeUnmount(() => {
       </div>
     </AppDialog>
 
+    <!-- 長休營地非阻塞背景 AI 徽章、就緒提醒與營地整備活動面板 -->
+    <CampActivityOverlay @open-party="emit('openParty')" @open-bag="emit('openInventory')" />
+
     <!-- 長休準備轉圈＋Galgame 雙框夜話＋入睡漸變過場 -->
     <CampRestTheatre />
   </div>
@@ -896,44 +953,50 @@ onBeforeUnmount(() => {
 .combat-orbit-controls button:hover { background: #70552f; }
 .combat-orbit-controls .orbit-reset { padding: 0 8px; font-size: 11px; }
 
-/* 左上角 & 左下角懸浮 HUD（左側查找器展開時自然浮在左下角主角卡之上不互相遮擋） */
+/* 左上角 & 左下角懸浮 HUD（視窗化時依 --hud-scale 等比例縮小，永不互相碰頭或遮擋地圖） */
 .float-tl {
   position: absolute;
-  top: 18px;
-  left: 20px;
+  top: calc(16px * var(--hud-scale, 1));
+  left: calc(18px * var(--hud-scale, 1));
   z-index: 17;
   pointer-events: none;
+  transform-origin: top left;
+}
+.tabletop-root.hud-scaled .float-tl {
+  transform: scale(var(--hud-scale, 1));
 }
 .float-bl {
   position: absolute;
-  left: 20px;
-  bottom: 18px;
+  left: calc(18px * var(--hud-scale, 1));
+  bottom: calc(16px * var(--hud-scale, 1));
   z-index: 15;
   pointer-events: none;
+  transform-origin: bottom left;
+}
+.tabletop-root.hud-scaled .float-bl {
+  transform: scale(var(--hud-scale, 1));
 }
 
-/* 右側懸浮羊皮紙古籍窗口（上下右留足 24~26px 呼吸感邊距，絕不死貼屏幕邊緣！） */
+/* 右側懸浮羊皮紙古籍窗口（上下右留足呼吸邊距，視窗化時等比例縮小並反向撐滿視口高度） */
 .floating-tome {
   position: absolute;
-  top: 24px;
-  right: 26px;
-  bottom: 24px;
+  top: calc(20px * var(--hud-scale, 1));
+  right: calc(20px * var(--hud-scale, 1));
+  height: calc((100% - 40px * var(--hud-scale, 1)) / var(--hud-scale, 1));
   width: 454px;
   z-index: 16;
   display: flex;
   pointer-events: auto;
+  transform-origin: top right;
 }
-@media (max-width: 1500px) {
-  .floating-tome { width: 416px; right: 16px; top: 14px; bottom: 14px; }
-}
-@media (max-width: 1220px) {
-  .floating-tome { width: 368px; right: 12px; }
+.tabletop-root.hud-scaled .floating-tome {
+  transform: scale(var(--hud-scale, 1));
 }
 
 .tome-restore-tab {
   position: absolute;
-  top: 20px;
-  right: 20px;
+  top: calc(18px * var(--hud-scale, 1));
+  right: calc(18px * var(--hud-scale, 1));
   z-index: 18;
   display: inline-flex;
   align-items: center;
@@ -947,31 +1010,33 @@ onBeforeUnmount(() => {
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
+  transform-origin: top right;
+}
+.tabletop-root.hud-scaled .tome-restore-tab {
+  transform: scale(var(--hud-scale, 1));
 }
 .tome-restore-tab:hover { filter: brightness(1.06); }
 
-/* 中央桌面焦點區（浮於 3D 跑團大桌正中，讓左側 HUD 與右側懸浮日誌之間自然呼吸） */
+/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本 494px 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊） */
 .table-center {
   position: absolute;
   inset: 0;
   z-index: 8;
-  padding: 14px 28px 62px 312px;
+  padding:
+    calc(12px * var(--hud-scale, 1))
+    calc(26px * var(--hud-scale, 1))
+    calc(76px * var(--hud-scale, 1))
+    calc(324px * var(--hud-scale, 1));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: calc(6px * var(--hud-scale, 1));
+  box-sizing: border-box;
   pointer-events: none;
 }
 .table-center.tome-open {
-  padding-right: 500px;
-}
-@media (max-width: 1500px) {
-  .table-center { padding-left: 298px; }
-  .table-center.tome-open { padding-right: 450px; }
-}
-@media (max-width: 1220px) {
-  .table-center.tome-open { padding-right: 394px; }
+  padding-right: calc(494px * var(--hud-scale, 1));
 }
 
 .table-center.board-closed {
@@ -1121,6 +1186,19 @@ onBeforeUnmount(() => {
   justify-content: center;
   z-index: 12;
 }
+.tabletop-root.hud-scaled .dm-top-slot {
+  height: calc(var(--dm-raw-h, 182px) * var(--hud-scale, 1));
+  overflow: visible;
+}
+.dm-top-inner {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  transform-origin: top center;
+}
+.tabletop-root.hud-scaled .dm-top-inner {
+  transform: scale(var(--hud-scale, 1));
+}
 .road-float {
   width: min(640px, 100%);
   z-index: 6;
@@ -1131,11 +1209,11 @@ onBeforeUnmount(() => {
   padding: 8px 12px;
 }
 
-/* 鋪在 3D 桌上的寬敞長方形立體羊皮紙地圖板（11×7 寬闊視口） */
+/* 鋪在 3D 桌上的寬敞長方形立體羊皮紙地圖板（11×7 寬闊視口；視窗化時與四周懸浮 HUD 同比例收斂，絕不被遮擋） */
 .board-perspective {
   position: relative;
-  width: min(740px, calc((100vh - 355px) * 1.62), 100%);
-  min-width: min(440px, 100%);
+  width: min(calc(740px * var(--hud-scale, 1)), calc((100vh - (var(--dm-raw-h, 182px) + 172px) * var(--hud-scale, 1)) * 1.56), 100%);
+  min-width: min(260px, 100%);
   perspective: 1200px;
   display: flex;
   justify-content: center;
@@ -1144,7 +1222,8 @@ onBeforeUnmount(() => {
 .parchment-board {
   position: relative;
   width: 100%;
-  padding: 10px 14px 10px;
+  padding: calc(10px * var(--hud-scale, 1)) calc(14px * var(--hud-scale, 1)) calc(10px * var(--hud-scale, 1));
+  box-sizing: border-box;
   border-radius: 5px;
   background:
     var(--paper-noise),
@@ -1262,7 +1341,7 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   z-index: 8;
 }
-@media (max-width: 1560px) {
+@media (max-width: 1700px) {
   .alea-card { display: none; }
 }
 .alea-dice {
@@ -1273,17 +1352,27 @@ onBeforeUnmount(() => {
 .alea-text small { font-size: 0.6rem; color: #77562e; letter-spacing: 0.06em; }
 .alea-text b { font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 
-/* 桌面底部情境快捷動作條（絕對定位於底欄，收放鐵鏈時零版面抖動） */
+/* 桌面底部情境快捷動作條（精準置中於中央安全區正下方，視窗化時等比例縮小、絕不換行或遮擋地圖底欄） */
 .dock-bar {
   position: absolute;
-  bottom: 16px;
+  bottom: calc(14px * var(--hud-scale, 1));
+  left: calc(50% + 149px * var(--hud-scale, 1));
+  transform: translateX(-50%);
+  transform-origin: bottom center;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   gap: 8px;
   z-index: 9;
   pointer-events: auto;
+}
+.table-center.tome-open .dock-bar {
+  left: calc(50% - 85px * var(--hud-scale, 1));
+}
+.tabletop-root.hud-scaled .dock-bar {
+  transform: translateX(-50%) scale(var(--hud-scale, 1));
 }
 .dock-btn {
   display: inline-flex;

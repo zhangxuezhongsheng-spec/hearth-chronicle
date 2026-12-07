@@ -16,6 +16,7 @@ import PeoplePanel from '../PeoplePanel.vue'
 import PlacePanel from '../PlacePanel.vue'
 import RestPanel from '../RestPanel.vue'
 import RoadPanel from '../RoadPanel.vue'
+import CampActivityOverlay from '../camp/CampActivityOverlay.vue'
 import CampRestTheatre from '../camp/CampRestTheatre.vue'
 import TabletopNpcLocator from '../tabletop/TabletopNpcLocator.vue'
 import { eventDialogOpen, openEvents } from '../events/eventQueue'
@@ -87,6 +88,17 @@ function onLocated() {
   sheet.value = null
   reading.value = false
 }
+// 手機版展開「這裡」（身邊的人）或「查找」面板時自動暫停世界時間與周邊人物移動，避免清單不斷跳動無法選取；關閉面板後若原本未手動暫停則自動恢復
+const PEOPLE_PAUSE_TOKEN = 'mobile-people-sheet'
+watch(
+  () => !inCombat.value && (sheet.value === 'here' || sheet.value === 'locate'),
+  (viewingPeople) => {
+    if (viewingPeople) game.acquireWorldPause(PEOPLE_PAUSE_TOKEN)
+    else game.releaseWorldPause(PEOPLE_PAUSE_TOKEN)
+  },
+  { flush: 'sync' },
+)
+onBeforeUnmount(() => game.releaseWorldPause(PEOPLE_PAUSE_TOKEN))
 // 「這裡的人」的「主動行動」：關掉面板，日誌底部的主動行動列自己會展開
 const onOpenAction = () => { sheet.value = null }
 window.addEventListener(OPEN_ACTION_EVENT, onOpenAction)
@@ -282,12 +294,16 @@ onBeforeUnmount(() => {
     <!-- 談判的對話框：談判可能從設施面板、這裡的人或酒館開始，對話框掛在這裡才都打得開（列在「這裡」面板） -->
     <NegotiationPanel mode="dialog" />
 
+    <!-- 長休營地非阻塞背景 AI 徽章、就緒提醒與營地整備活動面板 -->
+    <CampActivityOverlay mobile @open-party="emit('open', 'party')" />
+
     <!-- 長休營地夜話 Galgame 劇場與安然入睡過場（與電腦版完全同步） -->
     <CampRestTheatre />
 
     <BottomSheet :open="!!sheet" :title="sheetTitle" @close="sheet = null">
       <!-- 這裡：身邊的人、進行中的事（談判、特殊任務、委託）、行動備註；走在街上也看得到 -->
       <template v-if="sheet === 'here'">
+        <div v-if="game.worldPaused" class="sheet-pause-note">⏸ 查看身邊人物時已暫停周圍移動與時間，關閉後恢復</div>
         <PeoplePanel />
         <PlacePanel part="ongoing" />
         <IntentPanel />
@@ -308,6 +324,7 @@ onBeforeUnmount(() => {
 /* 佔滿整個畫面；頁面本身不捲動，日誌自己捲 */
 .mobile-game {
   position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column;
+  width: 100%; max-width: 100vw; overflow: hidden; box-sizing: border-box;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   background: #0f0b08d9;
 }
@@ -339,30 +356,30 @@ onBeforeUnmount(() => {
 .banner { flex: none; display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 12px; font-size: var(--fs-sm); }
 .banner button { margin-left: auto; }
 
-.m-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.map { flex: none; border-bottom: 1px solid var(--border); background: #1a140fe6; max-height: 56dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.m-body { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
+.map { flex: none; min-width: 0; width: 100%; max-width: 100%; border-bottom: 1px solid var(--border); background: #1a140fe6; max-height: 56dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
 .map-head {
   width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 40px; text-align: left;
-  background: none; border: none; border-radius: 0; box-shadow: none;
+  background: none; border: none; border-radius: 0; box-shadow: none; box-sizing: border-box; min-width: 0;
 }
-.map-head b { color: var(--gold-hi); font-weight: 900; letter-spacing: 0.06em; white-space: nowrap; }
+.map-head b { color: var(--gold-hi); font-weight: 900; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .map-head .sub { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-head .toggle { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: var(--fs-sm); white-space: nowrap; }
+.map-head .toggle { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: var(--fs-sm); white-space: nowrap; flex: none; }
 .map-body { padding: 8px 8px 0; }
 /* 地圖區塊裡的面板：手機上不需要外框的邊距 */
 .map-body :deep(.panel) { margin-bottom: 8px; padding: 10px 10px; }
 
-.log-area { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 8px 0; }
-.log-area :deep(.log) { flex: 1; min-height: 0; margin: 0; padding: 10px 10px 6px; }
-.log-area :deep(.log .feed) { flex: 1; height: auto; min-height: 0; max-height: none; }
-.combat { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.log-area { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; padding: 8px 8px 0; box-sizing: border-box; overflow: hidden; }
+.log-area :deep(.log) { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; margin: 0; padding: 10px 10px 6px; box-sizing: border-box; overflow: hidden; }
+.log-area :deep(.log .feed) { flex: 1; height: auto; min-height: 0; min-width: 0; max-height: none; overflow-x: hidden; }
+.combat { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .combat :deep(.field) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: none; border-right: none; border-radius: 0; }
 
 .ctx { flex: none; display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); background: #221a13; }
 .ctx button { flex: 1; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; letter-spacing: 0.06em; }
 .ctx.two button:last-child { flex: 0 0 auto; font-weight: 400; }
 
-.typing .ctx, .typing .tabbar { display: none; }
+.typing .ctx, .typing .tabbar, .typing .map { display: none; }
 .tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: linear-gradient(180deg, #2a2017, #17110c); border-top: 1px solid var(--gold-lo); }
 .tabbar button {
   position: relative; min-height: 56px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 2px;
@@ -379,6 +396,11 @@ onBeforeUnmount(() => {
 .status .bell .badge { top: 0; right: 0; }
 .dot { position: absolute; top: 8px; right: calc(50% - 16px); width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
 
+.sheet-pause-note {
+  margin-bottom: 8px; padding: 5px 9px; border-radius: 6px;
+  background: rgba(212, 165, 86, 0.14); border: 1px solid rgba(212, 165, 86, 0.36);
+  color: var(--gold-hi); font-size: var(--fs-xs); line-height: 1.4;
+}
 .more-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .more-grid button {
   position: relative; min-height: 72px; display: grid; justify-items: center; align-content: center; gap: 6px; padding: 4px;
@@ -393,8 +415,8 @@ onBeforeUnmount(() => {
   .more-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
-/* 觸控手機橫屏（例如 844×390、932×430）：地圖與日誌左右並排，底欄與狀態列壓緊 */
-@media (max-height: 500px) and (pointer: coarse) {
+/* 觸控手機橫屏（例如 844×390、932×430）：地圖與日誌左右並排，底欄與狀態列壓緊；加上 min-width: 560px 避免豎屏彈起軟鍵盤時誤判成橫屏分欄 */
+@media (max-height: 500px) and (pointer: coarse) and (min-width: 560px) {
   .status { min-height: 34px; padding: 3px 10px; font-size: var(--fs-xs); }
   .m-body { flex-direction: row; }
   .map {

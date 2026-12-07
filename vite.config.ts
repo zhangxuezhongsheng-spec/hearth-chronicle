@@ -131,6 +131,10 @@ export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   // 相對路徑：建置結果放在任何路徑底下都能用（例如 GitHub Pages 的 https://<帳號>.github.io/ElondiaRPG/）
   base: './',
+  // 大型 JSON 統一轉成 JSON.parse(...)，避免 Vite 8 / Rolldown 產出未加引號的中文物件鍵名，在部分 WebView / 代理下觸發 SyntaxError
+  json: {
+    stringify: true,
+  },
   plugins: [
     woff2Only(),
     stripDevSaves(),
@@ -144,6 +148,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
     rollupOptions: {
       output: {
+        // 輸出純 ASCII 轉義的 JS（\uXXXX），徹底避免部分 Android WebView / 本機代理未帶 charset=utf-8 時把中文鍵或字面量誤當 Latin-1 解析而拋出 SyntaxError: Invalid or unexpected token
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ...({ charset: 'ascii' } as any),
         manualChunks(id) {
           if (id.includes('node_modules')) {
             if (id.includes('/three/') || id.includes('\\three\\')) return 'vendor-three'

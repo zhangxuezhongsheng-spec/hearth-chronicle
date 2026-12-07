@@ -476,6 +476,64 @@
         "cha"
       ],
       "clears": "long_rest"
+    },
+    "camp_meal": {
+      "name": "營火夜宵",
+      "desc": "昨夜在火光旁分食了熱騰騰的營地夜宵。下次長休前，每場戰鬥開始時獲得 6 點暫時生命，主動行動檢定 +1。",
+      "group": "camp_meal",
+      "rank": 1,
+      "combat_temp_hp": 6,
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "camp_feast": {
+      "name": "豐盛營火大餐",
+      "desc": "昨夜用精選食材烹製了一鍋香氣四溢的營地大餐。下次長休前，每場戰鬥開始時獲得 10 點暫時生命，主動行動檢定 +1，豁免 +1。",
+      "group": "camp_meal",
+      "rank": 2,
+      "combat_temp_hp": 10,
+      "check_penalty": -1,
+      "combat_mods": {
+        "save": 1
+      },
+      "clears": "long_rest"
+    },
+    "camp_sharpen": {
+      "name": "磨刀保養",
+      "desc": "昨夜細心打磨刃口並上油檢修了護甲扣帶。下次長休前，戰鬥命中 +1，傷害 +1。",
+      "group": "camp_prep",
+      "rank": 1,
+      "combat_mods": {
+        "hit": 1,
+        "damage": 1
+      },
+      "clears": "long_rest"
+    },
+    "camp_meditate": {
+      "name": "燈下冥想",
+      "desc": "昨夜挑燈研讀札記並平心靜氣冥想調息。下次長休前，智力與信仰檢定 +1，戰鬥豁免 +1。",
+      "group": "camp_study",
+      "rank": 1,
+      "check_penalty": -1,
+      "check_attrs": [
+        "int",
+        "fai"
+      ],
+      "combat_mods": {
+        "save": 1
+      },
+      "clears": "long_rest"
+    },
+    "camp_watch": {
+      "name": "警戒守夜",
+      "desc": "昨夜輪班守夜、時刻保持警覺。下次長休前，戰鬥迴避 +1，先攻 +2。",
+      "group": "camp_watch",
+      "rank": 1,
+      "combat_mods": {
+        "evade": 1,
+        "initiative": 2
+      },
+      "clears": "long_rest"
     }
   }
 }

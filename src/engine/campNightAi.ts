@@ -708,13 +708,113 @@ function safeParseJson<T>(raw: string): T | null {
   }
 }
 
-async function runSingleCompletion(route: CampAiRoute, prompt: Prompt, signal?: AbortSignal): Promise<string> {
+export type CampAiStage = 'script' | 'prose' | 'judge' | 'reply_prose' | 'free_chat'
+
+export interface CampAiProgress {
+  stage: CampAiStage
+  stageLabel: string
+  provider: ProviderId
+  model: string
+  inputChars: number
+  receivedChars: number
+  thinkingChars: number
+  elapsedMs: number
+  firstTokenMs: number | null
+}
+
+export interface CampAiMonitor {
+  /** 單段 API 呼叫硬超時毫秒數（預設：長休劇本 90s／對話回覆 65s），避免中轉站斷流造成無限死等 */
+  stageTimeoutMs?: number
+  onProgress?: (progress: CampAiProgress) => void
+}
+
+const STAGE_LABEL: Record<CampAiStage, string> = {
+  script: '階段 1/2：劇本大綱規劃',
+  prose: '階段 2/2：Galgame 正文潤飾',
+  judge: '階段 1/2：回覆意圖裁判',
+  reply_prose: '階段 2/2：收尾劇情演繹',
+  free_chat: '營地自由對話續寫',
+}
+
+async function runSingleCompletion(
+  route: CampAiRoute,
+  prompt: Prompt,
+  stage: CampAiStage,
+  signal?: AbortSignal,
+  monitor?: CampAiMonitor,
+  defaultTimeoutMs = 90_000,
+): Promise<string> {
   const { streamNarration } = await import('@/narrator/providers')
-  let acc = ''
-  for await (const chunk of streamNarration(route.provider, route.config, prompt, signal, route.onUsage)) {
-    acc += chunk
+  const timeoutMs = Math.max(5_000, monitor?.stageTimeoutMs ?? defaultTimeoutMs)
+  const inputChars = (prompt.system?.length ?? 0) + (prompt.user?.length ?? 0)
+  const startedAt = Date.now()
+  let receivedChars = 0
+  let thinkingChars = 0
+  let firstTokenMs: number | null = null
+  let timedOut = false
+
+  const ctrl = new AbortController()
+  const onExternalAbort = () => ctrl.abort()
+  if (signal) {
+    if (signal.aborted) ctrl.abort()
+    else signal.addEventListener('abort', onExternalAbort, { once: true })
   }
-  return acc.trim()
+
+  const emitProgress = () => {
+    monitor?.onProgress?.({
+      stage,
+      stageLabel: STAGE_LABEL[stage],
+      provider: route.provider,
+      model: route.config.model || '未指定模型',
+      inputChars,
+      receivedChars,
+      thinkingChars,
+      elapsedMs: Date.now() - startedAt,
+      firstTokenMs,
+    })
+  }
+  emitProgress()
+
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
+
+  let acc = ''
+  try {
+    for await (const chunk of streamNarration(
+      route.provider,
+      route.config,
+      prompt,
+      ctrl.signal,
+      route.onUsage,
+      (tChunk) => {
+        if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt
+        thinkingChars += tChunk.length
+        emitProgress()
+      },
+    )) {
+      if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt
+      acc += chunk
+      receivedChars += chunk.length
+      emitProgress()
+    }
+    return acc.trim()
+  } catch (e) {
+    if (timedOut) {
+      const sec = Math.round(timeoutMs / 1000)
+      const hint = firstTokenMs === null
+        ? '全程未收到首字，請檢查 API 金鑰、網路／中轉站或是否被限流'
+        : thinkingChars > 0 && receivedChars === 0
+          ? `模型已思考 ${thinkingChars} 字但尚未開始輸出正文，建議調低思考預算或更換較快模型`
+          : `已接收 ${receivedChars} 字但逾時未結束，疑似串流中斷`
+      throw new Error(`API 連線逾時（${STAGE_LABEL[stage]} 超過 ${sec} 秒未完成；${hint}）`)
+    }
+    throw e
+  } finally {
+    clearTimeout(timer)
+    if (signal) signal.removeEventListener('abort', onExternalAbort)
+  }
 }
 
 /**
@@ -729,8 +829,9 @@ export async function generateCampNightDrama(opts: {
   scriptAi: CampAiRoute
   proseAi: CampAiRoute
   signal?: AbortSignal
+  monitor?: CampAiMonitor
 }): Promise<CampNightDrama> {
-  const { state, place, plan, language, scriptAi, proseAi, signal } = opts
+  const { state, place, plan, language, scriptAi, proseAi, signal, monitor } = opts
   const fallbackOutline = buildRulesCampOutline(state, place, plan)
   const fallbackDrama = outlineToRulesDrama(fallbackOutline, place, plan)
 
@@ -786,7 +887,7 @@ export async function generateCampNightDrama(opts: {
       ].filter(Boolean).join('\n\n'),
     }
     try {
-      const raw = await runSingleCompletion(effectiveScriptAi, scriptPrompt, signal)
+      const raw = await runSingleCompletion(effectiveScriptAi, scriptPrompt, 'script', signal, monitor, 90_000)
       const parsed = safeParseJson<Partial<CampScriptOutline>>(raw)
       if (parsed?.beats && parsed.beats.length >= 6) {
         workingOutline = {
@@ -817,7 +918,7 @@ export async function generateCampNightDrama(opts: {
 
   // ---- 階段 2：Galgame 文筆潤飾 AI ----
   const effectiveProseAi = proseAi.ready ? proseAi : scriptAi
-  if (effectiveProseAi.ready) {
+  if (effectiveProseAi.ready && !signal?.aborted) {
     const prosePrompt: Prompt = {
       system: [
         '你是奇幻 RPG《埃隆迪亞大陸》的「長休 Galgame 正文主筆 AI（第二段文筆模型）」。',
@@ -839,7 +940,7 @@ export async function generateCampNightDrama(opts: {
       ].join('\n\n'),
     }
     try {
-      const raw = await runSingleCompletion(effectiveProseAi, prosePrompt, signal)
+      const raw = await runSingleCompletion(effectiveProseAi, prosePrompt, 'prose', signal, monitor, 95_000)
       const parsed = safeParseJson<{ title?: string; beats?: Partial<CampBeat>[] }>(raw)
       if (parsed?.beats && parsed.beats.length >= 4) {
         const mapped: CampBeat[] = parsed.beats
@@ -1041,8 +1142,9 @@ export async function evaluateCampPlayerReply(opts: {
   judgeAi: CampAiRoute
   proseAi: CampAiRoute
   signal?: AbortSignal
+  monitor?: CampAiMonitor
 }): Promise<CampReplyEvaluation> {
-  const { state, drama, playerText, language, judgeAi, proseAi, signal } = opts
+  const { state, drama, playerText, language, judgeAi, proseAi, signal, monitor } = opts
   const npcId = drama.decisionNpcId
   const npcName = drama.decisionNpcName || '隊友'
   const secondNpcId = drama.decisionSecondaryNpcId
@@ -1086,7 +1188,7 @@ export async function evaluateCampPlayerReply(opts: {
       user: `決策情境：${drama.title}\n角色 A：${npcName}${secondNpcName ? `\n角色 B：${secondNpcName}` : ''}\n玩家（${pcName}）剛打出的回覆：「${playerText}」`,
     }
     try {
-      const raw = await runSingleCompletion(effectiveJudge, judgePrompt, signal)
+      const raw = await runSingleCompletion(effectiveJudge, judgePrompt, 'judge', signal, monitor, 55_000)
       const parsed = safeParseJson<{ intent?: string }>(raw)
       if (parsed?.intent && allowedIntents.includes(parsed.intent as CampReplyIntent)) {
         intent = parsed.intent as CampReplyIntent
@@ -1100,7 +1202,7 @@ export async function evaluateCampPlayerReply(opts: {
   }
 
   const effectiveProse = proseAi.ready ? proseAi : judgeAi
-  if (effectiveProse.ready) {
+  if (effectiveProse.ready && !signal?.aborted) {
     const prosePrompt: Prompt = {
       system: [
         '你是奇幻 RPG《埃隆迪亞大陸》的長休 Galgame 正文主筆 AI。',
@@ -1116,7 +1218,7 @@ export async function evaluateCampPlayerReply(opts: {
       user: `本場標題：${drama.title}\n決策類型：${drama.decisionKind}\n玩家（${pcName}）說：「${playerText}」\n裁判判定意圖：${intent}`,
     }
     try {
-      const raw = await runSingleCompletion(effectiveProse, prosePrompt, signal)
+      const raw = await runSingleCompletion(effectiveProse, prosePrompt, 'reply_prose', signal, monitor, 65_000)
       const parsed = safeParseJson<{ beats?: Partial<CampBeat>[] }>(raw)
       if (parsed?.beats?.length) {
         const mapped: CampBeat[] = parsed.beats.slice(0, 5).map((b) => ({
@@ -1253,8 +1355,9 @@ export async function continueCampFreeChat(opts: {
   language: 'zh-Hant' | 'zh-Hans'
   proseAi: CampAiRoute
   signal?: AbortSignal
+  monitor?: CampAiMonitor
 }): Promise<{ beats: CampBeat[]; source: 'ai' | 'rules'; aiErrors?: string[] }> {
-  const { state, drama, playerText, language, proseAi, signal } = opts
+  const { state, drama, playerText, language, proseAi, signal, monitor } = opts
   const fallbackBeats = buildRulesFreeChatBeats(state, drama, playerText)
   if (!proseAi.ready) {
     return { beats: fallbackBeats, source: 'rules' }
@@ -1297,7 +1400,7 @@ export async function continueCampFreeChat(opts: {
 
   const aiErrors: string[] = []
   try {
-    const raw = await runSingleCompletion(proseAi, prompt, signal)
+    const raw = await runSingleCompletion(proseAi, prompt, 'free_chat', signal, monitor, 65_000)
     const parsed = safeParseJson<{ beats?: Partial<CampBeat>[] }>(raw)
     if (parsed?.beats?.length) {
       const mapped: CampBeat[] = parsed.beats.slice(0, 4).map((b) => ({

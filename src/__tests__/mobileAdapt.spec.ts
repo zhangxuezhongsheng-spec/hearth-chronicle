@@ -177,4 +177,47 @@ describe('遊戲優化與手機端適配檢查', () => {
     expect(fmSrc).toContain('maxPathfinds')
     expect(fmSrc).toContain('simRadius')
   })
+
+  it('手機端冒險日誌防止軟鍵盤誤判橫屏與標題列橫向撐破溢出', () => {
+    const mgSrc = readFileSync(resolve(ROOT, 'src/components/mobile/MobileGame.vue'), 'utf8')
+    expect(mgSrc).toContain('(max-height: 500px) and (pointer: coarse) and (min-width: 560px)')
+    expect(mgSrc).toContain('.typing .map { display: none; }')
+    expect(mgSrc).toContain('max-width: 100vw')
+
+    const logSrc = readFileSync(resolve(ROOT, 'src/components/LogView.vue'), 'utf8')
+    expect(logSrc).not.toMatch(/@media\s*\(max-width:\s*720px\)\s*\{[^}]*\.log-head\s*\{[^}]*flex-wrap:\s*nowrap/s)
+    expect(logSrc).toContain('overflow-x: hidden')
+
+    const actSrc = readFileSync(resolve(ROOT, 'src/components/ActionPanel.vue'), 'utf8')
+    expect(actSrc).toContain('flex: 1 1 100%')
+  })
+
+  it('手機 3D 戰鬥防止雙 WebGL 顯存回收黑屏、相機飛出遠裁面與 0×0 塌陷並支援自動降級', () => {
+    const s3d = readFileSync(resolve(ROOT, 'src/components/tabletop/Tabletop3DScene.vue'), 'utf8')
+    expect(s3d).toContain("'webgl-lost'")
+    expect(s3d).toContain('webglcontextrestored')
+    expect(s3d).toContain('if (!props.mobileCombat)')
+    expect(s3d).toContain('if (nw < 32 || nh < 32) return')
+    expect(s3d).toContain('const maxSafeDistance = 42')
+    expect(s3d).toContain('if (webglContextLost || !renderer || !scene || !camera) return')
+
+    const cv = readFileSync(resolve(ROOT, 'src/components/CombatView.vue'), 'utf8')
+    expect(cv).toContain('@webgl-lost="onMobileWebglLost"')
+    expect(cv).toContain('function onMobileWebglLost()')
+  })
+
+  it('手機「這裡／查找」與桌面「此處人物」面板展開時自動暫停周邊移動與時間，關閉後恢復', () => {
+    const mgSrc = readFileSync(resolve(ROOT, 'src/components/mobile/MobileGame.vue'), 'utf8')
+    expect(mgSrc).toContain("const PEOPLE_PAUSE_TOKEN = 'mobile-people-sheet'")
+    expect(mgSrc).toContain("sheet.value === 'here' || sheet.value === 'locate'")
+    expect(mgSrc).toContain('game.acquireWorldPause(PEOPLE_PAUSE_TOKEN)')
+    expect(mgSrc).toContain('game.releaseWorldPause(PEOPLE_PAUSE_TOKEN)')
+    expect(mgSrc).toContain('sheet-pause-note')
+
+    const stageSrc = readFileSync(resolve(ROOT, 'src/components/tabletop/TabletopStage.vue'), 'utf8')
+    expect(stageSrc).toContain("const DESKTOP_PEOPLE_PAUSE_TOKEN = 'desktop-people-drawer'")
+    expect(stageSrc).toContain("drawerTab.value === 'people'")
+    expect(stageSrc).toContain('game.acquireWorldPause(DESKTOP_PEOPLE_PAUSE_TOKEN)')
+    expect(stageSrc).toContain('game.releaseWorldPause(DESKTOP_PEOPLE_PAUSE_TOKEN)')
+  })
 })

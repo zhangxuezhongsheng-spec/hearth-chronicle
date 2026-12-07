@@ -1,0 +1,291 @@
+// 長休營地實景互動活動引擎（純本地確定性規則、零 AI 等待）：
+// 讓玩家在進入營地、背景非同步醞釀長休夜話的空檔有豐富的 RPG 整備事可做：
+// 1. cook     — 篝火／壁爐煮夜宵（次日全隊暫時生命＋全檢定 Buff，加隊友好感）
+// 2. sharpen  — 武器架磨刀保養（次日全隊命中 +1／傷害 +1）
+// 3. meditate — 書架／燈下研讀與冥想（次日全隊智信檢定 +1／豁免 +1，並累積少許復盤歷練）
+// 4. dice     — 圓桌／火堆爐火擲骰局（不耗整備精力、每晚 2 局，拉隊友比 2d6 大小賺零花與好感）
+// 5. watch    — 野外／安全房排班守夜（顯著降低夜襲機率，次日全隊迴避 +1／先攻 +2）
+
+import { attrOf, gainXp } from './character'
+import { companionRules, conditionName, itemDef } from './data'
+import type { CellKind } from './grid'
+import { formatMoney } from './money'
+import { gainCondition, pcOf } from './party'
+import { roll } from './rng'
+import { ensureRelationship, setAffinity } from './social'
+import { withRng } from './state'
+import type { Character, GameState } from './types'
+
+export type CampActivityKind = 'cook' | 'sharpen' | 'meditate' | 'dice' | 'watch'
+
+export const CAMP_MAX_PREP_ACTIONS = 2
+export const CAMP_MAX_DICE_GAMES = 2
+export const CAMP_DICE_STAKE_CC = 10
+
+export interface CampDiceRound {
+  opponentId: string | null
+  opponentName: string
+  playerDice: [number, number]
+  opponentDice: [number, number]
+  playerTotal: number
+  opponentTotal: number
+  outcome: 'win' | 'lose' | 'draw'
+  stakeCc: number
+  moneyDeltaCc: number
+  quips: string
+}
+
+export interface CampActivityResult {
+  ok: boolean
+  kind: CampActivityKind
+  title: string
+  summary: string
+  buffId?: string
+  buffName?: string
+  dice?: CampDiceRound
+  error?: string
+}
+
+const FOOD_NAME_RE = /肉|魚|魚乾|烤|燉|湯|酒|麥酒|葡萄酒|麵包|果|莓|甜|糖|蜜|乳酪|起司|蛋|茶|餐|菜|餅|派|麵|飯/
+
+/** 尋找背包中可用於營地煮夜宵的精選食材（避開乾糧，保留乾糧作為野外紮營必備口糧） */
+export function findCampCookIngredient(state: GameState): string | null {
+  for (const item of state.inventory) {
+    if (!item || item.qty <= 0 || item.name === '乾糧') continue
+    const def = itemDef(item.name)
+    if (def?.category === 'consumable' && FOOD_NAME_RE.test(item.name)) return item.name
+    if (FOOD_NAME_RE.test(item.name) && def?.category !== 'weapon' && def?.category !== 'armor' && def?.category !== 'shield') {
+      return item.name
+    }
+  }
+  return null
+}
+
+/** 根據守夜隊員的靈巧與智力，計算野外夜襲機率減免比例（45% ～ 70%） */
+export function computeWatchAmbushReduction(member: Character | undefined | null): number {
+  if (!member) return 0
+  const score = attrOf(member, 'dex') + attrOf(member, 'int')
+  const raw = 0.45 + Math.max(0, score - 20) * 0.015
+  return Math.round(Math.max(0.45, Math.min(0.7, raw)) * 100) / 100
+}
+
+/** 將營地地圖上的家具／設施格子對應到預設互動活動 */
+export function campActivityForCell(kind: CellKind | undefined | null): CampActivityKind | null {
+  if (!kind) return null
+  if (kind === 'fireplace' || kind === 'safe') return 'cook'
+  if (kind === 'weapon_rack') return 'sharpen'
+  if (kind === 'shelf') return 'meditate'
+  if (kind === 'table' || kind === 'barrel') return 'dice'
+  return null
+}
+
+function ensureSession(state: GameState) {
+  const s = state.campSession
+  if (!s) return null
+  if (typeof s.actionsLeft !== 'number') s.actionsLeft = CAMP_MAX_PREP_ACTIONS
+  if (!Array.isArray(s.doneActions)) s.doneActions = []
+  if (!Array.isArray(s.pendingBuffs)) s.pendingBuffs = []
+  if (typeof s.diceGamesPlayed !== 'number') s.diceGamesPlayed = 0
+  if (!Array.isArray(s.activityLog)) s.activityLog = []
+  return s
+}
+
+function pushPendingBuff(pending: string[], buffId: string) {
+  const def = companionRules.conditions[buffId]
+  if (!def) return
+  if (def.group) {
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const ex = companionRules.conditions[pending[i]!]
+      if (ex?.group === def.group) pending.splice(i, 1)
+    }
+  }
+  if (!pending.includes(buffId)) pending.push(buffId)
+}
+
+function nudgePartyAffinity(state: GameState, delta: number, onlyNpcId?: string | null): string[] {
+  const names: string[] = []
+  for (const m of state.party) {
+    if (m.isPlayer) continue
+    if (onlyNpcId && m.id !== onlyNpcId) continue
+    const rel = ensureRelationship(state, { id: m.id, name: m.name })
+    const cur = rel.affinity ?? m.affinity ?? 0
+    const next = Math.max(-100, Math.min(100, cur + delta))
+    setAffinity(state, m.id, next)
+    names.push(m.name)
+  }
+  return names
+}
+
+/** 在營地內執行一項純本地即時活動（零 AI 等待，立刻回饋與更新狀態） */
+export function performCampActivity(
+  state: GameState,
+  kind: CampActivityKind,
+  opts?: { targetMemberId?: string | null; useIngredient?: boolean },
+): CampActivityResult {
+  const session = ensureSession(state)
+  if (!session) {
+    return { ok: false, kind, title: '營地活動', summary: '', error: '目前不在長休營地中' }
+  }
+
+  // 1. 排班守夜（野外／安全房專屬，不消耗整備精力，可於入睡前改派）
+  if (kind === 'watch') {
+    if (session.place !== 'camp' && session.place !== 'safe') {
+      return { ok: false, kind, title: '排班守夜', summary: '', error: '城鎮旅店與自家無須排班守夜' }
+    }
+    const chosen = state.party.find((m) => m.id === opts?.targetMemberId) ?? pcOf(state)
+    session.watchMemberId = chosen.id
+    if (!session.doneActions!.includes('watch')) session.doneActions!.push('watch')
+    pushPendingBuff(session.pendingBuffs!, 'camp_watch')
+    const pct = Math.round(computeWatchAmbushReduction(chosen) * 100)
+    const msg = chosen.isPlayer
+      ? `決定今晚親自輪值主守夜，野外夜襲風險降低 ${pct}%；明日全隊獲得「${conditionName('camp_watch')}」（迴避 +1、先攻 +2）。`
+      : `安排 ${chosen.name} 擔任今晚主守夜，野外夜襲風險降低 ${pct}%；明日全隊獲得「${conditionName('camp_watch')}」（迴避 +1、先攻 +2）。`
+    session.activityLog!.unshift(`🛡️ ${msg}`)
+    return {
+      ok: true,
+      kind,
+      title: '排班守夜',
+      summary: msg,
+      buffId: 'camp_watch',
+      buffName: conditionName('camp_watch'),
+    }
+  }
+
+  // 2. 爐火擲骰小賭局（不消耗整備精力，每晚最多 2 局）
+  if (kind === 'dice') {
+    if ((session.diceGamesPlayed ?? 0) >= CAMP_MAX_DICE_GAMES) {
+      return { ok: false, kind, title: '爐火擲骰局', summary: '', error: `今晚已經玩滿 ${CAMP_MAX_DICE_GAMES} 局擲骰啦，留點精神好好睡一覺吧` }
+    }
+    const companions = state.party.filter((m) => !m.isPlayer)
+    const opponent = companions.find((m) => m.id === opts?.targetMemberId) ?? companions[0] ?? null
+    const opponentName = opponent ? opponent.name : (session.place === 'inn' ? '旅店夥計' : '營火骰盅')
+    const canBet = state.money_cc >= CAMP_DICE_STAKE_CC
+    const stakeCc = canBet ? CAMP_DICE_STAKE_CC : 0
+
+    const round = withRng(state, (rng): CampDiceRound => {
+      const p1 = roll(rng, '1d6').total
+      const p2 = roll(rng, '1d6').total
+      const o1 = roll(rng, '1d6').total
+      const o2 = roll(rng, '1d6').total
+      const pTot = p1 + p2
+      const oTot = o1 + o2
+      const outcome: 'win' | 'lose' | 'draw' = pTot > oTot ? 'win' : pTot < oTot ? 'lose' : 'draw'
+      const moneyDeltaCc = outcome === 'win' ? stakeCc : outcome === 'lose' ? -stakeCc : 0
+      const winQuips = [
+        `「哇，${pTot} 點！今晚手氣好得像被酒館幸運女神親過一樣！」`,
+        `「願賭服輸，這把算你贏——下回可得讓我扳回來！」`,
+      ]
+      const loseQuips = [
+        `「嘿嘿，${oTot} 點蓋過你啦！今晚這份彩頭我就不客氣收下囉～」`,
+        `「看來今晚的火光比較偏心我這邊呢。」`,
+      ]
+      const drawQuips = [
+        `「居然都是 ${pTot} 點平手！真是默契十足，乾一杯算和局！」`,
+      ]
+      const pool = outcome === 'win' ? winQuips : outcome === 'lose' ? loseQuips : drawQuips
+      const quips = rng.pick(pool)
+      return {
+        opponentId: opponent?.id ?? null,
+        opponentName,
+        playerDice: [p1, p2],
+        opponentDice: [o1, o2],
+        playerTotal: pTot,
+        opponentTotal: oTot,
+        outcome,
+        stakeCc,
+        moneyDeltaCc,
+        quips,
+      }
+    })
+
+    session.diceGamesPlayed = (session.diceGamesPlayed ?? 0) + 1
+    if (round.moneyDeltaCc !== 0) {
+      state.money_cc = Math.max(0, state.money_cc + round.moneyDeltaCc)
+    }
+    if (opponent) {
+      nudgePartyAffinity(state, 1, opponent.id)
+    }
+    const betNote = round.stakeCc > 0
+      ? (round.outcome === 'win' ? `，贏得 ${formatMoney(round.stakeCc)}` : round.outcome === 'lose' ? `，輸掉 ${formatMoney(round.stakeCc)}` : '，彩頭各自收回')
+      : '（友誼局）'
+    const affNote = opponent ? `，與${opponentName}氣氛升溫（好感 +1）` : ''
+    const verdict = round.outcome === 'win' ? '你勝出' : round.outcome === 'lose' ? `${opponentName}勝出` : '平手'
+    const summary = `和${opponentName}擲 2d6 比大小：你擲出 ${round.playerDice[0]}+${round.playerDice[1]}=${round.playerTotal}，對方擲出 ${round.opponentDice[0]}+${round.opponentDice[1]}=${round.opponentTotal}——${verdict}${betNote}${affNote}。`
+    session.activityLog!.unshift(`🎲 ${summary}`)
+    return { ok: true, kind, title: '爐火擲骰局', summary, dice: round }
+  }
+
+  // 3. 以下三項整備活動（cook / sharpen / meditate）每晚各限 1 次，共用 2 點營地整備精力
+  if (session.doneActions!.includes(kind)) {
+    const labels: Record<string, string> = { cook: '煮夜宵', sharpen: '磨刀保養', meditate: '燈下冥想' }
+    return { ok: false, kind, title: labels[kind] ?? '營地活動', summary: '', error: `今晚已經做過「${labels[kind] ?? kind}」了` }
+  }
+  if ((session.actionsLeft ?? 0) <= 0) {
+    return { ok: false, kind, title: '營地整備', summary: '', error: '今晚的營地整備精力已用完（可繼續找隊友聊天、擲骰或直接入睡）' }
+  }
+
+  if (kind === 'cook') {
+    const ing = opts?.useIngredient === false ? null : findCampCookIngredient(state)
+    let buffId = 'camp_meal'
+    let usedText = '利用現有營地口糧熬了一鍋熱騰騰的香料濃湯'
+    let affDelta = 1
+    if (ing) {
+      const slot = state.inventory.find((i) => i.name === ing && i.qty > 0)
+      if (slot) {
+        slot.qty -= 1
+        if (slot.qty <= 0) state.inventory = state.inventory.filter((i) => i.qty > 0)
+        buffId = 'camp_feast'
+        usedText = `取出一份「${ing}」在火上細火慢燉成香氣四溢的營火大餐`
+        affDelta = 2
+      }
+    }
+    session.actionsLeft = Math.max(0, (session.actionsLeft ?? 1) - 1)
+    session.doneActions!.push('cook')
+    pushPendingBuff(session.pendingBuffs!, buffId)
+    const mates = nudgePartyAffinity(state, affDelta)
+    const mateNote = mates.length ? `，${mates.join('、')}吃得心滿意足（好感 +${affDelta}）` : ''
+    const buffName = conditionName(buffId)
+    const summary = `${usedText}${mateNote}；明日醒來全隊將獲得「${buffName}」。`
+    session.activityLog!.unshift(`🔥 ${summary}`)
+    return { ok: true, kind, title: '篝火煮夜宵', summary, buffId, buffName }
+  }
+
+  if (kind === 'sharpen') {
+    session.actionsLeft = Math.max(0, (session.actionsLeft ?? 1) - 1)
+    session.doneActions!.push('sharpen')
+    pushPendingBuff(session.pendingBuffs!, 'camp_sharpen')
+    const buffName = conditionName('camp_sharpen')
+    const summary = `在火光下逐一打磨刃口、檢修扣帶並上油防鏽；明日醒來全隊將獲得「${buffName}」（戰鬥命中 +1、傷害 +1）。`
+    session.activityLog!.unshift(`⚔️ ${summary}`)
+    return { ok: true, kind, title: '磨刀與裝備保養', summary, buffId: 'camp_sharpen', buffName }
+  }
+
+  // meditate
+  session.actionsLeft = Math.max(0, (session.actionsLeft ?? 1) - 1)
+  session.doneActions!.push('meditate')
+  pushPendingBuff(session.pendingBuffs!, 'camp_meditate')
+  const pc = pcOf(state)
+  const xpGain = Math.min(120, Math.max(15, pc.level * 15))
+  withRng(state, (rng) => {
+    gainXp(pc, xpGain, rng, false)
+  })
+  const buffName = conditionName('camp_meditate')
+  const summary = `在暖黃燈火旁翻閱旅途札記、整理法術與招式心得（主角歷練 +${xpGain}）；明日醒來全隊將獲得「${buffName}」（智信檢定 +1、豁免 +1）。`
+  session.activityLog!.unshift(`📚 ${summary}`)
+  return { ok: true, kind, title: '燈下研讀與冥想', summary, buffId: 'camp_meditate', buffName }
+}
+
+/** 黎明長休數值結算完成後，正式把昨夜營地準備好的次日 Buff 套用到全隊（避免被 longRest 清除舊狀態時誤刪） */
+export function applyCampMorningBuffs(state: GameState, pendingBuffs: string[] | undefined): string[] {
+  if (!pendingBuffs?.length) return []
+  const appliedNames: string[] = []
+  for (const buffId of pendingBuffs) {
+    if (!companionRules.conditions[buffId]) continue
+    for (const m of state.party) {
+      gainCondition(m, buffId)
+    }
+    const name = conditionName(buffId)
+    if (!appliedNames.includes(name)) appliedNames.push(name)
+  }
+  return appliedNames
+}

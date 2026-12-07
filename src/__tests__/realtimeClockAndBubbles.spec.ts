@@ -158,4 +158,34 @@ describe('realtime world clock & pause freeze', () => {
     expect(game.tickRealtimeClock(1)).toBe(true)
     expect(toMins()).toBe(tPaused + 1)
   })
+
+  it('supports reference-counted world pause locks without clobbering manual pause', () => {
+    setActivePinia(createPinia())
+    const game = useGame()
+    game.start('林恩', 'human', 'fighter')
+    expect(game.worldPaused).toBe(false)
+
+    // 打開手機「這裡」面板：加鎖後凍結時鐘，關閉面板後自動恢復
+    game.acquireWorldPause('mobile-people-sheet')
+    expect(game.worldPaused).toBe(true)
+    expect(game.canFreeMove()).toBe(false)
+    expect(game.tickRealtimeClock(1)).toBe(false)
+
+    game.releaseWorldPause('mobile-people-sheet')
+    expect(game.worldPaused).toBe(false)
+    expect(game.canFreeMove()).toBe(true)
+    expect(game.tickRealtimeClock(1)).toBe(true)
+
+    // 若玩家原本就手動暫停，開關人物面板不應把手動暫停取消掉
+    game.setWorldPaused(true)
+    game.acquireWorldPause('mobile-people-sheet')
+    expect(game.worldPaused).toBe(true)
+    game.releaseWorldPause('mobile-people-sheet')
+    expect(game.worldPaused).toBe(true)
+
+    // 玩家點擊「繼續」時應清空暫停鎖，讓世界立即恢復
+    game.acquireWorldPause('mobile-people-sheet')
+    game.setWorldPaused(false)
+    expect(game.worldPaused).toBe(false)
+  })
 })

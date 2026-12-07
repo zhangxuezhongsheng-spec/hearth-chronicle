@@ -22,6 +22,7 @@ import { cleanPreprocessed, portraitPrompt, portraitSubject, preprocessPrompt, t
 import { appendPrompt } from '@/narrator/mossLayout'
 import { renderImage, type ImageInit, type ImageRequest, type ImageResult } from '@/narrator/imageProviders'
 import { fitImage } from '@/narrator/imageUtils'
+import { resolveCharVariantId, type CharOutfitContext } from '@/engine/charOutfits'
 import { resolvePoolPortrait } from '@/engine/portraitPool'
 import type { GameState } from '@/engine/types'
 import { OTHER_USAGE, useGame } from './game'
@@ -106,6 +107,12 @@ export function builtinPortrait(id: string): string | undefined {
   return BUILTIN[id]
 }
 
+/** 依目前場景與入隊自選裝束，解析角色應顯示的內建形象圖（無變體時回退原 ID） */
+export function resolveBuiltinPortrait(id: string, ctx?: CharOutfitContext): string | undefined {
+  const variantId = resolveCharVariantId(id, ctx)
+  return (variantId ? BUILTIN[variantId] : undefined) ?? BUILTIN[id]
+}
+
 /** 圖片 key 對應的內建形象圖（日誌插圖、舊版、描述的 key 沒有） */
 function builtinFor(key: string): string | undefined {
   if (isSideKey(key) || key.includes(':@')) return undefined
@@ -113,10 +120,11 @@ function builtinFor(key: string): string | undefined {
 }
 
 /** 目前的形象圖：自己的圖，沒有時是內建形象圖或傳入的通用池後備圖（微調的底圖、日誌插圖的參考圖用） */
-export async function currentPortraitBlob(key: string, fallbackUrl?: string): Promise<Blob | undefined> {
+export async function currentPortraitBlob(key: string, fallbackUrl?: string, ctx?: CharOutfitContext): Promise<Blob | undefined> {
   const rec = await idbGet<PortraitRecord>(key).catch(() => undefined)
   if (rec?.blob) return rec.blob
-  const url = builtinFor(key) ?? fallbackUrl
+  const id = !isSideKey(key) && !key.includes(':@') ? key.slice(key.indexOf(':') + 1) : ''
+  const url = (id ? resolveBuiltinPortrait(id, ctx) : builtinFor(key)) ?? fallbackUrl
   if (!url) return undefined
   const res = await fetch(url)
   return res.ok ? res.blob() : undefined

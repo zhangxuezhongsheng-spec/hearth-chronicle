@@ -3,6 +3,7 @@
 // 支援地圖四向待機／走路、戰鬥待命／奔跑／攻擊／防禦／受擊、以及 5 種像素表情頭像。
 
 import spriteManifest from '@/data/spritePoolManifest.json'
+import { resolveCharVariantId, type CharOutfitContext } from '@/engine/charOutfits'
 import { heroCombatPose4, heroSpriteUrl, type HeroDirection, type HeroPose, HERO_POSES } from './heroSprites'
 
 export type CharGenderCode = 'm' | 'f'
@@ -85,6 +86,8 @@ export interface SpriteResolveInput {
   occupation?: string
   staff?: boolean
   hasQuest?: boolean
+  /** 多裝束角色的情境資訊（用於城內／郊外自動切換與入隊手動裝束） */
+  outfitContext?: CharOutfitContext
 }
 
 const RELATED_FALLBACK: Record<string, string[]> = {
@@ -186,7 +189,7 @@ const SPRITE_ID_ALIAS: Record<string, string> = {
 
 /** 依角色專屬 ID、職業、身分與性別回傳最匹配的像素差分精靈集 ID（主角一律使用專屬藍帽旅人 hero；其餘依職業／身分精確匹配） */
 export function resolveCharSpriteId(input: SpriteResolveInput): string {
-  const uniqueId = input.id?.toLowerCase()
+  const uniqueId = resolveCharVariantId(input.id, input.outfitContext)?.toLowerCase()
   if (uniqueId) {
     if (AVAILABLE_SET.has(uniqueId)) return uniqueId
     const aliased = SPRITE_ID_ALIAS[uniqueId]
@@ -206,7 +209,7 @@ export function resolveCharSpriteId(input: SpriteResolveInput): string {
  * - 隊友／人形 NPC：對應「基礎職業／身分＋性別」已入庫於資源池時回傳 true
  */
 export function hasDedicatedCharSprite(input: SpriteResolveInput): boolean {
-  const uniqueId = input.id?.toLowerCase()
+  const uniqueId = resolveCharVariantId(input.id, input.outfitContext)?.toLowerCase()
   if (uniqueId && AVAILABLE_SET.has(uniqueId)) return true
   if (input.role === 'pc') return true
   const g = resolveGenderCode(input.gender)

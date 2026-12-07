@@ -33,6 +33,7 @@ import * as combat from '@/engine/combat'
 import * as companions from '@/engine/companions'
 import * as rest from '@/engine/rest'
 import * as campEvents from '@/engine/campEvents'
+import * as campActivities from '@/engine/campActivities'
 import * as campMaps from '@/engine/campMaps'
 import * as campNightAi from '@/engine/campNightAi'
 import { playCampNightStart, playCampSleepTransition } from '@/fx/combatSfx'
@@ -326,6 +327,252 @@ export const useGame = defineStore('game', () => {
     outcomeDetail?: string
     sleepDay?: number
   } | null>(null)
+  /** 長休後台非同步 AI 夜話醞釀狀態：進入長休立即秒進營地地圖，AI 在後台靜默生成，完成後輕彈窗提醒玩家隨時進入演出 */
+  let campDramaSeq = 0
+  let campDramaAbortCtrl: AbortController | null = null
+  let campChatAbortCtrl: AbortController | null = null
+  let campWatchTimer = 0
+  let campWatchNextSlowAtMs = 0
+  let campWatchLastScope: 'drama' | 'reply' | 'chat' | null = null
+
+  const campDramaBg = ref<{
+    status: 'loading' | 'ready' | 'played' | 'error'
+    place: rest.RestPlace
+    plan?: campEvents.CampNightPlan
+    drama?: campNightAi.CampNightDrama
+    errorMsg?: string
+    notifyOpen: boolean
+    seq: number
+    elapsedSec?: number
+    progress?: campNightAi.CampAiProgress
+  } | null>(null)
+
+  /** 長休／營地對話 API 慢回應或異常診斷彈窗狀態（超過門檻自動彈窗提醒玩家，可選繼續等、改用規則或重試） */
+  const campApiAlert = ref<{
+    kind: 'slow' | 'error'
+    scope: 'drama' | 'reply' | 'chat'
+    title: string
+    message: string
+    stageLabel: string
+    provider: string
+    model: string
+    elapsedSec: number
+    inputChars: number
+    receivedChars: number
+    thinkingChars: number
+    firstTokenMs: number | null
+  } | null>(null)
+
+  function stopCampApiWatch(clearAlert = false) {
+    if (campWatchTimer) {
+      window.clearInterval(campWatchTimer)
+      campWatchTimer = 0
+    }
+    campWatchLastScope = null
+    if (clearAlert && campApiAlert.value?.kind === 'slow') {
+      campApiAlert.value = null
+    }
+  }
+
+  function describeSlowReason(p: campNightAi.CampAiProgress, elapsedSec: number): string {
+    if (p.firstTokenMs === null) {
+      return `已等待 ${elapsedSec} 秒且尚未收到任何首字回傳——極可能是 API 服務擁堵、中轉站連線卡住、被限流或金鑰／網址異常。`
+    }
+    if (p.thinkingChars > 0 && p.receivedChars === 0) {
+      return `已等待 ${elapsedSec} 秒，模型正處於深度思考階段（已思考 ${p.thinkingChars} 字、尚未開始輸出正文）。若使用思考模型，可在設定調低思考預算或改用非思考模型。`
+    }
+    return `已等待 ${elapsedSec} 秒（已串流接收 ${p.receivedChars} 字），模型生成較長或網路偏慢，你可以再等一會或直接切換規則版立刻繼續。`
+  }
+
+  function startCampApiWatch(
+    scope: 'drama' | 'reply' | 'chat',
+    slowThresholdMs: number,
+    initial: { stageLabel: string; provider: string; model: string },
+  ) {
+    stopCampApiWatch(true)
+    const startedAt = Date.now()
+    campWatchLastScope = scope
+    campWatchNextSlowAtMs = slowThresholdMs
+    let latest: campNightAi.CampAiProgress = {
+      stage: scope === 'drama' ? 'script' : scope === 'reply' ? 'judge' : 'free_chat',
+      stageLabel: initial.stageLabel,
+      provider: initial.provider as campNightAi.CampAiProgress['provider'],
+      model: initial.model,
+      inputChars: 0,
+      receivedChars: 0,
+      thinkingChars: 0,
+      elapsedMs: 0,
+      firstTokenMs: null,
+    }
+
+    const refresh = () => {
+      const totalElapsedMs = Date.now() - startedAt
+      const elapsedSec = Math.floor(totalElapsedMs / 1000)
+      if (scope === 'drama' && campDramaBg.value?.status === 'loading') {
+        campDramaBg.value.elapsedSec = elapsedSec
+        campDramaBg.value.progress = { ...latest, elapsedMs: totalElapsedMs }
+      }
+      const noFirstTokenTooLong = latest.firstTokenMs === null && totalElapsedMs >= Math.min(slowThresholdMs, 18_000)
+      const shouldPopup = totalElapsedMs >= campWatchNextSlowAtMs || (noFirstTokenTooLong && campWatchNextSlowAtMs <= slowThresholdMs)
+      if (shouldPopup) {
+        const alreadyShowingSlow = campApiAlert.value?.kind === 'slow' && campApiAlert.value.scope === scope
+        if (!alreadyShowingSlow || elapsedSec !== campApiAlert.value?.elapsedSec) {
+          campApiAlert.value = {
+            kind: 'slow',
+            scope,
+            title: scope === 'drama' ? '長休夜話 API 回應較慢' : '營地對話 API 回應較慢',
+            message: describeSlowReason(latest, elapsedSec),
+            stageLabel: latest.stageLabel,
+            provider: String(latest.provider),
+            model: latest.model,
+            elapsedSec,
+            inputChars: latest.inputChars,
+            receivedChars: latest.receivedChars,
+            thinkingChars: latest.thinkingChars,
+            firstTokenMs: latest.firstTokenMs,
+          }
+        }
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      campWatchTimer = window.setInterval(refresh, 1000)
+    }
+
+    return {
+      onProgress: (p: campNightAi.CampAiProgress) => {
+        latest = p
+        if (scope === 'drama' && campDramaBg.value?.status === 'loading') {
+          campDramaBg.value.progress = p
+        }
+        if (campApiAlert.value?.kind === 'slow' && campApiAlert.value.scope === scope) {
+          const elapsedSec = Math.floor((Date.now() - startedAt) / 1000)
+          campApiAlert.value = {
+            ...campApiAlert.value,
+            stageLabel: p.stageLabel,
+            provider: String(p.provider),
+            model: p.model,
+            elapsedSec,
+            inputChars: p.inputChars,
+            receivedChars: p.receivedChars,
+            thinkingChars: p.thinkingChars,
+            firstTokenMs: p.firstTokenMs,
+            message: describeSlowReason(p, elapsedSec),
+          }
+        }
+      },
+      getLatest: () => ({ ...latest, totalElapsedSec: Math.floor((Date.now() - startedAt) / 1000) }),
+    }
+  }
+
+  function launchCampDramaBackground(s: GameState, place: rest.RestPlace, plan: campEvents.CampNightPlan) {
+    campDramaAbortCtrl?.abort()
+    campDramaAbortCtrl = new AbortController()
+    const myCtrl = campDramaAbortCtrl
+    const mySeq = ++campDramaSeq
+    const settings = useSettings()
+    const scriptSrc = settings.sourceFor('judge')
+    const proseSrc = settings.sourceFor('narration')
+    const scriptReady = settings.campNightAi && settings.ready('judge')
+    const proseReady = settings.campNightAi && settings.ready('narration')
+    const anyAiReady = scriptReady || proseReady
+
+    campDramaBg.value = {
+      status: 'loading',
+      place,
+      plan,
+      notifyOpen: false,
+      seq: mySeq,
+      elapsedSec: 0,
+    }
+    const watch = anyAiReady
+      ? startCampApiWatch('drama', 25_000, {
+          stageLabel: '階段 1/2：劇本大綱規劃',
+          provider: scriptReady ? scriptSrc.provider : proseSrc.provider,
+          model: (scriptReady ? scriptSrc.config.model : proseSrc.config.model) || '未指定模型',
+        })
+      : null
+
+    void campNightAi.generateCampNightDrama({
+      state: toRaw(s),
+      place,
+      plan,
+      language: settings.language,
+      signal: myCtrl.signal,
+      monitor: watch ? { stageTimeoutMs: 90_000, onProgress: watch.onProgress } : undefined,
+      scriptAi: {
+        ready: scriptReady,
+        provider: scriptSrc.provider,
+        config: scriptSrc.config,
+        onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('judge', scriptSrc)),
+      },
+      proseAi: {
+        ready: proseReady,
+        provider: proseSrc.provider,
+        config: proseSrc.config,
+        onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('narration', proseSrc)),
+      },
+    }).then((drama) => {
+      if (campDramaSeq !== mySeq || !campMaps.isInCampMap(state.value)) return
+      stopCampApiWatch(true)
+      const manualAborted = myCtrl.signal.aborted
+      if (drama.source === 'rules' && drama.aiErrors?.length && !manualAborted) {
+        const lastErr = drama.aiErrors[drama.aiErrors.length - 1]!
+        error.value = `長休營地 AI 暫時失敗，已切換規則劇本：${lastErr}`
+        const snap = watch?.getLatest()
+        campApiAlert.value = {
+          kind: 'error',
+          scope: 'drama',
+          title: '長休夜話 API 異常（已自動切換規則劇本）',
+          message: `${lastErr}。已為你無縫切回本地三幕規則劇本，你仍可直接進入夜話演出，或點擊下方重試 API。`,
+          stageLabel: snap?.stageLabel || '長休夜話生成',
+          provider: String(snap?.provider || proseSrc.provider),
+          model: snap?.model || proseSrc.config.model || '未指定模型',
+          elapsedSec: snap?.totalElapsedSec ?? 0,
+          inputChars: snap?.inputChars ?? 0,
+          receivedChars: snap?.receivedChars ?? 0,
+          thinkingChars: snap?.thinkingChars ?? 0,
+          firstTokenMs: snap?.firstTokenMs ?? null,
+        }
+      }
+      campDramaBg.value = {
+        status: 'ready',
+        place,
+        plan,
+        drama,
+        notifyOpen: true,
+        seq: mySeq,
+      }
+      playCampNightStart()
+    }).catch((e) => {
+      if (campDramaSeq !== mySeq || !campMaps.isInCampMap(state.value)) return
+      stopCampApiWatch(true)
+      const msg = e instanceof Error ? e.message : String(e)
+      campDramaBg.value = {
+        status: 'error',
+        place,
+        plan,
+        errorMsg: msg,
+        notifyOpen: false,
+        seq: mySeq,
+      }
+      const snap = watch?.getLatest()
+      campApiAlert.value = {
+        kind: 'error',
+        scope: 'drama',
+        title: '長休夜話 API 請求中斷',
+        message: msg,
+        stageLabel: snap?.stageLabel || '長休夜話生成',
+        provider: String(snap?.provider || proseSrc.provider),
+        model: snap?.model || proseSrc.config.model || '未指定模型',
+        elapsedSec: snap?.totalElapsedSec ?? 0,
+        inputChars: snap?.inputChars ?? 0,
+        receivedChars: snap?.receivedChars ?? 0,
+        thinkingChars: snap?.thinkingChars ?? 0,
+        firstTokenMs: snap?.firstTokenMs ?? null,
+      }
+    })
+  }
   const inCampMap = computed(() => campMaps.isInCampMap(state.value))
   const campLogEntries = computed(() => {
     const s = state.value
@@ -1012,15 +1259,29 @@ export const useGame = defineStore('game', () => {
     return !!r?.combat
   }
 
-  /** 全局大世界即時時鐘暫停旗標（空白鍵／時鐘旁按鈕切換；暫停後時鐘與所有角色／NPC／怪物皆凍結不動） */
-  const worldPaused = ref(false)
+  /** 全局大世界即時時鐘暫停旗標（空白鍵／時鐘旁按鈕切換，或展開「身邊的人」等互動面板時自動加鎖；暫停後時鐘與所有角色／NPC／怪物皆凍結不動） */
+  const manualWorldPaused = ref(false)
+  const worldPauseLocks = ref<string[]>([])
+  const worldPaused = computed(() => manualWorldPaused.value || worldPauseLocks.value.length > 0)
   function setWorldPaused(paused: boolean) {
-    worldPaused.value = paused
+    manualWorldPaused.value = paused
     if (paused) stopWalk()
+    else if (worldPauseLocks.value.length) worldPauseLocks.value = []
   }
   function toggleWorldPause(): boolean {
     setWorldPaused(!worldPaused.value)
     return worldPaused.value
+  }
+  function acquireWorldPause(token: string) {
+    if (!worldPauseLocks.value.includes(token)) {
+      worldPauseLocks.value = [...worldPauseLocks.value, token]
+    }
+    stopWalk()
+  }
+  function releaseWorldPause(token: string) {
+    if (worldPauseLocks.value.includes(token)) {
+      worldPauseLocks.value = worldPauseLocks.value.filter((t) => t !== token)
+    }
   }
 
   /** 地圖選中／對話中的 NPC（選中後 NPC 停步面向主角，頭頂顯示名字＋「對話」氣泡；點擊氣泡展開頂部魔獸3鐵鏈垂降行動框） */
@@ -1546,7 +1807,17 @@ export const useGame = defineStore('game', () => {
     dropJudge()
     clearUndo()
     stopWalk()
-    worldPaused.value = false
+    manualWorldPaused.value = false
+    worldPauseLocks.value = []
+    campDramaSeq++
+    campDramaAbortCtrl?.abort()
+    campChatAbortCtrl?.abort()
+    campDramaAbortCtrl = null
+    campChatAbortCtrl = null
+    stopCampApiWatch(true)
+    campApiAlert.value = null
+    campDramaBg.value = null
+    campTheatre.value = null
     focusedNpcId.value = null
     dialogueNpcId.value = null
     state.value = newGame({ name, race, classId, ...(bonus ? { bonus } : {}), ...profile })
@@ -2303,9 +2574,11 @@ export const useGame = defineStore('game', () => {
       return report
     },
     campTheatre,
+    campDramaBg,
+    campApiAlert,
     inCampMap,
     campLogEntries,
-    /** 啟動《博德之門 3》風格長休全流程：轉圈預備進度條（同步雙段 AI 寫劇本與正文）→ Galgame 雙框演繹 → 長休專屬特殊地圖 */
+    /** 啟動非阻塞長休全流程：立刻秒進該地點專屬營地地圖讓玩家自由整備互動，同時在後台靜默醞釀 AI 夜話，就緒後彈出輕提醒隨時進入 Galgame 動畫 */
     startCampLongRest: async (preferredPlace?: rest.RestPlace) => {
       const s = state.value
       if (!s || s.combat) return
@@ -2345,42 +2618,73 @@ export const useGame = defineStore('game', () => {
       campEvents.syncCampLogMilestones(s)
       const plan = campEvents.planCampNight(s)
       playCampNightStart()
-      campTheatre.value = { phase: 'prep', place, plan }
 
-      const settings = useSettings()
-      const scriptSrc = settings.sourceFor('judge')
-      const proseSrc = settings.sourceFor('narration')
-      const minPrepWait = new Promise((r) => window.setTimeout(r, 1550))
-      const dramaPromise = campNightAi.generateCampNightDrama({
-        state: toRaw(s),
-        place,
-        plan,
-        language: settings.language,
-        scriptAi: {
-          ready: settings.campNightAi && settings.ready('judge'),
-          provider: scriptSrc.provider,
-          config: scriptSrc.config,
-          onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('judge', scriptSrc)),
-        },
-        proseAi: {
-          ready: settings.campNightAi && settings.ready('narration'),
-          provider: proseSrc.provider,
-          config: proseSrc.config,
-          onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('narration', proseSrc)),
-        },
-      })
-      const [drama] = await Promise.all([dramaPromise, minPrepWait])
-      if (drama.source === 'rules' && drama.aiErrors?.length) {
-        error.value = `長休營地 AI 暫時失敗，已切換規則劇本：${drama.aiErrors[drama.aiErrors.length - 1]}`
+      // 不再鎖死全屏進度條：立刻秒進該地點專屬營地地圖，讓玩家可邊逛、邊煮夜宵／磨刀／擲骰／找隊友聊天！
+      campMaps.enterCampMap(s, place, [])
+      campTheatre.value = null
+      campApiAlert.value = null
+      save()
+      flash('已進入長休營地——可自由與隊友交流或進行營地整備；今夜夜話正在後台醞釀，就緒後會提醒你！', 5000)
+
+      launchCampDramaBackground(s, place, plan)
+    },
+    /** 玩家在長休／對話慢回應彈窗點「繼續等待」或「知道了」：暫時關閉彈窗，若仍在等待中則延後 30 秒再檢視 */
+    dismissCampApiAlert: () => {
+      if (campApiAlert.value?.kind === 'slow' && campWatchLastScope) {
+        campWatchNextSlowAtMs = (campApiAlert.value.elapsedSec + 30) * 1000
       }
-      if (campTheatre.value?.phase === 'prep') {
-        campTheatre.value = {
-          phase: 'drama',
-          place,
-          plan,
-          drama,
-        }
+      campApiAlert.value = null
+    },
+    /** 玩家在慢回應彈窗選擇「中斷並改用規則」：立即 abort 卡住的 API 請求，無縫切規則劇本或規則回應 */
+    abortCampApiToRules: () => {
+      const scope = campApiAlert.value?.scope ?? campWatchLastScope
+      stopCampApiWatch(true)
+      campApiAlert.value = null
+      if (scope === 'drama') {
+        campDramaAbortCtrl?.abort()
+      } else {
+        campChatAbortCtrl?.abort()
       }
+    },
+    /** 在長休營地重新發送一次 AI 夜話生成請求（適合中轉站偶發丟包或逾時後重試） */
+    retryCampDramaAi: () => {
+      const s = state.value
+      const bg = campDramaBg.value
+      if (!s || !campMaps.isInCampMap(s)) return
+      const place = bg?.place ?? s.campSession?.place ?? 'inn'
+      const plan = bg?.plan ?? campEvents.planCampNight(s)
+      campApiAlert.value = null
+      launchCampDramaBackground(s, place, plan)
+      flash('已重新向 AI 發送今夜營地夜話請求…', 3000)
+    },
+    /** 玩家在營地收到夜話就緒提醒（或點擊角落徽章）時，隨時打開 Galgame 夜話動畫 */
+    openReadyCampDrama: () => {
+      const bg = campDramaBg.value
+      if (!bg || !bg.drama || (bg.status !== 'ready' && bg.status !== 'played')) return
+      bg.notifyOpen = false
+      campTheatre.value = {
+        phase: 'drama',
+        place: bg.place,
+        plan: bg.plan,
+        drama: bg.drama,
+      }
+    },
+    /** 暫時收起夜話就緒提醒彈窗（保留角落發光徽章，玩家隨時可點進去看） */
+    dismissCampDramaNotify: () => {
+      if (campDramaBg.value) campDramaBg.value.notifyOpen = false
+    },
+    /** 在長休營地執行一項純本地即時活動（煮夜宵／磨刀保養／燈下冥想／爐火擲骰局／排班守夜） */
+    runCampActivity: (kind: campActivities.CampActivityKind, opts?: { targetMemberId?: string | null; useIngredient?: boolean }) => {
+      const s = state.value
+      if (!s) return null
+      const res = campActivities.performCampActivity(s, kind, opts)
+      if (!res.ok) {
+        if (res.error) flash(res.error, 3500)
+        return res
+      }
+      save()
+      flash(res.summary, 4200)
+      return res
     },
     /** 玩家在長休 Galgame 關係轉折節點自由打字回應：裁判判定意圖 → 正文潤飾 → 程式碼精確落盤關係 */
     submitCampReply: async (playerText: string) => {
@@ -2390,26 +2694,61 @@ export const useGame = defineStore('game', () => {
       const settings = useSettings()
       const judgeSrc = settings.sourceFor('judge')
       const proseSrc = settings.sourceFor('narration')
-      const evalRes = await campNightAi.evaluateCampPlayerReply({
-        state: toRaw(s),
-        drama: cur.drama,
-        playerText,
-        language: settings.language,
-        judgeAi: {
-          ready: settings.campNightAi && settings.ready('judge'),
-          provider: judgeSrc.provider,
-          config: judgeSrc.config,
-          onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('judge', judgeSrc)),
-        },
-        proseAi: {
-          ready: settings.campNightAi && settings.ready('narration'),
-          provider: proseSrc.provider,
-          config: proseSrc.config,
-          onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('narration', proseSrc)),
-        },
-      })
-      if (evalRes.source === 'rules' && evalRes.aiErrors?.length) {
-        error.value = `長休回覆 AI 暫時失敗，已切換規則收尾：${evalRes.aiErrors[evalRes.aiErrors.length - 1]}`
+      const judgeReady = settings.campNightAi && settings.ready('judge')
+      const proseReady = settings.campNightAi && settings.ready('narration')
+      campChatAbortCtrl?.abort()
+      campChatAbortCtrl = new AbortController()
+      const myCtrl = campChatAbortCtrl
+      const watch = (judgeReady || proseReady)
+        ? startCampApiWatch('reply', 18_000, {
+            stageLabel: '階段 1/2：回覆意圖裁判',
+            provider: judgeReady ? judgeSrc.provider : proseSrc.provider,
+            model: (judgeReady ? judgeSrc.config.model : proseSrc.config.model) || '未指定模型',
+          })
+        : null
+      let evalRes: campNightAi.CampReplyEvaluation
+      try {
+        evalRes = await campNightAi.evaluateCampPlayerReply({
+          state: toRaw(s),
+          drama: cur.drama,
+          playerText,
+          language: settings.language,
+          signal: myCtrl.signal,
+          monitor: watch ? { stageTimeoutMs: 65_000, onProgress: watch.onProgress } : undefined,
+          judgeAi: {
+            ready: judgeReady,
+            provider: judgeSrc.provider,
+            config: judgeSrc.config,
+            onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('judge', judgeSrc)),
+          },
+          proseAi: {
+            ready: proseReady,
+            provider: proseSrc.provider,
+            config: proseSrc.config,
+            onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('narration', proseSrc)),
+          },
+        })
+      } finally {
+        stopCampApiWatch(true)
+      }
+      if (evalRes.source === 'rules' && evalRes.aiErrors?.length && !myCtrl.signal.aborted) {
+        const lastErr = evalRes.aiErrors[evalRes.aiErrors.length - 1]!
+        error.value = `長休回覆 AI 暫時失敗，已切換規則收尾：${lastErr}`
+        const snap = watch?.getLatest()
+        campApiAlert.value = {
+          kind: 'error',
+          scope: 'reply',
+          title: '營地回覆 API 異常（已切換規則回應）',
+          message: `${lastErr}。已自動由本地規則引擎接手並完成角色回應，不影響進度。`,
+          stageLabel: snap?.stageLabel || '營地回覆演繹',
+          provider: String(snap?.provider || proseSrc.provider),
+          model: snap?.model || proseSrc.config.model || '未指定模型',
+          elapsedSec: snap?.totalElapsedSec ?? 0,
+          inputChars: snap?.inputChars ?? 0,
+          receivedChars: snap?.receivedChars ?? 0,
+          thinkingChars: snap?.thinkingChars ?? 0,
+          firstTokenMs: snap?.firstTokenMs ?? null,
+        }
       }
 
       let outcome: campEvents.CampRelationOutcome | null = null
@@ -2449,20 +2788,54 @@ export const useGame = defineStore('game', () => {
       const settings = useSettings()
       const chatFeature = settings.ready('narration') ? 'narration' : 'judge'
       const proseSrc = settings.sourceFor(chatFeature)
-      const res = await campNightAi.continueCampFreeChat({
-        state: toRaw(s),
-        drama: cur.drama,
-        playerText,
-        language: settings.language,
-        proseAi: {
-          ready: settings.campNightAi && settings.ready(chatFeature),
-          provider: proseSrc.provider,
-          config: proseSrc.config,
-          onUsage: (u) => addUsage(OTHER_USAGE, u, originOf(chatFeature, proseSrc)),
-        },
-      })
-      if (res.source === 'rules' && res.aiErrors?.length) {
-        error.value = `長休續聊 AI 暫時失敗，已切換規則回應：${res.aiErrors[res.aiErrors.length - 1]}`
+      const chatReady = settings.campNightAi && settings.ready(chatFeature)
+      campChatAbortCtrl?.abort()
+      campChatAbortCtrl = new AbortController()
+      const myCtrl = campChatAbortCtrl
+      const watch = chatReady
+        ? startCampApiWatch('chat', 18_000, {
+            stageLabel: '營地自由對話續寫',
+            provider: proseSrc.provider,
+            model: proseSrc.config.model || '未指定模型',
+          })
+        : null
+      let res: { beats: campNightAi.CampBeat[]; source: 'ai' | 'rules'; aiErrors?: string[] }
+      try {
+        res = await campNightAi.continueCampFreeChat({
+          state: toRaw(s),
+          drama: cur.drama,
+          playerText,
+          language: settings.language,
+          signal: myCtrl.signal,
+          monitor: watch ? { stageTimeoutMs: 65_000, onProgress: watch.onProgress } : undefined,
+          proseAi: {
+            ready: chatReady,
+            provider: proseSrc.provider,
+            config: proseSrc.config,
+            onUsage: (u) => addUsage(OTHER_USAGE, u, originOf(chatFeature, proseSrc)),
+          },
+        })
+      } finally {
+        stopCampApiWatch(true)
+      }
+      if (res.source === 'rules' && res.aiErrors?.length && !myCtrl.signal.aborted) {
+        const lastErr = res.aiErrors[res.aiErrors.length - 1]!
+        error.value = `長休續聊 AI 暫時失敗，已切換規則回應：${lastErr}`
+        const snap = watch?.getLatest()
+        campApiAlert.value = {
+          kind: 'error',
+          scope: 'chat',
+          title: '營地對話 API 異常（已切換規則回應）',
+          message: `${lastErr}。已自動切回規則回應，你可以繼續對話或稍後檢查 API 設定。`,
+          stageLabel: snap?.stageLabel || '營地自由對話續寫',
+          provider: String(snap?.provider || proseSrc.provider),
+          model: snap?.model || proseSrc.config.model || '未指定模型',
+          elapsedSec: snap?.totalElapsedSec ?? 0,
+          inputChars: snap?.inputChars ?? 0,
+          receivedChars: snap?.receivedChars ?? 0,
+          thinkingChars: snap?.thinkingChars ?? 0,
+          firstTokenMs: snap?.firstTokenMs ?? null,
+        }
       }
       // 玩家主動展開後續自由互動時，收起先前結算橫幅讓畫面更清爽
       cur.outcomeBanner = undefined
@@ -2473,7 +2846,7 @@ export const useGame = defineStore('game', () => {
       }
       save()
     },
-    /** 結束長休 Galgame 正文演繹，正式進入該地點專屬長休特殊地圖與隊友自由互動聊天 */
+    /** 結束長休 Galgame 正文演繹，返回長休營地地圖繼續自由整備或直接入睡 */
     enterCampAfterDrama: () => {
       const s = state.value
       const cur = campTheatre.value
@@ -2486,24 +2859,47 @@ export const useGame = defineStore('game', () => {
       for (const l of cur.plan?.linked ?? []) playedIds.push(l.id)
       campEvents.markCampEventsConsumed(s, playedIds)
       campMaps.enterCampMap(s, cur.place, playedIds)
+      if (campDramaBg.value) {
+        campDramaBg.value = { ...campDramaBg.value, status: 'played', notifyOpen: false }
+      }
       campTheatre.value = null
       save()
-      flash('已進入長休營地——可自由走近隊友聊天，隨時點擊正中「安然入睡」迎接新的一天！', 5000)
+      flash('已返回長休營地——可繼續與隊友聊天或進行營地整備，隨時點擊「入睡」迎接新的一天！', 4500)
     },
-    /** 在長休營地選擇入睡：播放入眠＋黎明音效與黑金漸變過場，結算真正長休恢復並回到原地圖迎接新的一天 */
+    /** 在長休營地選擇入睡：播放入眠＋黎明音效與黑金漸變過場，結算真正長休恢復、守夜減襲與次日營地增益並回到原地圖 */
     finishCampAndSleep: async () => {
       const s = state.value
       if (!s) return
       const place: rest.RestPlace = s.campSession?.place ?? 'inn'
+      const pendingBuffs = [...(s.campSession?.pendingBuffs ?? [])]
+      const watchMember = s.campSession?.watchMemberId
+        ? s.party.find((m) => m.id === s.campSession?.watchMemberId)
+        : undefined
+      const watchReduction = campActivities.computeWatchAmbushReduction(watchMember)
+
+      // 玩家決定直接入睡：作廢任何仍在背景跑的舊夜話請求，避免睡醒後彈出
+      campDramaSeq++
+      campDramaAbortCtrl?.abort()
+      campChatAbortCtrl?.abort()
+      campDramaAbortCtrl = null
+      campChatAbortCtrl = null
+      stopCampApiWatch(true)
+      campApiAlert.value = null
+      campDramaBg.value = null
+
       playCampSleepTransition()
       const nextDayEstimate = place === 'inn' || place === 'home' ? s.time.day + (s.time.hour >= 8 ? 1 : 0) : s.time.day
       campTheatre.value = { phase: 'sleep', place, sleepDay: nextDayEstimate }
 
+      let appliedBuffs: string[] = []
       // 在黑幕中段完成座標還原與真正長休數值恢復
       await new Promise((r) => window.setTimeout(r, 900))
       if (state.value) {
         campMaps.exitCampMap(state.value)
-        const report = run((st) => (place === 'camp' ? rest.campRest(st) : rest.longRest(st, place)), { narrate: false })
+        const report = run(
+          (st) => (place === 'camp' ? rest.campRest(st, { watchReduction }) : rest.longRest(st, place)),
+          { narrate: false },
+        )
         if (campTheatre.value && state.value) {
           campTheatre.value.sleepDay = state.value.time.day
         }
@@ -2512,11 +2908,16 @@ export const useGame = defineStore('game', () => {
           campTheatre.value = null
           return
         }
+        if (state.value && pendingBuffs.length) {
+          appliedBuffs = campActivities.applyCampMorningBuffs(state.value, pendingBuffs)
+          save()
+        }
       }
       await new Promise((r) => window.setTimeout(r, 1250))
       campTheatre.value = null
       if (state.value) {
-        flash(`第 ${state.value.time.day} 天黎明——全隊已完成長休，生命、體力與法術環已全面恢復！`, 4500)
+        const buffNote = appliedBuffs.length ? ` 昨夜營地整備生效：${appliedBuffs.join('、')}！` : ''
+        flash(`第 ${state.value.time.day} 天黎明——全隊已完成長休，生命、體力與法術環已全面恢復！${buffNote}`, 5200)
       }
     },
     /** 白天或在長休營地裡，玩家向好感 ≥ 80 的隊內 NPC 主動告白成為情侶 */
@@ -2625,7 +3026,7 @@ export const useGame = defineStore('game', () => {
       return move(dx, dy)
     },
     walkTo, stopWalk, walkTarget, syncFreeCell, engageLiveMonster, canFreeMove,
-    worldPaused, setWorldPaused, toggleWorldPause, tickRealtimeClock,
+    worldPaused, setWorldPaused, toggleWorldPause, acquireWorldPause, releaseWorldPause, tickRealtimeClock,
     focusedNpcId, dialogueNpcId, npcMapCommand, panCameraToNpc, walkSmoothToNpc, placeMapCommand, activeAutoRoute, panCameraToSpot, walkSmoothToBuilding, cancelAutoRoute, focusNpc, openNpcDialogue, closeNpcDialogue, pinNpcPosition,
     // NPC 自己的日子：關注、手動請 AI 寫近況
     setFollowed: (id: string, on: boolean) => run((s) => npcLife.setFollowed(s, id, on)),

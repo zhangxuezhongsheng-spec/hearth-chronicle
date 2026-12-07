@@ -152,25 +152,27 @@ onMounted(() => toBottom(true))
 </template>
 
 <style scoped>
-.log { display: flex; flex-direction: column; padding-bottom: 6px; }
+.log { display: flex; flex-direction: column; padding-bottom: 6px; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-x: hidden; }
 .usage summary { color: var(--muted); }
-.log-head { gap: 10px 14px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.log-head { gap: 10px 14px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; min-width: 0; max-width: 100%; }
 .log-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
 .log-head h2 :deep(.game-icon) { color: var(--accent); }
 .ai-missing { gap: 8px; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--gold-lo, var(--border)); border-radius: 4px; background: #3a2a1033; color: var(--accent); flex-wrap: wrap; }
-.ai-missing span { flex: 1; min-width: 12em; color: var(--text); }
+.ai-missing span { flex: 1; min-width: 0; color: var(--text); }
 .undo { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .redo { gap: 8px; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--gold-lo, var(--border)); border-radius: 4px; background: #3a2a1033; flex-wrap: wrap; }
-.redo > span { flex: 1; min-width: 12em; }
+.redo > span { flex: 1; min-width: 0; }
 .log-head label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
 .log-head label.kind-toggle.dim { opacity: 0.65; }
-.usage { margin: 6px 0 0; }
+.usage { margin: 6px 0 0; min-width: 0; max-width: 100%; }
 .usage summary { cursor: pointer; }
 .usage .detail { margin: 2px 0 0 18px; }
 .sources { margin: 2px 0 0; padding-left: 36px; }
-.spacer { flex: 1; }
+.spacer { flex: 1; min-width: 0; }
 .feed {
   overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
   height: calc(100vh - 300px);
   min-height: 420px;
   padding: 10px 4px 0 0;
@@ -182,14 +184,14 @@ onMounted(() => toBottom(true))
 .archived { display: grid; gap: 2px; padding: 6px 8px; margin-bottom: 6px; border-left: 2px solid var(--border); }
 .archived .story { white-space: pre-wrap; margin: 4px 0 0; }
 .empty { text-align: center; margin-top: 40px; }
-/* 手機：標題、AI 開關、隱藏交易排成一排 */
+/* 手機：頂欄自動折行排版，避免多開關撐出螢幕寬度造成整頁偏左裁切 */
 @media (max-width: 720px) {
-  .log-head { gap: 8px; flex-wrap: nowrap; padding-bottom: 6px; }
+  .log-head { gap: 5px 8px; flex-wrap: wrap; align-items: center; padding-bottom: 6px; }
   .log-head h2 { font-size: var(--fs-md); white-space: nowrap; }
-  .log-head label { white-space: nowrap; }
-  /* 有「回退」時擠一點，不要超出畫面 */
-  .log-head:has(.undo) { gap: 4px; }
-  .undo { padding: 2px 4px; }
+  .log-head label { white-space: nowrap; font-size: var(--fs-xs); }
+  .log-head .spacer { flex: 1 0 0; }
+  .log-head:has(.undo) { gap: 4px 8px; }
+  .undo { padding: 2px 6px; }
   .long { display: none; }
 }
 @media (max-width: 900px) {

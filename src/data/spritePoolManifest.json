@@ -45,27 +45,50 @@
     "monk_m",
     "noble_f",
     "noble_m",
+    "npc_alexander",
+    "npc_alexei",
     "npc_amber",
+    "npc_anastasia",
+    "npc_anastasia_traveler",
     "npc_aurelia",
+    "npc_aya",
+    "npc_bertho_bath",
     "npc_borin",
     "npc_brunhild",
     "npc_brynn",
+    "npc_eleanor_dawn",
     "npc_gero",
     "npc_greta_silverscale",
     "npc_gwendolyn",
+    "npc_hildegard",
+    "npc_isabella_rowan",
     "npc_isadora",
     "npc_kai",
     "npc_kaspar_nord",
     "npc_leia",
+    "npc_lena",
+    "npc_lilian",
+    "npc_lina",
+    "npc_lorenzo_valois",
     "npc_lulu",
+    "npc_marcus_fenn",
+    "npc_mentor_abstinence",
+    "npc_mimi",
     "npc_mira",
     "npc_noir",
+    "npc_old_hannah",
     "npc_oswin_bridge",
     "npc_pom",
+    "npc_pope_gregory",
     "npc_rein",
     "npc_rune",
+    "npc_sean_minstrel",
+    "npc_selene",
     "npc_sister_agathe",
     "npc_stella",
+    "npc_tobias_green",
+    "npc_valentin_clay",
+    "npc_valerie",
     "paladin_f",
     "paladin_m",
     "priest_f",
@@ -84,6 +107,14 @@
     "xianshi_m"
   ],
   "extras": {
+    "npc_alexander": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_alexei": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
     "npc_amber": [
       "attack_flurry_left",
       "attack_flurry_right",
@@ -99,7 +130,19 @@
       "skill_stealth_left",
       "skill_stealth_right"
     ],
+    "npc_anastasia": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_anastasia_traveler": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
     "npc_aurelia": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_aya": [
       "skill_cast_left",
       "skill_cast_right"
     ],
@@ -115,11 +158,23 @@
       "skill_cast_left",
       "skill_cast_right"
     ],
+    "npc_eleanor_dawn": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
     "npc_gero": [
       "skill_cast_left",
       "skill_cast_right"
     ],
     "npc_gwendolyn": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_hildegard": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_isabella_rowan": [
       "skill_cast_left",
       "skill_cast_right"
     ],
@@ -135,7 +190,27 @@
       "skill_cast_left",
       "skill_cast_right"
     ],
+    "npc_lilian": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_lina": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_lorenzo_valois": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
     "npc_lulu": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_marcus_fenn": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_mentor_abstinence": [
       "skill_cast_left",
       "skill_cast_right"
     ],
@@ -155,11 +230,35 @@
       "skill_cast_left",
       "skill_cast_right"
     ],
+    "npc_pope_gregory": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
     "npc_rein": [
       "skill_cast_left",
       "skill_cast_right"
     ],
+    "npc_sean_minstrel": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_selene": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
     "npc_stella": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_tobias_green": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_valentin_clay": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_valerie": [
       "skill_cast_left",
       "skill_cast_right"
     ]

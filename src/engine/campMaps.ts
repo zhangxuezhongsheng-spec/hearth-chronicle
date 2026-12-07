@@ -241,24 +241,35 @@ export function buildCampArea(state: GameState, place: RestPlace): Area {
 /** 進入長休專屬特殊地圖（記錄原地點與原座標，結束長休時精確還原） */
 export function enterCampMap(state: GameState, place: RestPlace, playedEventIds: string[] = []): Area {
   const tpl = campTemplateFor(place)
-  const returnLocation = state.campSession?.returnLocation ?? state.location
-  const returnPosition = state.campSession?.returnPosition ?? (
+  const prev = state.campSession
+  const alreadyInSameCamp = !!prev && isCampAreaKey(state.position?.area) && prev.campAreaKey === tpl.key
+  const returnLocation = prev?.returnLocation ?? state.location
+  const returnPosition = prev?.returnPosition ?? (
     state.position
       ? { area: state.position.area, x: state.position.x, y: state.position.y }
       : { area: `${state.location}/gate`, x: 1, y: 1 }
   )
-  const area = buildCampArea(state, place)
+  const area = alreadyInSameCamp && state.areas?.[tpl.key] ? state.areas[tpl.key]! : buildCampArea(state, place)
   storeArea(state, area)
+  const mergedPlayed = [...new Set([...(prev?.playedEventIds ?? []), ...playedEventIds])]
   state.campSession = {
     place,
     campAreaKey: area.key,
     returnLocation,
     returnPosition,
-    enteredDay: state.time.day,
-    playedEventIds,
-    talkedNpcs: state.campSession?.talkedNpcs ?? [],
+    enteredDay: prev?.enteredDay ?? state.time.day,
+    playedEventIds: mergedPlayed,
+    talkedNpcs: prev?.talkedNpcs ?? [],
+    actionsLeft: prev?.actionsLeft ?? 2,
+    doneActions: prev?.doneActions ?? [],
+    pendingBuffs: prev?.pendingBuffs ?? [],
+    watchMemberId: prev?.watchMemberId,
+    diceGamesPlayed: prev?.diceGamesPlayed ?? 0,
+    activityLog: prev?.activityLog ?? [],
   }
-  state.position = { area: area.key, x: tpl.entry.x, y: tpl.entry.y }
+  if (!alreadyInSameCamp) {
+    state.position = { area: area.key, x: tpl.entry.x, y: tpl.entry.y }
+  }
   return area
 }
 

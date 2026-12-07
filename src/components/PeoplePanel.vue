@@ -283,7 +283,7 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
         <li v-for="p in g.items" :key="p.rec.id" :class="{ open: open === p.rec.id, far: p.dist > TALK_RANGE }">
           <div :ref="(el) => lineRef(p.rec.id, el)" class="row line" @click="open = open === p.rec.id ? null : p.rec.id">
             <Avatar :id="p.rec.id" :size="28" />
-            <img class="mini-sprite" :src="npcCharSpriteUrl(p.rec, { staff: p.staff }, 'idle_down')" :alt="classifyNpcSprite(p.rec, { staff: p.staff }).label" :title="classifyNpcSprite(p.rec, { staff: p.staff }).label" />
+            <img class="mini-sprite" :src="npcCharSpriteUrl(p.rec, { staff: p.staff, outfitContext: { state: game.state, area: game.area } }, 'idle_down')" :alt="classifyNpcSprite(p.rec, { staff: p.staff }).label" :title="classifyNpcSprite(p.rec, { staff: p.staff }).label" />
             <NameTag :id="p.rec.id" />
             <span class="tag small sprite-tag">{{ classifyNpcSprite(p.rec, { staff: p.staff }).label }}</span>
             <span class="small muted">{{ npcTitle(p.rec) }}</span>

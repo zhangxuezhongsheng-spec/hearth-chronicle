@@ -152,6 +152,7 @@ function emotePoseFor(c: Combatant, sid: string): HeroPose | string {
 
 function miniAvatar(c: Combatant): string | null {
   const st = game.state
+  const outfitContext = { state: st, area: game.area }
   if (c.side === 'party') {
     if (c.id === 'pc') {
       const pc = st?.pc
@@ -160,15 +161,15 @@ function miniAvatar(c: Combatant): string | null {
     }
     const m = st?.party.find((x) => x.id === c.id)
     if (m) {
-      const sid = resolveCharSpriteId({ id: c.npcId ?? m.id, role: 'party', classId: m.class, gender: m.gender, tags: m.tags })
+      const sid = resolveCharSpriteId({ id: c.npcId ?? m.id, role: 'party', classId: m.class, gender: m.gender, tags: m.tags, outfitContext })
       return charSpriteUrl(sid, emotePoseFor(c, sid))
     }
     const npc = c.npcId ? st?.npcs?.[c.npcId] : undefined
     if (npc) {
-      const sid = classifyNpcSprite(npc).spriteId
+      const sid = classifyNpcSprite(npc, { outfitContext }).spriteId
       return charSpriteUrl(sid, emotePoseFor(c, sid))
     }
-    const sid = resolveCharSpriteId({ id: c.npcId ?? c.id, role: 'party', classId: 'fighter', gender: 'male' })
+    const sid = resolveCharSpriteId({ id: c.npcId ?? c.id, role: 'party', classId: 'fighter', gender: 'male', outfitContext })
     return charSpriteUrl(sid, emotePoseFor(c, sid))
   }
   if (c.defId && enemies[c.defId]) {
@@ -178,7 +179,7 @@ function miniAvatar(c: Combatant): string | null {
   }
   const npc = c.npcId ? st?.npcs?.[c.npcId] : undefined
   if (npc) {
-    const sid = classifyNpcSprite(npc).spriteId
+    const sid = classifyNpcSprite(npc, { outfitContext }).spriteId
     return charSpriteUrl(sid, emotePoseFor(c, sid))
   }
   return null

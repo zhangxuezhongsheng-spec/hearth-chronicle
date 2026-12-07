@@ -6,6 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
+import CampApiWatchModal from './CampApiWatchModal.vue'
 import { CAMP_PREP_LINES, campBgFor, normalizeGalgameFrames } from '@/engine/campNightAi'
 import { CAMP_EVENT_LABEL, isLover, isSpouse } from '@/engine/campEvents'
 import {
@@ -343,7 +344,7 @@ function enterCampSpace() {
                 class="gal-skip-btn"
                 @click="enterCampSpace"
               >
-                直接進入營地地圖 →
+                {{ game.inCampMap ? '返回營地繼續休整 →' : '直接進入營地地圖 →' }}
               </button>
             </div>
           </header>
@@ -532,7 +533,7 @@ function enterCampSpace() {
               </button>
               <button v-else type="button" class="ctrl-btn camp-enter" @click="enterCampSpace">
                 <GameIcon name="users" :size="15" />
-                <span>進入{{ bgInfo.placeName }}地圖（與隊友自由聊天）→</span>
+                <span>{{ game.inCampMap ? `返回${bgInfo.placeName}繼續休整 →` : `進入${bgInfo.placeName}地圖（與隊友自由聊天）→` }}</span>
               </button>
             </div>
           </footer>
@@ -554,6 +555,7 @@ function enterCampSpace() {
         </div>
       </div>
     </Transition>
+    <CampApiWatchModal />
   </Teleport>
 </template>
 

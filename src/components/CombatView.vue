@@ -73,6 +73,12 @@ const MobileCombat3DScene = defineAsyncComponent({
 function onMobileProjectionReady(proj: CombatProjection | null) {
   if (!outerProjection) tabletopProjection.value = proj
 }
+function onMobileWebglLost() {
+  if (!mobile3dMode.value) return
+  mobile3dMode.value = false
+  if (!outerProjection) tabletopProjection.value = null
+  game.flash('3D 畫面異常，已自動切換為平面戰場繼續戰鬥')
+}
 function zoomMobile3d(delta: number) {
   tabletopProjection.value?.zoom?.(delta)
 }
@@ -1591,6 +1597,7 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
             :combat-active="true"
             :mobile-combat="true"
             @projection-ready="onMobileProjectionReady"
+            @webgl-lost="onMobileWebglLost"
           />
           <div class="m-3d-cam-ctrls" @pointerdown.stop>
             <button type="button" class="m3d-cam-btn" title="放大戰場" aria-label="放大戰場" @click="zoomMobile3d(-0.14)">＋</button>
