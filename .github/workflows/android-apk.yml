@@ -1,0 +1,175 @@
+name: Build Offline Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version name (e.g. 0.5.1)'
+        required: false
+        default: '0.5.1'
+  release:
+    types: [published]
+  push:
+    branches: ['main']
+    paths:
+      - '.github/workflows/android-apk.yml'
+      - 'capacitor.config.json'
+      - 'android-assets/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            RAW="${{ github.event.inputs.version }}"
+          elif [ -n "${{ github.event.release.tag_name }}" ]; then
+            RAW="${{ github.event.release.tag_name }}"
+          else
+            RAW="0.5.1"
+          fi
+          VER="${RAW#v}"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $VER (tag: v$VER)"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install web dependencies
+        run: pnpm install --frozen-lockfile || pnpm install
+
+      - name: Build offline web bundle
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm run build-only
+
+      - name: Prepare isolated Capacitor Android project
+        shell: bash
+        run: |
+          set -e
+          rm -rf /tmp/cap-android
+          mkdir -p /tmp/cap-android/dist
+          cp -r dist/. /tmp/cap-android/dist/
+          # Remove dev-only test saves to trim ~22 MB from offline APK
+          rm -f /tmp/cap-android/dist/dev-*-save.json
+          cp capacitor.config.json /tmp/cap-android/
+
+          cd /tmp/cap-android
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0
+          npx cap add android
+
+          # Generate release signing keystore (or decode from repo secret if provided)
+          KEYSTORE="/tmp/cap-android/hearthfire-release.keystore"
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE"
+            STORE_PASS="${{ secrets.ANDROID_STORE_PASSWORD }}"
+            KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+            KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
+          else
+            STORE_PASS="hearthfire2026"
+            KEY_ALIAS="hearthfire"
+            KEY_PASS="hearthfire2026"
+            keytool -genkeypair -v -keystore "$KEYSTORE" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=Hearthfire Legends, OU=Game, O=Elondia, L=Dawnlight, S=Elondia, C=CN"
+          fi
+
+          # Patch AndroidManifest.xml and app/build.gradle
+          node "$GITHUB_WORKSPACE/android-assets/patch-android.mjs" \
+            /tmp/cap-android/android \
+            "${{ steps.ver.outputs.version }}" \
+            "$((100 + ${{ github.run_number }}))" \
+            "$KEYSTORE" \
+            "$STORE_PASS" \
+            "$KEY_ALIAS" \
+            "$KEY_PASS"
+
+          # Generate launcher icons for all mipmap densities
+          python3 -m pip install --quiet pillow
+          python3 - << 'PYEOF'
+          import os
+          from PIL import Image
+
+          src = os.path.join(os.environ['GITHUB_WORKSPACE'], 'android-assets', 'icon.png')
+          res_dir = '/tmp/cap-android/android/app/src/main/res'
+          img = Image.open(src).convert('RGBA')
+          sizes = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+          for folder, px in sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = img.resize((px, px), Image.Resampling.LANCZOS)
+              for fname in ('ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png'):
+                  resized.save(os.path.join(out_dir, fname), 'PNG')
+          print('Generated all mipmap launcher icons successfully')
+          PYEOF
+
+      - name: Build signed Release APK
+        shell: bash
+        run: |
+          set -e
+          cd /tmp/cap-android/android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          OUT_NAME="Hearthfire-Legends-v${{ steps.ver.outputs.version }}-Android.apk"
+          mkdir -p "$GITHUB_WORKSPACE/apk-out"
+          cp "$APK_SRC" "$GITHUB_WORKSPACE/apk-out/$OUT_NAME"
+          ls -lh "$GITHUB_WORKSPACE/apk-out/$OUT_NAME"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hearthfire-Legends-v${{ steps.ver.outputs.version }}-Android-APK
+          path: apk-out/*.apk
+          retention-days: 90
+
+      - name: Attach APK to GitHub Release (if release exists)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          APK_FILE="$GITHUB_WORKSPACE/apk-out/Hearthfire-Legends-v${{ steps.ver.outputs.version }}-Android.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG found, uploading APK..."
+            gh release upload "$TAG" "$APK_FILE" --clobber
+          else
+            echo "Release $TAG not created yet; APK is available in Actions Artifacts."
+          fi

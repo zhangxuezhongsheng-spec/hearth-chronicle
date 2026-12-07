@@ -51,3 +51,5 @@ previews/
 saves/
 .env
 .env.*
+android/
+apk-out/

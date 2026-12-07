@@ -1,0 +1,15 @@
+{
+  "appId": "com.hearthfire.legends",
+  "appName": "埃隆迪亚大陆",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "*"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#120d09"
+  }
+}

@@ -15,12 +15,17 @@
 - 在程序根目录双击 `埃隆迪亚大陆.exe` 或 `启动游戏.bat` 即可直接游玩，无需安装 Node.js 或配置环境。
 - 存档与设置保存在独立的 `player-data/` 目录中，更新程序不会丢失存档。
 
-### 3. 手机端局域网游玩
+### 3. 安卓离线完整版 APK（手机免梯子直装）
+
+- 前往 **[Releases](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/releases)**（或仓库 **[Actions → Build Offline Android APK](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/actions/workflows/android-apk.yml)** 产物区）下载 Hearthfire-Legends-v0.5.1-Android.apk 安装到安卓手机即可。
+- 全部立绘、图标、字体与 3D 素材均离线打包在 APK 内，**断网也能流畅游玩**，仅在开启 AI 剧情描写时联网请求模型接口；存档保存在手机本地。
+
+### 4. 手机端局域网游玩
 
 - 在程序根目录运行 `启动手机网页端.bat`（启动内置的 `mobile-web-server.mjs`，默认端口 `8473`）。
 - 手机连接同一 Wi-Fi，打开终端显示的局域网地址（如 `http://192.168.x.x:8473/`）即可在移动端竖屏畅玩，内置移动端适配布局、离线静态资源与高清 3D 战斗视角优化。
 
-### 4. 从源码本地运行 / 构建
+### 5. 从源码本地运行 / 构建
 
 需要 **Node.js 22.18+（或 24.12+）**、**Git** 与 **pnpm 11**（亦可使用 npm）：
 
