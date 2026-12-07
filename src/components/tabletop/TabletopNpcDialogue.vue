@@ -1,0 +1,1190 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { affinityStage } from '@/engine/character'
+import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
+import { actionRules, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
+import { cellAt, cellName, position } from '@/engine/grid'
+import { affinityTable, itemValue, type InteractionKind } from '@/engine/interactions'
+import { CURRENCY, formatMoney } from '@/engine/money'
+import { npcRecord, npcTitle } from '@/engine/npcs'
+import { isGuarded, isHostile, isUnhireable, TALK_RANGE, type PresentNpc } from '@/engine/population'
+import { npcActivity } from '@/engine/activities'
+import { inActiveSquad } from '@/engine/squads'
+import { jobName, staffInviteDc, staffInviteRefusal } from '@/engine/staff'
+import { cohabitDc, cohabitRefusal } from '@/engine/cohabit'
+import { isGuildClerk, shopPlace, shopTypeOfNpc } from '@/engine/trade'
+import { shopTitle } from '@/engine/shopNames'
+import { isBound, partyRoom } from '@/engine/party'
+import { canPlayerConfess, isLover } from '@/engine/campEvents'
+import { canMarry, isSpouse } from '@/engine/marriage'
+import { isInCampMap } from '@/engine/campMaps'
+import { npcPerksOf, perksOf } from '@/engine/perks'
+import type { NpcRecord } from '@/engine/types'
+import { parseUse, useGame } from '@/stores/game'
+import { useSettings } from '@/stores/settings'
+import { floatText } from '@/fx/fx'
+import { stateKey } from '@/fx/seen'
+import AbilityPicker from '@/components/AbilityPicker.vue'
+import AppDialog from '@/components/AppDialog.vue'
+import ShopDialog from '@/components/items/ShopDialog.vue'
+import NameTag from '@/components/NameTag.vue'
+import Avatar from '@/components/ui/Avatar.vue'
+import GameIcon from '@/components/ui/GameIcon.vue'
+import { classifyNpcSprite, npcCharSpriteUrl } from '@/components/ui/npcSprites'
+
+const game = useGame()
+const settings = useSettings()
+const s = computed(() => game.state!)
+
+const targetNpc = computed<PresentNpc | null>(() => {
+  const id = game.dialogueNpcId
+  if (!id || !game.state) return null
+  return game.here.find((p) => p.rec.id === id) ?? null
+})
+
+// 若目標離開區域，自動收起對話面板
+watch(() => [game.dialogueNpcId, targetNpc.value] as const, ([id, npc]) => {
+  if (id && !npc) game.closeNpcDialogue()
+})
+
+const busy = computed(() =>
+  !game.state
+  || !!s.value.pendingAction
+  || game.judging
+  || !!s.value.pendingMark
+  || !!s.value.pendingMasterEvent
+  || !!s.value.pendingDefeat,
+)
+
+const headEl = ref<HTMLElement | null>(null)
+const rel = (id: string) => s.value.relationships?.[id]
+
+// 親密度變動時在頭像姓名列旁飄出愛心／碎心提示
+watch(
+  () => {
+    const id = targetNpc.value?.rec.id
+    return [stateKey(game.state), id ?? '', id ? (rel(id)?.affinity ?? '') : ''] as const
+  },
+  ([key, id, now], old) => {
+    if (!old || old[0] !== key || !id || old[1] !== id || !old[2] || !now || old[2] === now) return
+    const d = Number(now) - Number(old[2])
+    floatText(headEl.value, d > 0 ? `♥+${d}` : `💔${d}`, { color: d > 0 ? '#ff8cc8' : '#a89a84' })
+  },
+)
+
+const doing = computed(() => (targetNpc.value ? npcActivity(s.value, targetNpc.value, game.area) : ''))
+const spriteInfo = computed(() => (targetNpc.value ? classifyNpcSprite(targetNpc.value.rec, { staff: targetNpc.value.staff }) : null))
+const spriteUrl = computed(() => (targetNpc.value ? npcCharSpriteUrl(targetNpc.value.rec, { staff: targetNpc.value.staff }, 'idle_down') : ''))
+const hostile = computed(() => (targetNpc.value ? isHostile(s.value, targetNpc.value.rec) : false))
+const captive = computed(() => (targetNpc.value ? !!s.value.captives?.npcs.includes(targetNpc.value.rec.id) : false))
+const tags = computed(() => (targetNpc.value?.rec.tags ?? []).map((t) => tagDef(t)).filter((t) => !!t))
+
+const GUARDED = '身邊戒備森嚴，找不到下手的機會'
+const guarded = (p: PresentNpc, kind: 'attack' | 'steal') => isGuarded(p.rec.id, kind)
+const squadOf = (id: string) => inActiveSquad(s.value, id)
+const squadOpt = (id: string) => squadOptions(s.value, id)
+
+function whereIs(p: PresentNpc): string {
+  const me = position(s.value)
+  const dx = p.x - me.x
+  const dy = p.y - me.y
+  const dir = `${dx < 0 ? '西' : dx > 0 ? '東' : ''}${dy < 0 ? '北' : dy > 0 ? '南' : ''}`
+  const cell = cellAt(game.area, p.x, p.y)
+  return `在${dir ? `${dir}方` : '這裡'}的${cell ? cellName(cell.kind) : '某處'}（${p.dist} 格）`
+}
+
+// ---- 互動表單 ----
+const text = reactive<Record<string, string>>({})
+const gift = reactive<Record<string, string>>({})
+const use = ref('')
+const gifts = computed(() => s.value.inventory.filter((i) => i.qty > 0))
+
+function interact(kind: InteractionKind | 'invite' | 'squad_join', p: PresentNpc) {
+  const id = p.rec.id
+  const u = parseUse(use.value)
+  void game.perform({
+    kind,
+    target: id,
+    text: text[id] ?? '',
+    ...(kind === 'gift' ? { item: gift[id] } : {}),
+    ...(u ? { use: u } : {}),
+  })
+  text[id] = ''
+  use.value = ''
+}
+
+function giftHint(rec: NpcRecord): string {
+  const item = gift[rec.id]
+  if (!item) return ''
+  const t = affinityTable(s.value, 'gift', rec, item)
+  return `價值 ${formatMoney(itemValue(s.value, item))}・成功親密度 +${t.success}`
+}
+
+function attack(p: PresentNpc) {
+  if (confirm(`偷襲${p.rec.name}？被人看到的話，這裡與${p.rec.name}常去的地方都會提高警戒、降低聲望。`)) {
+    interact('attack', p)
+  }
+}
+
+function toAction(p: PresentNpc) {
+  const max = actionRules.kinds.free.max_targets ?? 1
+  if (!game.actionTargets.includes(p.rec.id)) {
+    if (game.actionTargets.length >= max) game.flash(`主動行動最多 ${max} 個對象，先移掉一位`)
+    else game.actionTargets = [...game.actionTargets, p.rec.id]
+  }
+  document.querySelector('.action-bar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  document.querySelector<HTMLTextAreaElement>('.action-bar textarea.free')?.focus({ preventScroll: true })
+}
+
+// ---- 商店交易 ----
+const shopDialog = ref<{ type: ShopType; title: string } | null>(null)
+const shopLoading = ref(false)
+function npcShopType(rec: NpcRecord): ShopType | null {
+  return shopTypeOfNpc(rec)
+}
+async function openNpcShop(p: PresentNpc) {
+  const type = npcShopType(p.rec)
+  if (!type) return
+  game.shopState(type)
+  const title = shopTitle(shopPlace(s.value).id, type).name
+  shopDialog.value = { type, title: `${title}・${p.rec.name}` }
+  shopLoading.value = settings.designs('shop')
+  await game.flavorShop(type)
+  shopLoading.value = false
+}
+
+// ---- 雇用、家僕與同居 ----
+const candidates = computed(() => {
+  const today = s.value.taverns?.[s.value.location]
+  return today?.day === s.value.time.day ? today.candidates : []
+})
+const offers = reactive<Record<string, number>>({})
+const hiring = ref<string | null>(null)
+const partyFull = computed(() => partyRoom(s.value) < 1)
+
+// ---- 隊友關係徽章與好感 ≥ 80 玩家主動告白成為情侶 ----
+const partyMemberOfTarget = computed(() =>
+  targetNpc.value ? s.value.party.find((m) => m.id === targetNpc.value!.rec.id && !m.isPlayer) ?? null : null,
+)
+const isCampCompanion = computed(() => !!partyMemberOfTarget.value)
+const targetIsSpouse = computed(() => (targetNpc.value ? isSpouse(s.value, targetNpc.value.rec.id) : false))
+const targetIsLover = computed(() => (targetNpc.value ? isLover(s.value, targetNpc.value.rec.id) : false))
+const canConfessTarget = computed(() => (targetNpc.value ? canPlayerConfess(s.value, targetNpc.value.rec.id) : false))
+const marryCheck = computed(() => (targetNpc.value ? canMarry(s.value, targetNpc.value.rec.id) : { ok: false }))
+const canMarryTarget = computed(() => marryCheck.value.ok)
+const confessOpen = ref(false)
+const confessWords = ref('')
+const confessResult = ref('')
+const proposeOpen = ref(false)
+const proposeVow = ref('')
+const inCamp = computed(() => isInCampMap(s.value))
+
+watch(() => targetNpc.value?.rec.id, () => {
+  confessOpen.value = false
+  confessWords.value = ''
+  confessResult.value = ''
+  proposeOpen.value = false
+  proposeVow.value = ''
+})
+
+function submitPlayerConfess() {
+  if (!targetNpc.value || !canConfessTarget.value) return
+  const words = confessWords.value.trim()
+  if (!words) return
+  const res = game.confessToCompanion(targetNpc.value.rec.id, words)
+  if (res?.changed) {
+    confessOpen.value = false
+    confessWords.value = ''
+    confessResult.value = res.banner
+  }
+}
+
+function submitPlayerProposal() {
+  if (!targetNpc.value || !canMarryTarget.value) return
+  const vow = proposeVow.value.trim()
+  const name = targetNpc.value.rec.name
+  game.marryCompanion(targetNpc.value.rec.id, 'companion', vow || undefined)
+  proposeOpen.value = false
+  proposeVow.value = ''
+  confessResult.value = `💍 你與 ${name} 許下誓言，正式結為配偶！（獲得「新婚祝福」）`
+}
+const bound = computed(() => isBound(s.value))
+const hasHomeHere = computed(() => Object.values(s.value.homes ?? {}).some((h) => h.location === s.value.location && !h.master))
+const staffJob = reactive<Record<string, StaffJob>>({})
+
+watch(() => game.dialogueNpcId, () => {
+  hiring.value = null
+  use.value = ''
+})
+
+function inviteStaff(p: PresentNpc) {
+  void game.perform({ kind: 'staff_invite', target: `${p.rec.id}:${staffJob[p.rec.id] ?? 'maid'}`, text: text[p.rec.id] ?? '' })
+  text[p.rec.id] = ''
+}
+
+const canAskCohabit = (rec: NpcRecord) =>
+  hasHomeHere.value && !bound.value && !rec.cohabit && !rec.staff && (s.value.relationships?.[rec.id]?.affinity ?? 0) >= homeRules.cohabit.min_affinity
+
+function inviteCohabit(p: PresentNpc) {
+  void game.perform({ kind: 'cohabit_invite', target: p.rec.id, text: text[p.rec.id] ?? '' })
+  text[p.rec.id] = ''
+}
+
+const proposedToday = (id: string) => s.value.flags[`propose_no:${id}`] === s.value.time.day
+function proposeDcOf(id: string): number | null {
+  try {
+    return proposeDc(s.value, { kind: 'hire', npc: id })
+  } catch {
+    return null
+  }
+}
+async function propose(id: string) {
+  await game.perform({ kind: 'propose', target: `hire:${id}`, text: text[id] ?? '' })
+  text[id] = ''
+  hiring.value = null
+}
+
+function candidateOf(id: string) {
+  return candidates.value.find((c) => c.npc === id)
+}
+
+function startHire(id: string) {
+  if (!candidateOf(id)) game.tavernCandidates()
+  const c = candidateOf(id)
+  if (!c) return
+  offers[id] ??= askingFor(c)
+  hiring.value = hiring.value === id ? null : id
+}
+
+function hire(id: string) {
+  const c = candidateOf(id)
+  if (!c) return
+  const offer = Math.max(0, Math.floor(offers[id] ?? askingFor(c)))
+  const say = text[id] ?? ''
+  game.requireRoom(1, `雇用${npcRecord(s.value, id)?.name ?? ''}`, async () => {
+    await game.hire(id, offer, say)
+    hiring.value = null
+  })
+}
+
+function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
+  const o = squadOpt(p.rec.id)
+  const name = squadOf(p.rec.id)?.name ?? ''
+  if (kind === 'invite') game.requireRoom(o.invite.need, `整隊邀請${name}`, () => interact('invite', p))
+  else game.requireRoom(o.join.need, `跟著${name}同行`, () => interact('squad_join', p), true)
+}
+
+function closeDialogue() {
+  game.closeNpcDialogue(false)
+}
+
+function onEsc(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (shopDialog.value) return
+  if (game.dialogueNpcId) {
+    e.preventDefault()
+    closeDialogue()
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onEsc))
+onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
+</script>
+
+<template>
+  <Transition name="wc3-dlg-drop">
+    <section
+      v-if="targetNpc"
+      :key="targetNpc.rec.id"
+      class="wc3-npc-dialogue"
+      role="dialog"
+      :aria-label="`與 ${targetNpc.rec.name} 對話`"
+    >
+      <!-- 魔獸爭霸 3 同款左右雙重鍛鐵鏈，自螢幕頂部垂降並鎖扣在木框頂部 -->
+      <div class="dlg-chain left" aria-hidden="true">
+        <span class="dlg-chain-links" />
+        <span class="dlg-chain-shackle" />
+      </div>
+      <div class="dlg-chain right" aria-hidden="true">
+        <span class="dlg-chain-links" />
+        <span class="dlg-chain-shackle" />
+      </div>
+
+      <div class="dlg-plaque">
+        <!-- 深紅棕斜紋木質鎏金頂欄（與頂部 DM 三翼掛牌風格完全統一） -->
+        <header ref="headEl" class="dlg-head">
+          <div class="head-left">
+            <Avatar :id="targetNpc.rec.id" :size="28" />
+            <img
+              v-if="spriteUrl"
+              class="mini-sprite"
+              :src="spriteUrl"
+              :alt="spriteInfo?.label ?? targetNpc.rec.name"
+              :title="spriteInfo?.label"
+            />
+            <NameTag :id="targetNpc.rec.id" class="dlg-name" />
+            <span v-if="spriteInfo" class="head-chip role">{{ spriteInfo.label }}</span>
+            <span class="head-title">{{ npcTitle(targetNpc.rec) }}</span>
+            <span v-if="captive" class="head-chip bad">被制伏</span>
+            <span v-else-if="hostile" class="head-chip bad">敵對</span>
+            <span
+              v-if="squadOf(targetNpc.rec.id)"
+              class="head-chip squad"
+              :title="squadOf(targetNpc.rec.id)!.leader === targetNpc.rec.id ? '小隊隊長' : '小隊隊員'"
+            >
+              <GameIcon name="flag" :size="10" />{{ squadOf(targetNpc.rec.id)!.name }}<template v-if="squadOf(targetNpc.rec.id)!.leader === targetNpc.rec.id">・隊長</template>
+            </span>
+            <span v-for="t in tags" :key="t.name" class="head-chip tag" :title="t.ai_hint">{{ t.emoji }}{{ t.name }}</span>
+            <span
+              v-if="rel(targetNpc.rec.id)"
+              class="head-chip known"
+              :title="`親密度 ${rel(targetNpc.rec.id)!.affinity}`"
+            >
+              <GameIcon name="heart" :size="10" />{{ affinityStage(rel(targetNpc.rec.id)!.affinity) }}
+            </span>
+          </div>
+
+          <div class="head-right">
+            <span v-if="doing && !captive" class="head-doing" :title="doing">{{ doing }}</span>
+            <button
+              type="button"
+              class="dlg-close"
+              title="結束對話並收起（Esc）"
+              aria-label="結束對話"
+              @click="closeDialogue"
+            >✕</button>
+          </div>
+        </header>
+
+        <!-- 暖羊皮紙互動內頁（完整承載原人物卡資訊與所有互動功能） -->
+        <div class="dlg-paper">
+          <div class="npc-bio">
+            <div class="bio-meta">
+              <strong>{{ genderName(targetNpc.rec.gender) }}・{{ raceName(targetNpc.rec.race) }}<template v-if="targetNpc.rec.lineage">（{{ targetNpc.rec.lineage }}）</template>・{{ npcTitle(targetNpc.rec) }} Lv.{{ targetNpc.rec.level }}</strong>
+              <span v-if="rel(targetNpc.rec.id)?.toPlayer" class="bio-rel">｜與你：{{ rel(targetNpc.rec.id)!.toPlayer }}</span>
+            </div>
+            <p v-if="targetNpc.rec.appearance" class="bio-desc">{{ targetNpc.rec.appearance }}</p>
+            <p v-if="rel(targetNpc.rec.id)" class="bio-extra">
+              <span>{{ targetNpc.rec.personality }}</span>
+              <span v-if="perksOf({ perks: npcPerksOf(targetNpc.rec), race: targetNpc.rec.race }).length">
+                ・特質：{{ perksOf({ perks: npcPerksOf(targetNpc.rec), race: targetNpc.rec.race }).map((x) => (x.flaw ? `${x.name}（缺陷）` : x.name)).join('、') }}
+              </span>
+            </p>
+          </div>
+
+          <p v-if="captive" class="bio-note">
+            {{ targetNpc.rec.name }}被你制伏在地上，先在「戰後處置」決定怎麼處置（審問、劫財、放過、收為奴隸或處決）。
+          </p>
+          <div v-else-if="targetNpc.dist > TALK_RANGE" class="bio-note far-row">
+            <span>{{ whereIs(targetNpc) }}。走近一點（{{ TALK_RANGE }} 格內，可隔著吧台／櫃檯）即可直接互動。</span>
+            <button
+              type="button"
+              class="act-btn primary"
+              :disabled="busy"
+              @click="game.walkSmoothToNpc(targetNpc.rec.id)"
+            >
+              🚶 走過去對話
+            </button>
+          </div>
+
+          <template v-else-if="!hostile">
+            <p v-if="squadOf(targetNpc.rec.id) && squadOf(targetNpc.rec.id)!.leader !== targetNpc.rec.id" class="bio-note">
+              是{{ squadOf(targetNpc.rec.id)!.name }}的隊員，不單獨受雇；要找隊長整隊邀請，或請他們帶你同行。
+            </p>
+
+            <!-- 輸入框與能力搭配雙欄緊湊排布 -->
+            <div class="input-row">
+              <input
+                v-model="text[targetNpc.rec.id]"
+                type="text"
+                class="say-input"
+                placeholder="想說什麼、怎麼做（選填，會交給 AI 判定；按 Enter 直接聊天）"
+                @keydown.enter.prevent="!busy && interact('chat', targetNpc)"
+              />
+              <div class="ability-wrap">
+                <AbilityPicker v-model="use" />
+              </div>
+            </div>
+
+            <!-- 互動按鈕排 + 禮物排 -->
+            <div class="actions-bar">
+              <div class="acts-group">
+                <button
+                  v-if="isGuildClerk(targetNpc.rec)"
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  title="辦理冒險者階級查詢、晉升考核與公會業務"
+                  @click="game.guildDialog = 'desk'"
+                >
+                  <GameIcon name="trophy" :size="12" />公會櫃檯
+                </button>
+                <button
+                  v-if="isGuildClerk(targetNpc.rec)"
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy"
+                  title="查看與接取冒險者公會委託板上的任務"
+                  @click="game.guildDialog = 'board'"
+                >
+                  <GameIcon name="scroll" :size="12" />委託板
+                </button>
+                <button
+                  v-if="npcShopType(targetNpc.rec)"
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  :title="`直接向${targetNpc.rec.name}購買物品或賣出貨物`"
+                  @click="openNpcShop(targetNpc)"
+                >
+                  <GameIcon name="store" :size="12" />{{ npcShopType(targetNpc.rec) === 'tavern' ? '買酒食／交易' : '購買／交易' }}
+                </button>
+                <button
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  title="魅力檢定：聊得好會拉近關係，也可能聽到消息"
+                  @click="interact('chat', targetNpc)"
+                >
+                  <GameIcon name="message" :size="12" />聊天
+                </button>
+                <button
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy"
+                  title="把這個人加進主動行動的對象（第一位是主要對象），自由描述要做的事"
+                  @click="toAction(targetNpc)"
+                >
+                  <GameIcon name="d20" :size="12" />主動行動
+                </button>
+                <template v-if="squadOf(targetNpc.rec.id)?.leader === targetNpc.rec.id && !bound">
+                  <button
+                    type="button"
+                    class="act-btn"
+                    :disabled="busy || !!squadOpt(targetNpc.rec.id).invite.why"
+                    :title="squadOpt(targetNpc.rec.id).invite.why ?? `整隊 ${squadOpt(targetNpc.rec.id).size} 人入隊・魅力檢定，參考 DC ${squadOpt(targetNpc.rec.id).invite.dc}`"
+                    @click="squadAct('invite', targetNpc)"
+                  >
+                    <GameIcon name="feather" :size="12" />整隊邀請
+                  </button>
+                  <button
+                    type="button"
+                    class="act-btn"
+                    :disabled="busy || !!squadOpt(targetNpc.rec.id).join.why"
+                    :title="squadOpt(targetNpc.rec.id).join.why ?? `跟著他們的隊伍・魅力檢定，參考 DC ${squadOpt(targetNpc.rec.id).join.dc}`"
+                    @click="squadAct('squad_join', targetNpc)"
+                  >
+                    <GameIcon name="flag" :size="12" />同行
+                  </button>
+                </template>
+                <button
+                  v-else-if="targetNpc.kind === 'adventurer' && !targetNpc.staff && !squadOf(targetNpc.rec.id) && !isUnhireable(targetNpc.rec.id)"
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy || (bound && partyFull)"
+                  @click="startHire(targetNpc.rec.id)"
+                >
+                  <GameIcon name="hand" :size="12" />{{ hiring === targetNpc.rec.id ? '收起雇用' : bound ? '向主人提議雇用' : '雇用' }}
+                </button>
+                <template v-if="hasHomeHere && targetNpc.kind === 'commoner' && !targetNpc.staff && !targetNpc.rec.staff && !bound">
+                  <select v-model="staffJob[targetNpc.rec.id]" class="mini-select" aria-label="請他做什麼">
+                    <option v-for="j in STAFF_JOBS" :key="j" :value="j">{{ jobName(j) }}</option>
+                  </select>
+                  <button
+                    type="button"
+                    class="act-btn"
+                    :disabled="busy || !!staffInviteRefusal(s, targetNpc.rec.id)"
+                    :title="staffInviteRefusal(s, targetNpc.rec.id) ?? `請他來你家當${jobName(staffJob[targetNpc.rec.id] ?? 'maid')}・魅力檢定，參考 DC ${staffInviteDc(s, targetNpc.rec.id)}`"
+                    @click="inviteStaff(targetNpc)"
+                  >
+                    <GameIcon name="home" :size="12" />家僕
+                  </button>
+                </template>
+                <button
+                  v-if="canAskCohabit(targetNpc.rec)"
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy || !!cohabitRefusal(s, targetNpc.rec.id)"
+                  :title="cohabitRefusal(s, targetNpc.rec.id) ?? `請他搬進你的房子一起住・魅力檢定，參考 DC ${cohabitDc(s, targetNpc.rec.id)}`"
+                  @click="inviteCohabit(targetNpc)"
+                >
+                  <GameIcon name="heart" :size="12" />同居
+                </button>
+                <span v-if="targetIsSpouse" class="spouse-pill">💍 配偶</span>
+                <button
+                  v-else-if="canMarryTarget"
+                  type="button"
+                  class="act-btn marry-btn"
+                  :disabled="busy"
+                  title="親密度已達 85 以上！可以向她求婚結為配偶（也可以前往神殿或自宅舉辦婚禮）"
+                  @click="proposeOpen = !proposeOpen"
+                >
+                  💍 {{ proposeOpen ? '收起求婚' : '向她求婚（配偶）' }}
+                </button>
+                <button
+                  v-else-if="canConfessTarget"
+                  type="button"
+                  class="act-btn confess-btn"
+                  :disabled="busy"
+                  title="親密度已達 80 以上！你可以主動向她傾訴心意，成為彼此的戀人"
+                  @click="confessOpen = !confessOpen"
+                >
+                  <GameIcon name="heart" :size="12" />{{ confessOpen ? '收起告白' : '向她告白（情侶）' }}
+                </button>
+                <span v-else-if="targetIsLover" class="lover-pill">♥ 戀人</span>
+                <span v-else-if="isCampCompanion && inCamp" class="camp-mate-pill">
+                  {{ partyMemberOfTarget?.bond === 'hired' ? '雇傭同行中' : '正式夥伴' }}
+                </span>
+
+                <details class="more-fold">
+                  <summary class="act-btn ghost" title="獻媚、誘惑、偷竊、偷襲" aria-label="更多互動">
+                    <GameIcon name="more" :size="14" />
+                  </summary>
+                  <div class="more-items">
+                    <button type="button" class="act-btn" :disabled="busy" title="魅力檢定：奉承、討好" @click="interact('flatter', targetNpc)">獻媚</button>
+                    <button type="button" class="act-btn" :disabled="busy" title="魅力檢定：勾引、挑逗" @click="interact('seduce', targetNpc)">誘惑</button>
+                    <button
+                      type="button"
+                      class="act-btn"
+                      :disabled="busy || guarded(targetNpc, 'steal')"
+                      :title="guarded(targetNpc, 'steal') ? GUARDED : '靈巧檢定：偷錢或東西'"
+                      @click="interact('steal', targetNpc)"
+                    >偷竊</button>
+                    <button
+                      v-if="targetNpc.kind === 'adventurer' && !targetNpc.staff"
+                      type="button"
+                      class="act-btn danger"
+                      :disabled="busy || guarded(targetNpc, 'attack')"
+                      :title="guarded(targetNpc, 'attack') ? GUARDED : '靈巧檢定：成功就先手開戰'"
+                      @click="attack(targetNpc)"
+                    >偷襲</button>
+                  </div>
+                </details>
+              </div>
+
+              <div class="gift-group">
+                <select v-model="gift[targetNpc.rec.id]" class="mini-select gift-sel" aria-label="選擇禮物">
+                  <option :value="undefined">選擇禮物…</option>
+                  <option v-for="i in gifts" :key="i.name" :value="i.name">{{ i.name }} ×{{ i.qty }}</option>
+                </select>
+                <button
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy || !gift[targetNpc.rec.id]"
+                  :title="giftHint(targetNpc.rec) || '選擇背包物品送給對方'"
+                  @click="interact('gift', targetNpc)"
+                >
+                  <GameIcon name="gift" :size="12" />送禮
+                </button>
+                <span v-if="giftHint(targetNpc.rec)" class="gift-hint">{{ giftHint(targetNpc.rec) }}</span>
+              </div>
+            </div>
+
+            <!-- 主動求婚輸入條（戀人且好感 ≥ 85，許下誓言結為配偶） -->
+            <form v-if="proposeOpen && canMarryTarget" class="confess-bar marry-bar" @submit.prevent="submitPlayerProposal">
+              <input
+                v-model="proposeVow"
+                type="text"
+                class="confess-inp"
+                :placeholder="`寫下給${targetNpc.rec.name}的求婚誓言（留空亦可直接求婚）…`"
+                maxlength="120"
+              />
+              <button type="submit" class="act-btn marry-btn">
+                💍 許下誓言・結為配偶
+              </button>
+            </form>
+
+            <!-- 主動告白輸入條（好感 ≥ 80，自由打字向隊內 NPC 告白結為情侶） -->
+            <form v-if="confessOpen && canConfessTarget" class="confess-bar" @submit.prevent="submitPlayerConfess">
+              <input
+                v-model="confessWords"
+                type="text"
+                class="confess-inp"
+                :placeholder="`親口寫下想對${targetNpc.rec.name}告白的話…`"
+                maxlength="180"
+              />
+              <button type="submit" class="act-btn confess-btn" :disabled="!confessWords.trim()">
+                ♥ 表明心意
+              </button>
+            </form>
+            <p v-if="confessResult" class="confess-done">{{ confessResult }}</p>
+
+            <!-- 雇用報價展開條 -->
+            <div v-if="hiring === targetNpc.rec.id && candidateOf(targetNpc.rec.id) && bound" class="hire-bar">
+              <span>要價 {{ formatMoney(askingFor(candidateOf(targetNpc.rec.id)!)) }}・主人出錢</span>
+              <span v-if="proposedToday(targetNpc.rec.id)" class="muted">主人今天不想再聽你提這個人</span>
+              <template v-else>
+                <span class="muted">參考 DC {{ proposeDcOf(targetNpc.rec.id) ?? '—' }}</span>
+                <button type="button" class="act-btn primary" :disabled="busy" @click="propose(targetNpc.rec.id)">向主人提議</button>
+              </template>
+            </div>
+            <div v-else-if="hiring === targetNpc.rec.id && candidateOf(targetNpc.rec.id)" class="hire-bar">
+              <span>要價 {{ formatMoney(askingFor(candidateOf(targetNpc.rec.id)!)) }}<template v-if="candidateOf(targetNpc.rec.id)!.counter_cc">（還價）</template></span>
+              <span v-if="candidateOf(targetNpc.rec.id)!.declined" class="muted">今天不想再談了</span>
+              <template v-else>
+                <label class="offer-lbl">
+                  出價（{{ CURRENCY.short }}）
+                  <input v-model.number="offers[targetNpc.rec.id]" type="number" min="0" step="5" class="offer-inp" />
+                </label>
+                <button
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="(offers[targetNpc.rec.id] ?? 0) > s.money_cc || busy"
+                  @click="hire(targetNpc.rec.id)"
+                >
+                  {{ (offers[targetNpc.rec.id] ?? 0) >= askingFor(candidateOf(targetNpc.rec.id)!) ? `雇用（${formatMoney(offers[targetNpc.rec.id] ?? 0)}）` : '提出條件（魅力檢定）' }}
+                </button>
+              </template>
+            </div>
+          </template>
+
+          <!-- 敵對狀態操作 -->
+          <template v-else>
+            <div class="hostile-bar">
+              <span class="bio-note bad">{{ targetNpc.rec.name }}對你充滿敵意。</span>
+              <div class="acts-group">
+                <button type="button" class="act-btn" :disabled="busy" @click="toAction(targetNpc)"><GameIcon name="d20" :size="12" />主動行動</button>
+                <button
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy || guarded(targetNpc, 'steal')"
+                  :title="guarded(targetNpc, 'steal') ? GUARDED : ''"
+                  @click="interact('steal', targetNpc)"
+                >偷竊</button>
+                <button
+                  v-if="targetNpc.kind === 'adventurer' && !targetNpc.staff"
+                  type="button"
+                  class="act-btn danger"
+                  :disabled="busy || guarded(targetNpc, 'attack')"
+                  :title="guarded(targetNpc, 'attack') ? GUARDED : ''"
+                  @click="attack(targetNpc)"
+                >偷襲</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <AppDialog
+        :open="!!shopDialog"
+        :title="shopDialog?.title ?? '商店交易'"
+        icon="store"
+        width="1400px"
+        inline-error
+        @close="shopDialog = null"
+      >
+        <ShopDialog
+          v-if="shopDialog"
+          :key="`dlg-shop-${shopDialog.type}-${s.location}-${s.time.day}`"
+          :type="shopDialog.type"
+          :loading="shopLoading"
+        />
+      </AppDialog>
+    </section>
+  </Transition>
+</template>
+
+<style scoped>
+.wc3-npc-dialogue {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  width: min(636px, calc(100vw - 440px));
+  min-width: 520px;
+  z-index: 16;
+  pointer-events: auto;
+  filter: drop-shadow(0 20px 26px rgba(0, 0, 0, 0.82));
+}
+
+/* 魔獸爭霸 3 同款頂部雙重鍛鐵鏈（嚴格與 DM 頂欄 ±176px 鏈位對齊） */
+.dlg-chain {
+  position: absolute;
+  bottom: calc(100% - 10px);
+  width: 24px;
+  height: 75vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  z-index: 1;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.88));
+}
+.dlg-chain.left { left: calc(50% - 176px); }
+.dlg-chain.right { left: calc(50% + 176px); }
+.dlg-chain-links {
+  width: 22px;
+  flex: 1 1 auto;
+  background-repeat: repeat-y;
+  background-position: center bottom;
+  background-size: 22px 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='34' viewBox='0 0 22 34'%3E%3Cdefs%3E%3ClinearGradient id='g1' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23231f1d'/%3E%3Cstop offset='0.35' stop-color='%236c665f'/%3E%3Cstop offset='0.65' stop-color='%233d3834'/%3E%3Cstop offset='1' stop-color='%23181412'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%231c1816'/%3E%3Cstop offset='0.5' stop-color='%237b7369'/%3E%3Cstop offset='1' stop-color='%23161311'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='3.5' y='1.5' width='15' height='21' rx='7.5' fill='none' stroke='url(%23g1)' stroke-width='4.2'/%3E%3Crect x='3.5' y='1.5' width='15' height='21' rx='7.5' fill='none' stroke='%230d0b0a' stroke-width='0.9'/%3E%3Crect x='8.5' y='15' width='5' height='18' rx='2.5' fill='url(%23g2)' stroke='%23120f0d' stroke-width='1.1'/%3E%3C/svg%3E");
+}
+.dlg-chain-shackle {
+  width: 22px;
+  height: 18px;
+  margin-top: -5px;
+  border-radius: 9px 9px 5px 5px;
+  background: radial-gradient(circle at 38% 32%, #8a7f70, #3a332d 58%, #1a1512 100%);
+  border: 2px solid #16110e;
+  box-shadow: inset 0 1px 2px rgba(255, 232, 185, 0.35), 0 2px 5px rgba(0, 0, 0, 0.85);
+}
+.dlg-chain-shackle::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 3px auto 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e4be73, #6d4d1d 70%, #2d1e09);
+  border: 1px solid #1b1207;
+}
+
+/* 魔獸爭霸 3 經典重物鐵鏈垂降／拉起回彈動效 */
+.wc3-dlg-drop-enter-active {
+  animation: wc3-dlg-in 0.54s cubic-bezier(0.2, 0.86, 0.34, 1) forwards;
+}
+.wc3-dlg-drop-leave-active {
+  animation: wc3-dlg-out 0.34s cubic-bezier(0.58, 0.04, 0.8, 0.24) forwards;
+}
+@keyframes wc3-dlg-in {
+  0% {
+    transform: translate3d(-50%, -360px, 0);
+    opacity: 0.92;
+  }
+  65% {
+    transform: translate3d(-50%, 13px, 0);
+    opacity: 1;
+  }
+  81% {
+    transform: translate3d(-50%, -5px, 0);
+  }
+  92% {
+    transform: translate3d(-50%, 2px, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+    opacity: 1;
+  }
+}
+@keyframes wc3-dlg-out {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+    opacity: 1;
+  }
+  16% {
+    transform: translate3d(-50%, 7px, 0);
+  }
+  100% {
+    transform: translate3d(-50%, -380px, 0);
+    opacity: 0.85;
+  }
+}
+
+/* 紅棕木紋鎏金外框（100% 復刻 TabletopDmScreen 三翼掛牌材質） */
+.dlg-plaque {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 206, 118, 0.045) 0 4px, transparent 4px 10px),
+    linear-gradient(180deg, #581e18 0%, #3a120e 55%, #260b08 100%);
+  border: 2px solid #c39448;
+  border-radius: 5px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 224, 152, 0.38),
+    inset 0 0 14px rgba(0, 0, 0, 0.55);
+}
+
+.dlg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 6px;
+  color: #f4d389;
+  min-width: 0;
+}
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.mini-sprite {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: rgba(18, 10, 8, 0.42);
+  border-radius: 4px;
+  border: 1px solid rgba(212, 166, 86, 0.52);
+  flex: none;
+}
+.dlg-name :deep(.name),
+.dlg-name :deep(button),
+.dlg-name :deep(a) {
+  color: #ffe6a3 !important;
+  font-weight: 800;
+  font-size: 0.92rem;
+  text-shadow: 0 1px 2px #000;
+}
+.head-title {
+  font-size: 0.74rem;
+  color: #e7cca0;
+  font-weight: 600;
+}
+.head-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(16, 9, 6, 0.44);
+  border: 1px solid rgba(232, 189, 108, 0.42);
+  color: #f2daa6;
+}
+.head-chip.bad {
+  background: rgba(138, 28, 22, 0.78);
+  border-color: rgba(255, 146, 128, 0.65);
+  color: #ffe2db;
+}
+.head-chip.known {
+  background: rgba(128, 42, 72, 0.62);
+  border-color: rgba(255, 164, 206, 0.6);
+  color: #ffd9ec;
+}
+.head-chip.squad {
+  background: rgba(34, 66, 102, 0.62);
+  border-color: rgba(130, 188, 255, 0.55);
+  color: #d6ecff;
+}
+.head-doing {
+  font-size: 0.68rem;
+  color: #d9be8d;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dlg-close {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  min-height: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(226, 184, 102, 0.48);
+  background: rgba(20, 10, 8, 0.46);
+  color: #f3d085;
+  font-size: 0.76rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.dlg-close:hover {
+  background: rgba(182, 122, 42, 0.42);
+  color: #fff0c2;
+}
+
+/* 暖米羊皮紙內頁 */
+.dlg-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: linear-gradient(175deg, #f5ead0 0%, #e4cfa2 100%);
+  border: 1px solid #96723c;
+  color: #2f1e12;
+  font-size: 0.75rem;
+}
+
+.npc-bio {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 62px;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+.bio-meta {
+  font-size: 0.74rem;
+  color: #4b2f18;
+  line-height: 1.35;
+}
+.bio-rel {
+  color: #7c381a;
+  font-weight: 700;
+}
+.bio-desc,
+.bio-extra {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.42;
+  color: #553b23;
+}
+.bio-note {
+  margin: 0;
+  font-size: 0.73rem;
+  color: #6b4827;
+}
+.confess-btn {
+  background: linear-gradient(180deg, #c24268, #8c2344) !important;
+  border-color: #ff9ec0 !important;
+  color: #fff2f7 !important;
+  font-weight: 800;
+}
+.marry-btn {
+  background: linear-gradient(180deg, #d49b38, #9b6714) !important;
+  border-color: #ffe39e !important;
+  color: #fffaf0 !important;
+  font-weight: 800;
+}
+.marry-bar {
+  background: rgba(212, 155, 56, 0.14);
+  border-color: rgba(212, 155, 56, 0.48);
+}
+.spouse-pill,
+.lover-pill,
+.camp-mate-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.spouse-pill {
+  background: rgba(214, 158, 46, 0.2);
+  border: 1px solid rgba(202, 144, 34, 0.62);
+  color: #7c4d08;
+}
+.lover-pill {
+  background: rgba(186, 48, 92, 0.16);
+  border: 1px solid rgba(196, 62, 108, 0.48);
+  color: #961f47;
+}
+.camp-mate-pill {
+  background: rgba(132, 92, 38, 0.14);
+  border: 1px solid rgba(154, 108, 44, 0.42);
+  color: #684418;
+}
+.confess-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(176, 44, 86, 0.1);
+  border: 1px solid rgba(186, 62, 104, 0.36);
+}
+.confess-inp {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(162, 92, 114, 0.52);
+  background: #fff9ee;
+  color: #311c18;
+  font-size: 0.78rem;
+}
+.confess-done {
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(178, 46, 88, 0.14);
+  color: #8c1a40;
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+.bio-note.bad {
+  color: #9e271a;
+  font-weight: 700;
+}
+.far-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.say-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid #a8834b;
+  background: rgba(255, 250, 238, 0.88);
+  color: #2c1a0e;
+  font-size: 0.76rem;
+}
+.say-input:focus {
+  outline: none;
+  border-color: #8c2c16;
+  background: #fffcf4;
+  box-shadow: 0 0 0 2px rgba(176, 114, 38, 0.22);
+}
+.ability-wrap {
+  flex: 0 0 156px;
+  min-width: 0;
+}
+.ability-wrap :deep(select) {
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 4px;
+  border: 1px solid #a8834b;
+  background: rgba(255, 250, 238, 0.88);
+  color: #2c1a0e;
+  font-size: 0.73rem;
+}
+
+.actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.acts-group,
+.gift-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  min-height: 0;
+  border-radius: 4px;
+  border: 1px solid #a88248;
+  background: linear-gradient(180deg, #faf1db 0%, #e4cca0 100%);
+  color: #362010;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(56, 32, 12, 0.16);
+}
+.act-btn:hover:not(:disabled) {
+  border-color: #8c2c16;
+  background: linear-gradient(180deg, #fff7e6 0%, #edd5a6 100%);
+  color: #6b1f10;
+}
+.act-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.act-btn.primary {
+  background: linear-gradient(180deg, #74281d 0%, #4b1610 100%);
+  border-color: #c69648;
+  color: #ffe39e;
+}
+.act-btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #8c3123 0%, #5b1b13 100%);
+  color: #fff2c8;
+}
+.act-btn.danger {
+  border-color: #b44b3c;
+  color: #8e1e15;
+  background: linear-gradient(180deg, #fae5df 0%, #ecc6bc 100%);
+}
+.act-btn.ghost {
+  padding: 4px 7px;
+  background: rgba(255, 248, 230, 0.55);
+}
+
+.more-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.more-fold > summary {
+  list-style: none;
+}
+.more-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.more-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.mini-select {
+  padding: 4px 6px;
+  min-height: 0;
+  border-radius: 4px;
+  border: 1px solid #a8834b;
+  background: rgba(255, 250, 238, 0.88);
+  color: #2c1a0e;
+  font-size: 0.73rem;
+}
+.gift-sel {
+  max-width: 138px;
+}
+.gift-hint {
+  font-size: 0.68rem;
+  color: #6f4821;
+}
+
+.hire-bar,
+.hostile-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px dashed #a88248;
+  background: rgba(255, 250, 236, 0.55);
+  font-size: 0.73rem;
+}
+.offer-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.offer-inp {
+  width: 72px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  border: 1px solid #a8834b;
+  background: #fffcf4;
+  color: #2c1a0e;
+  font-size: 0.73rem;
+}
+.muted {
+  color: #6d5031;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc3-dlg-drop-enter-active,
+  .wc3-dlg-drop-leave-active {
+    animation: none;
+    transition: opacity 0.16s ease;
+  }
+}
+</style>

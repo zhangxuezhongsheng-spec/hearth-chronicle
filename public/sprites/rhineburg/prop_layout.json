@@ -1,0 +1,660 @@
+{
+  "rhineburg/gate": [
+    {
+      "sprite": "fortress_gate",
+      "left": 16.4,
+      "top": 24.1,
+      "width": 4.2,
+      "height": 3.0,
+      "zBias": 25
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 15.6,
+      "top": 22.8,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 21.5,
+      "top": 22.8,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 16.4,
+      "top": 23.2,
+      "width": 0.8,
+      "height": 1.3,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 20.8,
+      "top": 23.2,
+      "width": 0.8,
+      "height": 1.3,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 12.1,
+      "top": 13.0,
+      "width": 0.8,
+      "height": 1.6,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 9.1,
+      "top": 13.0,
+      "width": 0.8,
+      "height": 1.6,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 9.2,
+      "top": 16.4,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 12.2,
+      "top": 16.4,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "training_dummy",
+      "left": 23.0,
+      "top": 9.4,
+      "width": 0.9,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "training_dummy",
+      "left": 24.4,
+      "top": 9.4,
+      "width": 0.9,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "training_dummy",
+      "left": 25.8,
+      "top": 9.4,
+      "width": 0.9,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "archery_target",
+      "left": 29.0,
+      "top": 9.4,
+      "width": 1.0,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "archery_target",
+      "left": 30.5,
+      "top": 9.4,
+      "width": 1.0,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "archery_target",
+      "left": 32.0,
+      "top": 9.4,
+      "width": 1.0,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 22.6,
+      "top": 11.4,
+      "width": 1.2,
+      "height": 1.1,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 27.4,
+      "top": 11.4,
+      "width": 1.2,
+      "height": 1.1,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 31.4,
+      "top": 11.4,
+      "width": 1.2,
+      "height": 1.1,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 23.6,
+      "top": 6.2,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 28.6,
+      "top": 6.2,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 16.2,
+      "top": 6.0,
+      "width": 0.85,
+      "height": 1.45,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 16.5,
+      "top": 13.4,
+      "width": 0.75,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 20.7,
+      "top": 13.4,
+      "width": 0.75,
+      "height": 1.2,
+      "zBias": 0
+    }
+  ],
+  "rhineburg/avenue": [
+    {
+      "sprite": "parade_dais",
+      "left": 18.1,
+      "top": 9.2,
+      "width": 3.8,
+      "height": 3.0,
+      "zBias": 20
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 14.2,
+      "top": 10.6,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 24.9,
+      "top": 10.6,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 14.2,
+      "top": 16.0,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 24.9,
+      "top": 16.0,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 17.2,
+      "top": 4.5,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 22.0,
+      "top": 4.5,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 17.2,
+      "top": 12.6,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 22.0,
+      "top": 12.6,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 17.2,
+      "top": 19.2,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 22.0,
+      "top": 19.2,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 17.2,
+      "top": 23.0,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 22.0,
+      "top": 23.0,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 17.2,
+      "top": 6.2,
+      "width": 0.85,
+      "height": 1.45,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 22.0,
+      "top": 6.2,
+      "width": 0.85,
+      "height": 1.45,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 30.2,
+      "top": 9.6,
+      "width": 1.15,
+      "height": 1.05,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 34.4,
+      "top": 9.6,
+      "width": 1.15,
+      "height": 1.05,
+      "zBias": 0
+    },
+    {
+      "sprite": "training_dummy",
+      "left": 32.6,
+      "top": 10.5,
+      "width": 0.9,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 30.4,
+      "top": 6.2,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 36.0,
+      "top": 6.2,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    }
+  ],
+  "rhineburg/lower": [
+    {
+      "sprite": "sewer_grate",
+      "left": 8.0,
+      "top": 2.2,
+      "width": 2.0,
+      "height": 1.5,
+      "zBias": 10
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 14.8,
+      "top": 11.4,
+      "width": 0.7,
+      "height": 1.1,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 21.4,
+      "top": 11.4,
+      "width": 0.7,
+      "height": 1.1,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 10.6,
+      "top": 15.2,
+      "width": 0.8,
+      "height": 1.6,
+      "zBias": 0
+    }
+  ],
+  "rhineburg/noble": [
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 14.3,
+      "top": 4.5,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 19.0,
+      "top": 4.5,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 14.3,
+      "top": 11.2,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 19.0,
+      "top": 11.2,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 14.3,
+      "top": 16.0,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 19.0,
+      "top": 16.0,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 14.3,
+      "top": 21.8,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 19.0,
+      "top": 21.8,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 14.5,
+      "top": 9.2,
+      "width": 0.9,
+      "height": 1.5,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 18.8,
+      "top": 9.2,
+      "width": 0.9,
+      "height": 1.5,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 14.4,
+      "top": 19.6,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 19.0,
+      "top": 19.6,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "training_dummy",
+      "left": 9.6,
+      "top": 12.2,
+      "width": 0.9,
+      "height": 1.2,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 22.5,
+      "top": 12.2,
+      "width": 1.15,
+      "height": 1.05,
+      "zBias": 0
+    }
+  ],
+  "rhineburg/palace": [
+    {
+      "sprite": "fortress_gate",
+      "left": 14.9,
+      "top": 21.1,
+      "width": 4.2,
+      "height": 3.0,
+      "zBias": 25
+    },
+    {
+      "sprite": "parade_dais",
+      "left": 15.1,
+      "top": 11.2,
+      "width": 3.8,
+      "height": 3.0,
+      "zBias": 18
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 13.4,
+      "top": 9.2,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 13.4,
+      "top": 15.6,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 13.4,
+      "top": 12.2,
+      "width": 0.75,
+      "height": 1.25,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 13.4,
+      "top": 18.6,
+      "width": 0.75,
+      "height": 1.25,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 20.0,
+      "top": 9.2,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_crimson",
+      "left": 20.0,
+      "top": 15.6,
+      "width": 0.9,
+      "height": 1.8,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 20.0,
+      "top": 12.2,
+      "width": 0.75,
+      "height": 1.25,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 20.0,
+      "top": 18.6,
+      "width": 0.75,
+      "height": 1.25,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 10.2,
+      "top": 11.4,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 10.2,
+      "top": 16.8,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "imperial_banner_navy",
+      "left": 22.8,
+      "top": 11.4,
+      "width": 0.85,
+      "height": 1.7,
+      "zBias": 0
+    },
+    {
+      "sprite": "iron_brazier",
+      "left": 22.8,
+      "top": 16.8,
+      "width": 0.72,
+      "height": 1.15,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 11.5,
+      "top": 20.4,
+      "width": 1.1,
+      "height": 1.0,
+      "zBias": 0
+    },
+    {
+      "sprite": "weapon_rack",
+      "left": 21.3,
+      "top": 20.4,
+      "width": 1.1,
+      "height": 1.0,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 14.3,
+      "top": 19.2,
+      "width": 0.9,
+      "height": 1.5,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 18.9,
+      "top": 19.2,
+      "width": 0.9,
+      "height": 1.5,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 12.8,
+      "top": 7.6,
+      "width": 0.85,
+      "height": 1.45,
+      "zBias": 0
+    },
+    {
+      "sprite": "statue_sentinel",
+      "left": 20.2,
+      "top": 7.6,
+      "width": 0.85,
+      "height": 1.45,
+      "zBias": 0
+    }
+  ]
+}

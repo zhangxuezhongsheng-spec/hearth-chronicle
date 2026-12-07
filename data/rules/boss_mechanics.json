@@ -1,0 +1,513 @@
+{
+  "$comment": "Phase 5：首領多階段機制、相位護盾、破盾反制與專屬首領規則。涵蓋地下城層主、32 座聚落世界 Boss 與 5 大神話終局世界首領。",
+  "version": 1,
+  "shield_break": {
+    "window_turns": 2,
+    "vulnerable_turns": 2,
+    "ap_penalty": 1,
+    "vuln_ratio": 0.25,
+    "note": "相位護盾被擊破！首領陷入「破防震盪」（全易傷 +25%、下回合 AP -1）"
+  },
+  "archetypes": {
+    "colossus": {
+      "name": "巨像壁壘型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "熔鋼護壁",
+          "shield_ratio": 0.12,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 2,
+            "damage": 3
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "fire",
+            "scale_level": 0.6
+          },
+          "log": "護甲裂開熾熱熔紋，展開厚重相位護盾並引發地裂衝擊！"
+        },
+        {
+          "hp_below": 30,
+          "title": "核心過載",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 5,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "3d8",
+            "type": "fire",
+            "scale_level": 0.8
+          },
+          "log": "核心完全過載進入狂暴階段，毀滅熱浪席捲全場！"
+        }
+      ]
+    },
+    "overlord": {
+      "name": "戰陣統帥型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "霸王威壓",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "hit": 2,
+            "damage": 3
+          },
+          "log": "重整戰意並凝聚霸主氣場，獲得相位護盾且攻勢更為凌厲！"
+        },
+        {
+          "hp_below": 30,
+          "title": "死戰不退",
+          "shield_ratio": 0.12,
+          "cleanse_debuffs": 2,
+          "buff_mods": {
+            "damage": 5,
+            "crit": 2
+          },
+          "shockwave": {
+            "dice": "2d10",
+            "type": "force",
+            "scale_level": 0.7
+          },
+          "log": "發動決死衝鋒號令，致命一擊威脅大幅上升！"
+        }
+      ]
+    },
+    "arcanist": {
+      "name": "秘法織界型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "奧術障壁",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "save": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "force",
+            "scale_level": 0.6
+          },
+          "log": "詠唱完成秘法反制矩陣，展開高能奧術相位護盾！"
+        },
+        {
+          "hp_below": 30,
+          "title": "魔潮崩塌",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 4,
+            "crit": 2
+          },
+          "shockwave": {
+            "dice": "3d8",
+            "type": "psychic",
+            "scale_level": 0.8
+          },
+          "log": "釋放壓箱底的禁忌魔潮，全場陷入劇烈靈能動盪！"
+        }
+      ]
+    },
+    "plague": {
+      "name": "枯榮劇毒型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "孢子狂潮",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 1,
+          "heal_ratio": 0.04,
+          "shockwave": {
+            "dice": "2d8",
+            "type": "poison",
+            "scale_level": 0.55,
+            "status": "poisoned",
+            "turns": 2
+          },
+          "log": "噴吐大片腐化孢子霧，同時再生枯木甲殼護盾！"
+        },
+        {
+          "hp_below": 30,
+          "title": "枯榮逆轉",
+          "shield_ratio": 0.12,
+          "cleanse_debuffs": 2,
+          "heal_ratio": 0.06,
+          "buff_mods": {
+            "damage": 4,
+            "dr": 1
+          },
+          "log": "強行汲取大地殘存生機，綻放致命劇毒領域！"
+        }
+      ]
+    },
+    "frost": {
+      "name": "永凍霜甲型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "寒淵冰鎧",
+          "shield_ratio": 0.12,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 2,
+            "evade": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "cold",
+            "scale_level": 0.6,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "極寒暴雪凝成堅不可摧的霜淵冰甲，寒氣凍結四周！"
+        },
+        {
+          "hp_below": 30,
+          "title": "絕對零度",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 4,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "3d8",
+            "type": "cold",
+            "scale_level": 0.75,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "引動極地永凍風暴，寒霜足以凍結一切生機！"
+        }
+      ]
+    },
+    "crimson": {
+      "name": "猩紅血宴型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "猩紅血幕",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 1,
+          "heal_ratio": 0.04,
+          "buff_mods": {
+            "evade": 2,
+            "crit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "necrotic",
+            "scale_level": 0.6,
+            "status": "bleeding",
+            "turns": 2
+          },
+          "log": "化作血霧綻開猩紅結界，吸取戰場血氣重塑身軀！"
+        },
+        {
+          "hp_below": 30,
+          "title": "永夜狂宴",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 5,
+            "crit": 2
+          },
+          "shockwave": {
+            "dice": "3d8",
+            "type": "necrotic",
+            "scale_level": 0.8,
+            "status": "bleeding",
+            "turns": 2
+          },
+          "log": "血月高懸，進入毫無保留的嗜血狂宴形態！"
+        }
+      ]
+    },
+    "abyssal": {
+      "name": "虛空災厄型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "裂隙帷幕",
+          "shield_ratio": 0.12,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "hit": 2,
+            "save": 2
+          },
+          "shockwave": {
+            "dice": "2d10",
+            "type": "force",
+            "scale_level": 0.65
+          },
+          "log": "撕裂空間展開虛空帷幕，重力場劇烈扭曲！"
+        },
+        {
+          "hp_below": 30,
+          "title": "終焉坍縮",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 6,
+            "crit": 2
+          },
+          "shockwave": {
+            "dice": "3d10",
+            "type": "necrotic",
+            "scale_level": 0.85
+          },
+          "log": "釋放終焉坍縮，深淵威壓迫使所有人直面滅亡！"
+        }
+      ]
+    }
+  },
+  "mythic_bosses": {
+    "wb_mythic_ashen_sovereign": {
+      "name": "日蝕聖焰雙相",
+      "phases": [
+        {
+          "hp_below": 70,
+          "title": "第二階段・日蝕燃甲",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "buff_mods": {
+            "dr": 3,
+            "damage": 5,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "3d10",
+            "type": "fire",
+            "scale_level": 0.9,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "【灰燼皇冠・索拉里斯】高舉焦灼王冠，日蝕之環燃起黑金聖焰，展開「日蝕燃甲」相位護盾！"
+        },
+        {
+          "hp_below": 35,
+          "title": "終末階段・焚世破曉",
+          "shield_ratio": 0.15,
+          "cleanse_debuffs": 3,
+          "ap_bonus": 2,
+          "buff_mods": {
+            "damage": 8,
+            "crit": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "4d10",
+            "type": "radiant",
+            "scale_level": 1.1,
+            "status": "burning",
+            "turns": 3
+          },
+          "log": "【灰燼皇冠・索拉里斯】引爆太陽王座餘燼，天地陷入白熾烈焰！若未及時擊碎相位護盾，將迎來焚世天罰！"
+        }
+      ]
+    },
+    "wb_mythic_abyssal_leviathan": {
+      "name": "歸墟潮汐雙相",
+      "phases": [
+        {
+          "hp_below": 70,
+          "title": "第二階段・淵冰甲殼",
+          "shield_ratio": 0.14,
+          "cleanse_debuffs": 2,
+          "buff_mods": {
+            "dr": 4,
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "3d10",
+            "type": "cold",
+            "scale_level": 0.9,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "【深海歸墟・利維坦】掀起萬丈淵潮，萬年玄冰覆滿巨軀形成「淵冰甲殼」相位護盾！"
+        },
+        {
+          "hp_below": 35,
+          "title": "終末階段・歸墟吞世",
+          "shield_ratio": 0.15,
+          "cleanse_debuffs": 3,
+          "ap_bonus": 2,
+          "buff_mods": {
+            "damage": 7,
+            "hit": 3
+          },
+          "shockwave": {
+            "dice": "4d10",
+            "type": "lightning",
+            "scale_level": 1.15,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "【深海歸墟・利維坦】張開深淵漩渦吞噬雷霆與寒潮，整片海域陷入暴雷歸墟！"
+        }
+      ]
+    },
+    "wb_mythic_chronos_wyrm": {
+      "name": "時序回溯雙相",
+      "phases": [
+        {
+          "hp_below": 70,
+          "title": "第二階段・時序凝滯",
+          "shield_ratio": 0.14,
+          "cleanse_debuffs": 2,
+          "heal_ratio": 0.06,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "evade": 2,
+            "save": 3
+          },
+          "shockwave": {
+            "dice": "3d10",
+            "type": "force",
+            "scale_level": 0.95
+          },
+          "log": "【蝕時古龍・克羅諾瓦】撥動懸浮星盤，時間短暫倒流修復龍鱗，並展開「時序凝滯」護盾！"
+        },
+        {
+          "hp_below": 35,
+          "title": "終末階段・千年編年崩塌",
+          "shield_ratio": 0.15,
+          "cleanse_debuffs": 3,
+          "heal_ratio": 0.06,
+          "ap_bonus": 2,
+          "buff_mods": {
+            "damage": 8,
+            "crit": 3,
+            "hit": 3
+          },
+          "shockwave": {
+            "dice": "4d12",
+            "type": "psychic",
+            "scale_level": 1.2
+          },
+          "log": "【蝕時古龍・克羅諾瓦】震碎千年沙漏，過去與未來的龍息同時重疊傾瀉而出！"
+        }
+      ]
+    },
+    "wb_mythic_crimson_empress": {
+      "name": "血月不朽雙相",
+      "phases": [
+        {
+          "hp_below": 70,
+          "title": "第二階段・猩紅月蝕",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "heal_ratio": 0.06,
+          "buff_mods": {
+            "evade": 3,
+            "crit": 2,
+            "damage": 5
+          },
+          "shockwave": {
+            "dice": "3d10",
+            "type": "necrotic",
+            "scale_level": 1,
+            "status": "bleeding",
+            "turns": 3
+          },
+          "log": "【永夜血后・卡米拉】張開血紅月蝕，鮮血帷幕籠罩祭壇並奪取眾生血氣！"
+        },
+        {
+          "hp_below": 35,
+          "title": "終末階段・永夜緋紅神座",
+          "shield_ratio": 0.15,
+          "cleanse_debuffs": 3,
+          "heal_ratio": 0.07,
+          "ap_bonus": 2,
+          "buff_mods": {
+            "damage": 9,
+            "crit": 3,
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "4d12",
+            "type": "necrotic",
+            "scale_level": 1.25,
+            "status": "bleeding",
+            "turns": 3
+          },
+          "log": "【永夜血后・卡米拉】登臨緋紅神座，血海化作萬千血刃封鎖全場！"
+        }
+      ]
+    },
+    "wb_mythic_astral_architect": {
+      "name": "穹頂星海三相",
+      "phases": [
+        {
+          "hp_below": 75,
+          "title": "第二階段・星軌重構",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "dr": 3,
+            "save": 3,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "3d12",
+            "type": "force",
+            "scale_level": 1
+          },
+          "log": "【星界織夢者・阿斯特瑞亞】重編蒼穹星軌，構築璀璨的「星軌矩陣」相位護盾！"
+        },
+        {
+          "hp_below": 45,
+          "title": "第三階段・虛空坍縮",
+          "shield_ratio": 0.14,
+          "cleanse_debuffs": 3,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 7,
+            "crit": 2,
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "4d12",
+            "type": "psychic",
+            "scale_level": 1.15
+          },
+          "log": "【星界織夢者・阿斯特瑞亞】撕開星海維度裂縫，萬象法則開始向中心坍縮！"
+        },
+        {
+          "hp_below": 20,
+          "title": "終末階段・萬象歸零",
+          "shield_ratio": 0.15,
+          "cleanse_debuffs": 4,
+          "heal_ratio": 0.06,
+          "ap_bonus": 2,
+          "buff_mods": {
+            "damage": 10,
+            "crit": 3,
+            "hit": 3
+          },
+          "shockwave": {
+            "dice": "5d12",
+            "type": "radiant",
+            "scale_level": 1.35
+          },
+          "log": "【星界織夢者・阿斯特瑞亞】啟動終極神諭「萬象歸零」——這是埃隆迪亞大陸的終末試煉！"
+        }
+      ]
+    }
+  }
+}

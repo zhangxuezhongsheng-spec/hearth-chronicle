@@ -1,0 +1,1853 @@
+{
+  "$comment": "特質（被動）：一直生效的能力，影響檢定與戰鬥。說明見 docs/PERKS.md。effects：check 檢定加值（filter 寫在 check：attrs 屬性、contexts 檢定的情境、kinds 主動行動的種類、vs_tags 對象的標籤；同一欄位是「或」，不同欄位是「且」；沒寫的欄位不限）、combat 戰鬥修正（hit、evade、save、damage、dr、ap_regen、crit、threat）、resist 受到的傷害倍率加減（負數是抗性）、offense 造成的傷害倍率加減。flaw：缺陷（docs/PERKS.md 第 3.2 節）。category：分類（social 社交與交易、explore 探索與潛行、combat 戰鬥、body 體質、craft 學識與技藝、bond 主從與束縛；建角時依分類折疊，不寫時依效果推斷）。requires：只有這些種族或職業可以選（perks：要先有這些特質）。school、lust：慾望流派的特質（分類 lewd；docs/LEWD_STATS.md 第 6 節），lust 是慾望效果（慾望戰鬥關閉時不生效），流派特質不進升級的選項。race：種族特質（原本的種族天賦），這個種族的角色自動擁有，不寫進存檔；不能在建角、升級時選，不能受訓、從書裡學，也不會失去。train：可以在這些設施花錢學（price_cc、hours、attr、dc）。npc：NPC 生成時抽到的權重（weight）與更容易抽到的標籤或職業（tags、classes）。",
+  "version": 1,
+  "$comment_training": "受訓（docs/PERKS.md 4.2 節）：學費 = 特質強度 × price_per_power、時間 = 強度 × hours_per_power 小時（每天練 session_hours 小時，換算成天數）、DC = dc_base + ⌊強度⌋；克服缺陷用缺陷強度的絕對值，學費與時間 × flaw_mult。gates：強度到這麼高要角色等級、老師或店主的親密度（設施沒有店主時只看等級）。特質的 train 寫了 price_cc、hours、dc 時用寫的。",
+  "training": {
+    "price_per_power": 400,
+    "hours_per_power": 8,
+    "session_hours": 8,
+    "dc_base": 12,
+    "flaw_mult": 0.5,
+    "gates": [
+      {
+        "power": 3,
+        "level": 3
+      },
+      {
+        "power": 4,
+        "level": 5,
+        "affinity": 20
+      }
+    ]
+  },
+  "mentor": {
+    "$comment": "老師（固定 NPC 的 mentor，docs/LEWD_STATS.md 第 6.1 節）：老師在身邊時（隊友，或同一格、相鄰）可以向他受訓他會教的特質。好感至少 affinity；學費是特質的受訓學費（training 的公式或 train 寫的）× price_mult、難度 + dc_delta（至少 5）、時數與屬性照特質；特質沒有 train 時屬性用 default_train。老師自己可以另外寫 affinity、price_mult。",
+    "affinity": 10,
+    "price_mult": 0.8,
+    "dc_delta": -2,
+    "default_train": {
+      "attr": "cha"
+    }
+  },
+  "contexts": {
+    "action": "主動行動",
+    "negotiation": "談判（委託報酬、交易條件）",
+    "master_event": "回應主人的要求（選項）",
+    "gate": "城門盤查",
+    "trap": "察覺陷阱",
+    "lock": "開鎖",
+    "travel": "旅行途中的危險",
+    "road": "旅途上的事件",
+    "quest": "執行委託",
+    "retreat": "撤出地下城",
+    "stealth": "潛行（避開敵人、偷偷離隊）",
+    "initiative": "戰鬥先攻",
+    "save": "戰鬥中的豁免"
+  },
+  "levelup": {
+    "levels": [],
+    "choices": 3
+  },
+  "npc": {
+    "chances": [
+      0.45,
+      0.2
+    ],
+    "flaw_chance": 0.2,
+    "tag_mult": 4,
+    "class_mult": 3,
+    "$comment": "flaw_chance：另外抽一個缺陷的機率（缺陷照自己的 npc.weight）"
+  },
+  "creation": {
+    "$comment": "建立角色：缺陷最多選 max_flaws 個；slots 是一般特質的名額（0 = 不限），每個缺陷多 slots_per_flaw 個名額。種族特質不算",
+    "slots": 0,
+    "max_flaws": 2,
+    "slots_per_flaw": 1
+  },
+  "pitch": {
+    "$comment": "取得特質時（升級、事件、特殊任務、訓練、物品）可以不選提供的特質，改寫一段說法，擲骰交給 AI 判斷合不合理：大成功可以比提供的最強的特質強一級（power +1）、成功一樣強、部分成功弱一級；失敗與大失敗不採用，只能從提供的特質選。只在開啟 AI 判定時可以用。",
+    "attr": "cha",
+    "dc": 12,
+    "hours": 0.25,
+    "power_delta": {
+      "critical": 1,
+      "success": 0,
+      "partial": -1
+    }
+  },
+  "custom": {
+    "name_chars": 12,
+    "desc_chars": 120,
+    "effects": 4,
+    "check_bonus": [
+      1,
+      3
+    ],
+    "combat": [
+      1,
+      2
+    ],
+    "resist": [
+      -0.5,
+      0
+    ],
+    "flaw": {
+      "$comment": "自訂的缺陷（建立角色時）：只能是負的效果",
+      "check_bonus": [
+        -3,
+        -1
+      ],
+      "combat": [
+        -2,
+        -1
+      ],
+      "resist": [
+        0,
+        0.5
+      ]
+    }
+  },
+  "perks": [
+    {
+      "id": "silver_tongue",
+      "name": "能言善道",
+      "category": "social",
+      "desc": "說服檢定 +2、交易檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "skills": [
+              "trade"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "tavern"
+        ],
+        "attr": "cha"
+      },
+      "npc": {
+        "weight": 2,
+        "tags": [
+          "merchant",
+          "noble"
+        ]
+      }
+    },
+    {
+      "id": "charming",
+      "name": "討人喜歡",
+      "category": "social",
+      "desc": "說服、魅惑檢定 +1；對好人的檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "skills": [
+              "charm"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "vs_tags": [
+              "good"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 2,
+        "tags": [
+          "prostitute",
+          "commoner"
+        ]
+      }
+    },
+    {
+      "id": "menacing",
+      "name": "兇神惡煞",
+      "category": "social",
+      "desc": "威嚇檢定 +3。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "intimidate"
+            ]
+          },
+          "bonus": 3
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "villain"
+        ],
+        "classes": [
+          "barbarian",
+          "fighter"
+        ]
+      }
+    },
+    {
+      "id": "liar",
+      "name": "謊話連篇",
+      "category": "social",
+      "desc": "欺瞞檢定 +3（城門盤查說謊時也算）。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "deceive"
+            ]
+          },
+          "bonus": 3
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "villain"
+        ],
+        "classes": [
+          "rogue",
+          "bard"
+        ]
+      }
+    },
+    {
+      "id": "merchant_eye",
+      "name": "生意頭腦",
+      "category": "social",
+      "desc": "交易檢定 +2；勞動檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "trade"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "skills": [
+              "labor"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "shop",
+          "lm_yh_huji"
+        ],
+        "attr": "int"
+      },
+      "npc": {
+        "weight": 2,
+        "tags": [
+          "merchant"
+        ]
+      }
+    },
+    {
+      "id": "diplomat",
+      "name": "折衝樽俎",
+      "category": "social",
+      "desc": "談判 +2；雇傭談判 +1。",
+      "effects": [
+        {
+          "check": {
+            "contexts": [
+              "negotiation"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "kinds": [
+              "hire"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_windoath_tower"
+        ],
+        "attr": "cha"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "noble",
+          "royal"
+        ]
+      }
+    },
+    {
+      "id": "light_fingers",
+      "name": "妙手空空",
+      "category": "explore",
+      "desc": "巧手檢定 +2（偷竊、開鎖）。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "sleight"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "train": {
+        "cells": [
+          "informant"
+        ],
+        "attr": "dex"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "villain"
+        ],
+        "classes": [
+          "rogue"
+        ]
+      }
+    },
+    {
+      "id": "trap_sense",
+      "name": "機關老手",
+      "category": "explore",
+      "desc": "察覺檢定 +2；巧手檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "perception"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "skills": [
+              "sleight"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_yh_gunpowder_works"
+        ],
+        "attr": "int"
+      },
+      "npc": {
+        "weight": 1,
+        "classes": [
+          "rogue",
+          "ranger"
+        ]
+      }
+    },
+    {
+      "id": "shadow",
+      "name": "來去無蹤",
+      "category": "explore",
+      "desc": "潛行檢定 +3（城門盤查混在人群裡時也算）。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "stealth"
+            ]
+          },
+          "bonus": 3
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "classes": [
+          "rogue",
+          "ranger"
+        ]
+      }
+    },
+    {
+      "id": "pathfinder",
+      "name": "識途老馬",
+      "category": "explore",
+      "desc": "求生檢定 +2（旅途的危險與事件、撤出地下城）。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "survival"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_sandcastle_keep",
+          "lm_td_post_station"
+        ],
+        "attr": "int"
+      },
+      "npc": {
+        "weight": 2,
+        "tags": [
+          "traveler"
+        ],
+        "classes": [
+          "ranger"
+        ]
+      }
+    },
+    {
+      "id": "survivor",
+      "name": "野外求生",
+      "category": "explore",
+      "desc": "求生、察覺檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "survival"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "skills": [
+              "perception"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 2,
+        "tags": [
+          "traveler"
+        ],
+        "classes": [
+          "ranger",
+          "barbarian",
+          "druid"
+        ]
+      }
+    },
+    {
+      "id": "star_sleeper",
+      "name": "星夜露宿",
+      "category": "explore",
+      "rarity": "uncommon",
+      "desc": "在野外也能紮營好好睡一覺：近郊、旅途的道路與臨時地圖可以長休（每人 1 份乾糧；照那裡的機率可能被襲擊，帶帳篷減半）。隊伍裡有一個人會就行。",
+      "effects": [],
+      "camp": true,
+      "train": {
+        "cells": [
+          "guild",
+          "lm_sandcastle_keep",
+          "lm_td_ovoo"
+        ],
+        "attr": "fai"
+      },
+      "npc": {
+        "weight": 2,
+        "tags": [
+          "traveler"
+        ],
+        "classes": [
+          "druid",
+          "ranger",
+          "xianshi"
+        ]
+      }
+    },
+    {
+      "id": "watchful",
+      "name": "眼觀四方",
+      "category": "explore",
+      "desc": "察覺檢定 +2（先攻、察覺陷阱）；潛行檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "perception"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "skills": [
+              "stealth"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 1
+      }
+    },
+    {
+      "id": "brawler",
+      "name": "打架好手",
+      "category": "combat",
+      "desc": "戰鬥命中 +1。",
+      "effects": [
+        {
+          "combat": {
+            "hit": 1
+          }
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_knight_academy",
+          "lm_golem_arena",
+          "lm_td_naadam"
+        ],
+        "attr": "str"
+      },
+      "npc": {
+        "weight": 2,
+        "classes": [
+          "fighter",
+          "barbarian",
+          "monk",
+          "wufu"
+        ]
+      }
+    },
+    {
+      "id": "thick_skin",
+      "name": "皮糙肉厚",
+      "category": "combat",
+      "desc": "戰鬥中受到的傷害 -1。",
+      "effects": [
+        {
+          "combat": {
+            "dr": 1
+          }
+        }
+      ],
+      "npc": {
+        "weight": 2,
+        "classes": [
+          "fighter",
+          "barbarian",
+          "paladin",
+          "wufu"
+        ]
+      }
+    },
+    {
+      "id": "nimble",
+      "name": "身手矯健",
+      "category": "combat",
+      "desc": "戰鬥迴避 +1；先攻 +1。",
+      "effects": [
+        {
+          "combat": {
+            "evade": 1
+          }
+        },
+        {
+          "check": {
+            "contexts": [
+              "initiative"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 2,
+        "classes": [
+          "rogue",
+          "monk",
+          "ranger",
+          "wufu"
+        ]
+      }
+    },
+    {
+      "id": "iron_will",
+      "name": "意志堅定",
+      "category": "combat",
+      "desc": "戰鬥中的豁免 +1；回應主人的要求 +1。",
+      "effects": [
+        {
+          "combat": {
+            "save": 1
+          }
+        },
+        {
+          "check": {
+            "contexts": [
+              "master_event"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "temple",
+          "lm_silent_corridor",
+          "lm_yh_lingxu"
+        ],
+        "attr": "fai"
+      },
+      "npc": {
+        "weight": 1,
+        "classes": [
+          "paladin",
+          "cleric",
+          "monk",
+          "wufu"
+        ]
+      }
+    },
+    {
+      "id": "battle_lust",
+      "name": "嗜戰",
+      "category": "combat",
+      "desc": "戰鬥傷害 +1，但更容易被盯上（仇恨 +10%）。",
+      "effects": [
+        {
+          "combat": {
+            "damage": 1,
+            "threat": 0.1
+          }
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "villain"
+        ],
+        "classes": [
+          "barbarian"
+        ]
+      }
+    },
+    {
+      "id": "keen_eye",
+      "name": "眼明手快",
+      "category": "combat",
+      "desc": "幸運一擊的閾值 -1。",
+      "effects": [
+        {
+          "combat": {
+            "crit": 1
+          }
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "classes": [
+          "rogue",
+          "ranger"
+        ]
+      }
+    },
+    {
+      "id": "fire_born",
+      "name": "耐熱",
+      "category": "body",
+      "desc": "火焰傷害 ×0.75。",
+      "effects": [
+        {
+          "resist": {
+            "fire": -0.25
+          }
+        }
+      ],
+      "npc": {
+        "weight": 1
+      }
+    },
+    {
+      "id": "cold_blooded",
+      "name": "耐寒",
+      "category": "body",
+      "desc": "寒冰傷害 ×0.75。",
+      "effects": [
+        {
+          "resist": {
+            "cold": -0.25
+          }
+        }
+      ],
+      "npc": {
+        "weight": 1
+      }
+    },
+    {
+      "id": "poison_tolerance",
+      "name": "百毒不侵",
+      "category": "body",
+      "desc": "毒素傷害 ×0.75。",
+      "effects": [
+        {
+          "resist": {
+            "poison": -0.25
+          }
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "classes": [
+          "druid",
+          "rogue"
+        ]
+      }
+    },
+    {
+      "id": "artisan",
+      "name": "巧手",
+      "category": "craft",
+      "desc": "工藝檢定 +2（打造、製作、配方）。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "craft"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "train": {
+        "cells": [
+          "smithy",
+          "tailor",
+          "jeweler",
+          "lm_heartfire_forge",
+          "lm_thousand_forges",
+          "lm_yh_gunpowder_works"
+        ],
+        "attr": "dex"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "commoner",
+          "merchant"
+        ]
+      }
+    },
+    {
+      "id": "hard_worker",
+      "name": "勤奮",
+      "category": "craft",
+      "desc": "勞動檢定 +2；執行委託 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "labor"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "contexts": [
+              "quest"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 2,
+        "tags": [
+          "commoner",
+          "slave"
+        ]
+      }
+    },
+    {
+      "id": "scholar",
+      "name": "博學",
+      "category": "craft",
+      "desc": "智力檢定 +1；執行委託 +1。",
+      "effects": [
+        {
+          "check": {
+            "attrs": [
+              "int"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "contexts": [
+              "quest"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "magic",
+          "lm_healers_academy",
+          "lm_yh_taixue"
+        ],
+        "attr": "int"
+      },
+      "npc": {
+        "weight": 1,
+        "classes": [
+          "wizard",
+          "xianshi"
+        ],
+        "tags": [
+          "priest",
+          "noble"
+        ]
+      }
+    },
+    {
+      "id": "devout",
+      "name": "虔誠",
+      "category": "craft",
+      "desc": "信仰檢定 +1；解除印記 +1。",
+      "effects": [
+        {
+          "check": {
+            "attrs": [
+              "fai"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "kinds": [
+              "unmark"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "temple",
+          "lm_yh_lingxu"
+        ],
+        "attr": "fai"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "priest",
+          "bishop"
+        ],
+        "classes": [
+          "cleric",
+          "paladin"
+        ]
+      }
+    },
+    {
+      "id": "lucky",
+      "name": "幸運兒",
+      "category": "other",
+      "desc": "所有檢定 +1。",
+      "effects": [
+        {
+          "check": {},
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 0.5
+      }
+    },
+    {
+      "id": "obedient",
+      "name": "逆來順受",
+      "category": "bond",
+      "desc": "侍奉檢定 +2（對主人的請求與回應、刻印）。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "service"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "slave"
+        ]
+      }
+    },
+    {
+      "id": "defiant",
+      "name": "不屈",
+      "category": "bond",
+      "desc": "脫逃檢定 +2；談判解除契約 +2。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "escape"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "kinds": [
+              "negotiate"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "slave"
+        ]
+      }
+    },
+    {
+      "id": "escape_artist",
+      "name": "脫逃大師",
+      "category": "bond",
+      "desc": "脫逃檢定 +3；潛行檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "escape"
+            ]
+          },
+          "bonus": 3
+        },
+        {
+          "check": {
+            "skills": [
+              "stealth"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 0.5,
+        "tags": [
+          "slave"
+        ]
+      }
+    },
+    {
+      "id": "seductive",
+      "name": "風情萬種",
+      "category": "social",
+      "desc": "魅惑檢定 +2。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "charm"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "prostitute",
+          "noble"
+        ]
+      }
+    },
+    {
+      "id": "veteran",
+      "name": "老練冒險者",
+      "category": "explore",
+      "desc": "執行委託 +2；求生、察覺檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "contexts": [
+              "quest"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "skills": [
+              "survival"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "skills": [
+              "perception"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_knight_academy",
+          "lm_td_naadam"
+        ],
+        "attr": "str"
+      },
+      "npc": {
+        "weight": 2,
+        "classes": [
+          "fighter",
+          "ranger",
+          "paladin",
+          "wufu"
+        ]
+      }
+    },
+    {
+      "id": "born_leader",
+      "name": "天生領袖",
+      "category": "social",
+      "desc": "雇傭談判、邀請入隊 +2。",
+      "effects": [
+        {
+          "check": {
+            "kinds": [
+              "hire",
+              "invite"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "noble",
+          "royal"
+        ],
+        "classes": [
+          "paladin",
+          "bard"
+        ]
+      }
+    },
+    {
+      "id": "respectable",
+      "name": "體面",
+      "category": "social",
+      "desc": "說服檢定 +1；對貴族、皇族的檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "vs_tags": [
+              "noble",
+              "royal"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "noble",
+          "merchant",
+          "priest"
+        ]
+      }
+    },
+    {
+      "id": "streetwise",
+      "name": "江湖老手",
+      "category": "social",
+      "desc": "打聽地下街 +3；對惡人的檢定 +2。",
+      "effects": [
+        {
+          "check": {
+            "kinds": [
+              "black_market"
+            ]
+          },
+          "bonus": 3
+        },
+        {
+          "check": {
+            "vs_tags": [
+              "villain"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "train": {
+        "cells": [
+          "informant"
+        ],
+        "attr": "cha"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "villain",
+          "traveler"
+        ]
+      }
+    },
+    {
+      "id": "temple_friend",
+      "name": "神職人緣",
+      "category": "social",
+      "desc": "對神官、主教的檢定 +2；對好人的檢定 +1。",
+      "effects": [
+        {
+          "check": {
+            "vs_tags": [
+              "priest",
+              "bishop"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "check": {
+            "vs_tags": [
+              "good"
+            ]
+          },
+          "bonus": 1
+        }
+      ],
+      "train": {
+        "cells": [
+          "temple"
+        ],
+        "attr": "fai"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "priest",
+          "good"
+        ]
+      }
+    },
+    {
+      "id": "kind_heart",
+      "name": "古道熱腸",
+      "category": "social",
+      "desc": "說服檢定 +1；對好人的檢定 +2。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": 1
+        },
+        {
+          "check": {
+            "vs_tags": [
+              "good"
+            ]
+          },
+          "bonus": 2
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "good"
+        ]
+      }
+    },
+    {
+      "id": "flaw_hydrophobic",
+      "name": "怕水",
+      "category": "explore",
+      "flaw": true,
+      "desc": "看到大水就腿軟：旅行途中的危險 -2、旅途上的事件 -1；寒冰傷害 ×1.25。",
+      "effects": [
+        {
+          "check": {
+            "contexts": [
+              "travel"
+            ]
+          },
+          "bonus": -2
+        },
+        {
+          "check": {
+            "contexts": [
+              "road"
+            ]
+          },
+          "bonus": -1
+        },
+        {
+          "resist": {
+            "cold": 0.25
+          }
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_deep_tide_pier"
+        ],
+        "attr": "str"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "commoner",
+          "noble"
+        ]
+      }
+    },
+    {
+      "id": "flaw_lost",
+      "name": "路痴",
+      "category": "explore",
+      "flaw": true,
+      "desc": "方向感奇差：撤出地下城 -2；旅行途中的危險、旅途上的事件 -1。",
+      "effects": [
+        {
+          "check": {
+            "contexts": [
+              "retreat"
+            ]
+          },
+          "bonus": -2
+        },
+        {
+          "check": {
+            "contexts": [
+              "travel",
+              "road"
+            ]
+          },
+          "bonus": -1
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild"
+        ],
+        "attr": "int"
+      },
+      "npc": {
+        "weight": 1
+      }
+    },
+    {
+      "id": "flaw_loose_tongue",
+      "name": "口無遮攔",
+      "category": "social",
+      "flaw": true,
+      "desc": "想到什麼說什麼：欺瞞檢定 -2、說服檢定 -1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "deceive"
+            ]
+          },
+          "bonus": -2
+        },
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": -1
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "commoner",
+          "traveler"
+        ],
+        "classes": [
+          "bard",
+          "barbarian"
+        ]
+      }
+    },
+    {
+      "id": "flaw_coward",
+      "name": "膽小",
+      "category": "combat",
+      "flaw": true,
+      "desc": "一緊張就發抖：威嚇 -3；戰鬥中的豁免 -1。",
+      "effects": [
+        {
+          "check": {
+            "kinds": [
+              "intimidate"
+            ]
+          },
+          "bonus": -3
+        },
+        {
+          "combat": {
+            "save": -1
+          }
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_knight_academy",
+          "lm_blood_trial_ground"
+        ],
+        "attr": "fai"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "commoner",
+          "merchant",
+          "noble"
+        ],
+        "classes": [
+          "wizard",
+          "bard"
+        ]
+      }
+    },
+    {
+      "id": "flaw_drunkard",
+      "name": "貪杯",
+      "category": "craft",
+      "flaw": true,
+      "desc": "離不開酒：智力檢定 -1；戰鬥先攻、工作 -1。",
+      "effects": [
+        {
+          "check": {
+            "attrs": [
+              "int"
+            ]
+          },
+          "bonus": -1
+        },
+        {
+          "check": {
+            "contexts": [
+              "initiative"
+            ]
+          },
+          "bonus": -1
+        },
+        {
+          "check": {
+            "kinds": [
+              "work"
+            ]
+          },
+          "bonus": -1
+        }
+      ],
+      "train": {
+        "cells": [
+          "temple"
+        ],
+        "attr": "fai"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "commoner",
+          "traveler",
+          "villain"
+        ],
+        "classes": [
+          "barbarian",
+          "bard"
+        ]
+      }
+    },
+    {
+      "id": "flaw_old_wound",
+      "name": "舊傷",
+      "category": "combat",
+      "flaw": true,
+      "desc": "以前的傷一直沒好：戰鬥迴避 -1；力量檢定 -1。",
+      "effects": [
+        {
+          "combat": {
+            "evade": -1
+          }
+        },
+        {
+          "check": {
+            "attrs": [
+              "str"
+            ]
+          },
+          "bonus": -1
+        }
+      ],
+      "train": {
+        "cells": [
+          "temple",
+          "lm_healers_academy"
+        ],
+        "attr": "str"
+      },
+      "npc": {
+        "weight": 1,
+        "classes": [
+          "fighter",
+          "barbarian",
+          "paladin",
+          "ranger"
+        ]
+      }
+    },
+    {
+      "id": "flaw_serpent",
+      "name": "蛇相",
+      "category": "social",
+      "flaw": true,
+      "desc": "化龍族裡偶爾會生出帶著蛇相的人：鱗片細密、舌尖分岔、身子冰涼，常被當成蛇妖轉世。寒冰傷害 ×1.25；說服檢定 -1。",
+      "requires": {
+        "races": [
+          "hualong"
+        ]
+      },
+      "effects": [
+        {
+          "resist": {
+            "cold": 0.25
+          }
+        },
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": -1
+        }
+      ],
+      "npc": {
+        "weight": 0.3
+      }
+    },
+    {
+      "id": "flaw_night_blind",
+      "name": "夜盲",
+      "category": "explore",
+      "flaw": true,
+      "desc": "光線一暗就看不清：察覺檢定 -2、潛行檢定 -1。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "perception"
+            ]
+          },
+          "bonus": -2
+        },
+        {
+          "check": {
+            "skills": [
+              "stealth"
+            ]
+          },
+          "bonus": -1
+        }
+      ],
+      "npc": {
+        "weight": 1
+      }
+    },
+    {
+      "id": "flaw_acrophobia",
+      "name": "懼高",
+      "category": "explore",
+      "flaw": true,
+      "desc": "站高一點就頭暈：旅途上的事件 -2；旅行途中的危險、撤出地下城 -1。",
+      "effects": [
+        {
+          "check": {
+            "contexts": [
+              "road"
+            ]
+          },
+          "bonus": -2
+        },
+        {
+          "check": {
+            "contexts": [
+              "travel",
+              "retreat"
+            ]
+          },
+          "bonus": -1
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild",
+          "lm_star_platform"
+        ],
+        "attr": "fai"
+      },
+      "npc": {
+        "weight": 1
+      }
+    },
+    {
+      "id": "flaw_greedy",
+      "name": "貪財",
+      "category": "social",
+      "flaw": true,
+      "desc": "見錢眼開，談什麼都想多拿一點：說服檢定 -2。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": -2
+        }
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "merchant",
+          "villain",
+          "noble"
+        ]
+      }
+    },
+    {
+      "id": "flaw_clumsy",
+      "name": "笨手笨腳",
+      "category": "craft",
+      "flaw": true,
+      "desc": "手腳不協調：靈巧檢定 -1；巧手檢定 -2。",
+      "effects": [
+        {
+          "check": {
+            "attrs": [
+              "dex"
+            ]
+          },
+          "bonus": -1
+        },
+        {
+          "check": {
+            "skills": [
+              "sleight"
+            ]
+          },
+          "bonus": -2
+        }
+      ],
+      "train": {
+        "cells": [
+          "guild"
+        ],
+        "attr": "dex"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "commoner",
+          "noble"
+        ],
+        "classes": [
+          "wizard",
+          "cleric"
+        ]
+      }
+    },
+    {
+      "id": "flaw_shy",
+      "name": "怕生",
+      "category": "social",
+      "flaw": true,
+      "desc": "見到陌生人就說不出話：說服檢定 -2。",
+      "effects": [
+        {
+          "check": {
+            "skills": [
+              "persuade"
+            ]
+          },
+          "bonus": -2
+        }
+      ],
+      "train": {
+        "cells": [
+          "tavern"
+        ],
+        "attr": "cha"
+      },
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "slave",
+          "commoner"
+        ],
+        "classes": [
+          "wizard",
+          "druid",
+          "xianshi"
+        ]
+      }
+    },
+    {
+      "id": "flaw_sickly",
+      "name": "體弱多病",
+      "category": "body",
+      "flaw": true,
+      "desc": "身子骨弱：力量檢定 -1；戰鬥中的豁免 -1。",
+      "effects": [
+        {
+          "check": {
+            "attrs": [
+              "str"
+            ]
+          },
+          "bonus": -1
+        },
+        {
+          "combat": {
+            "save": -1
+          }
+        }
+      ],
+      "exclusive": [
+        "flaw_old_wound"
+      ],
+      "npc": {
+        "weight": 1,
+        "tags": [
+          "noble",
+          "slave"
+        ],
+        "classes": [
+          "wizard",
+          "xianshi"
+        ]
+      }
+    },
+    {
+      "id": "race_human",
+      "name": "適應力",
+      "race": "human",
+      "desc": "全屬性 +1（已經算在人類的種族加值裡）。",
+      "effects": []
+    },
+    {
+      "id": "race_elf",
+      "name": "星辰之裔",
+      "race": "elf",
+      "desc": "心靈傷害 ×0.75；矜持，受到的魅惑 ×0.9。",
+      "effects": [
+        {
+          "resist": {
+            "psychic": -0.25,
+            "lust": -0.1
+          }
+        }
+      ]
+    },
+    {
+      "id": "race_dwarf",
+      "name": "熔爐之軀",
+      "race": "dwarf",
+      "desc": "毒素傷害 ×0.5、火焰傷害 ×0.75；身形結實顯眼，仇恨 +10%。",
+      "effects": [
+        {
+          "resist": {
+            "poison": -0.5,
+            "fire": -0.25
+          }
+        },
+        {
+          "combat": {
+            "threat": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "id": "race_demon",
+      "name": "荒原血脈",
+      "race": "demon",
+      "desc": "火焰 ×0.5、暗影 ×0.75，但神聖傷害 ×1.25；魔族的氣息惹人注目，仇恨 +10%。",
+      "effects": [
+        {
+          "resist": {
+            "fire": -0.5,
+            "necrotic": -0.25,
+            "radiant": 0.25
+          }
+        },
+        {
+          "combat": {
+            "threat": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "id": "race_catfolk",
+      "name": "貓之反射",
+      "race": "catfolk",
+      "desc": "迴避 +1、幸運一擊閾值 -1；身手輕巧不易被盯上，仇恨 -15%；天性多情，受到的魅惑 ×1.15。",
+      "effects": [
+        {
+          "combat": {
+            "evade": 1,
+            "crit": 1,
+            "threat": -0.15
+          }
+        },
+        {
+          "resist": {
+            "lust": 0.15
+          }
+        }
+      ]
+    },
+    {
+      "id": "race_yulin",
+      "name": "潮汐之鱗",
+      "race": "yulin",
+      "desc": "寒冰 ×0.5，但閃電傷害 ×1.25。",
+      "effects": [
+        {
+          "resist": {
+            "cold": -0.5,
+            "lightning": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "id": "race_hualong",
+      "name": "炎華之鱗",
+      "race": "hualong",
+      "desc": "火焰 ×0.5，但寒冰傷害 ×1.25（熱浪裡化成龍的樣子，也記得熱浪退去後的寒冷）。",
+      "effects": [
+        {
+          "resist": {
+            "fire": -0.5,
+            "cold": 0.25
+          }
+        }
+      ]
+    },
+    {
+      "id": "race_centaur",
+      "name": "草原之軀",
+      "race": "centaur",
+      "desc": "旅途事件的檢定 +2（四條腿的腳力）；馬身高大顯眼，仇恨 +15%。",
+      "effects": [
+        {
+          "check": {
+            "contexts": [
+              "travel",
+              "road"
+            ]
+          },
+          "bonus": 2
+        },
+        {
+          "combat": {
+            "threat": 0.15
+          }
+        }
+      ]
+    },
+    {
+      "id": "race_linghu",
+      "name": "仙家護身",
+      "race": "linghu",
+      "desc": "心靈傷害 ×0.5，但神聖傷害 ×1.25（胡家的仙護著心神）。",
+      "effects": [
+        {
+          "resist": {
+            "psychic": -0.5,
+            "radiant": 0.25
+          }
+        }
+      ]
+    }
+  ]
+}

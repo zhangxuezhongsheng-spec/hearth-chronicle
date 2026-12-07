@@ -1,0 +1,240 @@
+{
+  "bldg_rh_knight_academy": {
+    "doorX": 0.4987,
+    "doorY": 0.995,
+    "footLeft": 0.0076,
+    "footRight": 0.9924,
+    "aspect": 0.9826
+  },
+  "bldg_rh_imperial_armory": {
+    "doorX": 0.4988,
+    "doorY": 0.9952,
+    "footLeft": 0.0049,
+    "footRight": 0.9951,
+    "aspect": 0.9809
+  },
+  "bldg_rh_citadel_palace": {
+    "doorX": 0.4974,
+    "doorY": 0.9958,
+    "footLeft": 0.0385,
+    "footRight": 0.959,
+    "aspect": 0.8245
+  },
+  "bldg_rh_mage_academy": {
+    "doorX": 0.4987,
+    "doorY": 0.9957,
+    "footLeft": 0.0051,
+    "footRight": 0.9949,
+    "aspect": 0.8442
+  },
+  "bldg_rh_barracks": {
+    "doorX": 0.4986,
+    "doorY": 0.9962,
+    "footLeft": 0.0167,
+    "footRight": 0.9833,
+    "aspect": 1.374
+  },
+  "bldg_rh_palace_wing_navy": {
+    "doorX": 0.4988,
+    "doorY": 0.9977,
+    "footLeft": 0.2833,
+    "footRight": 0.7167,
+    "aspect": 0.9836
+  },
+  "bldg_rh_palace_wing_crimson": {
+    "doorX": 0.4988,
+    "doorY": 0.9977,
+    "footLeft": 0.2833,
+    "footRight": 0.7167,
+    "aspect": 0.9836
+  },
+  "bldg_rh_guild": {
+    "doorX": 0.4987,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 1.0,
+    "aspect": 2.1714
+  },
+  "bldg_rh_smithy": {
+    "doorX": 0.4987,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 1.0,
+    "aspect": 1.4786
+  },
+  "bldg_rh_carver": {
+    "doorX": 0.4278,
+    "doorY": 0.9973,
+    "footLeft": 0.0278,
+    "footRight": 0.8306,
+    "aspect": 0.9651
+  },
+  "bldg_rh_inn": {
+    "doorX": 0.4987,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 1.0,
+    "aspect": 2.0652
+  },
+  "bldg_rh_shop": {
+    "doorX": 0.4987,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 1.0,
+    "aspect": 2.0
+  },
+  "bldg_rh_tavern": {
+    "doorX": 0.4987,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 1.0,
+    "aspect": 1.5447
+  },
+  "bldg_rh_jeweler": {
+    "doorX": 0.5461,
+    "doorY": 0.9972,
+    "footLeft": 0.1342,
+    "footRight": 0.9605,
+    "aspect": 1.0497
+  },
+  "bldg_rh_tailor": {
+    "doorX": 0.4921,
+    "doorY": 1.0,
+    "footLeft": 0.0421,
+    "footRight": 0.9447,
+    "aspect": 1.0795
+  },
+  "bldg_rh_tattoo": {
+    "doorX": 0.5691,
+    "doorY": 0.9977,
+    "footLeft": 0.1971,
+    "footRight": 0.9441,
+    "aspect": 0.7692
+  },
+  "bldg_rh_magic": {
+    "doorX": 0.4487,
+    "doorY": 0.9978,
+    "footLeft": 0.0421,
+    "footRight": 0.8579,
+    "aspect": 0.8539
+  },
+  "bldg_rh_informant": {
+    "doorX": 0.5132,
+    "doorY": 1.0,
+    "footLeft": 0.05,
+    "footRight": 0.9789,
+    "aspect": 0.9819
+  },
+  "bldg_rh_temple": {
+    "doorX": 0.4969,
+    "doorY": 0.9973,
+    "footLeft": 0.0979,
+    "footRight": 0.8979,
+    "aspect": 0.6366
+  },
+  "bldg_rh_brothel": {
+    "doorX": 0.4987,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 1.0,
+    "aspect": 2.0541
+  },
+  "bldg_rh_stable": {
+    "doorX": 0.4987,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 1.0,
+    "aspect": 2.1348
+  },
+  "bldg_rh_massage": {
+    "doorX": 0.4421,
+    "doorY": 0.9959,
+    "footLeft": 0.0605,
+    "footRight": 0.8263,
+    "aspect": 0.7867
+  },
+  "bldg_rh_salon": {
+    "doorX": 0.4969,
+    "doorY": 0.9927,
+    "footLeft": 0.0247,
+    "footRight": 0.9722,
+    "aspect": 1.1782
+  },
+  "house_rh_lot_knight": {
+    "doorX": 0.4982,
+    "doorY": 0.9927,
+    "footLeft": 0.0071,
+    "footRight": 0.9929,
+    "aspect": 1.0218
+  },
+  "house_rh_lot_manor": {
+    "doorX": 0.4969,
+    "doorY": 0.9927,
+    "footLeft": 0.0247,
+    "footRight": 0.9722,
+    "aspect": 1.1782
+  },
+  "house_rh_villa_navy": {
+    "doorX": 0.4988,
+    "doorY": 0.9977,
+    "footLeft": 0.2833,
+    "footRight": 0.7167,
+    "aspect": 0.9836
+  },
+  "house_rh_villa_slate": {
+    "doorX": 0.5,
+    "doorY": 0.9918,
+    "footLeft": 0.0141,
+    "footRight": 0.9894,
+    "aspect": 1.1687
+  },
+  "house_rh_town_navy": {
+    "doorX": 0.4936,
+    "doorY": 1.0,
+    "footLeft": 0.0,
+    "footRight": 0.9936,
+    "aspect": 0.4906
+  },
+  "house_rh_town_slate": {
+    "doorX": 0.4226,
+    "doorY": 1.0,
+    "footLeft": 0.0265,
+    "footRight": 0.823,
+    "aspect": 0.7063
+  },
+  "house_rh_town_crimson": {
+    "doorX": 0.4984,
+    "doorY": 0.9927,
+    "footLeft": 0.0065,
+    "footRight": 0.9935,
+    "aspect": 1.12
+  },
+  "house_rh_row_slate": {
+    "doorX": 0.4967,
+    "doorY": 0.9926,
+    "footLeft": 0.0131,
+    "footRight": 0.9869,
+    "aspect": 0.5667
+  },
+  "house_rh_row_navy": {
+    "doorX": 0.4967,
+    "doorY": 0.9926,
+    "footLeft": 0.0131,
+    "footRight": 0.9869,
+    "aspect": 0.5667
+  },
+  "house_rh_row_crimson": {
+    "doorX": 0.4967,
+    "doorY": 0.9926,
+    "footLeft": 0.0131,
+    "footRight": 0.9869,
+    "aspect": 0.5667
+  },
+  "house_rh_row_timber": {
+    "doorX": 0.4981,
+    "doorY": 0.9904,
+    "footLeft": 0.0075,
+    "footRight": 0.9925,
+    "aspect": 1.2837
+  }
+}

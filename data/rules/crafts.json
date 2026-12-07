@@ -1,0 +1,50 @@
+{
+  "$comment": "工藝（見 docs/CRAFTING.md）。七種工藝（鍛造、木工、製革、裁縫、珠寶處理裝備的材料；煉金、烹飪只走配方）各自有等級（1～max_level）與經驗：等級 N 可以處理第 N 級以下的材料。自己動手（行動 make）：做的人擲 attr 檢定，再加工藝等級 × level_bonus；DC 照 gear.json 的 craft.dc；每一級都用行囊裡的打造材料（items.json 有 forge 的物品；第一級是鐵礦石、木材、鞣製皮革、亞麻布、銅錠這類），份數照 gear.json 的 craft.units；站在有賣的店裡時可以當場補買。工具：材料等級對應 tool_tier（1 低階＝隨身工具組，任何地方；2 中階＝攜帶式工坊，只能在旅店、安全房、自己的房子展開，或在對應的店租用工坊；3 高階＝房子裡的工作台，之後的房屋系統）。經驗 = 材料等級 × 用了幾份打造材料（gear.json 的 craft.units）× xp[成功程度]（配方是配方等級 × 批數 × xp[成功程度]），升級需要 xp_to_next[目前等級 - 1]。店主的工藝等級依聚落規模 shop_levels 隨機。夥伴：自願加入且親密度達到 companion.min_affinity、或奴隸才肯動手；雇傭的不幫忙。開店中的店主不能邀請入隊。dismiss_penalty：入隊 days 天內遣散，對方親密度 affinity，這座城的物價 × price_mult 持續 notoriety_days 天。",
+  "skills": {
+    "smithing": { "name": "鍛造", "kinds": ["metal"], "attr": "str", "shop": "smithy" },
+    "woodworking": { "name": "木工", "kinds": ["wood"], "attr": "dex", "shop": "smithy" },
+    "leatherwork": { "name": "製革", "kinds": ["leather"], "attr": "dex", "shop": "tailor" },
+    "tailoring": { "name": "裁縫", "kinds": ["cloth"], "attr": "dex", "shop": "tailor" },
+    "jewelcraft": { "name": "珠寶", "kinds": ["jewel"], "attr": "int", "shop": "jeweler" },
+    "alchemy": { "name": "煉金", "kinds": [], "attr": "int", "shop": "magic" },
+    "cooking": { "name": "烹飪", "kinds": [], "attr": "dex", "shop": "tavern" }
+  },
+  "max_level": 7,
+  "level_bonus": 2,
+  "$comment_check": "工藝檢定（docs/CRAFTING.md 1.1 節，R21）：d20 + 工藝等級 × level_bonus + 屬性調整值 ÷ attr_div（向零捨去，不加熟練加值）+ 特質、圖紙等修正。委託打造由店主擲：d20 + 店主的工藝等級 × level_bonus。",
+  "attr_div": 3,
+  "$comment_tuition": "學工藝（docs/CRAFTING.md 1.1 節，R21）：新角色、新加入的同伴工藝從 0 級開始（工匠身分那一門 Lv.2）；在對應的店（skills 的 shop）付學費學，tuition[i] 是從 Lv.i 學到 Lv.i+1 的學費與時數（每天練 8 小時）。店裡最多教到 tuition 的長度（Lv.2），之後靠製作升級。舊存檔沒有工藝資料的角色算 Lv.1。",
+  "$comment_blueprints": "圖紙（docs/CRAFTING.md 2.2 節，R21）：每個底材一張，記在存檔的 blueprints（底材 id），不會用掉。自己動手打造時沒有圖紙 DC + dc_without（委託店家不受影響）。價格 = 底材價格 × price_mult（取到十位，至少 min_price）；會打造那種底材的店每天上架 shop 張（村莊、前哨只有底材價格不到 village_max_base_price 的）；寶箱照層數 chest 的機率多一張、人形怪物 armed_drop 的機率掉一張。",
+  "blueprints": { "dc_without": 5, "price_mult": 1.5, "min_price": 50, "shop": [3, 5], "village_max_base_price": 300, "chest": { "outskirts": 0.03, "shallow": 0.04, "middle": 0.05, "deep": 0.065, "abyss": 0.08 }, "armed_drop": 0.02 },
+  "tuition": [{ "price_cc": 200, "hours": 8 }, { "price_cc": 800, "hours": 24 }],
+  "xp_to_next": [6, 15, 30, 50, 80, 110],
+  "xp": { "critical": 3, "success": 2, "partial": 1, "fail": 1, "fumble": 0 },
+  "tool_tier": [1, 1, 2, 3, 3, 3, 3],
+  "tool_tier_names": ["低階（隨身工具組）", "中階（工坊）", "高階（房子的工作台）"],
+  "safe_points": ["inn", "safe"],
+  "workshop_rent": { "per_hour_cc": 6 },
+  "supply": { "$comment": "委託時工匠代備打造材料：只代備 max_tier 級以下的材料（市場買得到的）；更高級的要自己帶。", "max_tier": 2 },
+  "self": { "hours": 8 },
+  "shop_levels": { "village": [1, 2], "outpost": [1, 2], "fortress": [2, 2], "town": [2, 3], "port": [2, 3], "city": [3, 4], "capital": [4, 7] },
+  "invention": {
+    "$comment": "自創配方（見 docs/CRAFTING.md 第 7 節）：選工藝、等級（不超過做的人的工藝等級）、類別與材料，描述想做的東西，AI 設計成品。效果的種類與強度不超過同一種工藝高一級的現成配方（家具的舒適度與床看所有工藝的家具配方）；價格照同級的現成配方，材料價值不到價格 × 收購比例的部分當作另外的花費。DC = 配方的 DC + dc_bonus；categories：每種工藝能做的類別；max_effects：效果最多幾種。",
+    "categories": {
+      "alchemy": ["consumable"], "cooking": ["food"], "tailoring": ["consumable", "furniture"],
+      "smithing": ["furniture"], "woodworking": ["furniture"], "leatherwork": ["furniture"], "jewelcraft": ["furniture"]
+    },
+    "dc_bonus": 2,
+    "hours": 4,
+    "max_effects": 2,
+    "max_inputs": 6
+  },
+  "companion": { "min_affinity": 30 },
+  "recipe": {
+    "$comment": "配方（物品的 recipe，見 docs/CRAFTING.md 第 6 節）：做的人擲工藝的屬性檢定，加工藝等級；DC 依配方等級 dc[等級 - 1]；工具階級依 tool_tier。一次可以做 max_batches 批（材料、費用、時間都乘批數，只擲一次）。成果：大成功多做 critical_bonus 比例（無條件進位，至少 1 份）、成功照配方、部分成功只有 partial_ratio（無條件進位）、失敗材料損失 lost_on_fail（無條件進位）、大失敗材料全部損失；費用不論結果都照付。經驗 = 配方等級 × xp[成功程度] × 批數（和分開做一樣）。",
+    "dc": [7, 9, 11, 13, 15],
+    "max_batches": 5,
+    "critical_bonus": 0.5,
+    "partial_ratio": 0.5,
+    "lost_on_fail": 0.5
+  },
+  "dismiss_penalty": { "days": 3, "affinity": -20, "price_mult": 1.1, "notoriety_days": 7 }
+}

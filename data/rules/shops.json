@@ -1,0 +1,1688 @@
+{
+  "$comment": "商店類型與交易清單。每份交易 = 付出（gives：金錢、物品、時間）＋ 得到（gets：報酬模板的效果，可複合）。清單每天每間店生成一次：AI 判定開啟時由 AI 依商店類型生成，否則依 catalog 與 specials 生成。一般交易直接計算，不需要 AI；只有主角主動交涉時才檢定。npc 寫 keeper 代表店主、party 代表每位隊友。specials 可以加 flavor：只是氛圍的交易（請客、閒聊、幫忙幹活），把這段描述交給 AI 寫成日常的場景，不會寫出情報或其他後果。",
+  "version": 1,
+  "location_price_mult": {
+    "capital": 1.15,
+    "city": 1.1,
+    "port": 1,
+    "town": 1,
+    "village": 1.2,
+    "outpost": 1.25,
+    "fortress": 1.2
+  },
+  "waystation": {
+    "$comment": "旅途上的驛站（travel_events.json 的 side_maps.waystation）：雜貨商自成一間店，每條路線一間（來回同一間），有自己的店主與庫存；物價與貨色照這種聚落算（偏遠聚落）",
+    "price_as": "outpost",
+    "name": "驛站"
+  },
+  "location_rank": {
+    "village": 0,
+    "outpost": 0,
+    "fortress": 0,
+    "town": 1,
+    "port": 1,
+    "city": 2,
+    "capital": 3
+  },
+  "affinity_discount_per_point": 0.002,
+  "max_affinity_discount": 0.1,
+  "max_deals": 10,
+  "ai_caps": {
+    "affinity": 3,
+    "reputation": 1,
+    "price_floor_ratio": 0.8,
+    "deals": 8,
+    "stock": 5
+  },
+  "bargain": {
+    "$comment": "對單筆交易交涉（主動行動）：DC = base - floor(店主親密度 / 25)。成功程度決定價格倍率，每筆每天一次。",
+    "base": 12,
+    "price_factor": {
+      "critical": 0.7,
+      "success": 0.85,
+      "partial": 0.95,
+      "fail": 1,
+      "fumble": 1.1
+    }
+  },
+  "naming": {
+    "$comment": "店名與描述（見 engine/shopNames.ts）：手寫覆寫（overrides，依地點）→ AI 潤飾（存在存檔）→ 規則生成。規則生成用地點 id＋店型當種子，同一間店每次都一樣：店名 = 地區的字詞（words）＋ 店型的後綴（suffix，地區可以改，例如東海群島用酒樓、布莊）；描述 = 店型的句子（desc）把 {air} 換成地區的氛圍（air）；招呼語從店型的 greeting 挑。inn 是旅店（不是商店類型，但也照這裡命名）。",
+    "suffix": {
+      "tavern": [
+        "酒館",
+        "酒館",
+        "酒肆",
+        "亭",
+        "酒窖"
+      ],
+      "inn": [
+        "旅店",
+        "旅店",
+        "客棧",
+        "旅館"
+      ],
+      "general": [
+        "雜貨鋪",
+        "商行",
+        "雜貨店",
+        "百貨行"
+      ],
+      "smithy": [
+        "鐵匠鋪",
+        "鍛造坊",
+        "打鐵鋪"
+      ],
+      "tailor": [
+        "裁縫店",
+        "布坊",
+        "衣坊"
+      ],
+      "jeweler": [
+        "珠寶店",
+        "寶飾坊",
+        "金銀鋪"
+      ],
+      "magic": [
+        "魔法物品店",
+        "秘藥坊",
+        "魔導具屋"
+      ],
+      "informant": [
+        "情報屋",
+        "消息鋪"
+      ],
+      "temple": [
+        "神殿",
+        "聖堂",
+        "祈禱所"
+      ],
+      "adult_shop": [
+        "成人用品店",
+        "秘具舖",
+        "夜之衣坊"
+      ],
+      "costume_ranch": [
+        "換衣間",
+        "衣裳間",
+        "更衣室"
+      ],
+      "costume_greenhouse": [
+        "換衣間",
+        "衣裳間",
+        "更衣室"
+      ],
+      "costume_aquarium": [
+        "換衣間",
+        "衣裳間",
+        "更衣室"
+      ],
+      "costume_garden": [
+        "換衣間",
+        "衣裳間",
+        "更衣室"
+      ],
+      "costume_theater": [
+        "換衣間",
+        "衣裳間",
+        "更衣室"
+      ]
+    },
+    "regions": {
+      "central": {
+        "words": [
+          "金麥",
+          "白鐘",
+          "聖泉",
+          "銀杯",
+          "橡木",
+          "晨曦",
+          "綠丘",
+          "暖爐",
+          "雙鴿",
+          "麥穗",
+          "聖燭",
+          "白鴿"
+        ],
+        "air": [
+          "窗外傳來教堂的鐘聲",
+          "空氣裡飄著烤麥餅的香味",
+          "門口掛著聖環的小木牌",
+          "午後的陽光從格子窗斜斜照進來"
+        ]
+      },
+      "north": {
+        "words": [
+          "黑砧",
+          "霜鬚",
+          "鐵爐",
+          "雪狼",
+          "石熊",
+          "寒星",
+          "炭火",
+          "斧痕",
+          "冰泉",
+          "灰岩",
+          "長鬚",
+          "熔爐"
+        ],
+        "air": [
+          "爐火燒得劈啪作響",
+          "門口堆著還沒化的積雪",
+          "屋裡瀰漫著鐵與煤炭的味道",
+          "厚重的石牆把風雪擋在外頭"
+        ]
+      },
+      "south": {
+        "words": [
+          "赤沙",
+          "枯骨",
+          "血月",
+          "灰燼",
+          "毒蠍",
+          "烈日",
+          "鏽劍",
+          "黑羽",
+          "殘燭",
+          "荊棘",
+          "赤羽",
+          "沙鴉"
+        ],
+        "air": [
+          "熱風捲著沙塵從門縫鑽進來",
+          "牆角擺著驅蠍的香爐",
+          "窗外是一片枯黃的荒原",
+          "燭火在悶熱的空氣裡搖晃"
+        ]
+      },
+      "forest": {
+        "words": [
+          "月葉",
+          "晨露",
+          "翠影",
+          "銀樺",
+          "星苔",
+          "鹿角",
+          "夜鶯",
+          "古藤",
+          "碧泉",
+          "花冠",
+          "林風",
+          "螢火"
+        ],
+        "air": [
+          "屋樑上纏著開花的藤蔓",
+          "窗外傳來夜鶯的歌聲",
+          "空氣裡有青苔與雨水的氣味",
+          "螢火蟲在門邊的燈籠旁打轉"
+        ]
+      },
+      "east_sea": {
+        "words": [
+          "潮聲",
+          "珍珠",
+          "海燕",
+          "珊瑚",
+          "青嵐",
+          "漁火",
+          "浪花",
+          "鯨歌",
+          "碧波",
+          "明月",
+          "望潮",
+          "聽濤"
+        ],
+        "air": [
+          "遠處傳來海浪拍岸的聲音",
+          "空氣裡帶著海鹽的鹹味",
+          "簷下掛著風乾的漁網與貝殼風鈴",
+          "窗外能望見港口的船帆"
+        ],
+        "suffix": {
+          "tavern": [
+            "酒樓",
+            "茶樓",
+            "酒肆"
+          ],
+          "inn": [
+            "客棧",
+            "客棧",
+            "會館"
+          ],
+          "general": [
+            "雜貨行",
+            "百貨莊"
+          ],
+          "smithy": [
+            "鐵鋪",
+            "兵器鋪"
+          ],
+          "tailor": [
+            "布莊",
+            "繡坊"
+          ],
+          "jeweler": [
+            "銀樓",
+            "珠寶閣"
+          ],
+          "magic": [
+            "符籙鋪",
+            "丹藥閣"
+          ],
+          "informant": [
+            "消息鋪"
+          ],
+          "temple": [
+            "神祠",
+            "海神廟"
+          ]
+        }
+      },
+      "west": {
+        "words": [
+          "狂風",
+          "荒狼",
+          "赤岩",
+          "孤鷹",
+          "野火",
+          "沙塵",
+          "斷角",
+          "野馬",
+          "落日",
+          "野薊",
+          "響尾",
+          "風滾草"
+        ],
+        "air": [
+          "門外拴著幾匹風塵僕僕的馬",
+          "風吹得門板咿呀作響",
+          "牆上釘著懸賞告示與獸角",
+          "空氣裡飄著烤肉與塵土的味道"
+        ]
+      },
+      "yanhua_south": {
+        "words": [
+          "青瓷",
+          "雲錦",
+          "清和",
+          "太平",
+          "汴柳",
+          "明州",
+          "龍津",
+          "聽雨",
+          "松風",
+          "梅隱",
+          "天青",
+          "畫舫"
+        ],
+        "air": [
+          "簷下掛著一排紅燈籠",
+          "遠處傳來說書人的醒木聲",
+          "空氣裡有茶與墨的香氣",
+          "窗外是運河上來來往往的船槳聲"
+        ],
+        "suffix": {
+          "tavern": [
+            "正店",
+            "腳店",
+            "酒樓"
+          ],
+          "inn": [
+            "邸店",
+            "客舍",
+            "客棧"
+          ],
+          "general": [
+            "南北貨行",
+            "雜貨鋪"
+          ],
+          "smithy": [
+            "鐵作",
+            "兵器行"
+          ],
+          "tailor": [
+            "綢緞莊",
+            "繡坊"
+          ],
+          "jeweler": [
+            "金銀鋪"
+          ],
+          "magic": [
+            "符籙鋪"
+          ],
+          "informant": [
+            "茶坊"
+          ],
+          "temple": [
+            "祠",
+            "廟"
+          ]
+        }
+      },
+      "yanhua_north": {
+        "words": [
+          "金帳",
+          "蒼狼",
+          "白鹿",
+          "長生",
+          "敖包",
+          "鷹河",
+          "草原",
+          "氈房",
+          "奶酒",
+          "雪原",
+          "駿馬",
+          "北珠"
+        ],
+        "air": [
+          "氈帳外拴著幾匹馬，馬奶酒的酸香飄了出來",
+          "帳裡燒著牛糞火，暖得讓人想睡",
+          "遠處傳來馬頭琴低低的琴聲",
+          "風從草原上吹過來，帶著青草與羊群的味道"
+        ],
+        "suffix": {
+          "tavern": [
+            "奶酒帳",
+            "酒帳"
+          ],
+          "inn": [
+            "氈房",
+            "驛帳"
+          ],
+          "general": [
+            "雜貨帳",
+            "奶茶鋪"
+          ],
+          "smithy": [
+            "鐵匠帳"
+          ],
+          "tailor": [
+            "皮貨帳",
+            "氈帳"
+          ],
+          "jeweler": [
+            "銀匠帳"
+          ],
+          "magic": [
+            "巫帳"
+          ],
+          "informant": [
+            "驛站"
+          ],
+          "temple": [
+            "敖包"
+          ]
+        }
+      }
+    },
+    "desc": {
+      "tavern": [
+        "{air}；長桌邊總坐滿了喝酒聊天的旅人。",
+        "{air}，吧檯後的酒桶一字排開。",
+        "{air}；傍晚之後最熱鬧，常有吟遊詩人來唱歌。"
+      ],
+      "inn": [
+        "{air}；客房乾淨，價錢公道。",
+        "{air}，櫃台後掛著一排房間鑰匙。",
+        "{air}；常有行商與冒險者在這裡過夜。"
+      ],
+      "general": [
+        "{air}；架上堆滿了乾糧、繩索與日用品。",
+        "{air}，店裡擠滿了各式各樣的雜貨。",
+        "{air}；冒險者出發前大多會來這裡補貨。"
+      ],
+      "smithy": [
+        "{air}；鐵鎚敲打鐵砧的聲音從早響到晚。",
+        "{air}，牆上掛滿了刀劍與護具。",
+        "{air}；店主的手藝在附近小有名氣。"
+      ],
+      "tailor": [
+        "{air}；成匹的布料整齊地疊在架上。",
+        "{air}，櫥窗裡掛著剪裁講究的外套。",
+        "{air}；角落裡擺著幾具穿著半成品的人台。"
+      ],
+      "jeweler": [
+        "{air}；玻璃櫃裡的戒指與項鍊閃閃發亮。",
+        "{air}，店主拿著放大鏡端詳著寶石。",
+        "{air}；門口站著一位神情嚴肅的守衛。"
+      ],
+      "magic": [
+        "{air}；架上的藥瓶與卷軸散發著淡淡的光。",
+        "{air}，空氣裡有股說不出的草藥與硫磺味。",
+        "{air}；櫃台後的水晶球裡雲霧翻湧。"
+      ],
+      "informant": [
+        "{air}；昏暗的角落裡，有人壓低聲音交談。",
+        "{air}，桌上攤著幾張畫滿記號的地圖。",
+        "{air}；這裡的消息不便宜，但很少出錯。"
+      ],
+      "temple": [
+        "{air}；神像前的燭火終日不滅。",
+        "{air}，神官們低聲誦唸著禱詞。",
+        "{air}；受傷的人在這裡接受治療與祝福。"
+      ],
+      "adult_shop": [
+        "{air}；牆上一排排掛著皮帶、鐵環與鎖鏈，另一邊是薄得透光的衣裳。",
+        "{air}，玻璃櫃裡擺著形狀古怪的玩具。",
+        "{air}；簾子後面是給客人試穿、試戴的小隔間。"
+      ],
+      "costume_ranch": [
+        "{air}；一排排衣架上掛著同一館的五件套，換衣簾後面傳來嬉笑聲。",
+        "{air}，鏡子前的魅魔店員拿著皮尺朝你招手。",
+        "{air}；牆上貼著這一館的海報，底下寫著要穿哪五件。"
+      ],
+      "costume_greenhouse": [
+        "{air}；一排排衣架上掛著同一館的五件套，換衣簾後面傳來嬉笑聲。",
+        "{air}，鏡子前的魅魔店員拿著皮尺朝你招手。",
+        "{air}；牆上貼著這一館的海報，底下寫著要穿哪五件。"
+      ],
+      "costume_aquarium": [
+        "{air}；一排排衣架上掛著同一館的五件套，換衣簾後面傳來嬉笑聲。",
+        "{air}，鏡子前的魅魔店員拿著皮尺朝你招手。",
+        "{air}；牆上貼著這一館的海報，底下寫著要穿哪五件。"
+      ],
+      "costume_garden": [
+        "{air}；一排排衣架上掛著同一館的五件套，換衣簾後面傳來嬉笑聲。",
+        "{air}，鏡子前的魅魔店員拿著皮尺朝你招手。",
+        "{air}；牆上貼著這一館的海報，底下寫著要穿哪五件。"
+      ],
+      "costume_theater": [
+        "{air}；一排排衣架上掛著同一館的五件套，換衣簾後面傳來嬉笑聲。",
+        "{air}，鏡子前的魅魔店員拿著皮尺朝你招手。",
+        "{air}；牆上貼著這一館的海報，底下寫著要穿哪五件。"
+      ]
+    },
+    "greeting": {
+      "tavern": [
+        "坐吧，旅人。要來杯什麼？",
+        "歡迎！今天的燉肉剛起鍋。",
+        "找人還是找酒？兩樣這裡都有。"
+      ],
+      "inn": [
+        "歡迎光臨，要住宿嗎？",
+        "旅途辛苦了，房間都整理好了。",
+        "要幾晚？熱水隨時都有。"
+      ],
+      "general": [
+        "需要什麼儘管說，這裡應有盡有。",
+        "出遠門嗎？乾糧和繩子別忘了帶。",
+        "歡迎光臨，隨便看看。"
+      ],
+      "smithy": [
+        "要打造還是修補？說吧。",
+        "這把劍可是我最得意的作品。",
+        "小心燙，別靠爐子太近。"
+      ],
+      "tailor": [
+        "想做件新衣服嗎？我幫你量量尺寸。",
+        "這塊布料是剛到的上等貨。",
+        "旅行裝？還是體面一點的？"
+      ],
+      "jeweler": [
+        "請看，這些都是精挑細選的好貨。",
+        "對寶石有興趣嗎？",
+        "動手前請先告訴我一聲。"
+      ],
+      "magic": [
+        "小心別碰那個瓶子……好，可以了。",
+        "在找什麼魔法道具嗎？",
+        "這些卷軸可不是給外行人玩的。"
+      ],
+      "informant": [
+        "想知道什麼？先談價錢。",
+        "消息有新的，也有舊的。",
+        "坐近一點，說話小聲點。"
+      ],
+      "temple": [
+        "願神祝福你，旅人。",
+        "受傷了嗎？過來讓我看看。",
+        "在這裡，你可以安心休息。"
+      ],
+      "adult_shop": [
+        "第一次來？先從手銬試起吧。",
+        "要自己用，還是給別人穿？",
+        "鎖另外算錢。鑰匙？那可不賣。"
+      ],
+      "costume_ranch": [
+        "要當展示品？我幫你挑一整套。",
+        "五件都穿上才算喔，少一件都不行。",
+        "先量尺寸——別害羞，這裡每個人都看過了。"
+      ],
+      "costume_greenhouse": [
+        "要當展示品？我幫你挑一整套。",
+        "五件都穿上才算喔，少一件都不行。",
+        "先量尺寸——別害羞，這裡每個人都看過了。"
+      ],
+      "costume_aquarium": [
+        "要當展示品？我幫你挑一整套。",
+        "五件都穿上才算喔，少一件都不行。",
+        "先量尺寸——別害羞，這裡每個人都看過了。"
+      ],
+      "costume_garden": [
+        "要當展示品？我幫你挑一整套。",
+        "五件都穿上才算喔，少一件都不行。",
+        "先量尺寸——別害羞，這裡每個人都看過了。"
+      ],
+      "costume_theater": [
+        "要當展示品？我幫你挑一整套。",
+        "五件都穿上才算喔，少一件都不行。",
+        "先量尺寸——別害羞，這裡每個人都看過了。"
+      ]
+    },
+    "overrides": {
+      "$comment": "手寫的店名：地點 id → 店型 → { name, desc, greeting }（都可以只寫一部分，沒寫的用規則生成）",
+      "soriel": {
+        "tavern": {
+          "name": "聖鐘酒館",
+          "desc": "大聖堂鐘樓的影子剛好落在門口；朝聖者與冒險者擠在同一張長桌邊，聊著各地的見聞。",
+          "greeting": "朝聖還是冒險？不管哪個，先坐下喝一杯。"
+        },
+        "inn": {
+          "name": "白鴿旅店",
+          "desc": "朝聖者區最老的旅店，窗台上總停著幾隻白鴿。",
+          "greeting": "願聖環庇佑你。要住幾晚？"
+        },
+        "general": {
+          "name": "朝聖者商行",
+          "desc": "從聖水瓶到乾糧，朝聖路上用得到的東西這裡都有。",
+          "greeting": "要上路了嗎？聖水和乾糧都備齊了。"
+        },
+        "smithy": {
+          "name": "聖環鍛造坊",
+          "desc": "替教廷騎士團打造武具的老字號，鐵砧上刻著聖環紋章。"
+        },
+        "temple": {
+          "name": "聖環大聖堂",
+          "desc": "聖環教廷的總壇，彩繪玻璃把陽光染成七彩，鐘聲傳遍整座城。",
+          "greeting": "願聖環的光照耀你。"
+        }
+      },
+      "ironforge": {
+        "tavern": {
+          "name": "長鬚酒窖",
+          "desc": "鑿進山壁裡的地下酒窖，矮人們在這裡用石杯喝烈酒。",
+          "greeting": "人類？能喝嗎？先來一杯再說。"
+        },
+        "smithy": {
+          "name": "萬鎚鍛造廳",
+          "desc": "鐵爐堡最大的鍛造廳，數十座熔爐日夜不熄。",
+          "greeting": "要好東西就得等，矮人的手藝急不得。"
+        }
+      },
+      "tidehaven": {
+        "tavern": {
+          "name": "望潮酒樓",
+          "desc": "臨海的三層酒樓，頂樓能望見整個港灣與進出的船隻。",
+          "greeting": "客官裡邊請！今天的海鮮剛上岸。"
+        }
+      },
+      "qingqiu": {
+        "inn": {
+          "name": "胡家大車店",
+          "desc": "趕大車、採參、打獵的人都在這裡落腳；一整排燒得滾燙的大炕。",
+          "greeting": "進來進來，炕剛燒熱，先暖暖身子。"
+        },
+        "tavern": {
+          "name": "炕頭酒館",
+          "desc": "盤腿坐在炕上喝燒刀子，牆上掛著狐皮與一面舊的文王鼓。",
+          "greeting": "來一碗燒刀子？外頭的人喝不慣，嗆！"
+        },
+        "general": {
+          "name": "青丘山貨鋪",
+          "desc": "賣老山參、貂皮、乾蘑菇，也收山裡人打來的東西。",
+          "greeting": "要山貨還是要賣山貨？"
+        }
+      },
+      "jinzhang": {
+        "tavern": {
+          "name": "長生天奶酒帳",
+          "desc": "王庭最大的酒帳，摔跤手與馬頭琴手都在這裡喝馬奶酒；帳頂掛著一排風乾的羊肉。",
+          "greeting": "先乾一碗！草原的規矩，進帳先喝酒。"
+        },
+        "inn": {
+          "name": "金帳驛",
+          "desc": "大法典規定的驛站：持驛牌的人免費住，其他人付錢。氈房裡鋪著厚厚的羊毛氈。",
+          "greeting": "有驛牌嗎？沒有也行，一晚的錢。"
+        }
+      },
+      "yinghe": {
+        "general": {
+          "name": "茶馬互市",
+          "desc": "大燁的茶磚、絲綢與媞丹的馬匹、皮貨在這裡交換；兩國的官吏在旁邊盯著每一筆交易。",
+          "greeting": "茶換馬、絲換皮，要什麼？"
+        }
+      }
+    }
+  },
+  "types": {
+    "general": {
+      "name": "雜貨店",
+      "emoji": "🛒",
+      "desc": "日用雜貨、食物與基本藥劑；也收購食物、雜物與材料。",
+      "ai": true,
+      "cell": "shop",
+      "keeper": {
+        "classes": [
+          "rogue",
+          "fighter",
+          "bard"
+        ],
+        "title": "店主",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "general",
+      "buys": [
+        "food",
+        "gear",
+        "material",
+        "furniture"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory"
+      ],
+      "specials": [
+        {
+          "id": "haul",
+          "title": "幫店主搬貨",
+          "desc": "花一個小時搬貨，換一點工錢。",
+          "gives": [
+            {
+              "type": "hours",
+              "amount": 1
+            }
+          ],
+          "gets": [
+            {
+              "type": "money",
+              "amount": 10
+            },
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 2
+            }
+          ],
+          "stock": 1,
+          "flavor": "搬貨時店主一邊指揮一邊抱怨進貨的價錢、聊些街坊的家常"
+        }
+      ]
+    },
+    "temple": {
+      "name": "神殿",
+      "emoji": "⛪",
+      "desc": "藥劑、治療與祝福的卷軸；也可以接受治療、捐獻，或洗刺青。",
+      "ai": true,
+      "cell": "temple",
+      "keeper": {
+        "classes": [
+          "cleric",
+          "paladin"
+        ],
+        "title": "司祭",
+        "tags": [
+          "priest"
+        ]
+      },
+      "catalog_tag": "temple",
+      "buys": [
+        "scroll",
+        "consumable"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "reputation",
+        "condition"
+      ],
+      "specials": [
+        {
+          "id": "donate",
+          "title": "捐獻",
+          "desc": "向神殿捐獻，聲望提升。",
+          "gives": [
+            {
+              "type": "money",
+              "amount": 100
+            }
+          ],
+          "gets": [
+            {
+              "type": "reputation",
+              "faction": "local",
+              "delta": 1
+            },
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 2
+            }
+          ],
+          "stock": 1
+        },
+        {
+          "id": "bless",
+          "title": "祈求祝福",
+          "desc": "下次長休前，所有主動行動檢定 +1。",
+          "gives": [
+            {
+              "type": "money",
+              "amount": 50
+            }
+          ],
+          "gets": [
+            {
+              "type": "condition",
+              "target": "pc",
+              "condition": "blessed",
+              "add": true
+            }
+          ],
+          "stock": 1
+        }
+      ]
+    },
+    "smithy": {
+      "name": "鐵匠鋪",
+      "emoji": "⚒️",
+      "desc": "金屬與木製的武器、防具；也接金屬、木材的打造委託。",
+      "ai": true,
+      "cell": "smithy",
+      "keeper": {
+        "classes": [
+          "fighter",
+          "barbarian",
+          "wufu"
+        ],
+        "title": "鐵匠",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "smith",
+      "restraints": [
+        0,
+        1
+      ],
+      "outfits": [
+        0,
+        1
+      ],
+      "buys": [
+        "equipment",
+        "material"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [
+        {
+          "id": "bellows",
+          "title": "幫鐵匠拉風箱",
+          "desc": "在爐火旁幹一個小時的活，換一點工錢。",
+          "gives": [
+            {
+              "type": "hours",
+              "amount": 1
+            }
+          ],
+          "gets": [
+            {
+              "type": "money",
+              "amount": 12
+            },
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 2
+            }
+          ],
+          "stock": 1,
+          "flavor": "拉風箱時鐵匠聊起打鐵的門道和最近的生意"
+        }
+      ]
+    },
+    "tailor": {
+      "name": "裁縫店",
+      "emoji": "🧵",
+      "desc": "皮革與布料的衣物、護具；也接皮革、布料的打造委託。",
+      "ai": true,
+      "cell": "tailor",
+      "keeper": {
+        "classes": [
+          "bard",
+          "rogue"
+        ],
+        "title": "裁縫",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "tailor",
+      "restraints": [
+        1,
+        2
+      ],
+      "outfits": [
+        2,
+        4
+      ],
+      "buys": [
+        "equipment",
+        "material"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [
+        {
+          "id": "mend",
+          "title": "請裁縫縫補衣物",
+          "desc": "把隊伍的衣物都補好，看起來體面多了。",
+          "gives": [
+            {
+              "type": "money",
+              "amount": 20
+            }
+          ],
+          "gets": [
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 1
+            },
+            {
+              "type": "affinity",
+              "npc": "party",
+              "delta": 1
+            }
+          ],
+          "stock": 1,
+          "flavor": "裁縫一邊縫補一邊閒聊鎮上的流行與客人的八卦"
+        }
+      ]
+    },
+    "jeweler": {
+      "name": "珠寶店",
+      "emoji": "💍",
+      "desc": "戒指、項鍊、護符、法器寶珠與寶石材料；也接飾品的打造委託。",
+      "ai": true,
+      "cell": "jeweler",
+      "keeper": {
+        "classes": [
+          "bard",
+          "rogue"
+        ],
+        "title": "珠寶商",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "jeweler",
+      "restraints": [
+        0,
+        1
+      ],
+      "outfits": [
+        0,
+        1
+      ],
+      "buys": [
+        "equipment",
+        "material"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [
+        {
+          "id": "appraise",
+          "title": "請珠寶商鑑定",
+          "desc": "珠寶商替你看看身上的東西值多少，順便聊聊。",
+          "gives": [
+            {
+              "type": "money",
+              "amount": 30
+            }
+          ],
+          "gets": [
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 2
+            },
+            {
+              "type": "memory",
+              "summary": "請珠寶商鑑定了身上的東西。",
+              "importance": 1
+            }
+          ],
+          "stock": 1,
+          "flavor": "珠寶商鑑定時順口聊起寶石的來歷和行情"
+        }
+      ]
+    },
+    "magic": {
+      "name": "魔法物品店",
+      "emoji": "🔮",
+      "desc": "各種卷軸，另外每天進一批不一樣的藥劑與材料。",
+      "ai": true,
+      "cell": "magic",
+      "keeper": {
+        "classes": [
+          "wizard",
+          "bard",
+          "xianshi"
+        ],
+        "title": "店主",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "magic",
+      "buys": [
+        "scroll",
+        "consumable",
+        "material"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory"
+      ],
+      "random": {
+        "consumables": 4,
+        "materials": 5,
+        "max_material_price": [
+          150,
+          300,
+          600,
+          1500
+        ],
+        "$comment": "卷軸照目錄上架；另外每天隨機上架消耗品與材料（材料依聚落規模限制收購價上限：村莊、城鎮、城市、王都）"
+      },
+      "specials": []
+    },
+    "informant": {
+      "name": "情報商",
+      "emoji": "🕵️",
+      "desc": "賣情報：附近近郊或地下城的事件點（盤踞的強敵、藏寶處、流浪商人），有時還有特殊任務的消息。買到的情報記在冒險筆記。",
+      "ai": true,
+      "cell": "informant",
+      "keeper": {
+        "classes": [
+          "rogue",
+          "bard"
+        ],
+        "title": "情報販子",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "info",
+      "buys": [
+        "info"
+      ],
+      "ai_effects": [
+        "memory",
+        "flag",
+        "affinity",
+        "item"
+      ],
+      "info": {
+        "point_prices": [
+          60,
+          80,
+          120,
+          180,
+          260,
+          360
+        ],
+        "points_per_day": 3,
+        "valid_days": 5,
+        "$comment": "情報分兩種（見 docs/TRAVEL_EVENTS.md 第 5 節）：事件點（在這座城的近郊或 7 天內的地下城某一層放一個事件：盤踞的強敵、藏寶處、流浪商人；價格依層數：近郊、周邊、淺層、中層、深層、底層；valid_days 天內有效），以及特殊任務的消息（stories.json 的 start.kind = informant）。另外還賣進行中委託的線索（委託檢定 +5）。"
+      },
+      "specials": []
+    },
+    "adult_shop": {
+      "name": "成人用品店",
+      "emoji": "💋",
+      "desc": "地下街裡的成人用品店：拘束具、調教道具、成人向服裝、調教家具與各種小道具，還有鎖；也接成人向服裝的委託打造。",
+      "ai": true,
+      "cell": "adult_shop",
+      "keeper": {
+        "classes": [
+          "rogue",
+          "bard"
+        ],
+        "title": "店主",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "adult_shop",
+      "restraints": [
+        8,
+        12
+      ],
+      "outfits": [
+        4,
+        6
+      ],
+      "buys": [
+        "equipment"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [
+        {
+          "id": "fitting",
+          "title": "請店主幫忙試戴",
+          "desc": "店主替你挑一件、扣上、再解開，順便講解怎麼鎖最牢。",
+          "gives": [
+            {
+              "type": "money",
+              "amount": 30
+            }
+          ],
+          "gets": [
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 1
+            }
+          ],
+          "stock": 1,
+          "flavor": "店主一邊示範扣環與鎖頭，一邊說起哪位貴客訂了什麼怪東西"
+        }
+      ]
+    },
+    "costume_ranch": {
+      "name": "牧場換衣間",
+      "emoji": "👗",
+      "desc": "緋夢樂園主題體驗區的換衣間：淫獸牧場規定的五件套服裝（當精牛乳牛要五件都穿上；人馬族另有馬衣、蹄具的版本）。第一、二級每天都有，第三級偶爾上架，魅魔店員還會幫忙換上。",
+      "ai": false,
+      "cell": "costume_ranch",
+      "keeper": {
+        "classes": [
+          "bard",
+          "rogue"
+        ],
+        "title": "店員",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "costume_ranch",
+      "outfits": [
+        1,
+        2
+      ],
+      "buys": [
+        "equipment"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [],
+      "fixed": [
+        {
+          "item": "亞麻乳牛比基尼上衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢乳牛比基尼上衣",
+          "stock": 2
+        },
+        {
+          "item": "亞麻乳牛比基尼下著",
+          "stock": 2
+        },
+        {
+          "item": "絲綢乳牛比基尼下著",
+          "stock": 2
+        },
+        {
+          "item": "亞麻牛角頭飾",
+          "stock": 2
+        },
+        {
+          "item": "絲綢牛角頭飾",
+          "stock": 2
+        },
+        {
+          "item": "銅製牛鈴項圈",
+          "stock": 2
+        },
+        {
+          "item": "銀製牛鈴項圈",
+          "stock": 2
+        },
+        {
+          "item": "亞麻牛尾腰飾",
+          "stock": 2
+        },
+        {
+          "item": "絲綢牛尾腰飾",
+          "stock": 2
+        },
+        {
+          "item": "亞麻乳牛花紋馬衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢乳牛花紋馬衣",
+          "stock": 2
+        }
+      ]
+    },
+    "costume_greenhouse": {
+      "name": "溫室換衣間",
+      "emoji": "👗",
+      "desc": "緋夢樂園主題體驗區的換衣間：蟲之溫室規定的五件套服裝（當苗床要五件都穿上；人馬族另有馬衣、蹄具的版本）。第一、二級每天都有，第三級偶爾上架，魅魔店員還會幫忙換上。",
+      "ai": false,
+      "cell": "costume_greenhouse",
+      "keeper": {
+        "classes": [
+          "bard",
+          "rogue"
+        ],
+        "title": "店員",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "costume_greenhouse",
+      "outfits": [
+        1,
+        2
+      ],
+      "buys": [
+        "equipment"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [],
+      "fixed": [
+        {
+          "item": "亞麻蛛絲薄紗胸衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢蛛絲薄紗胸衣",
+          "stock": 2
+        },
+        {
+          "item": "亞麻蛛絲薄紗裙",
+          "stock": 2
+        },
+        {
+          "item": "絲綢蛛絲薄紗裙",
+          "stock": 2
+        },
+        {
+          "item": "亞麻觸角髮箍",
+          "stock": 2
+        },
+        {
+          "item": "絲綢觸角髮箍",
+          "stock": 2
+        },
+        {
+          "item": "亞麻繭絲長手套",
+          "stock": 2
+        },
+        {
+          "item": "絲綢繭絲長手套",
+          "stock": 2
+        },
+        {
+          "item": "銅製蟲卵腰鏈",
+          "stock": 2
+        },
+        {
+          "item": "銀製蟲卵腰鏈",
+          "stock": 2
+        },
+        {
+          "item": "亞麻蛛絲薄紗馬衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢蛛絲薄紗馬衣",
+          "stock": 2
+        }
+      ]
+    },
+    "costume_aquarium": {
+      "name": "水族館換衣間",
+      "emoji": "👗",
+      "desc": "緋夢樂園主題體驗區的換衣間：觸手水族館規定的五件套服裝（當表演者要五件都穿上；人馬族另有馬衣、蹄具的版本）。第一、二級每天都有，第三級偶爾上架，魅魔店員還會幫忙換上。",
+      "ai": false,
+      "cell": "costume_aquarium",
+      "keeper": {
+        "classes": [
+          "bard",
+          "rogue"
+        ],
+        "title": "店員",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "costume_aquarium",
+      "outfits": [
+        1,
+        2
+      ],
+      "buys": [
+        "equipment"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [],
+      "fixed": [
+        {
+          "item": "亞麻貝殼胸衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢貝殼胸衣",
+          "stock": 2
+        },
+        {
+          "item": "亞麻人魚鱗片泳裙",
+          "stock": 2
+        },
+        {
+          "item": "絲綢人魚鱗片泳裙",
+          "stock": 2
+        },
+        {
+          "item": "銅製珍珠髮飾",
+          "stock": 2
+        },
+        {
+          "item": "銀製珍珠髮飾",
+          "stock": 2
+        },
+        {
+          "item": "銅製珍珠頸鍊",
+          "stock": 2
+        },
+        {
+          "item": "銀製珍珠頸鍊",
+          "stock": 2
+        },
+        {
+          "item": "亞麻鰭紗腳環",
+          "stock": 2
+        },
+        {
+          "item": "絲綢鰭紗腳環",
+          "stock": 2
+        },
+        {
+          "item": "亞麻人魚鱗片馬衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢人魚鱗片馬衣",
+          "stock": 2
+        },
+        {
+          "item": "亞麻鰭紗蹄帶",
+          "stock": 2
+        },
+        {
+          "item": "絲綢鰭紗蹄帶",
+          "stock": 2
+        }
+      ]
+    },
+    "costume_garden": {
+      "name": "花園換衣間",
+      "emoji": "👗",
+      "desc": "緋夢樂園主題體驗區的換衣間：淫植花園規定的五件套服裝（當體驗者要五件都穿上；人馬族另有馬衣、蹄具的版本）。第一、二級每天都有，第三級偶爾上架，魅魔店員還會幫忙換上。",
+      "ai": false,
+      "cell": "costume_garden",
+      "keeper": {
+        "classes": [
+          "bard",
+          "rogue"
+        ],
+        "title": "店員",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "costume_garden",
+      "outfits": [
+        1,
+        2
+      ],
+      "buys": [
+        "equipment"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [],
+      "fixed": [
+        {
+          "item": "亞麻花瓣胸衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢花瓣胸衣",
+          "stock": 2
+        },
+        {
+          "item": "亞麻花瓣短裙",
+          "stock": 2
+        },
+        {
+          "item": "絲綢花瓣短裙",
+          "stock": 2
+        },
+        {
+          "item": "亞麻花冠",
+          "stock": 2
+        },
+        {
+          "item": "絲綢花冠",
+          "stock": 2
+        },
+        {
+          "item": "亞麻藤蔓手環",
+          "stock": 2
+        },
+        {
+          "item": "絲綢藤蔓手環",
+          "stock": 2
+        },
+        {
+          "item": "亞麻葉片涼鞋",
+          "stock": 2
+        },
+        {
+          "item": "絲綢葉片涼鞋",
+          "stock": 2
+        },
+        {
+          "item": "亞麻花瓣馬衣",
+          "stock": 2
+        },
+        {
+          "item": "絲綢花瓣馬衣",
+          "stock": 2
+        },
+        {
+          "item": "亞麻葉片蹄套",
+          "stock": 2
+        },
+        {
+          "item": "絲綢葉片蹄套",
+          "stock": 2
+        }
+      ]
+    },
+    "costume_theater": {
+      "name": "劇場換衣間",
+      "emoji": "👗",
+      "desc": "緋夢樂園主題體驗區的換衣間：夢魔劇場規定的五件套服裝（當劇場工作人員要五件都穿上；人馬族另有馬衣、蹄具的版本）。第一、二級每天都有，第三級偶爾上架，魅魔店員還會幫忙換上。",
+      "ai": false,
+      "cell": "costume_theater",
+      "keeper": {
+        "classes": [
+          "bard",
+          "rogue"
+        ],
+        "title": "店員",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "costume_theater",
+      "outfits": [
+        1,
+        2
+      ],
+      "buys": [
+        "equipment"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "gear"
+      ],
+      "specials": [],
+      "fixed": [
+        {
+          "item": "皮革魅魔胸衣",
+          "stock": 2
+        },
+        {
+          "item": "硬皮魅魔胸衣",
+          "stock": 2
+        },
+        {
+          "item": "皮革魅魔短褲",
+          "stock": 2
+        },
+        {
+          "item": "硬皮魅魔短褲",
+          "stock": 2
+        },
+        {
+          "item": "銅製魅魔角頭飾",
+          "stock": 2
+        },
+        {
+          "item": "銀製魅魔角頭飾",
+          "stock": 2
+        },
+        {
+          "item": "皮革魅魔尾巴",
+          "stock": 2
+        },
+        {
+          "item": "硬皮魅魔尾巴",
+          "stock": 2
+        },
+        {
+          "item": "皮革魅魔高筒靴",
+          "stock": 2
+        },
+        {
+          "item": "硬皮魅魔高筒靴",
+          "stock": 2
+        },
+        {
+          "item": "皮革魅魔馬衣",
+          "stock": 2
+        },
+        {
+          "item": "硬皮魅魔馬衣",
+          "stock": 2
+        },
+        {
+          "item": "皮革魅魔蹄靴",
+          "stock": 2
+        },
+        {
+          "item": "硬皮魅魔蹄靴",
+          "stock": 2
+        }
+      ]
+    },
+    "wanderer": {
+      "name": "流浪商人",
+      "emoji": "🧳",
+      "desc": "卷軸、比較少見的材料，還有幾件優良裝備。",
+      "ai": true,
+      "cell": "merchant",
+      "keeper": {
+        "classes": [
+          "rogue",
+          "bard"
+        ],
+        "title": "流浪商人",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "magic",
+      "buys": [
+        "material",
+        "consumable",
+        "info",
+        "equipment"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "memory"
+      ],
+      "random": {
+        "consumables": 5,
+        "materials": 6,
+        "material_markup": 1.6,
+        "max_material_price": [
+          1500,
+          1500,
+          1500,
+          1500
+        ],
+        "$comment": "情報裡的流浪商人：卷軸照目錄上架，另外每天隨機上架消耗品、比較少見的材料與幾件優良裝備"
+      },
+      "rare_gear": 3,
+      "specials": []
+    },
+    "tavern": {
+      "name": "酒館",
+      "emoji": "🍺",
+      "desc": "餐點與酒水；可以招募冒險者、打聽消息。",
+      "ai": true,
+      "cell": "tavern",
+      "keeper": {
+        "classes": [
+          "fighter",
+          "bard",
+          "rogue"
+        ],
+        "title": "酒保",
+        "tags": [
+          "merchant"
+        ]
+      },
+      "catalog_tag": "tavern",
+      "buys": [
+        "food",
+        "info"
+      ],
+      "ai_effects": [
+        "item",
+        "affinity",
+        "flag",
+        "memory",
+        "companion"
+      ],
+      "specials": [
+        {
+          "id": "round",
+          "title": "請全場喝一杯",
+          "desc": "隊友們都很開心。",
+          "gives": [
+            {
+              "type": "money",
+              "amount": 30
+            }
+          ],
+          "gets": [
+            {
+              "type": "affinity",
+              "npc": "party",
+              "delta": 2
+            },
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 1
+            }
+          ],
+          "stock": 1,
+          "flavor": "大家舉杯起鬨，酒館熱鬧了一陣子，有人唱起走調的歌"
+        },
+        {
+          "id": "rumor",
+          "title": "向酒保買情報",
+          "desc": "請酒保聊聊最近的消息（多半是街頭巷尾的閒話）。",
+          "gives": [
+            {
+              "type": "money",
+              "amount": 30
+            }
+          ],
+          "gets": [
+            {
+              "type": "affinity",
+              "npc": "keeper",
+              "delta": 2
+            },
+            {
+              "type": "memory",
+              "summary": "聽酒保聊了一陣街頭巷尾的閒話。",
+              "importance": 1
+            }
+          ],
+          "stock": 1,
+          "flavor": "酒保說的都是雞毛蒜皮的小道消息"
+        }
+      ]
+    }
+  }
+}

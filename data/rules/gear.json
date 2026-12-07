@@ -1,0 +1,6233 @@
+{
+  "$comment": "裝備模板。角色（主角、夥伴、敵對冒險者，所有種族共用）有 16 個欄位（穿孔飾品兩格：耳環、臍環；腿部飾品一格：腳鍊、腿環；內衣與內褲各一格，數值和飾品同一個模板，依性別預設穿上，見 underwear_defaults）。一件裝備 = 底材（base：決定欄位、武器或防具類型、固定數值、隨材料成長的數值）＋ 材料（material：等級 tier、成長值 bonus、稀有度、價格倍率、建議等級）＋ 附魔（enchants，只有打造、事件或特殊物品才有）。數值依 scale 由材料的 bonus 推算：full = bonus、half = floor(bonus/2)、up = ceil(bonus/2)、third = floor(bonus/3)、res = -0.15 × bonus（抗性）。商店與敵人掉落的『制式裝備』是 base × material 的組合（scripts 產生到 items.json）。附魔點數依稀有度（enchant_points）：命中、傷害、迴避、減傷、豁免、幸運一擊每 +1 = 1 點，行動點回復 +1 = 2 點，抗性或屬性攻擊加成每 0.25 = 1 點，仇恨每 ±0.1 = 1 點。",
+  "version": 1,
+  "slots": {
+    "main_hand": "主手",
+    "off_hand": "副手",
+    "head": "頭部",
+    "body": "上身",
+    "legs": "下身",
+    "wrists": "手腕",
+    "feet": "鞋子",
+    "belt": "腰帶",
+    "accessory": "首飾",
+    "ring_1": "戒指",
+    "ring_2": "戒指",
+    "piercing_1": "穿孔飾品",
+    "piercing_2": "穿孔飾品",
+    "leg_accessory": "腿部飾品",
+    "underwear_top": "內衣／內襯",
+    "underwear_bottom": "內褲",
+    "extra_1": "額外飾品",
+    "extra_2": "額外飾品",
+    "extra_3": "額外飾品",
+    "extra_4": "額外飾品",
+    "extra_5": "額外飾品",
+    "extra_6": "額外飾品",
+    "extra_7": "額外飾品",
+    "extra_8": "額外飾品"
+  },
+  "npc_outfits": {
+    "$comment": "NPC 依標籤、職業描述與體型穿的服裝（由上往下第一條符合的規則）。每個欄位從清單裡依角色 id 固定挑一件，第一級材料。普通人沒有戰鬥資料，這些只用在形象圖與 AI 的描述；冒險者只補空著的頭、手腕、鞋子、腿部飾品、內衣褲（不換掉護甲與下身護具）。",
+    "rules": [
+      {
+        "occupations": [
+          "女僕",
+          "侍女",
+          "女傭"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "maid_dress"
+          ],
+          "head": [
+            "maid_headdress"
+          ],
+          "leg_accessory": [
+            "thigh_highs",
+            "stockings"
+          ],
+          "feet": [
+            "mary_janes"
+          ]
+        }
+      },
+      {
+        "occupations": [
+          "執事",
+          "管家"
+        ],
+        "body": [
+          "masc"
+        ],
+        "slots": {
+          "body": [
+            "butler_suit"
+          ],
+          "wrists": [
+            "opera_gloves"
+          ]
+        }
+      },
+      {
+        "occupations": [
+          "護士",
+          "看護",
+          "醫"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "nurse_uniform"
+          ],
+          "head": [
+            "nurse_cap"
+          ]
+        }
+      },
+      {
+        "occupations": [
+          "巫女"
+        ],
+        "slots": {
+          "body": [
+            "miko_outfit"
+          ],
+          "feet": [
+            "sandals"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "prostitute"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "lewd_maid",
+            "bunny_suit",
+            "reverse_bunny",
+            "sheer_negligee",
+            "slit_habit",
+            "qipao"
+          ],
+          "head": [
+            "bunny_ears"
+          ],
+          "accessory": [
+            "lace_choker"
+          ],
+          "leg_accessory": [
+            "fishnet",
+            "garter_stockings",
+            "silk_stockings"
+          ],
+          "underwear_bottom": [
+            "thong",
+            "crotchless"
+          ],
+          "underwear_top": [
+            "pasties",
+            "lace_bra"
+          ],
+          "feet": [
+            "heels"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "prostitute"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "qipao",
+            "dress",
+            "gown"
+          ],
+          "leg_accessory": [
+            "silk_stockings",
+            "garter_stockings"
+          ],
+          "feet": [
+            "heels"
+          ],
+          "accessory": [
+            "lace_choker"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "bishop",
+          "priest"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "nun_habit"
+          ],
+          "head": [
+            "nun_veil"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "royal",
+          "noble"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "gown",
+            "gothic_lolita",
+            "dress"
+          ],
+          "head": [
+            "hair_ribbon",
+            "wide_hat"
+          ],
+          "wrists": [
+            "opera_gloves"
+          ],
+          "feet": [
+            "heels"
+          ],
+          "leg_accessory": [
+            "silk_stockings"
+          ],
+          "underwear_top": [
+            "lace_bra",
+            "bodice"
+          ],
+          "underwear_bottom": [
+            "lace_panties"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "royal",
+          "noble"
+        ],
+        "body": [
+          "masc"
+        ],
+        "slots": {
+          "body": [
+            "long_coat",
+            "shirt"
+          ],
+          "wrists": [
+            "opera_gloves"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "merchant"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "blouse",
+            "dress",
+            "qipao"
+          ],
+          "legs": [
+            "long_skirt",
+            "pleated_skirt"
+          ],
+          "head": [
+            "wide_hat"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "merchant"
+        ],
+        "body": [
+          "masc"
+        ],
+        "slots": {
+          "body": [
+            "shirt",
+            "long_coat"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "commoner",
+          "slave"
+        ],
+        "body": [
+          "fem",
+          "andro"
+        ],
+        "slots": {
+          "body": [
+            "dress",
+            "blouse",
+            "shirt"
+          ],
+          "legs": [
+            "long_skirt",
+            "short_skirt",
+            "pleated_skirt"
+          ],
+          "head": [
+            "hair_ribbon"
+          ],
+          "feet": [
+            "sandals",
+            "heels"
+          ]
+        }
+      },
+      {
+        "tags": [
+          "commoner",
+          "slave"
+        ],
+        "body": [
+          "masc"
+        ],
+        "slots": {
+          "body": [
+            "shirt"
+          ],
+          "legs": [
+            "shorts"
+          ],
+          "feet": [
+            "sandals"
+          ]
+        }
+      },
+      {
+        "body": [
+          "fem"
+        ],
+        "slots": {
+          "head": [
+            "hair_ribbon",
+            "cat_ears"
+          ],
+          "leg_accessory": [
+            "thigh_highs",
+            "stockings",
+            "silk_stockings"
+          ]
+        }
+      }
+    ]
+  },
+  "underwear_defaults": {
+    "$comment": "建角與 NPC 生成時依體型預設穿上的內衣、內褲（第一級材料：亞麻，沒有加成）；那個欄位已經有東西或被種族封住時不穿。",
+    "masc": {
+      "underwear_top": "undershirt",
+      "underwear_bottom": "loincloth"
+    },
+    "fem": {
+      "underwear_top": "breast_band",
+      "underwear_bottom": "panties"
+    },
+    "andro": {
+      "underwear_top": "undershirt",
+      "underwear_bottom": "briefs"
+    }
+  },
+  "slot_groups": {
+    "ring": [
+      "ring_1",
+      "ring_2"
+    ],
+    "piercing": [
+      "piercing_1",
+      "piercing_2"
+    ]
+  },
+  "$comment_restraint": "底材的 restraint：束縛用的底材（主人強制裝備的項圈、鐐銬、拘束具）：沒有加成，不能打造，不會出現在寶箱、掉落、建角與 AI 生成的裝備裡；效果只靠物品的屬性加減。bind（1～3）與 bind_kind（legs 限制行走、hands 束縛雙手、eyes 遮住視線、stim 持續刺激、body 全身拘束）：雙面效應（lewd.json 的 two_face；docs/LEWD_STATS.md 第 7 節）。",
+  "$comment_underwear": "內衣、內褲：布料，數值和飾品同一個模板（材料加成的三分之一）。基本款（汗衫、裹胸、兜襠布、貼身短褲、綁帶內褲）便宜、用 third（第一、二級材料沒有加成）；講究的（束腰馬甲、蕾絲胸衣、蕾絲內褲、絲帶吊襪內褲）用 third_up。",
+  "$comment_outfits": "服裝（底材的 outfit：regular 常規、anime 二次元、adult 成人向）：放進現有欄位，數值等同同欄位的布衣（上身＝長袍、下身＝長褲、鞋子＝布鞋、頭部＝兜帽、手腕＝纏腕布；長襪類腿部飾品是材料的三分之一）。比基尼鎧甲是輕甲（armor bikini）、皮革緊身衣是皮甲。adult 的底材與物品標成成人向（內容編輯器的篩選用）。服裝不會出現在寶箱與掉落的隨機裝備裡；裁縫店每天另外上架幾件（shops.json 的 outfits）。",
+  "attrs": {
+    "$comment": "裝備的屬性加減（GearSpec.attrs）：只有內容資料裡的裝備會有（編輯器設定、事件給的、主人強制裝備的），不能打造、不在商店上架。每項 ±max_change；身上所有裝備給的同一項屬性合計最多 ±cap。",
+    "max_change": 3,
+    "cap": 4
+  },
+  "creation": {
+    "$comment": "建立角色時的裝備：職業模板的欄位（主手、副手、上身）可以換成職業清單裡的其他底材；另外有一筆以材料等級計的預算（預設值，可以在設定的遊戲規則調整）：模板欄位每升一級材料花 1 點，其他空的欄位加一件裝備花它的材料等級。材料最高 max_tier 級，只有制式裝備（普通稀有度、沒有附魔）",
+    "default_budget": 3,
+    "max_budget": 20,
+    "max_tier": 3
+  },
+  "rarities": {
+    "common": {
+      "name": "普通",
+      "enchant_points": 0
+    },
+    "uncommon": {
+      "name": "優良",
+      "enchant_points": 1
+    },
+    "rare": {
+      "name": "稀有",
+      "enchant_points": 2
+    },
+    "epic": {
+      "name": "史詩",
+      "enchant_points": 4
+    },
+    "legendary": {
+      "name": "傳說",
+      "enchant_points": 6
+    }
+  },
+  "enchant_costs": {
+    "hit": 1,
+    "damage": 1,
+    "evade": 1,
+    "dr": 1,
+    "save": 1,
+    "crit": 1,
+    "ap_regen": 2,
+    "resist": 1,
+    "offense": 1,
+    "threat": 1
+  },
+  "materials": {
+    "iron": {
+      "kind": "metal",
+      "name": "鐵",
+      "tier": 1,
+      "bonus": 0,
+      "rarity": "common",
+      "level": 1,
+      "price": 1
+    },
+    "steel": {
+      "kind": "metal",
+      "name": "鋼",
+      "tier": 2,
+      "bonus": 1,
+      "rarity": "common",
+      "level": 3,
+      "price": 2
+    },
+    "mithril": {
+      "kind": "metal",
+      "name": "秘銀",
+      "tier": 3,
+      "bonus": 2,
+      "rarity": "rare",
+      "level": 7,
+      "price": 15,
+      "armor": {
+        "evade": 1
+      },
+      "desc": "輕盈而堅韌的秘銀，做成防具幾乎不妨礙行動。"
+    },
+    "adamantine": {
+      "kind": "metal",
+      "name": "精金",
+      "tier": 4,
+      "bonus": 4,
+      "rarity": "epic",
+      "level": 11,
+      "price": 150,
+      "armor": {
+        "dr": 1
+      },
+      "desc": "世上最堅硬的金屬之一。"
+    },
+    "star_iron": {
+      "kind": "metal",
+      "name": "星隕鐵",
+      "tier": 5,
+      "bonus": 6,
+      "rarity": "legendary",
+      "level": 15,
+      "price": 1000,
+      "armor": {
+        "dr": 1,
+        "evade": 1
+      },
+      "desc": "從天而降的隕鐵，鍛造的方法只有少數矮人大師知道。"
+    },
+    "riftsteel": {
+      "kind": "metal",
+      "name": "時隙鋼",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "history",
+      "armor": {
+        "dr": 2,
+        "evade": 1
+      },
+      "desc": "從歷史裂縫的邊緣剝下來的金屬，鍛打的時候聽得見兩百年前的號角。"
+    },
+    "chronicle_steel": {
+      "kind": "metal",
+      "name": "編年鋼",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "history",
+      "armor": {
+        "dr": 3,
+        "evade": 1
+      },
+      "desc": "歷史迴廊裡的「鱗片」熔成的鋼，一層一層疊著不同時代的紋路。"
+    },
+    "alien_alloy": {
+      "kind": "metal",
+      "name": "異鄉合金",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "pleasure",
+      "armor": {
+        "dr": 1,
+        "evade": 2
+      },
+      "desc": "庭園玩具箱裡那種不屬於這個世界的金屬，輕得不像金屬，摸起來滑溜溜的。"
+    },
+    "glimmer_gold": {
+      "kind": "metal",
+      "name": "鱗光金",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "pleasure",
+      "armor": {
+        "dr": 1,
+        "evade": 3
+      },
+      "desc": "秘宮寢殿的鱗光凝成的金，一閃一閃，像有人在燈影裡跳舞。"
+    },
+    "leather": {
+      "kind": "leather",
+      "name": "皮革",
+      "tier": 1,
+      "bonus": 0,
+      "rarity": "common",
+      "level": 1,
+      "price": 1
+    },
+    "hard_leather": {
+      "kind": "leather",
+      "name": "硬皮",
+      "tier": 2,
+      "bonus": 1,
+      "rarity": "common",
+      "level": 3,
+      "price": 2
+    },
+    "beast_hide": {
+      "kind": "leather",
+      "name": "魔獸皮",
+      "tier": 3,
+      "bonus": 2,
+      "rarity": "rare",
+      "level": 7,
+      "price": 15
+    },
+    "dragonhide": {
+      "kind": "leather",
+      "name": "龍皮",
+      "tier": 4,
+      "bonus": 4,
+      "rarity": "epic",
+      "level": 11,
+      "price": 150,
+      "resist": {
+        "fire": -0.25
+      }
+    },
+    "elder_dragonhide": {
+      "kind": "leather",
+      "name": "古龍皮",
+      "tier": 5,
+      "bonus": 6,
+      "rarity": "legendary",
+      "level": 15,
+      "price": 1000,
+      "resist": {
+        "fire": -0.5
+      }
+    },
+    "echo_hide": {
+      "kind": "leather",
+      "name": "回響獸皮",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "history",
+      "resist": {
+        "necrotic": -0.5
+      },
+      "desc": "統一戰爭的戰獸留在裂縫裡的皮，摸起來還是溫的。"
+    },
+    "chronicle_hide": {
+      "kind": "leather",
+      "name": "編年鱗皮",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "history",
+      "resist": {
+        "necrotic": -0.5,
+        "radiant": -0.25
+      },
+      "desc": "「編年的鱗片」一片片縫成的皮，每一片都是不同時代的切面。"
+    },
+    "white_serpent_hide": {
+      "kind": "leather",
+      "name": "白蛇皮",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "pleasure",
+      "resist": {
+        "poison": -0.5
+      },
+      "desc": "守園的白蛇蛻下來的皮，軟得像絲，貼著身體會慢慢變暖。"
+    },
+    "glimmer_hide": {
+      "kind": "leather",
+      "name": "鱗光皮",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "pleasure",
+      "resist": {
+        "fire": -0.5
+      },
+      "desc": "一閃一閃地發著鱗光的皮，誰也說不出是從什麼東西身上來的。"
+    },
+    "linen": {
+      "kind": "cloth",
+      "name": "亞麻",
+      "tier": 1,
+      "bonus": 0,
+      "rarity": "common",
+      "level": 1,
+      "price": 1
+    },
+    "silk": {
+      "kind": "cloth",
+      "name": "絲綢",
+      "tier": 2,
+      "bonus": 1,
+      "rarity": "common",
+      "level": 3,
+      "price": 2
+    },
+    "moonsilk": {
+      "kind": "cloth",
+      "name": "月影絲",
+      "tier": 3,
+      "bonus": 2,
+      "rarity": "rare",
+      "level": 7,
+      "price": 15,
+      "resist": {
+        "psychic": -0.25
+      }
+    },
+    "spellweave": {
+      "kind": "cloth",
+      "name": "魔織布",
+      "tier": 4,
+      "bonus": 4,
+      "rarity": "epic",
+      "level": 11,
+      "price": 150,
+      "resist": {
+        "force": -0.25
+      }
+    },
+    "starweave": {
+      "kind": "cloth",
+      "name": "星輝織",
+      "tier": 5,
+      "bonus": 6,
+      "rarity": "legendary",
+      "level": 15,
+      "price": 1000,
+      "resist": {
+        "force": -0.25,
+        "psychic": -0.25
+      }
+    },
+    "echoweave": {
+      "kind": "cloth",
+      "name": "殘影織",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "history",
+      "resist": {
+        "psychic": -0.5
+      },
+      "desc": "用時隙裡的殘影紡成的布，穿上的人看起來總是慢了半拍。"
+    },
+    "afterglow_weave": {
+      "kind": "cloth",
+      "name": "殘光織",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "history",
+      "resist": {
+        "psychic": -0.5,
+        "force": -0.25
+      },
+      "desc": "「那一眼」留下的殘光紡成的布，冷得像月光。"
+    },
+    "fruit_gauze": {
+      "kind": "cloth",
+      "name": "禁果紗",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "pleasure",
+      "resist": {},
+      "desc": "禁果之樹的花絲織成的紗，帶著淡淡的果香。"
+    },
+    "wingweave": {
+      "kind": "cloth",
+      "name": "薄翼紗",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "pleasure",
+      "resist": {
+        "psychic": -0.25
+      },
+      "desc": "像薄翼、像裙裾的紗，輕得幾乎感覺不到。"
+    },
+    "oak": {
+      "kind": "wood",
+      "name": "橡木",
+      "tier": 1,
+      "bonus": 0,
+      "rarity": "common",
+      "level": 1,
+      "price": 1
+    },
+    "yew": {
+      "kind": "wood",
+      "name": "紫杉",
+      "tier": 2,
+      "bonus": 1,
+      "rarity": "common",
+      "level": 3,
+      "price": 2
+    },
+    "elderwood": {
+      "kind": "wood",
+      "name": "古樹木",
+      "tier": 3,
+      "bonus": 2,
+      "rarity": "rare",
+      "level": 7,
+      "price": 15
+    },
+    "worldtree": {
+      "kind": "wood",
+      "name": "世界樹枝",
+      "tier": 4,
+      "bonus": 4,
+      "rarity": "epic",
+      "level": 11,
+      "price": 150
+    },
+    "divine_wood": {
+      "kind": "wood",
+      "name": "神木",
+      "tier": 5,
+      "bonus": 6,
+      "rarity": "legendary",
+      "level": 15,
+      "price": 1000
+    },
+    "ringwood": {
+      "kind": "wood",
+      "name": "年輪木",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "history",
+      "desc": "一圈年輪就是一年——這塊木頭有兩百圈，每一圈都是同一場戰役。"
+    },
+    "stilltime_wood": {
+      "kind": "wood",
+      "name": "凝時木",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "history",
+      "desc": "那一眼掃過時正在生長的樹，從此停在那一刻，硬得刀劈不進。"
+    },
+    "fruitwood": {
+      "kind": "wood",
+      "name": "禁果木",
+      "tier": 6,
+      "bonus": 8,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 1800,
+      "series": "pleasure",
+      "desc": "只長禁果的那棵樹的木頭，削開來是粉紅色的，甜得發膩。"
+    },
+    "revel_sandal": {
+      "kind": "wood",
+      "name": "香檀",
+      "tier": 7,
+      "bonus": 10,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 3000,
+      "series": "pleasure",
+      "desc": "秘宮宴會廳的樑柱，三百年來的酒香燈影都滲進了木紋裡。"
+    },
+    "copper": {
+      "kind": "jewel",
+      "name": "銅製",
+      "tier": 1,
+      "bonus": 1,
+      "rarity": "common",
+      "level": 1,
+      "price": 1
+    },
+    "silver": {
+      "kind": "jewel",
+      "name": "銀製",
+      "tier": 2,
+      "bonus": 1,
+      "rarity": "uncommon",
+      "level": 3,
+      "price": 4
+    },
+    "gold": {
+      "kind": "jewel",
+      "name": "金製",
+      "tier": 3,
+      "bonus": 2,
+      "rarity": "rare",
+      "level": 7,
+      "price": 20
+    },
+    "mithril_jewel": {
+      "kind": "jewel",
+      "name": "秘銀",
+      "tier": 4,
+      "bonus": 3,
+      "rarity": "epic",
+      "level": 11,
+      "price": 200
+    },
+    "starstone": {
+      "kind": "jewel",
+      "name": "星辰石",
+      "tier": 5,
+      "bonus": 4,
+      "rarity": "legendary",
+      "level": 15,
+      "price": 1500
+    },
+    "chrono_crystal": {
+      "kind": "jewel",
+      "name": "時晶",
+      "tier": 6,
+      "bonus": 5,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 2500,
+      "series": "history",
+      "desc": "裂縫裡結成的晶體，裡面封著一小段會動的過去。"
+    },
+    "dragon_eye": {
+      "kind": "jewel",
+      "name": "龍瞳石",
+      "tier": 7,
+      "bonus": 6,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 4000,
+      "series": "history",
+      "desc": "像一隻半閉的眼睛的寶石；學者說，它只是看起來像阿契隆的眼睛。"
+    },
+    "honey_crystal": {
+      "kind": "jewel",
+      "name": "蜜晶",
+      "tier": 6,
+      "bonus": 5,
+      "rarity": "legendary",
+      "level": 16,
+      "price": 2500,
+      "series": "pleasure",
+      "desc": "禁果的汁液凝成的晶體，含在嘴裡會化，戴在身上不會。"
+    },
+    "charm_eye": {
+      "kind": "jewel",
+      "name": "魅瞳石",
+      "tier": 7,
+      "bonus": 6,
+      "rarity": "legendary",
+      "level": 19,
+      "price": 4000,
+      "series": "pleasure",
+      "desc": "魅魔之母的眼淚凝成的寶石；看著它的人，會覺得被它看著。"
+    }
+  },
+  "bases": {
+    "slave_collar": {
+      "slot": "accessory",
+      "name": "項圈",
+      "kind": "metal",
+      "price": 30,
+      "restraint": true,
+      "desc": "扣在脖子上的金屬環。"
+    },
+    "manacles": {
+      "slot": "wrists",
+      "name": "腕鐐",
+      "kind": "metal",
+      "price": 40,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "hands",
+      "desc": "一對用短鍊連著的腕環。"
+    },
+    "pet_tentacle": {
+      "slot": "belt",
+      "name": "觸手寵",
+      "kind": "leather",
+      "price": 300,
+      "exclusive": true,
+      "adult": true,
+      "pet": true,
+      "stats": {
+        "evade": 1,
+        "hit": 1
+      },
+      "desc": "從苗床生下、認你為主的小觸手，纏在腰上不肯走；只聽獸蟲派的話。"
+    },
+    "pet_slime": {
+      "slot": "accessory",
+      "name": "史萊姆寵",
+      "kind": "leather",
+      "price": 200,
+      "exclusive": true,
+      "adult": true,
+      "pet": true,
+      "stats": {
+        "dr": 1,
+        "save": 1
+      },
+      "desc": "從苗床生下、認你為主的小史萊姆，趴在肩上軟軟涼涼的；只聽獸蟲派的話。"
+    },
+    "pet_beast": {
+      "slot": "leg_accessory",
+      "name": "幼獸寵",
+      "kind": "leather",
+      "price": 200,
+      "exclusive": true,
+      "adult": true,
+      "pet": true,
+      "stats": {
+        "hit": 1,
+        "damage": 1
+      },
+      "desc": "從苗床生下、認你為主的幼獸，總是蹭在腳邊；只聽獸蟲派的話。"
+    },
+    "shackles": {
+      "slot": "leg_accessory",
+      "name": "腳鐐",
+      "kind": "metal",
+      "price": 30,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "legs",
+      "desc": "鎖在腳踝上的金屬環。"
+    },
+    "spiked_collar": {
+      "slot": "accessory",
+      "name": "刺釘項圈",
+      "kind": "leather",
+      "price": 20,
+      "restraint": true,
+      "desc": "釘著短刺的粗皮項圈。"
+    },
+    "choker": {
+      "slot": "accessory",
+      "name": "頸環",
+      "kind": "cloth",
+      "price": 20,
+      "restraint": true,
+      "desc": "貼著脖子的布製頸環。"
+    },
+    "chastity_belt": {
+      "slot": "underwear_bottom",
+      "name": "貞操帶",
+      "kind": "metal",
+      "price": 60,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "desc": "鎖在腰間的金屬護襠，鑰匙在主人身上。"
+    },
+    "leather_harness": {
+      "slot": "underwear_top",
+      "name": "皮革束帶",
+      "kind": "leather",
+      "price": 30,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "desc": "在胸前交叉勒緊的皮帶，穿在衣服底下。"
+    },
+    "silk_binding": {
+      "slot": "underwear_top",
+      "name": "束胸綢",
+      "kind": "cloth",
+      "price": 20,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "desc": "一圈圈緊緊纏住胸口的綢帶，結打在背後，自己解不開。"
+    },
+    "blindfold": {
+      "slot": "head",
+      "name": "眼罩",
+      "kind": "leather",
+      "price": 30,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "eyes",
+      "adult": true,
+      "desc": "蒙住雙眼的皮眼罩，扣環在腦後。"
+    },
+    "armbinder": {
+      "slot": "wrists",
+      "name": "單手套",
+      "kind": "leather",
+      "price": 80,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "把兩隻手臂併在背後套成一條的長皮套，繫帶一路勒到肩膀。"
+    },
+    "hobble_chain": {
+      "slot": "leg_accessory",
+      "name": "步鍊",
+      "kind": "metal",
+      "price": 40,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "兩個腳環之間只留一小段鍊子，只能小步小步地走。"
+    },
+    "ballet_boots": {
+      "slot": "feet",
+      "name": "芭蕾高跟靴",
+      "kind": "leather",
+      "price": 150,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "腳尖被迫踮直的長靴，鞋跟高得幾乎站不住。"
+    },
+    "rope_harness": {
+      "slot": "underwear_top",
+      "name": "繩衣",
+      "kind": "cloth",
+      "price": 40,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "麻繩在身上編成的網衣，穿在衣服底下，一動就勒進肉裡。"
+    },
+    "shibari": {
+      "slot": "underwear_top",
+      "name": "龜甲縛",
+      "kind": "cloth",
+      "price": 60,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "從脖子到大腿綁成龜甲紋的繩縛，結打在背後，自己解不開。"
+    },
+    "vibe_egg": {
+      "slot": "underwear_bottom",
+      "name": "跳蛋內褲",
+      "kind": "cloth",
+      "price": 80,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "內側縫著一顆會自己震動的魔導石，走路時一直嗡嗡地響。"
+    },
+    "nipple_clamps": {
+      "slot": "piercing",
+      "name": "乳夾",
+      "kind": "metal",
+      "price": 50,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "用細鍊連在一起的一對小夾子，一扯就痛。"
+    },
+    "lace_veil": {
+      "slot": "head",
+      "name": "眼紗",
+      "kind": "cloth",
+      "price": 30,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "eyes",
+      "adult": true,
+      "desc": "垂到鼻尖的蕾絲眼紗，看得見影子，看不清臉。"
+    },
+    "full_hood": {
+      "slot": "head",
+      "name": "全罩頭套",
+      "kind": "leather",
+      "price": 150,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "eyes",
+      "adult": true,
+      "desc": "包住整顆頭的皮頭套，只在鼻子底下留兩個小孔。"
+    },
+    "ribbon_cuffs": {
+      "slot": "wrists",
+      "name": "絲帶手銬",
+      "kind": "cloth",
+      "price": 20,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "把兩隻手腕綁在一起的緞帶，打成蝴蝶結，一扯就鬆——前提是手搆得到。"
+    },
+    "leather_cuffs": {
+      "slot": "wrists",
+      "name": "皮手銬",
+      "kind": "leather",
+      "price": 60,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "內襯軟墊的皮手銬，扣環之間只有一節短鍊。"
+    },
+    "ankle_bells": {
+      "slot": "leg_accessory",
+      "name": "腳踝鈴鍊",
+      "kind": "metal",
+      "price": 30,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "繫在兩邊腳踝的細鍊，掛滿小鈴鐺，走快一點就響個不停。"
+    },
+    "vibe_plug": {
+      "slot": "underwear_bottom",
+      "name": "震動栓",
+      "kind": "metal",
+      "price": 200,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "刻著魔導回路的金屬栓，扣在貼身的皮帶上，一刻也不停地震。"
+    },
+    "steel_corset": {
+      "slot": "belt",
+      "name": "鐵骨束腰",
+      "kind": "metal",
+      "price": 60,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "鋼條撐起的束腰，從肋骨一路勒到胯骨，腰彎不下去。"
+    },
+    "silk_gag": {
+      "slot": "head",
+      "name": "口塞",
+      "kind": "cloth",
+      "price": 10,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "塞進嘴裡、再用絲巾繞到腦後綁住，說話只剩含糊的嗚嗚聲。"
+    },
+    "ball_gag": {
+      "slot": "head",
+      "name": "口球",
+      "kind": "leather",
+      "price": 40,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "皮帶扣在腦後的圓球，咬著合不攏嘴，口水會一直流下來。"
+    },
+    "muzzle_gag": {
+      "slot": "head",
+      "name": "面罩口枷",
+      "kind": "leather",
+      "price": 120,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "連著口塞的皮面罩，從鼻樑包到下巴，扣環在腦後。"
+    },
+    "ring_gag": {
+      "slot": "head",
+      "name": "口環",
+      "kind": "leather",
+      "price": 60,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "皮帶扣在腦後的金屬環撐開嘴巴，合不攏，口水一直往下滴。"
+    },
+    "spider_gag": {
+      "slot": "head",
+      "name": "蜘蛛口環",
+      "kind": "metal",
+      "price": 120,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "口環的兩側各伸出幾根彎鉤，像蜘蛛的腳卡住嘴角，吐也吐不出來。"
+    },
+    "deepthroat_gag": {
+      "slot": "head",
+      "name": "深喉口塞",
+      "kind": "leather",
+      "price": 150,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "皮帶連著一根長長的假陽具，得整根含進喉嚨裡再扣好。"
+    },
+    "harness_gag": {
+      "slot": "head",
+      "name": "馬具口枷",
+      "kind": "leather",
+      "price": 160,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "口球加上好幾條繞過頭頂、下巴的皮帶，戴起來像套了馬具。"
+    },
+    "bit_gag": {
+      "slot": "head",
+      "name": "口銜",
+      "kind": "leather",
+      "price": 30,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "像馬嚼子一樣橫咬在嘴裡的皮棒，兩端的繫帶在腦後綁緊。"
+    },
+    "tube_gag": {
+      "slot": "head",
+      "name": "管形口枷",
+      "kind": "metal",
+      "price": 90,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "塞進嘴裡的一截短管，嘴只能一直張著；管口另附一個塞子。"
+    },
+    "nose_hook": {
+      "slot": "piercing",
+      "name": "鼻鉤",
+      "kind": "metal",
+      "price": 40,
+      "restraint": true,
+      "adult": true,
+      "desc": "勾進鼻孔、用細繩從頭頂拉到腦後的金屬鉤，臉被迫仰起，表情羞恥得藏不住。"
+    },
+    "ear_plugs": {
+      "slot": "piercing",
+      "name": "耳塞",
+      "kind": "cloth",
+      "price": 20,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "eyes",
+      "adult": true,
+      "desc": "塞進耳朵的軟塞，外面的聲音只剩模糊的嗡嗡聲。"
+    },
+    "posture_collar": {
+      "slot": "accessory",
+      "name": "姿勢項圈",
+      "kind": "leather",
+      "price": 80,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "又寬又硬的皮項圈，從下巴頂到鎖骨，頭低不下去，只能一直抬著下巴。"
+    },
+    "leash_collar": {
+      "slot": "accessory",
+      "name": "項圈牽繩",
+      "kind": "leather",
+      "price": 60,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "扣著一條長牽繩的項圈，有人握著另一端時只能跟著走。"
+    },
+    "bind_cuffs": {
+      "slot": "wrists",
+      "name": "拘束手環",
+      "kind": "metal",
+      "price": 50,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "扣在手腕上的金屬環，環上的扣眼隨時可以接上鎖鏈。"
+    },
+    "arm_cuffs": {
+      "slot": "wrists",
+      "name": "拘束臂環",
+      "kind": "leather",
+      "price": 50,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "扣在上臂、靠近手肘的皮環，常和手環、項圈連在一起。"
+    },
+    "fist_mitts": {
+      "slot": "wrists",
+      "name": "無指手套",
+      "kind": "leather",
+      "price": 120,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "把五根手指併在一起包起來的皮手套，只能做最簡單的抓握。"
+    },
+    "box_binder": {
+      "slot": "wrists",
+      "name": "盒式單手套",
+      "kind": "leather",
+      "price": 220,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "把雙手反剪、手掌在背後相合，整個裝進盒子形狀的皮套裡，手肘和手腕各扣一道鎖。"
+    },
+    "front_chain": {
+      "slot": "wrists",
+      "name": "前手鏈",
+      "kind": "metal",
+      "price": 60,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "附手環的鎖鏈，雙手在身前併在一起；鏈子越短，兩手越離不開。"
+    },
+    "back_chain": {
+      "slot": "wrists",
+      "name": "後手鏈",
+      "kind": "metal",
+      "price": 80,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "附手環的鎖鏈，雙手在身後併在一起；鏈子越短，手臂越被往後拉。"
+    },
+    "collar_chain": {
+      "slot": "accessory",
+      "name": "項圈手鏈",
+      "kind": "metal",
+      "price": 100,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "項圈前面分出兩條短鏈連著手環，雙手只能停在胸前。"
+    },
+    "waist_chain": {
+      "slot": "belt",
+      "name": "腰手鏈",
+      "kind": "metal",
+      "price": 90,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "附手環的腰環，兩邊的短鏈把雙手拉在腰側，抬不到胸口。"
+    },
+    "thigh_chain": {
+      "slot": "leg_accessory",
+      "name": "腿環鏈",
+      "kind": "metal",
+      "price": 60,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "附腿環的鎖鏈，兩條大腿被連在一起；鏈子越短，步伐越小。"
+    },
+    "nipple_chain": {
+      "slot": "piercing",
+      "name": "乳鏈",
+      "kind": "metal",
+      "price": 80,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "一對乳夾之間連著短鏈，鏈子一晃就扯著乳頭。"
+    },
+    "waist_cuff": {
+      "slot": "belt",
+      "name": "腰環",
+      "kind": "metal",
+      "price": 50,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "扣在腰上的金屬環，前後左右都有扣眼，可以把別的拘束具鎖在上面。"
+    },
+    "chastity_bra": {
+      "slot": "underwear_top",
+      "name": "貞操胸罩",
+      "kind": "metal",
+      "price": 120,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "兩片金屬罩杯用短鏈鎖在肩上與胸前，胸口碰不到、也拿不下來。"
+    },
+    "massage_bra": {
+      "slot": "underwear_top",
+      "name": "按摩乳罩",
+      "kind": "cloth",
+      "price": 400,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "內側布滿軟凸點、乳頭處嵌著吮吸器的罩杯，揉捏、震動，一刻也不停。"
+    },
+    "thigh_cuffs": {
+      "slot": "leg_accessory",
+      "name": "拘束大腿環",
+      "kind": "leather",
+      "price": 40,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "扣在大腿中段的皮環，環上的扣眼隨時可以接上鎖鏈。"
+    },
+    "calf_cuffs": {
+      "slot": "leg_accessory",
+      "name": "拘束小腿環",
+      "kind": "leather",
+      "price": 40,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "扣在膝蓋下方的皮環，常和大腿環、腳環連在一起。"
+    },
+    "ankle_cuffs": {
+      "slot": "leg_accessory",
+      "name": "拘束腳環",
+      "kind": "metal",
+      "price": 40,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "扣在腳踝上的金屬環，環上的扣眼隨時可以接上鎖鏈。"
+    },
+    "leg_binder": {
+      "slot": "legs",
+      "name": "單腳套",
+      "kind": "leather",
+      "price": 250,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "把兩條腿從大腿到腳踝併在一起包起來的長皮套，只能併著腿跳。"
+    },
+    "puppy_suit": {
+      "slot": "body",
+      "name": "牝犬衣",
+      "kind": "leather",
+      "price": 400,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "手臂與小腿都被折起來塞進皮套，只能用手肘和膝蓋著地，像小狗一樣爬。"
+    },
+    "tongue_stud": {
+      "slot": "piercing",
+      "name": "舌釘",
+      "kind": "metal",
+      "price": 60,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "穿過舌頭的金屬釘，說話時含含糊糊，口水也變多了。"
+    },
+    "nipple_suckers": {
+      "slot": "piercing",
+      "name": "乳頭吸盤",
+      "kind": "cloth",
+      "price": 150,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "擠掉空氣後吸在乳頭上的小吸盤，乳頭被吸得又紅又腫。"
+    },
+    "clit_ring": {
+      "slot": "piercing",
+      "name": "陰蒂環",
+      "kind": "metal",
+      "price": 80,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "穿在最敏感那一點上的小環，走路時輕輕摩擦。"
+    },
+    "labia_rings": {
+      "slot": "piercing",
+      "name": "陰唇環",
+      "kind": "metal",
+      "price": 80,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "左右對稱穿上的一對小環，可以掛上鈴鐺或鎖。"
+    },
+    "labia_clamps": {
+      "slot": "piercing",
+      "name": "陰唇夾",
+      "kind": "metal",
+      "price": 60,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "夾在兩側的小夾子，細鍊連到腿環上，下身一直被輕輕往外拉開。"
+    },
+    "anal_plug": {
+      "slot": "underwear_bottom",
+      "name": "肛塞",
+      "kind": "metal",
+      "price": 80,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "頭部圓鈍的金屬塞，底座鑲著一顆小寶石，塞著就一直脹脹的。"
+    },
+    "tail_plug": {
+      "slot": "underwear_bottom",
+      "name": "獸尾肛珠",
+      "kind": "cloth",
+      "price": 120,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "一串圓珠的末端接著毛茸茸的尾巴，走路時尾巴跟著搖。"
+    },
+    "dildo": {
+      "slot": "underwear_bottom",
+      "name": "假陽具",
+      "kind": "wood",
+      "price": 100,
+      "restraint": true,
+      "bind": 1,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "打磨光滑的木製假陽具，用貼身的皮帶固定在裡面。"
+    },
+    "vibe_dildo": {
+      "slot": "underwear_bottom",
+      "name": "震動假陽具",
+      "kind": "metal",
+      "price": 500,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "刻著魔導回路的假陽具，固定在裡面嗡嗡地震個不停。"
+    },
+    "thrust_dildo": {
+      "slot": "underwear_bottom",
+      "name": "抽插假陽具",
+      "kind": "metal",
+      "price": 900,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "會自己伸縮、旋轉的魔導假陽具，一下一下地往裡頂。"
+    },
+    "double_dildo": {
+      "slot": "underwear_bottom",
+      "name": "雙頭假陽具",
+      "kind": "leather",
+      "price": 600,
+      "restraint": true,
+      "bind": 3,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "前後兩頭的假陽具，同時塞住兩邊，皮帶扣得死緊。"
+    },
+    "wired_egg": {
+      "slot": "underwear_bottom",
+      "name": "有線跳蛋",
+      "kind": "metal",
+      "price": 300,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "細線連著遙控器的跳蛋，遙控器塞在襪口，誰拿到誰說了算。"
+    },
+    "shock_pads": {
+      "slot": "piercing",
+      "name": "電擊貼片",
+      "kind": "metal",
+      "price": 400,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "貼在敏感處的薄片，細線連到腿環上的控制器，一按就是一陣麻。"
+    },
+    "urethral_lock": {
+      "slot": "piercing",
+      "name": "尿道鎖",
+      "kind": "metal",
+      "price": 300,
+      "restraint": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "塞住尿道的細柱，只有在被允許的時候才能解開。"
+    },
+    "suppress_collar": {
+      "slot": "accessory",
+      "name": "壓制項圈",
+      "kind": "metal",
+      "price": 300,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "刻滿壓制咒文的鐵項圈，戴上之後渾身的力氣、心思都被壓住了一截。"
+    },
+    "rule_collar": {
+      "slot": "accessory",
+      "name": "規矩項圈",
+      "kind": "metal",
+      "price": 300,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "內側刻著一條條規矩的項圈；違背主人的意思時，它會先一步收緊。"
+    },
+    "truth_collar": {
+      "slot": "accessory",
+      "name": "吐真項圈",
+      "kind": "metal",
+      "price": 300,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "貼著喉嚨的細環，說謊的瞬間就像被掐住，只說得出真話。"
+    },
+    "servile_gag": {
+      "slot": "head",
+      "name": "奴言口環",
+      "kind": "metal",
+      "price": 260,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 1,
+      "bind_kind": "mouth",
+      "adult": true,
+      "desc": "撐著嘴的口環，從裡面說出來的話全都變成討好與求饒。"
+    },
+    "cupping_mitts": {
+      "slot": "wrists",
+      "name": "捧乳手套",
+      "kind": "leather",
+      "price": 260,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 2,
+      "bind_kind": "hands",
+      "exposure": 1,
+      "adult": true,
+      "desc": "手掌被縫成碗狀的手套，雙手只能一直托著自己的胸部。"
+    },
+    "magnet_cuffs": {
+      "slot": "wrists",
+      "name": "磁吸手環",
+      "kind": "metal",
+      "price": 260,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 2,
+      "bind_kind": "hands",
+      "adult": true,
+      "desc": "一對刻著吸附咒的手環，兩隻手一靠近就「喀」地吸在一起。"
+    },
+    "magnet_anklets": {
+      "slot": "leg_accessory",
+      "name": "磁吸腳環",
+      "kind": "metal",
+      "price": 260,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 2,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "一對刻著吸附咒的腳環，步子一大，兩隻腳踝就吸在一起。"
+    },
+    "shifting_rope": {
+      "slot": "underwear_top",
+      "name": "淫變繩縛",
+      "kind": "cloth",
+      "price": 300,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 2,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "會自己蠕動、每天換一種綁法的繩子，總是勒在最敏感的地方。"
+    },
+    "tiptoe_anklets": {
+      "slot": "leg_accessory",
+      "name": "踮腳腳環",
+      "kind": "metal",
+      "price": 220,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 1,
+      "bind_kind": "legs",
+      "adult": true,
+      "desc": "腳跟一落地就傳來刺痛的腳環，只能一直踮著腳走路。"
+    },
+    "posture_corset": {
+      "slot": "belt",
+      "name": "姿勢束腰",
+      "kind": "leather",
+      "price": 260,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 2,
+      "bind_kind": "body",
+      "adult": true,
+      "desc": "把腰勒成固定姿勢的束腰，坐不下、躺不平，連睡覺都只能挺著。"
+    },
+    "herald_corset": {
+      "slot": "belt",
+      "name": "播報束腰",
+      "kind": "metal",
+      "price": 260,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 1,
+      "bind_kind": "body",
+      "exposure": 3,
+      "adult": true,
+      "desc": "會在人多的地方自己響起鈴聲、亮起淫紋的束腰，好像在對全世界宣告你戴著什麼。"
+    },
+    "random_plug": {
+      "slot": "piercing",
+      "name": "隨機尿道塞",
+      "kind": "metal",
+      "price": 260,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 2,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "塞進去就拿不出來的細塞，不定時地震動、收縮。"
+    },
+    "egg_plug": {
+      "slot": "underwear_bottom",
+      "name": "產卵肛塞",
+      "kind": "metal",
+      "price": 320,
+      "restraint": true,
+      "exclusive": true,
+      "bind": 3,
+      "bind_kind": "stim",
+      "adult": true,
+      "desc": "會在體內慢慢生出軟卵的詛咒肛塞，脹滿了才肯讓你排出來。"
+    },
+    "dagger": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "匕首",
+      "kind": "metal",
+      "weapon": "dagger",
+      "price": 60,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "shortsword": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "短劍",
+      "kind": "metal",
+      "weapon": "shortsword",
+      "price": 180,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "scimitar": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "彎刀",
+      "kind": "metal",
+      "weapon": "scimitar",
+      "price": 200,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "rapier": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "細劍",
+      "kind": "metal",
+      "weapon": "rapier",
+      "price": 260,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "longsword": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "長劍",
+      "kind": "metal",
+      "weapon": "longsword",
+      "price": 240,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "mace": {
+      "slot": "main_hand",
+      "type": "鎚斧",
+      "name": "鎚矛",
+      "kind": "metal",
+      "weapon": "mace",
+      "price": 200,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "warhammer": {
+      "slot": "main_hand",
+      "type": "鎚斧",
+      "name": "戰鎚",
+      "kind": "metal",
+      "weapon": "warhammer",
+      "price": 280,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "greataxe": {
+      "slot": "main_hand",
+      "type": "鎚斧",
+      "name": "巨斧",
+      "kind": "metal",
+      "weapon": "greataxe",
+      "two_handed": true,
+      "price": 450,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "quarterstaff": {
+      "slot": "main_hand",
+      "type": "長柄",
+      "name": "長棍",
+      "kind": "wood",
+      "weapon": "quarterstaff",
+      "two_handed": true,
+      "price": 30,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "spellstaff": {
+      "slot": "main_hand",
+      "type": "法杖",
+      "name": "法杖",
+      "kind": "wood",
+      "weapon": "quarterstaff",
+      "two_handed": true,
+      "price": 120,
+      "scale": {
+        "hit": "up",
+        "save": "half"
+      },
+      "desc": "施法者的法杖：強化法術的命中，也讓心神更穩。"
+    },
+    "longbow": {
+      "slot": "main_hand",
+      "type": "弓弩",
+      "name": "長弓",
+      "kind": "wood",
+      "weapon": "longbow",
+      "two_handed": true,
+      "price": 150,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      }
+    },
+    "shield": {
+      "slot": "off_hand",
+      "type": "盾",
+      "name": "盾",
+      "kind": "metal",
+      "price": 150,
+      "stats": {
+        "evade": 1
+      },
+      "threat": 0.1,
+      "scale": {
+        "evade": "quarter"
+      },
+      "armor_class": "shield"
+    },
+    "buckler": {
+      "slot": "off_hand",
+      "type": "盾",
+      "name": "小圓盾",
+      "kind": "leather",
+      "price": 80,
+      "stats": {
+        "evade": 1
+      },
+      "scale": {
+        "evade": "third"
+      },
+      "armor_class": "shield_light"
+    },
+    "focus": {
+      "slot": "off_hand",
+      "type": "法器",
+      "name": "法器寶珠",
+      "kind": "jewel",
+      "price": 200,
+      "stats": {
+        "save": 1
+      },
+      "scale": {
+        "save": "half",
+        "hit": "half"
+      }
+    },
+    "helm": {
+      "slot": "head",
+      "name": "頭盔",
+      "kind": "metal",
+      "price": 300,
+      "stats": {
+        "evade": 1,
+        "save": 1
+      },
+      "scale": {
+        "save": "half",
+        "dr": "quarter"
+      },
+      "armor_class": "heavy"
+    },
+    "leather_cap": {
+      "slot": "head",
+      "name": "皮帽",
+      "kind": "leather",
+      "price": 40,
+      "scale": {
+        "evade": "third"
+      }
+    },
+    "hood": {
+      "slot": "head",
+      "name": "兜帽",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "armor_class": "cloth"
+    },
+    "plate": {
+      "slot": "body",
+      "name": "板甲",
+      "kind": "metal",
+      "armor": "plate",
+      "price": 6000,
+      "scale": {
+        "dr": "third"
+      },
+      "armor_class": "heavy"
+    },
+    "chain": {
+      "slot": "body",
+      "name": "鍊甲",
+      "kind": "metal",
+      "armor": "chain",
+      "price": 3800,
+      "scale": {
+        "dr": "third"
+      },
+      "armor_class": "medium"
+    },
+    "leather_armor": {
+      "slot": "body",
+      "name": "皮甲",
+      "kind": "leather",
+      "armor": "leather",
+      "price": 600,
+      "scale": {
+        "evade": "third",
+        "dr": "quarter"
+      },
+      "armor_class": "light"
+    },
+    "robe": {
+      "slot": "body",
+      "name": "長袍",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "armor_class": "cloth"
+    },
+    "monk_robe": {
+      "slot": "body",
+      "name": "武僧袍",
+      "kind": "cloth",
+      "armor": "monk_robe",
+      "price": 90,
+      "scale": {
+        "evade": "third",
+        "save": "third_up",
+        "crit": "third"
+      },
+      "armor_class": "cloth",
+      "stats": {
+        "hit": 1
+      }
+    },
+    "greaves": {
+      "slot": "legs",
+      "name": "腿甲",
+      "kind": "metal",
+      "price": 400,
+      "stats": {
+        "dr": 1
+      },
+      "scale": {
+        "save": "quarter"
+      },
+      "armor_class": "heavy"
+    },
+    "leather_leggings": {
+      "slot": "legs",
+      "name": "皮褲",
+      "kind": "leather",
+      "price": 50,
+      "scale": {
+        "evade": "third"
+      }
+    },
+    "trousers": {
+      "slot": "legs",
+      "name": "長褲",
+      "kind": "cloth",
+      "price": 15,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "armor_class": "cloth"
+    },
+    "vambraces": {
+      "slot": "wrists",
+      "name": "護臂",
+      "kind": "metal",
+      "price": 200,
+      "scale": {
+        "hit": "third",
+        "damage": "quarter"
+      },
+      "armor_class": "heavy",
+      "stats": {
+        "hit": 1
+      }
+    },
+    "bracers": {
+      "slot": "wrists",
+      "name": "皮護腕",
+      "kind": "leather",
+      "price": 40,
+      "scale": {
+        "hit": "up",
+        "crit": "quarter"
+      },
+      "armor_class": "light"
+    },
+    "wraps": {
+      "slot": "wrists",
+      "name": "纏腕布",
+      "kind": "cloth",
+      "price": 10,
+      "scale": {
+        "crit": "third",
+        "save": "half",
+        "hit": "quarter"
+      },
+      "armor_class": "cloth"
+    },
+    "sabatons": {
+      "slot": "feet",
+      "name": "戰靴",
+      "kind": "metal",
+      "price": 250,
+      "scale": {
+        "save": "third",
+        "dr": "quarter"
+      },
+      "armor_class": "heavy",
+      "stats": {
+        "save": 1
+      }
+    },
+    "boots": {
+      "slot": "feet",
+      "name": "皮靴",
+      "kind": "leather",
+      "price": 40,
+      "scale": {
+        "evade": "third"
+      }
+    },
+    "shoes": {
+      "slot": "feet",
+      "name": "布鞋",
+      "kind": "cloth",
+      "price": 8,
+      "scale": {
+        "evade": "quarter"
+      },
+      "armor_class": "cloth"
+    },
+    "girdle": {
+      "slot": "belt",
+      "name": "護腰",
+      "kind": "metal",
+      "price": 120,
+      "scale": {
+        "damage": "third",
+        "save": "quarter"
+      },
+      "armor_class": "heavy",
+      "stats": {
+        "damage": 1
+      }
+    },
+    "belt": {
+      "slot": "belt",
+      "name": "皮腰帶",
+      "kind": "leather",
+      "price": 12,
+      "scale": {
+        "damage": "half",
+        "hit": "third"
+      }
+    },
+    "sash": {
+      "slot": "belt",
+      "name": "腰帶",
+      "kind": "cloth",
+      "price": 10,
+      "scale": {
+        "save": "half"
+      },
+      "armor_class": "cloth"
+    },
+    "ring_precision": {
+      "slot": "ring",
+      "name": "精準之戒",
+      "kind": "jewel",
+      "price": 80,
+      "scale": {
+        "hit": "up"
+      }
+    },
+    "ring_guard": {
+      "slot": "ring",
+      "name": "守護之戒",
+      "kind": "jewel",
+      "price": 80,
+      "scale": {
+        "save": "up"
+      }
+    },
+    "ring_fortune": {
+      "slot": "ring",
+      "name": "幸運之戒",
+      "kind": "jewel",
+      "price": 120,
+      "scale": {
+        "crit": "third_up"
+      }
+    },
+    "ring_swift": {
+      "slot": "ring",
+      "name": "迅捷之戒",
+      "kind": "jewel",
+      "price": 200,
+      "scale": {
+        "evade": "up"
+      }
+    },
+    "amulet_ward": {
+      "slot": "accessory",
+      "name": "守護護符",
+      "kind": "jewel",
+      "price": 100,
+      "scale": {
+        "save": "up"
+      }
+    },
+    "amulet_iron": {
+      "slot": "accessory",
+      "name": "鐵膚護符",
+      "kind": "jewel",
+      "price": 140,
+      "scale": {
+        "dr": "up"
+      }
+    },
+    "pendant_fire": {
+      "slot": "accessory",
+      "name": "抗火項鍊",
+      "kind": "jewel",
+      "price": 90,
+      "resist_scale": {
+        "fire": "res"
+      }
+    },
+    "pendant_cold": {
+      "slot": "accessory",
+      "name": "抗寒項鍊",
+      "kind": "jewel",
+      "price": 90,
+      "resist_scale": {
+        "cold": "res"
+      }
+    },
+    "pendant_lightning": {
+      "slot": "accessory",
+      "name": "抗雷項鍊",
+      "kind": "jewel",
+      "price": 90,
+      "resist_scale": {
+        "lightning": "res"
+      }
+    },
+    "pendant_poison": {
+      "slot": "accessory",
+      "name": "抗毒項鍊",
+      "kind": "jewel",
+      "price": 90,
+      "resist_scale": {
+        "poison": "res"
+      }
+    },
+    "pendant_shadow": {
+      "slot": "accessory",
+      "name": "驅暗項鍊",
+      "kind": "jewel",
+      "price": 110,
+      "resist_scale": {
+        "necrotic": "res"
+      }
+    },
+    "pendant_mind": {
+      "slot": "accessory",
+      "name": "明心項鍊",
+      "kind": "jewel",
+      "price": 110,
+      "resist_scale": {
+        "psychic": "res"
+      }
+    },
+    "earring_hawk": {
+      "slot": "piercing",
+      "name": "鷹眼耳環",
+      "kind": "jewel",
+      "price": 100,
+      "scale": {
+        "hit": "third_up"
+      },
+      "desc": "耳垂上的小環，據說讓人看得更準。"
+    },
+    "earring_calm": {
+      "slot": "piercing",
+      "name": "靜心耳墜",
+      "kind": "jewel",
+      "price": 90,
+      "resist_scale": {
+        "psychic": "res"
+      },
+      "desc": "垂在耳下的墜子，輕輕晃動時心神也跟著沉靜。"
+    },
+    "navel_ember": {
+      "slot": "piercing",
+      "name": "炎紋臍環",
+      "kind": "jewel",
+      "price": 90,
+      "resist_scale": {
+        "fire": "res"
+      },
+      "desc": "刻著火焰紋路的臍環，貼著肌膚微微發暖。"
+    },
+    "navel_vigor": {
+      "slot": "piercing",
+      "name": "活力臍釘",
+      "kind": "jewel",
+      "price": 260,
+      "scale": {
+        "ap_regen": "third"
+      },
+      "desc": "嵌在肚臍上的小釘，好材料做的能讓人回氣更快。"
+    },
+    "anklet_wind": {
+      "slot": "leg_accessory",
+      "name": "疾風腳鍊",
+      "kind": "jewel",
+      "price": 160,
+      "scale": {
+        "evade": "third_up"
+      },
+      "desc": "繫在腳踝上的細鍊，走起路來輕得像風。"
+    },
+    "anklet_bell": {
+      "slot": "leg_accessory",
+      "name": "鈴音腳鍊",
+      "kind": "jewel",
+      "price": 100,
+      "scale": {
+        "save": "third_up"
+      },
+      "desc": "綴著小鈴的腳鍊，鈴聲能讓人保持清醒。"
+    },
+    "thigh_band": {
+      "slot": "leg_accessory",
+      "name": "鐵縛腿環",
+      "kind": "jewel",
+      "price": 140,
+      "scale": {
+        "dr": "third_up"
+      },
+      "desc": "緊束在大腿上的硬環，護住要害。"
+    },
+    "thigh_sheath": {
+      "slot": "leg_accessory",
+      "name": "藏刃腿環",
+      "kind": "jewel",
+      "price": 150,
+      "scale": {
+        "damage": "third_up"
+      },
+      "desc": "大腿上的皮環，內側藏著一把小刀。"
+    },
+    "horse_cloth": {
+      "slot": "legs",
+      "name": "馬衣",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "races": [
+        "centaur"
+      ],
+      "desc": "披在人馬族馬身上的布衣，從腰際垂到膝上，繡著部族的紋樣。",
+      "armor_class": "cloth"
+    },
+    "horse_barding": {
+      "slot": "legs",
+      "name": "馬鎧",
+      "kind": "metal",
+      "price": 500,
+      "stats": {
+        "evade": 1,
+        "dr": 1
+      },
+      "scale": {
+        "dr": "third"
+      },
+      "races": [
+        "centaur"
+      ],
+      "desc": "護住人馬族馬身的甲片，從胸前一路罩到後臀，跑起來嘩啦作響。",
+      "armor_class": "heavy"
+    },
+    "horseshoe": {
+      "slot": "feet",
+      "name": "蹄鐵",
+      "kind": "metal",
+      "price": 60,
+      "scale": {
+        "damage": "third",
+        "dr": "quarter"
+      },
+      "races": [
+        "centaur"
+      ],
+      "desc": "釘在馬蹄上的鐵片，前蹄、後蹄各要一副。",
+      "armor_class": "heavy",
+      "stats": {
+        "damage": 1
+      }
+    },
+    "hoof_boots": {
+      "slot": "feet",
+      "name": "蹄靴",
+      "kind": "leather",
+      "price": 30,
+      "scale": {
+        "evade": "third"
+      },
+      "races": [
+        "centaur"
+      ],
+      "desc": "套在馬蹄上的軟皮靴，走在石板路上不打滑，也不吵。前蹄、後蹄各要一雙。"
+    },
+    "hoof_bells": {
+      "slot": "leg_accessory",
+      "name": "蹄鈴",
+      "kind": "jewel",
+      "price": 100,
+      "scale": {
+        "save": "third_up"
+      },
+      "races": [
+        "centaur"
+      ],
+      "desc": "繫在馬腿上的一串小鈴，跑起來叮叮噹噹，草原上的人說鈴聲能嚇走邪祟。"
+    },
+    "horse_leg_ring": {
+      "slot": "leg_accessory",
+      "name": "馬腿環",
+      "kind": "jewel",
+      "price": 140,
+      "scale": {
+        "dr": "third_up"
+      },
+      "races": [
+        "centaur"
+      ],
+      "desc": "套在馬腿上的硬環，護住腿骨。"
+    },
+    "undershirt": {
+      "slot": "underwear_top",
+      "name": "汗衫",
+      "kind": "cloth",
+      "price": 8,
+      "scale": {
+        "dr": "third"
+      },
+      "desc": "貼身的短袖內衫，吸汗，穿在盔甲底下不會磨傷。"
+    },
+    "breast_band": {
+      "slot": "underwear_top",
+      "name": "裹胸",
+      "kind": "cloth",
+      "price": 8,
+      "scale": {
+        "save": "third"
+      },
+      "desc": "一圈纏在胸口的軟布，活動時不晃。"
+    },
+    "dudou": {
+      "slot": "underwear_top",
+      "name": "肚兜",
+      "kind": "cloth",
+      "price": 12,
+      "scale": {
+        "save": "third"
+      },
+      "desc": "一塊菱形的布，細帶繫在頸後與腰後，遮住胸口和肚子，背上什麼也沒有；大燁的女人貼身穿，北方的人說穿紅的暖肚子。"
+    },
+    "bodice": {
+      "slot": "underwear_top",
+      "name": "束腰馬甲",
+      "kind": "cloth",
+      "price": 120,
+      "scale": {
+        "evade": "third_up"
+      },
+      "desc": "以鯨骨撐出線條的束腰，穿上之後站姿自然挺拔。"
+    },
+    "lace_bra": {
+      "slot": "underwear_top",
+      "name": "蕾絲胸衣",
+      "kind": "cloth",
+      "price": 100,
+      "scale": {
+        "crit": "third_up"
+      },
+      "desc": "綴著細蕾絲的胸衣，做工精緻，貴族小姐們的最愛。"
+    },
+    "loincloth": {
+      "slot": "underwear_bottom",
+      "name": "兜襠布",
+      "kind": "cloth",
+      "price": 6,
+      "scale": {
+        "damage": "third"
+      },
+      "desc": "一條長布纏成的襠布，戰士們穿慣了的老樣式。"
+    },
+    "xieku": {
+      "slot": "underwear_bottom",
+      "name": "褻褲",
+      "kind": "cloth",
+      "price": 8,
+      "scale": {
+        "save": "third"
+      },
+      "desc": "寬鬆的白布短褲，褲腰穿一條細繩繫著；大燁人貼身穿在裙褲底下，男女都穿，繩子一拉就掉。"
+    },
+    "briefs": {
+      "slot": "underwear_bottom",
+      "name": "貼身短褲",
+      "kind": "cloth",
+      "price": 8,
+      "scale": {
+        "evade": "third"
+      },
+      "desc": "合身的短褲，跑跳時不會卡住。"
+    },
+    "panties": {
+      "slot": "underwear_bottom",
+      "name": "綁帶內褲",
+      "kind": "cloth",
+      "price": 8,
+      "scale": {
+        "save": "third"
+      },
+      "desc": "兩側用細帶繫住的內褲，鬆緊自己調。"
+    },
+    "lace_panties": {
+      "slot": "underwear_bottom",
+      "name": "蕾絲內褲",
+      "kind": "cloth",
+      "price": 100,
+      "scale": {
+        "hit": "third_up"
+      },
+      "desc": "半透的蕾絲內褲，邊緣繡著小小的花。"
+    },
+    "garter_briefs": {
+      "slot": "underwear_bottom",
+      "name": "吊襪內褲",
+      "kind": "cloth",
+      "price": 140,
+      "scale": {
+        "ap_regen": "third"
+      },
+      "desc": "腰間垂下絲帶吊住長襪的內褲，好材料做的穿著輕盈得讓人精神一振。"
+    },
+    "dress": {
+      "slot": "body",
+      "name": "連身裙",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 50,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "腰身收得剛好的連身裙，城裡的姑娘們最常穿的樣式。",
+      "vacuum": [
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "gown": {
+      "slot": "body",
+      "name": "禮服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 300,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "曳地的晚禮服，參加宴會時才捨得拿出來。",
+      "vacuum": [
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "shirt": {
+      "slot": "body",
+      "name": "襯衫",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "領口挺直的襯衫，商人、文書和旅人都穿。",
+      "vacuum": [
+        "top"
+      ],
+      "top_only": true,
+      "armor_class": "cloth"
+    },
+    "blouse": {
+      "slot": "body",
+      "name": "荷葉邊上衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "袖口與領口綴著荷葉邊的上衣，輕快又俏麗。",
+      "vacuum": [
+        "top"
+      ],
+      "top_only": true,
+      "armor_class": "cloth"
+    },
+    "long_coat": {
+      "slot": "body",
+      "name": "長大衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 120,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "及膝的厚呢大衣，擋得住北方的寒風。",
+      "armor_class": "cloth"
+    },
+    "short_skirt": {
+      "slot": "legs",
+      "name": "短裙",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 1,
+      "outfit": "regular",
+      "desc": "剛過大腿的短裙，走路輕快。",
+      "armor_class": "cloth"
+    },
+    "long_skirt": {
+      "slot": "legs",
+      "name": "長裙",
+      "kind": "cloth",
+      "price": 25,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "垂到腳踝的長裙，裙擺隨步伐輕輕擺動。",
+      "vacuum": [
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "pleated_skirt": {
+      "slot": "legs",
+      "name": "百褶裙",
+      "kind": "cloth",
+      "price": 25,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "細密打褶的及膝裙，轉身時會散開成一朵花。",
+      "vacuum": [
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "shorts": {
+      "slot": "legs",
+      "name": "短褲",
+      "kind": "cloth",
+      "price": 15,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "方便活動的短褲，跑腿的、打雜的都愛穿。",
+      "armor_class": "cloth"
+    },
+    "heels": {
+      "slot": "feet",
+      "name": "高跟鞋",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "細跟的皮面高跟鞋，走起路來叩叩作響。",
+      "armor_class": "cloth"
+    },
+    "sandals": {
+      "slot": "feet",
+      "name": "涼鞋",
+      "kind": "cloth",
+      "price": 10,
+      "scale": {
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "幾條皮帶綁成的涼鞋，南方人夏天的標準配備。",
+      "armor_class": "cloth"
+    },
+    "hair_ribbon": {
+      "slot": "head",
+      "name": "緞帶髮飾",
+      "kind": "cloth",
+      "price": 15,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "綁在髮上的緞帶蝴蝶結。",
+      "armor_class": "cloth"
+    },
+    "wide_hat": {
+      "slot": "head",
+      "name": "寬簷帽",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "遮陽的寬簷帽，帽沿別著一朵布花。",
+      "armor_class": "cloth"
+    },
+    "opera_gloves": {
+      "slot": "wrists",
+      "name": "長手套",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "crit": "third",
+        "save": "half",
+        "hit": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "套到手肘以上的長手套，貴婦們的社交禮儀。",
+      "armor_class": "cloth"
+    },
+    "stockings": {
+      "slot": "leg_accessory",
+      "name": "長襪",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "evade": "third"
+      },
+      "outfit": "regular",
+      "desc": "拉到大腿的針織長襪，保暖又好看。"
+    },
+    "maid_dress": {
+      "slot": "body",
+      "name": "女僕裝",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 120,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "黑色連身裙配白色圍裙，裙擺蓬鬆，領口綴著小小的蝴蝶結。",
+      "vacuum": [
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "nun_habit": {
+      "slot": "body",
+      "name": "修女服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 100,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "黑白分明的修女長袍，胸前別著聖環徽章。",
+      "armor_class": "cloth"
+    },
+    "miko_outfit": {
+      "slot": "body",
+      "name": "巫女服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 100,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "白衣緋袴的巫女裝束，袖子寬大，綁著紅色的繩結。",
+      "armor_class": "cloth"
+    },
+    "nurse_uniform": {
+      "slot": "body",
+      "name": "護士服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "潔白合身的護士服，胸前別著紅十字的小徽章。",
+      "vacuum": [
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "gothic_lolita": {
+      "slot": "body",
+      "name": "哥德蘿莉塔洋裝",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 250,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "層層蕾絲與黑緞堆成的洋裝，裙擺撐得像一朵倒放的黑玫瑰。",
+      "vacuum": [
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "qipao": {
+      "slot": "body",
+      "name": "旗袍",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 150,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 1,
+      "outfit": "anime",
+      "desc": "立領盤扣、兩側高衩的貼身長袍，繡著纏枝花紋。",
+      "armor_class": "cloth"
+    },
+    "sailor_uniform": {
+      "slot": "body",
+      "name": "水手服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 1,
+      "outfit": "anime",
+      "desc": "大翻領配領巾的水手服，據說是某間學院的制服。",
+      "top_only": true,
+      "armor_class": "cloth"
+    },
+    "yukata": {
+      "slot": "body",
+      "name": "浴衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "輕薄的棉質浴衣，腰間繫著寬寬的布帶。",
+      "vacuum": [
+        "top",
+        "bottom"
+      ],
+      "armor_class": "cloth"
+    },
+    "butler_suit": {
+      "slot": "body",
+      "name": "執事服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 150,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "剪裁筆挺的燕尾服，白手套與懷錶缺一不可。",
+      "armor_class": "cloth"
+    },
+    "magical_girl": {
+      "slot": "body",
+      "name": "魔法少女服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 300,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 1,
+      "outfit": "anime",
+      "desc": "緞帶、蝴蝶結與蓬蓬裙堆成的華麗戰鬥服，據說穿上就會充滿勇氣。",
+      "armor_class": "cloth"
+    },
+    "bikini_armor": {
+      "slot": "body",
+      "name": "比基尼鎧甲",
+      "kind": "metal",
+      "armor": "bikini",
+      "price": 800,
+      "scale": {
+        "evade": "third",
+        "crit": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "anime",
+      "desc": "只護住要害的幾片甲片，露出大片肌膚；穿的人堅稱這樣比較靈活。",
+      "armor_class": "light"
+    },
+    "maid_headdress": {
+      "slot": "head",
+      "name": "女僕頭飾",
+      "kind": "cloth",
+      "price": 15,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "白色蕾絲的女僕髮箍。",
+      "armor_class": "cloth"
+    },
+    "nun_veil": {
+      "slot": "head",
+      "name": "修女頭巾",
+      "kind": "cloth",
+      "price": 15,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "包住頭髮的黑色頭巾，邊緣一圈白布。",
+      "armor_class": "cloth"
+    },
+    "red_veil": {
+      "slot": "head",
+      "name": "紅蓋頭",
+      "kind": "cloth",
+      "price": 15,
+      "scale": {
+        "save": "third",
+        "evade": "quarter"
+      },
+      "desc": "一塊大紅的方巾，四角綴著流蘇；新娘子蓋在頭上，要等新郎——或鬧洞房的人——來掀。",
+      "armor_class": "cloth"
+    },
+    "nurse_cap": {
+      "slot": "head",
+      "name": "護士帽",
+      "kind": "cloth",
+      "price": 10,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "摺得方正的白色小帽。",
+      "armor_class": "cloth"
+    },
+    "cat_ears": {
+      "slot": "head",
+      "name": "貓耳髮箍",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "毛茸茸的假貓耳，戴上之後連貓魅族都會多看你一眼。",
+      "armor_class": "cloth"
+    },
+    "mary_janes": {
+      "slot": "feet",
+      "name": "瑪莉珍鞋",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "evade": "quarter"
+      },
+      "outfit": "anime",
+      "desc": "圓頭、一字扣帶的小皮鞋。",
+      "armor_class": "cloth"
+    },
+    "thigh_highs": {
+      "slot": "leg_accessory",
+      "name": "過膝襪",
+      "kind": "cloth",
+      "price": 25,
+      "scale": {
+        "evade": "third"
+      },
+      "outfit": "anime",
+      "desc": "剛好停在大腿上的過膝襪，襪口勒出一圈柔軟的弧線。"
+    },
+    "silk_stockings": {
+      "slot": "leg_accessory",
+      "name": "褲襪",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "evade": "third"
+      },
+      "outfit": "anime",
+      "desc": "薄如蟬翼的絲襪（褲襪），貼著腿泛著淡淡的光。"
+    },
+    "garter_stockings": {
+      "slot": "leg_accessory",
+      "name": "吊帶襪",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "evade": "third"
+      },
+      "outfit": "anime",
+      "desc": "用細帶吊在腰間的長襪。"
+    },
+    "lace_choker": {
+      "slot": "accessory",
+      "name": "蕾絲頸環",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "third"
+      },
+      "outfit": "anime",
+      "desc": "貼著脖子的黑色蕾絲頸環，中央垂著一顆小墜子。"
+    },
+    "lewd_maid": {
+      "slot": "body",
+      "name": "改造女僕裝",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 200,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "裙子短到遮不住、胸口開到肚臍的女僕裝，圍裙只是裝飾。",
+      "armor_class": "cloth"
+    },
+    "slit_habit": {
+      "slot": "body",
+      "name": "改造修女服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 200,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "兩側開衩直到腰際的修女服，一走動就露出大腿與腰側。",
+      "armor_class": "cloth"
+    },
+    "leather_bodysuit": {
+      "slot": "body",
+      "name": "皮緊身衣",
+      "kind": "leather",
+      "armor": "leather",
+      "price": 400,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 1,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "緊緊包住全身的黑色皮衣，拉鍊從喉嚨一路拉到胯下。"
+    },
+    "bunny_suit": {
+      "slot": "body",
+      "name": "兔女郎裝",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 150,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "高衩的緞面連身衣配上領結與袖口，賭場與娼館的招牌。",
+      "armor_class": "cloth"
+    },
+    "reverse_bunny": {
+      "slot": "body",
+      "name": "逆兔女郎裝",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 200,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "只有長袖、長襪與兔耳——該遮的地方反而全露在外面。",
+      "armor_class": "cloth"
+    },
+    "sheer_negligee": {
+      "slot": "body",
+      "name": "透視薄紗睡衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "薄得透光的紗質睡衣，什麼都看得一清二楚。",
+      "armor_class": "cloth"
+    },
+    "bunny_ears": {
+      "slot": "head",
+      "name": "兔耳髮箍",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "長長的緞面兔耳，和兔女郎裝是一套的。",
+      "armor_class": "cloth"
+    },
+    "pasties": {
+      "slot": "underwear_top",
+      "name": "乳貼",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "只遮住乳尖的小貼片，有的還綴著流蘇。"
+    },
+    "thong": {
+      "slot": "underwear_bottom",
+      "name": "丁字褲",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "evade": "third"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "後面只有一條細帶的內褲。"
+    },
+    "crotchless": {
+      "slot": "underwear_bottom",
+      "name": "開檔內褲",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "hit": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "襠部開著口的蕾絲內褲，穿了跟沒穿一樣方便。"
+    },
+    "nipple_ring": {
+      "slot": "piercing",
+      "name": "乳環",
+      "kind": "jewel",
+      "price": 120,
+      "scale": {
+        "save": "third_up"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "穿在乳尖上的小環，輕輕一碰就叮噹作響。"
+    },
+    "fishnet": {
+      "slot": "leg_accessory",
+      "name": "網襪",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "evade": "third"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "大網格的黑色網襪，從腳踝一路包到臀上。"
+    },
+    "micro_bikini": {
+      "slot": "body",
+      "name": "微比基尼",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "三片巴掌大的布和幾條細繩，遮住的比露出的少得多。",
+      "armor_class": "cloth"
+    },
+    "sling_swimsuit": {
+      "slot": "body",
+      "name": "吊帶泳衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "從肩膀拉到胯下的一條 V 字形布帶，正面背面都只有那一條。",
+      "armor_class": "cloth"
+    },
+    "dancer_veils": {
+      "slot": "body",
+      "name": "舞孃紗衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 150,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "層層疊疊的半透明紗巾，綴著金幣與小鈴，轉起來什麼都藏不住。",
+      "armor_class": "cloth"
+    },
+    "open_gown": {
+      "slot": "body",
+      "name": "開胸晚禮服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 300,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "裙擺曳地、胸口卻一路開到肚臍的晚禮服，淫靡之地的貴婦們最愛的款式。",
+      "armor_class": "cloth"
+    },
+    "micro_skirt": {
+      "slot": "legs",
+      "name": "超短裙",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "短到一彎腰就什麼都看得見的裙子。",
+      "armor_class": "cloth"
+    },
+    "assless_chaps": {
+      "slot": "legs",
+      "name": "無襠皮褲",
+      "kind": "leather",
+      "price": 120,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "只包住兩條腿的皮褲，胯下和臀部是空的。"
+    },
+    "platform_heels": {
+      "slot": "feet",
+      "name": "水晶高跟鞋",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "evade": "quarter"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "透明鞋跟高得嚇人的厚底高跟鞋，舞台上的舞孃都穿這個。",
+      "armor_class": "cloth"
+    },
+    "latex_gloves": {
+      "slot": "wrists",
+      "name": "乳膠長手套",
+      "kind": "leather",
+      "price": 60,
+      "scale": {
+        "crit": "third",
+        "save": "half",
+        "dr": "quarter"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "亮面的黑色長手套，緊緊貼著手臂一直包到肩膀。"
+    },
+    "garter_belt": {
+      "slot": "belt",
+      "name": "吊襪腰帶",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "half"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "掛著四條吊帶的蕾絲腰帶，扣在網襪或長襪上。",
+      "armor_class": "cloth"
+    },
+    "cupless_bra": {
+      "slot": "underwear_top",
+      "name": "開胸胸罩",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "只有托底和肩帶的胸罩，該遮的地方是空的。"
+    },
+    "succubus_horns": {
+      "slot": "head",
+      "name": "魅魔角頭飾",
+      "kind": "jewel",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "一對彎彎的黑角裝在髮箍上，角尖鑲著小寶石，戴上就像個魅魔。"
+    },
+    "body_chain": {
+      "slot": "accessory",
+      "name": "身體鍊",
+      "kind": "jewel",
+      "price": 150,
+      "scale": {
+        "save": "third_up"
+      },
+      "outfit": "adult",
+      "adult": true,
+      "desc": "從頸子垂到胸前、再纏過腰間的細鍊，隨著呼吸閃閃發亮。"
+    },
+    "latex_suit": {
+      "slot": "body",
+      "name": "乳膠緊身衣",
+      "kind": "leather",
+      "armor": "leather",
+      "price": 400,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 1,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "從脖子包到腳踝的黑亮乳膠衣，緊得每一道曲線都看得清清楚楚。"
+    },
+    "crotchless_bodysuit": {
+      "slot": "body",
+      "name": "開襠緊身衣",
+      "kind": "leather",
+      "armor": "leather",
+      "price": 300,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "包得緊緊的皮衣，偏偏胯下與胸口開了洞。"
+    },
+    "fishnet_bodysuit": {
+      "slot": "body",
+      "name": "網眼連身衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "大網眼織成的連身衣，穿了和沒穿差不多。",
+      "armor_class": "cloth"
+    },
+    "slave_rags": {
+      "slot": "body",
+      "name": "奴隸破布衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "破得到處是洞的粗布衣，勉強遮住要緊的地方。",
+      "armor_class": "cloth"
+    },
+    "harlot_dress": {
+      "slot": "body",
+      "name": "娼婦紅裙",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 120,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "大紅的低胸短裙，站在街口一眼就知道是做什麼的。",
+      "armor_class": "cloth"
+    },
+    "sheer_robe": {
+      "slot": "body",
+      "name": "透視神官袍",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 150,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "看起來莊重的神官袍，料子卻薄得透光。",
+      "armor_class": "cloth"
+    },
+    "backless_gown": {
+      "slot": "body",
+      "name": "露背晚禮服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 300,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 1,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "後背一路開到腰下的晚禮服，正面端莊，轉身就讓人移不開眼。",
+      "armor_class": "cloth"
+    },
+    "high_slit_qipao": {
+      "slot": "body",
+      "name": "高衩旗袍",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 180,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "兩側開衩開到腰際的旗袍，走一步就露出整條腿。",
+      "armor_class": "cloth"
+    },
+    "lewd_miko": {
+      "slot": "body",
+      "name": "改造巫女服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 200,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "袖子與衣身分開、胸口大開的巫女服，緋袴短到大腿根。",
+      "armor_class": "cloth"
+    },
+    "lewd_nurse": {
+      "slot": "body",
+      "name": "改造護士服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 180,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "短得遮不住臀部的護士服，扣子只扣到胸下。",
+      "armor_class": "cloth"
+    },
+    "lewd_sailor": {
+      "slot": "body",
+      "name": "改造水手服",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 150,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "上衣短到露出肚臍、裙子短到一彎腰就走光的水手服。",
+      "armor_class": "cloth"
+    },
+    "latex_habit": {
+      "slot": "body",
+      "name": "乳膠修女服",
+      "kind": "leather",
+      "armor": "leather",
+      "price": 400,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 1,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "乳膠做的修女服，緊緊貼著身體，比不穿還要煽情。"
+    },
+    "succubus_outfit": {
+      "slot": "body",
+      "name": "魅魔裝",
+      "kind": "leather",
+      "armor": "leather",
+      "price": 500,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "幾條皮帶與一點點布料組成的衣服，模仿魅魔的打扮。"
+    },
+    "bandage_wrap": {
+      "slot": "body",
+      "name": "繃帶裝",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "只用繃帶一圈圈纏在身上，隨時會鬆開。",
+      "armor_class": "cloth"
+    },
+    "naked_apron": {
+      "slot": "body",
+      "name": "裸體圍裙",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "裡面什麼都沒穿，只繫著一條荷葉邊圍裙。",
+      "armor_class": "cloth"
+    },
+    "cow_bikini": {
+      "slot": "body",
+      "name": "乳牛比基尼上衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "黑白花紋的小比基尼胸罩，只遮得住一點點；配著同款的下著與牛鈴最合適。",
+      "top_only": true,
+      "armor_class": "cloth"
+    },
+    "slit_skirt": {
+      "slot": "legs",
+      "name": "開衩長裙",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 1,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "看起來端莊的長裙，側邊的開衩一路開到腰。",
+      "armor_class": "cloth"
+    },
+    "sheer_skirt": {
+      "slot": "legs",
+      "name": "透視紗裙",
+      "kind": "cloth",
+      "price": 50,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "薄紗做的裙子，光線一照就看得到裡面。",
+      "armor_class": "cloth"
+    },
+    "hot_pants": {
+      "slot": "legs",
+      "name": "皮熱褲",
+      "kind": "leather",
+      "price": 80,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 1,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "短得露出半截臀部的皮熱褲。"
+    },
+    "latex_leggings": {
+      "slot": "legs",
+      "name": "乳膠緊身褲",
+      "kind": "leather",
+      "price": 120,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "緊緊包住雙腿的乳膠褲，亮得像塗了油。"
+    },
+    "loin_veil": {
+      "slot": "legs",
+      "name": "舞孃腰巾",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "前後各垂一片薄紗的腰巾，跳舞時什麼都藏不住。",
+      "armor_class": "cloth"
+    },
+    "thigh_boots": {
+      "slot": "feet",
+      "name": "過膝長靴",
+      "kind": "leather",
+      "price": 120,
+      "scale": {
+        "evade": "up"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "細跟的過膝皮靴，一路包到大腿。"
+    },
+    "strappy_heels": {
+      "slot": "feet",
+      "name": "綁帶細跟涼鞋",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "細帶子一路綁到小腿的高跟涼鞋。",
+      "armor_class": "cloth"
+    },
+    "bell_slippers": {
+      "slot": "feet",
+      "name": "踝鈴舞鞋",
+      "kind": "cloth",
+      "price": 50,
+      "scale": {
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "鞋口掛著小鈴鐺的軟舞鞋，走一步響一聲。",
+      "armor_class": "cloth"
+    },
+    "pony_heels": {
+      "slot": "feet",
+      "name": "蹄形高跟鞋",
+      "kind": "leather",
+      "price": 150,
+      "scale": {
+        "evade": "up"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "沒有鞋跟、做成馬蹄形狀的高跟鞋，只能用腳尖站。"
+    },
+    "fox_ears": {
+      "slot": "head",
+      "name": "狐耳髮箍",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "毛茸茸的狐狸耳朵髮箍。",
+      "armor_class": "cloth"
+    },
+    "cow_horns": {
+      "slot": "head",
+      "name": "牛角頭飾",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "一對小牛角加上牛耳的頭飾。",
+      "armor_class": "cloth"
+    },
+    "harem_veil": {
+      "slot": "head",
+      "name": "薄紗面紗",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "遮住口鼻的薄紗面紗，只露出一雙眼睛。",
+      "armor_class": "cloth"
+    },
+    "lace_mitts": {
+      "slot": "wrists",
+      "name": "蕾絲短手套",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "crit": "third",
+        "save": "half",
+        "hit": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "露出指尖的蕾絲短手套。",
+      "armor_class": "cloth"
+    },
+    "gold_armlet": {
+      "slot": "wrists",
+      "name": "臂釧",
+      "kind": "jewel",
+      "price": 120,
+      "scale": {
+        "save": "third_up",
+        "crit": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "纏在上臂的細環，配著小鈴鐺。"
+    },
+    "sheer_bra": {
+      "slot": "underwear_top",
+      "name": "透明胸罩",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "薄紗做的胸罩，乳頭的形狀一清二楚。"
+    },
+    "strap_bra": {
+      "slot": "underwear_top",
+      "name": "綁帶胸罩",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "evade": "third"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "只有幾條細帶子交叉繞過胸前的胸罩。"
+    },
+    "bell_bra": {
+      "slot": "underwear_top",
+      "name": "乳鈴胸罩",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "crit": "third_up"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "罩杯尖端各掛一顆小鈴鐺，一動就響。"
+    },
+    "sheer_panties": {
+      "slot": "underwear_bottom",
+      "name": "透明內褲",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "薄得透明的內褲。"
+    },
+    "pearl_thong": {
+      "slot": "underwear_bottom",
+      "name": "珍珠丁字褲",
+      "kind": "cloth",
+      "price": 80,
+      "scale": {
+        "hit": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "股間是一串珍珠的丁字褲，走一步就磨一下。"
+    },
+    "string_panties": {
+      "slot": "underwear_bottom",
+      "name": "細繩內褲",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "evade": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "幾乎只剩兩條細繩的內褲。"
+    },
+    "cutout_panties": {
+      "slot": "underwear_bottom",
+      "name": "鏤空內褲",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "third"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "前後都挖了洞的蕾絲內褲。"
+    },
+    "crotchless_tights": {
+      "slot": "leg_accessory",
+      "name": "開襠褲襪",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "evade": "third"
+      },
+      "exposure": 2,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "胯下開了口的褲襪。"
+    },
+    "jewel_thigh_chain": {
+      "slot": "leg_accessory",
+      "name": "大腿鍊",
+      "kind": "jewel",
+      "price": 120,
+      "scale": {
+        "save": "third_up"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "繞在大腿上的細鍊，垂著幾顆小寶石。"
+    },
+    "cowbell_collar": {
+      "slot": "accessory",
+      "name": "牛鈴項圈",
+      "kind": "jewel",
+      "price": 80,
+      "scale": {
+        "save": "third_up"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "掛著一顆大牛鈴的項圈。"
+    },
+    "heart_lock_choker": {
+      "slot": "accessory",
+      "name": "心鎖頸鍊",
+      "kind": "jewel",
+      "price": 100,
+      "scale": {
+        "save": "third_up"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "墜著一個心形小鎖頭的頸鍊。"
+    },
+    "coin_belt": {
+      "slot": "belt",
+      "name": "舞孃錢幣腰帶",
+      "kind": "jewel",
+      "price": 100,
+      "scale": {
+        "save": "half"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "綴滿小金幣的腰帶，扭腰時嘩啦啦地響。"
+    },
+    "cow_tail": {
+      "slot": "belt",
+      "name": "牛尾腰飾",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "save": "half"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "繫在腰後的一條黑白花紋牛尾，尾端一撮毛，走路時跟著甩來甩去。",
+      "armor_class": "cloth"
+    },
+    "cow_bikini_bottom": {
+      "slot": "legs",
+      "name": "乳牛比基尼下著",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "黑白花紋的小比基尼三角褲，側邊用細帶綁著，後面留了穿牛尾的小孔。",
+      "armor_class": "cloth"
+    },
+    "silk_veil_top": {
+      "slot": "body",
+      "name": "蛛絲薄紗胸衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "淫巨蛛的絲織成的薄紗胸衣，透得像沒穿，貼著皮膚還帶點黏。",
+      "top_only": true,
+      "armor_class": "cloth"
+    },
+    "silk_veil_skirt": {
+      "slot": "legs",
+      "name": "蛛絲薄紗裙",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "同樣用蛛絲織的薄紗短裙，肚子以下什麼都遮不住，是讓人看苗床的肚子用的。",
+      "armor_class": "cloth"
+    },
+    "antenna_band": {
+      "slot": "head",
+      "name": "觸角髮箍",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "一對會隨著走路晃動的蟲觸角，戴上就是溫室的苗床。",
+      "armor_class": "cloth"
+    },
+    "cocoon_gloves": {
+      "slot": "wrists",
+      "name": "繭絲長手套",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "half",
+        "hit": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "用蠶繭抽的絲織成的長手套，薄而有光澤，一直套到手肘。",
+      "armor_class": "cloth"
+    },
+    "egg_chain": {
+      "slot": "belt",
+      "name": "蟲卵腰鏈",
+      "kind": "jewel",
+      "price": 100,
+      "scale": {
+        "save": "half"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "一串蟲卵形狀的珠子串成的腰鏈，掛在小腹上，走路時輕輕碰撞。"
+    },
+    "shell_top": {
+      "slot": "body",
+      "name": "貝殼胸衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "兩片貝殼用細繩綁成的胸衣，下水也不會掉——大概吧。",
+      "top_only": true,
+      "armor_class": "cloth"
+    },
+    "mermaid_skirt": {
+      "slot": "legs",
+      "name": "人魚鱗片泳裙",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "綴滿亮片鱗的短泳裙，濕了以後緊緊貼在身上。",
+      "armor_class": "cloth"
+    },
+    "pearl_tiara": {
+      "slot": "head",
+      "name": "珍珠髮飾",
+      "kind": "jewel",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "一圈小珍珠串成的髮飾，在水族館的藍光下閃閃發亮。"
+    },
+    "pearl_necklace": {
+      "slot": "accessory",
+      "name": "珍珠頸鍊",
+      "kind": "jewel",
+      "price": 80,
+      "scale": {
+        "save": "third_up"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "貼著頸子的一串珍珠，表演者的標誌。"
+    },
+    "fin_anklets": {
+      "slot": "leg_accessory",
+      "name": "鰭紗腳環",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "evade": "third"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "繫在腳踝的薄紗，像魚鰭一樣在水裡飄。"
+    },
+    "petal_bra": {
+      "slot": "body",
+      "name": "花瓣胸衣",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 80,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "幾片大花瓣疊成的胸衣，花園特製，不會被花粉溶掉。",
+      "top_only": true,
+      "armor_class": "cloth"
+    },
+    "petal_skirt": {
+      "slot": "legs",
+      "name": "花瓣短裙",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "一圈花瓣圍成的短裙，風一吹就掀起來。",
+      "armor_class": "cloth"
+    },
+    "flower_crown": {
+      "slot": "head",
+      "name": "花冠",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "用媚香蘭與小花編的花冠，聞久了有點暈。",
+      "armor_class": "cloth"
+    },
+    "vine_bracelets": {
+      "slot": "wrists",
+      "name": "藤蔓手環",
+      "kind": "cloth",
+      "price": 40,
+      "scale": {
+        "save": "half",
+        "hit": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "細藤纏成的手環，偶爾會自己收緊一下。",
+      "armor_class": "cloth"
+    },
+    "leaf_sandals": {
+      "slot": "feet",
+      "name": "葉片涼鞋",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "大葉片包成的涼鞋，踩在花園的苔蘚上一點聲音都沒有。",
+      "armor_class": "cloth"
+    },
+    "succubus_bustier": {
+      "slot": "body",
+      "name": "魅魔胸衣",
+      "kind": "leather",
+      "armor": "leather",
+      "price": 300,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "黑色皮革的馬甲式胸衣，胸口開得很低，背後一排交叉的繫帶。",
+      "top_only": true
+    },
+    "succubus_shorts": {
+      "slot": "legs",
+      "name": "魅魔短褲",
+      "kind": "leather",
+      "price": 120,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "短到只剩一條帶子的皮短褲，後面開了穿尾巴的口。"
+    },
+    "succubus_tail": {
+      "slot": "belt",
+      "name": "魅魔尾巴",
+      "kind": "leather",
+      "price": 60,
+      "scale": {
+        "save": "half"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "繫在腰後的一條細長的黑尾巴，尖端是心形，會跟著心情擺動。"
+    },
+    "succubus_boots": {
+      "slot": "feet",
+      "name": "魅魔高筒靴",
+      "kind": "leather",
+      "price": 80,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "鞋跟細高的黑皮長靴，一直包到大腿。"
+    },
+    "cow_horse_cloth": {
+      "slot": "legs",
+      "name": "乳牛花紋馬衣",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "人馬族穿的黑白花紋短馬衣，只蓋住馬身的前半截，後面留了穿牛尾的口。",
+      "wear_as": "cow_bikini_bottom",
+      "races": [
+        "centaur"
+      ],
+      "armor_class": "cloth"
+    },
+    "silk_veil_horse_cloth": {
+      "slot": "legs",
+      "name": "蛛絲薄紗馬衣",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "人馬族的苗床穿的蛛絲薄紗馬衣，從腰際垂到馬腹，透得什麼都看得見。",
+      "wear_as": "silk_veil_skirt",
+      "races": [
+        "centaur"
+      ],
+      "armor_class": "cloth"
+    },
+    "mermaid_horse_cloth": {
+      "slot": "legs",
+      "name": "人魚鱗片馬衣",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "綴滿亮片鱗的人馬族短馬衣，下水以後緊緊貼在馬身上。",
+      "wear_as": "mermaid_skirt",
+      "races": [
+        "centaur"
+      ],
+      "armor_class": "cloth"
+    },
+    "fin_hoof_ribbons": {
+      "slot": "leg_accessory",
+      "name": "鰭紗蹄帶",
+      "kind": "cloth",
+      "price": 30,
+      "scale": {
+        "evade": "third"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "繫在四條馬腿上的薄紗，像魚鰭一樣在水裡飄。",
+      "wear_as": "fin_anklets",
+      "races": [
+        "centaur"
+      ]
+    },
+    "petal_horse_cloth": {
+      "slot": "legs",
+      "name": "花瓣馬衣",
+      "kind": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "half",
+        "evade": "quarter"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "一圈花瓣圍成的人馬族短馬衣，花園特製，不會被花粉溶掉。",
+      "wear_as": "petal_skirt",
+      "races": [
+        "centaur"
+      ],
+      "armor_class": "cloth"
+    },
+    "leaf_hoof_wraps": {
+      "slot": "feet",
+      "name": "葉片蹄套",
+      "kind": "cloth",
+      "price": 20,
+      "scale": {
+        "evade": "quarter"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "大葉片包成的蹄套，前蹄、後蹄各一雙，踩在苔蘚上一點聲音都沒有。",
+      "wear_as": "leaf_sandals",
+      "races": [
+        "centaur"
+      ],
+      "armor_class": "cloth"
+    },
+    "succubus_horse_cloth": {
+      "slot": "legs",
+      "name": "魅魔馬衣",
+      "kind": "leather",
+      "price": 120,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 3,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "短得只蓋住馬背的黑皮馬衣，後面開了穿尾巴的口。",
+      "wear_as": "succubus_shorts",
+      "races": [
+        "centaur"
+      ]
+    },
+    "succubus_hoof_boots": {
+      "slot": "feet",
+      "name": "魅魔蹄靴",
+      "kind": "leather",
+      "price": 80,
+      "scale": {
+        "evade": "half"
+      },
+      "exposure": 0,
+      "outfit": "adult",
+      "adult": true,
+      "desc": "黑皮的高筒蹄靴，蹄底墊高了一截，走起來一步一響。",
+      "wear_as": "succubus_boots",
+      "races": [
+        "centaur"
+      ]
+    },
+    "greatsword": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "雙手劍",
+      "kind": "metal",
+      "weapon": "greatsword",
+      "two_handed": true,
+      "price": 500,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "desc": "比人還長的雙手劍，揮起來要整個身體一起轉。"
+    },
+    "halberd": {
+      "slot": "main_hand",
+      "type": "長柄",
+      "name": "長戟",
+      "kind": "metal",
+      "weapon": "halberd",
+      "two_handed": true,
+      "price": 220,
+      "stats": {
+        "hit": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "desc": "斧刃、槍尖與鉤子裝在同一根長柄上，搆得比劍遠。"
+    },
+    "podao": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "朴刀",
+      "kind": "metal",
+      "weapon": "podao",
+      "two_handed": true,
+      "price": 360,
+      "stats": {
+        "crit": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "desc": "長柄短刃的雙手刀，大燁的步卒與刀客最常用；比雙手劍輕，砍得也快。"
+    },
+    "horn_bow": {
+      "slot": "main_hand",
+      "type": "弓弩",
+      "name": "角弓",
+      "kind": "wood",
+      "weapon": "horn_bow",
+      "two_handed": true,
+      "price": 360,
+      "stats": {
+        "crit": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "desc": "用牛角、木胎與筋膠疊成的反曲短弓，人馬族在馬背……在自己背上也拉得開；比長弓短，力道卻不輸。"
+    },
+    "bushen_armor": {
+      "slot": "body",
+      "name": "步人甲",
+      "kind": "metal",
+      "armor": "bushen",
+      "price": 4000,
+      "scale": {
+        "dr": "third"
+      },
+      "desc": "大燁步卒的重甲：上千片甲葉用皮繩編在一起，從肩頭罩到小腿。比板甲便宜，卻更笨重。",
+      "armor_class": "heavy"
+    },
+    "beizi": {
+      "slot": "body",
+      "name": "褙子",
+      "kind": "cloth",
+      "armor": "cloth",
+      "price": 60,
+      "scale": {
+        "save": "up",
+        "evade": "quarter"
+      },
+      "outfit": "regular",
+      "desc": "大燁的長衫：直領對襟、兩側開衩，罩在衣裙外面，男女都穿。",
+      "armor_class": "cloth"
+    },
+    "spear": {
+      "slot": "main_hand",
+      "type": "長柄",
+      "name": "長槍",
+      "kind": "wood",
+      "weapon": "spear",
+      "price": 90,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "desc": "木柄的長槍，空出一隻手來拿盾。"
+    },
+    "crossbow": {
+      "slot": "main_hand",
+      "type": "弓弩",
+      "name": "弩",
+      "kind": "wood",
+      "weapon": "crossbow",
+      "two_handed": true,
+      "price": 400,
+      "stats": {
+        "hit": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "desc": "上弦慢、射得準，不太需要臂力。"
+    },
+    "whip": {
+      "slot": "main_hand",
+      "type": "鞭",
+      "name": "長鞭",
+      "kind": "leather",
+      "weapon": "whip",
+      "price": 120,
+      "stats": {
+        "hit": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "desc": "編得很緊的長鞭，抽得到盾後面的人。"
+    },
+    "tower_shield": {
+      "slot": "off_hand",
+      "type": "盾",
+      "name": "塔盾",
+      "kind": "metal",
+      "price": 320,
+      "stats": {
+        "evade": 2
+      },
+      "threat": 0.2,
+      "scale": {
+        "evade": "quarter",
+        "dr": "third"
+      },
+      "desc": "比人還高的大盾，舉起來就是一道牆。",
+      "armor_class": "shield"
+    },
+    "parrying_dagger": {
+      "slot": "off_hand",
+      "type": "副手武器",
+      "name": "格擋短劍",
+      "kind": "metal",
+      "price": 140,
+      "stats": {
+        "evade": 1
+      },
+      "scale": {
+        "evade": "half",
+        "crit": "third"
+      },
+      "desc": "左手握的短劍，護手很寬，用來架開對方的刀。"
+    },
+    "grimoire": {
+      "slot": "off_hand",
+      "type": "法器",
+      "name": "魔導書",
+      "kind": "cloth",
+      "price": 180,
+      "stats": {
+        "save": 1
+      },
+      "scale": {
+        "save": "half",
+        "hit": "third"
+      },
+      "desc": "布面的魔導書，書頁裡夾滿了施法者的筆記。"
+    },
+    "scale_mail": {
+      "slot": "body",
+      "name": "鱗甲",
+      "kind": "metal",
+      "armor": "scale",
+      "price": 4800,
+      "scale": {
+        "dr": "third"
+      },
+      "desc": "一片片金屬鱗片縫在皮襯上，比鍊甲硬、比板甲輕。",
+      "armor_class": "medium"
+    },
+    "rift_blade": {
+      "slot": "main_hand",
+      "type": "刀劍",
+      "name": "錯時刃",
+      "kind": "metal",
+      "weapon": "rift_blade",
+      "price": 600,
+      "stats": {
+        "crit": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "exclusive": true,
+      "desc": "歷史裂縫裡撿到的短刃，刀身比揮刀的手慢半拍——砍中的時候，對方已經以為躲過了。"
+    },
+    "banner_spear": {
+      "slot": "main_hand",
+      "type": "長柄",
+      "name": "戰旗長槍",
+      "kind": "wood",
+      "weapon": "banner_spear",
+      "two_handed": true,
+      "price": 500,
+      "stats": {
+        "save": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "exclusive": true,
+      "desc": "旗手那面斷旗的旗桿，裝上了槍尖。舉起來的時候，身後的人就不會退。"
+    },
+    "echo_mail": {
+      "slot": "body",
+      "name": "回響鱗鎧",
+      "kind": "metal",
+      "armor": "echo_mail",
+      "price": 7000,
+      "scale": {
+        "dr": "third"
+      },
+      "exclusive": true,
+      "desc": "那一戰裡最後一個守軍穿了兩百年的鎧甲，戰役每重演一次，甲葉上就多一道不同時代的刀痕。",
+      "armor_class": "medium"
+    },
+    "glance_bow": {
+      "slot": "main_hand",
+      "type": "弓弩",
+      "name": "殘光長弓",
+      "kind": "wood",
+      "weapon": "glance_bow",
+      "two_handed": true,
+      "price": 800,
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "exclusive": true,
+      "desc": "用「那一眼」照過的木頭做的長弓，射出去的箭帶著一道冷光。"
+    },
+    "chronicle_tome": {
+      "slot": "off_hand",
+      "type": "法器",
+      "name": "編年之書",
+      "kind": "cloth",
+      "price": 600,
+      "stats": {
+        "save": 1,
+        "hit": 1
+      },
+      "scale": {
+        "save": "half",
+        "hit": "half"
+      },
+      "exclusive": true,
+      "desc": "無名史官的書，字還在一個一個地寫上去——寫的是拿著它的人接下來要做的事。"
+    },
+    "chronicle_guard": {
+      "slot": "off_hand",
+      "type": "盾",
+      "name": "編年鱗盾",
+      "kind": "metal",
+      "price": 500,
+      "stats": {
+        "evade": 2
+      },
+      "threat": 0.1,
+      "scale": {
+        "evade": "third",
+        "dr": "third"
+      },
+      "exclusive": true,
+      "desc": "幾片「編年的鱗片」拼成的圓盾，擋下來的每一擊都會在盾面上多刻一道。",
+      "armor_class": "shield"
+    },
+    "vine_whip": {
+      "slot": "main_hand",
+      "type": "鞭",
+      "name": "禁果藤鞭",
+      "kind": "wood",
+      "weapon": "vine_whip",
+      "price": 400,
+      "stats": {
+        "hit": 1,
+        "crit": 1
+      },
+      "scale": {
+        "damage": "full",
+        "hit": "half"
+      },
+      "exclusive": true,
+      "adult": true,
+      "desc": "園丁「蜜之手」的藤鞭，抽過的地方會開出粉紅色的小花，又癢又燙。"
+    },
+    "fruit_corset": {
+      "slot": "body",
+      "name": "禁果束衣",
+      "kind": "leather",
+      "armor": "fruit_corset",
+      "price": 1200,
+      "stats": {
+        "save": 1
+      },
+      "scale": {
+        "evade": "third",
+        "dr": "quarter"
+      },
+      "exclusive": true,
+      "adult": true,
+      "desc": "禁果之樹的樹皮鞣成的束衣，緊得勒出腰身，還帶著一點果香。",
+      "top_only": true,
+      "armor_class": "light"
+    },
+    "glimmer_veil": {
+      "slot": "body",
+      "name": "鱗光薄紗",
+      "kind": "cloth",
+      "armor": "glimmer_veil",
+      "price": 1500,
+      "scale": {
+        "save": "up",
+        "evade": "third"
+      },
+      "exclusive": true,
+      "adult": true,
+      "desc": "秘宮寢殿裡飄落的薄紗，鱗光一閃一閃，穿上的人像是站在狂歡的燈影裡。",
+      "armor_class": "cloth"
+    },
+    "first_cry": {
+      "slot": "piercing",
+      "name": "初啼耳墜",
+      "kind": "jewel",
+      "price": 300,
+      "stats": {
+        "save": 1
+      },
+      "resist_scale": {},
+      "exclusive": true,
+      "adult": true,
+      "desc": "最初的魅魔吐出的第一聲嘆息凝成的耳墜，貼著耳垂微微發燙。"
+    },
+    "splint_armor": {
+      "name": "板條甲",
+      "slot": "body",
+      "kind": "metal",
+      "armor": "splint",
+      "armor_class": "heavy",
+      "price": 4500,
+      "scale": {
+        "dr": "third"
+      },
+      "desc": "將鍛打鋼條縱向鉚接在厚皮襯底上的重型戰甲，防禦直逼全身板甲，造價更親民。"
+    },
+    "breastplate": {
+      "name": "胸甲",
+      "slot": "body",
+      "kind": "metal",
+      "armor": "breastplate",
+      "armor_class": "medium",
+      "price": 4200,
+      "scale": {
+        "dr": "third"
+      },
+      "desc": "只包覆胸腹要害的貼身鍛鋼護甲，不妨礙身法閃避，是中甲中最俐落的款式。"
+    },
+    "half_plate": {
+      "name": "半身板甲",
+      "slot": "body",
+      "kind": "metal",
+      "armor": "half_plate",
+      "armor_class": "medium",
+      "price": 5200,
+      "scale": {
+        "dr": "third"
+      },
+      "desc": "胸甲配分段肩鎧與鎖子甲襯底的精良中甲，在防禦力與機動力之間取得平衡。"
+    },
+    "chain_leggings": {
+      "name": "鍊甲護腿",
+      "slot": "legs",
+      "kind": "metal",
+      "armor_class": "medium",
+      "price": 260,
+      "scale": {
+        "dr": "quarter",
+        "save": "quarter"
+      },
+      "desc": "以細密鋼環編織而成的護腿，保留雙腿靈活性同時擋下流矢與劈砍。"
+    },
+    "chain_coif": {
+      "name": "鍊甲頭巾",
+      "slot": "head",
+      "kind": "metal",
+      "armor_class": "medium",
+      "price": 200,
+      "stats": {
+        "save": 1
+      },
+      "scale": {
+        "save": "third",
+        "dr": "quarter"
+      },
+      "desc": "貼合頭頸的鎖子甲兜帽，比全覆式頭盔更輕便、視野開闊。"
+    },
+    "studded_leather": {
+      "name": "鑲釘皮甲",
+      "slot": "body",
+      "kind": "leather",
+      "armor": "studded_leather",
+      "armor_class": "light",
+      "price": 1200,
+      "scale": {
+        "evade": "third",
+        "dr": "quarter"
+      },
+      "desc": "在硬化皮甲上密釘青銅與精鋼鉚釘，兼具輕甲的靈巧身法與更可靠的護身力。"
+    },
+    "ranger_coat": {
+      "name": "遊俠皮風衣",
+      "slot": "body",
+      "kind": "leather",
+      "armor": "leather",
+      "armor_class": "light",
+      "price": 1400,
+      "stats": {
+        "hit": 1
+      },
+      "scale": {
+        "evade": "third",
+        "crit": "third"
+      },
+      "desc": "邊境斥候與荒野遊俠常穿的硬化皮長風衣，肩帶與箭囊佈局便於精準出手。"
+    },
+    "mage_robe": {
+      "name": "法師袍",
+      "slot": "body",
+      "kind": "cloth",
+      "armor": "mage_robe",
+      "armor_class": "cloth",
+      "price": 120,
+      "stats": {
+        "hit": 1,
+        "save": 1
+      },
+      "scale": {
+        "save": "up",
+        "hit": "third_up",
+        "damage": "third"
+      },
+      "desc": "袖口與衣領繡著導魔符文的經典法師長袍，能穩固咒文施放並增強抗魔豁免。"
+    },
+    "archmage_robe": {
+      "name": "大法師法袍",
+      "slot": "body",
+      "kind": "cloth",
+      "armor": "archmage_robe",
+      "armor_class": "cloth",
+      "price": 600,
+      "stats": {
+        "hit": 1,
+        "damage": 1,
+        "save": 2
+      },
+      "scale": {
+        "save": "up",
+        "hit": "half",
+        "damage": "third_up"
+      },
+      "desc": "以秘傳星象金絲織就的高階法袍，自帶微弱元素屏障並顯著增幅法術威力與命中。"
+    },
+    "xianshi_robe": {
+      "name": "仙道法衣",
+      "slot": "body",
+      "kind": "cloth",
+      "armor": "xianshi_robe",
+      "armor_class": "cloth",
+      "price": 140,
+      "stats": {
+        "hit": 1,
+        "crit": 1,
+        "save": 1
+      },
+      "scale": {
+        "save": "up",
+        "hit": "third",
+        "crit": "third"
+      },
+      "desc": "炎華宗門傳承的雲紋廣袖道袍，輕靈飄逸，便於引氣御劍與趨吉避凶。"
+    },
+    "cleric_vestments": {
+      "name": "神官聖袍",
+      "slot": "body",
+      "kind": "cloth",
+      "armor": "cleric_vestments",
+      "armor_class": "cloth",
+      "price": 150,
+      "stats": {
+        "save": 2
+      },
+      "scale": {
+        "save": "up",
+        "hit": "third_up",
+        "damage": "quarter"
+      },
+      "desc": "教會神官主持祝聖與施法時所披的聖紋祭袍，能抵禦死靈侵蝕並穩固心神。"
+    },
+    "arcane_circlet": {
+      "name": "奧術頭環",
+      "slot": "head",
+      "kind": "jewel",
+      "armor_class": "cloth",
+      "price": 160,
+      "stats": {
+        "hit": 1,
+        "save": 1
+      },
+      "scale": {
+        "save": "half",
+        "hit": "third",
+        "damage": "third"
+      },
+      "desc": "鑲嵌導魔晶石的細工頭環，能聚攏思緒、提升施法準度與法術破壞力。"
+    },
+    "defense_bracers": {
+      "name": "無甲防禦護腕",
+      "slot": "wrists",
+      "kind": "cloth",
+      "armor_class": "cloth",
+      "price": 90,
+      "stats": {
+        "evade": 1,
+        "save": 1
+      },
+      "scale": {
+        "evade": "quarter",
+        "save": "third"
+      },
+      "desc": "織入防護結界絲線的布製護腕，專為不穿厚甲的施法者與武僧提供靈巧護身。"
+    },
+    "monk_sandals": {
+      "name": "行者布履",
+      "slot": "feet",
+      "kind": "cloth",
+      "armor_class": "cloth",
+      "price": 45,
+      "stats": {
+        "evade": 1
+      },
+      "scale": {
+        "evade": "quarter",
+        "crit": "third"
+      },
+      "desc": "輕巧貼腳的纏帶武行布鞋，落地無聲，讓無甲武者身法更為迅捷。"
+    }
+  },
+  "classes": {
+    "$comment": "職業的裝備模板：start 是開局（主角）與等級最低的夥伴的基本配備（鐵、皮革、亞麻、橡木、銅等第一級材料）；main / off / body 是可以挑的底材，pieces 是頭、腿、手腕、腳、腰帶用哪一種材料類型（metal 重甲、leather 輕甲、cloth 布）。；weapons 是存檔規則「職業武器限制」打開時主手能拿的武器類型（底材的 type；空的表示只能空手；沒寫的職業不限，見 docs/ITEMS.md 第 2.2 節）",
+    "fighter": {
+      "start": {
+        "main_hand": "longsword",
+        "off_hand": "shield",
+        "body": "chain"
+      },
+      "main": [
+        "longsword",
+        "warhammer",
+        "mace",
+        "scimitar"
+      ],
+      "off": [
+        "shield"
+      ],
+      "body": [
+        "chain",
+        "breastplate",
+        "scale_mail",
+        "half_plate",
+        "splint_armor",
+        "plate"
+      ],
+      "pieces": "metal",
+      "weapons": [
+        "刀劍",
+        "鎚斧",
+        "長柄"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "medium",
+        "heavy",
+        "shield_light",
+        "shield"
+      ]
+    },
+    "barbarian": {
+      "start": {
+        "main_hand": "greataxe",
+        "body": "leather_armor"
+      },
+      "main": [
+        "greataxe"
+      ],
+      "off": [],
+      "body": [
+        "leather_armor",
+        "studded_leather",
+        "scale_mail",
+        "breastplate"
+      ],
+      "pieces": "leather",
+      "weapons": [
+        "刀劍",
+        "鎚斧",
+        "長柄"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "medium",
+        "shield_light",
+        "shield"
+      ]
+    },
+    "paladin": {
+      "start": {
+        "main_hand": "warhammer",
+        "off_hand": "shield",
+        "body": "chain"
+      },
+      "main": [
+        "warhammer",
+        "longsword",
+        "mace"
+      ],
+      "off": [
+        "shield"
+      ],
+      "body": [
+        "chain",
+        "breastplate",
+        "scale_mail",
+        "half_plate",
+        "splint_armor",
+        "plate"
+      ],
+      "pieces": "metal",
+      "weapons": [
+        "刀劍",
+        "鎚斧",
+        "長柄"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "medium",
+        "heavy",
+        "shield_light",
+        "shield"
+      ]
+    },
+    "ranger": {
+      "start": {
+        "main_hand": "longbow",
+        "body": "leather_armor"
+      },
+      "main": [
+        "longbow"
+      ],
+      "off": [],
+      "body": [
+        "leather_armor",
+        "studded_leather",
+        "ranger_coat",
+        "breastplate",
+        "scale_mail"
+      ],
+      "pieces": "leather",
+      "weapons": [
+        "弓弩"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "medium",
+        "shield_light",
+        "shield"
+      ]
+    },
+    "rogue": {
+      "start": {
+        "main_hand": "rapier",
+        "body": "leather_armor"
+      },
+      "main": [
+        "rapier",
+        "shortsword",
+        "dagger",
+        "scimitar"
+      ],
+      "off": [
+        "buckler"
+      ],
+      "body": [
+        "leather_armor",
+        "studded_leather",
+        "ranger_coat"
+      ],
+      "pieces": "leather",
+      "weapons": [
+        "刀劍"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "shield_light"
+      ]
+    },
+    "monk": {
+      "start": {
+        "body": "monk_robe"
+      },
+      "main": [],
+      "off": [],
+      "body": [
+        "monk_robe",
+        "robe"
+      ],
+      "pieces": "cloth",
+      "weapons": [],
+      "armors": [
+        "cloth"
+      ]
+    },
+    "bard": {
+      "start": {
+        "main_hand": "rapier",
+        "body": "leather_armor"
+      },
+      "main": [
+        "rapier",
+        "shortsword"
+      ],
+      "off": [
+        "focus",
+        "buckler"
+      ],
+      "body": [
+        "leather_armor",
+        "studded_leather",
+        "robe"
+      ],
+      "pieces": "leather",
+      "weapons": [
+        "刀劍",
+        "鞭"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "shield_light"
+      ]
+    },
+    "cleric": {
+      "start": {
+        "main_hand": "mace",
+        "off_hand": "shield",
+        "body": "chain"
+      },
+      "main": [
+        "mace",
+        "warhammer"
+      ],
+      "off": [
+        "shield"
+      ],
+      "body": [
+        "cleric_vestments",
+        "chain",
+        "breastplate",
+        "scale_mail",
+        "half_plate",
+        "plate"
+      ],
+      "pieces": "metal",
+      "weapons": [
+        "鎚斧",
+        "法杖"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "medium",
+        "heavy",
+        "shield_light",
+        "shield"
+      ]
+    },
+    "druid": {
+      "start": {
+        "main_hand": "quarterstaff",
+        "body": "leather_armor"
+      },
+      "main": [
+        "quarterstaff",
+        "spellstaff"
+      ],
+      "off": [],
+      "body": [
+        "leather_armor",
+        "studded_leather",
+        "scale_mail",
+        "robe"
+      ],
+      "pieces": "leather",
+      "weapons": [
+        "法杖",
+        "長柄",
+        "鞭"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "medium",
+        "shield_light",
+        "shield"
+      ]
+    },
+    "wizard": {
+      "start": {
+        "main_hand": "quarterstaff",
+        "body": "mage_robe"
+      },
+      "main": [
+        "spellstaff",
+        "quarterstaff"
+      ],
+      "off": [],
+      "body": [
+        "mage_robe",
+        "archmage_robe",
+        "robe"
+      ],
+      "pieces": "cloth",
+      "weapons": [
+        "法杖",
+        "長柄"
+      ],
+      "armors": [
+        "cloth"
+      ]
+    },
+    "wufu": {
+      "start": {
+        "main_hand": "podao",
+        "body": "leather_armor"
+      },
+      "main": [
+        "podao",
+        "spear",
+        "halberd",
+        "scimitar",
+        "longsword"
+      ],
+      "off": [],
+      "body": [
+        "leather_armor",
+        "studded_leather",
+        "scale_mail",
+        "chain"
+      ],
+      "pieces": "leather",
+      "weapons": [
+        "刀劍",
+        "長柄"
+      ],
+      "armors": [
+        "cloth",
+        "light",
+        "medium",
+        "shield_light"
+      ]
+    },
+    "xianshi": {
+      "start": {
+        "main_hand": "quarterstaff",
+        "body": "xianshi_robe"
+      },
+      "main": [
+        "spellstaff",
+        "quarterstaff",
+        "longsword",
+        "shortsword"
+      ],
+      "off": [
+        "focus"
+      ],
+      "body": [
+        "xianshi_robe",
+        "mage_robe",
+        "robe"
+      ],
+      "pieces": "cloth",
+      "weapons": [
+        "法杖",
+        "長柄",
+        "刀劍"
+      ],
+      "armors": [
+        "cloth"
+      ]
+    },
+    "noncombatant": {
+      "start": {
+        "body": "robe"
+      },
+      "main": [],
+      "off": [],
+      "body": [
+        "robe"
+      ],
+      "pieces": "cloth",
+      "armors": [
+        "cloth"
+      ]
+    }
+  },
+  "races": {
+    "$comment": "種族的裝備模板：目前所有種族都使用同一套 16 個欄位；blocked 可以封住某些欄位（例如將來加入無法穿鞋的種族）。",
+    "human": {
+      "blocked": []
+    },
+    "elf": {
+      "blocked": []
+    },
+    "dwarf": {
+      "blocked": []
+    },
+    "demon": {
+      "blocked": []
+    },
+    "catfolk": {
+      "blocked": []
+    },
+    "yulin": {
+      "blocked": []
+    },
+    "hualong": {
+      "blocked": []
+    },
+    "linghu": {
+      "blocked": []
+    },
+    "centaur": {
+      "blocked": [],
+      "restricted": [
+        "legs",
+        "feet",
+        "underwear_bottom",
+        "leg_accessory"
+      ],
+      "relabel": {
+        "underwear_bottom": {
+          "name": "後蹄",
+          "as": "feet"
+        }
+      }
+    }
+  },
+  "craft": {
+    "$comment": "委託打造（金屬、木材在鐵匠鋪，皮革、布料在裁縫店，寶石在珠寶店）：選底材與材料。第一級材料由工匠提供；第二級以上要自備打造材料（items.json 有 forge 的物品），數量依欄位（units；雙手武器用 two_handed）。工錢 = 底材價格 × fee[材料等級 - 1] × 地點物價。DC 依材料等級（dc，= 材料等級 × 2 + 5）；店主的工藝等級（crafts.json 的 shop_levels）要達到材料等級才做得了，檢定由店主擲：d20 + 店主的工藝等級 × 2（crafts.json 的 level_bonus）。成功程度：critical 稀有度 +1 並附魔；success 附魔（至少 uncommon）；partial 沒有附魔；fail 沒做成、材料損失一半；fumble 沒做成、材料全部損失。工錢不論結果都要付。",
+    "hours": 8,
+    "attr": "int",
+    "fee": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "dc": [
+      7,
+      9,
+      11,
+      13,
+      15,
+      17,
+      19
+    ],
+    "units": {
+      "main_hand": 2,
+      "two_handed": 3,
+      "off_hand": 2,
+      "head": 1,
+      "body": 3,
+      "legs": 2,
+      "wrists": 1,
+      "feet": 1,
+      "belt": 1,
+      "accessory": 1,
+      "ring": 1,
+      "piercing": 1,
+      "leg_accessory": 1,
+      "underwear_top": 1,
+      "underwear_bottom": 1
+    },
+    "lost_on_fail": 0.5,
+    "$comment_max_count": "一次打造幾件（委託與自己動手都是）：打造材料、工錢（自己動手的材料費與工坊租金）、時間與工藝經驗乘件數，只擲一次，每件的附魔各自擲；輔料照填的數量用一次，讓稀有度再高一級的機率照總價值算。",
+    "max_count": 5,
+    "aux": {
+      "$comment": "輔料：任何材料都可以加進去（最多 max_kinds 種、每種 max_qty 個），不論結果都會用掉。輔料的總價值 ÷（底價 × 材料倍率）× chance_per_value 是成品稀有度再高一級的機率（上限 max_chance；部分成功時改成照成功做）。名稱或描述裡的字決定附魔的屬性方向（elements）。",
+      "max_kinds": 3,
+      "max_qty": 5,
+      "chance_per_value": 1,
+      "max_chance": 0.6,
+      "elements": {
+        "fire": [
+          "火",
+          "焰",
+          "熔",
+          "炎",
+          "灼",
+          "燼",
+          "硫磺"
+        ],
+        "cold": [
+          "冰",
+          "寒",
+          "霜",
+          "雪"
+        ],
+        "lightning": [
+          "雷",
+          "電",
+          "風暴"
+        ],
+        "poison": [
+          "毒",
+          "蛛",
+          "蠍",
+          "蛇",
+          "蟾"
+        ],
+        "acid": [
+          "酸"
+        ],
+        "radiant": [
+          "聖",
+          "光",
+          "日",
+          "祭",
+          "神"
+        ],
+        "necrotic": [
+          "暗",
+          "影",
+          "骨",
+          "魂",
+          "屍",
+          "死",
+          "血",
+          "墓"
+        ],
+        "psychic": [
+          "夢",
+          "憶",
+          "心",
+          "低語",
+          "回音",
+          "回聲"
+        ],
+        "force": [
+          "符",
+          "魔",
+          "法",
+          "晶",
+          "星"
+        ],
+        "lust": [
+          "媚",
+          "淫",
+          "慾",
+          "魅",
+          "情"
+        ]
+      }
+    }
+  },
+  "drops": {
+    "$comment": "裝備的取得：敵對冒險者倒下時，身上每件裝備（徒手、拳腳除外）各有 adventurer.chance 的機率掉落，最多 adventurer.max 件；持有裝備的人形怪物（enemies.json 的 armed）有 armed.chance + armed.per_level × 等級（上限 armed.max_chance）的機率掉一件依等級生成的裝備；怪物型層主只掉打造材料等高價材料。寶箱與掉落的生成裝備有 bump 的機率稀有度高一級並附魔。",
+    "adventurer": {
+      "chance": 0.35,
+      "max": 2
+    },
+    "armed": {
+      "chance": 0.12,
+      "per_level": 0.02,
+      "max_chance": 0.35
+    },
+    "bump": 0.25
+  },
+  "chest_forge_high": {
+    "$comment": "高等地下城（Lv.13～20）寶箱的打造材料（R12，2026-11-06）：寶箱的等級（這一層怪物的最高等級）到 min_level 時，用這一組取代 chests 那一層的 forge（由上往下找第一個符合的）。舊的地下城最高到 Lv.12，不受影響。格式同 forge：[材料等級, 機率]；第 6、7 級依地點的 material_series 開歷史或歡愉系列。",
+    "bands": [
+      {
+        "min_level": 17,
+        "outskirts": [
+          [
+            5,
+            0.15
+          ]
+        ],
+        "shallow": [
+          [
+            6,
+            0.2
+          ],
+          [
+            7,
+            0.02
+          ]
+        ],
+        "middle": [
+          [
+            6,
+            0.25
+          ],
+          [
+            7,
+            0.04
+          ]
+        ],
+        "deep": [
+          [
+            6,
+            0.25
+          ],
+          [
+            7,
+            0.08
+          ]
+        ]
+      },
+      {
+        "min_level": 13,
+        "outskirts": [
+          [
+            4,
+            0.15
+          ]
+        ],
+        "shallow": [
+          [
+            4,
+            0.3
+          ],
+          [
+            5,
+            0.05
+          ]
+        ],
+        "middle": [
+          [
+            5,
+            0.2
+          ],
+          [
+            6,
+            0.03
+          ]
+        ],
+        "deep": [
+          [
+            5,
+            0.25
+          ],
+          [
+            6,
+            0.08
+          ]
+        ]
+      }
+    ]
+  },
+  "chests": {
+    "$comment": "地下城的寶箱（每層的數量見 maps.json 的 generation.dungeon.layers[].chests）。level 為這一層怪物的最高等級；money 為 [最少, 最多] × level；gear 為裝一件裝備的機率（deep 的 gear_extra 為第二件的機率）；items 為 [物品, 機率]；forge 為 [材料等級, 機率]，依底材隨機挑一種類型。",
+    "outskirts": {
+      "money": [
+        5,
+        20
+      ],
+      "gear": 0.4,
+      "items": [
+        [
+          "走私客的腳鍊",
+          0.02
+        ],
+        [
+          "老獵人的護身符",
+          0.02
+        ],
+        [
+          "微弱治療藥劑",
+          0.5
+        ],
+        [
+          "解毒劑",
+          0.3
+        ],
+        [
+          "火焰瓶",
+          0.2
+        ],
+        [
+          "懸賞告示",
+          0.15
+        ]
+      ],
+      "forge": [
+        [
+          2,
+          0.15
+        ]
+      ]
+    },
+    "shallow": {
+      "money": [
+        8,
+        30
+      ],
+      "gear": 0.6,
+      "items": [
+        [
+          "礦工的幸運腰帶",
+          0.025
+        ],
+        [
+          "說書人的銀耳環",
+          0.025
+        ],
+        [
+          "盜賊公會的舊手套",
+          0.025
+        ],
+        [
+          "酒館女侍的綁帶內褲",
+          0.025
+        ],
+        [
+          "吟遊詩人的絲綢汗衫",
+          0.025
+        ],
+        [
+          "微弱治療藥劑",
+          0.5
+        ],
+        [
+          "微弱法力恢復藥劑",
+          0.3
+        ],
+        [
+          "解毒劑",
+          0.3
+        ],
+        [
+          "火焰瓶",
+          0.25
+        ],
+        [
+          "護盾藥劑",
+          0.2
+        ],
+        [
+          "褪色的密信",
+          0.12
+        ],
+        [
+          "商隊的行程表",
+          0.1
+        ],
+        [
+          "絲帶手銬",
+          0.015
+        ],
+        [
+          "蕾絲眼紗",
+          0.015
+        ],
+        [
+          "絲巾口塞",
+          0.015
+        ],
+        [
+          "腳踝鈴鍊",
+          0.015
+        ]
+      ],
+      "forge": [
+        [
+          2,
+          0.3
+        ]
+      ]
+    },
+    "middle": {
+      "money": [
+        10,
+        40
+      ],
+      "gear": 0.75,
+      "items": [
+        [
+          "老兵的腿環",
+          0.03
+        ],
+        [
+          "商隊領隊的戒指",
+          0.03
+        ],
+        [
+          "鍊金師的皮帽",
+          0.03
+        ],
+        [
+          "修女的念珠",
+          0.03
+        ],
+        [
+          "宮廷舞會的蕾絲胸衣",
+          0.03
+        ],
+        [
+          "說客的貼身短褲",
+          0.03
+        ],
+        [
+          "商人妻的裹胸",
+          0.03
+        ],
+        [
+          "寵奴的絲綢胸衣",
+          0.03
+        ],
+        [
+          "吊帶舞孃的吊襪內褲",
+          0.03
+        ],
+        [
+          "治療藥劑",
+          0.4
+        ],
+        [
+          "法力恢復藥劑",
+          0.25
+        ],
+        [
+          "巨力藥劑",
+          0.2
+        ],
+        [
+          "鐵膚藥劑",
+          0.2
+        ],
+        [
+          "冰霜瓶",
+          0.2
+        ],
+        [
+          "萬用解藥",
+          0.2
+        ],
+        [
+          "古墓拓本",
+          0.12
+        ],
+        [
+          "褪色的密信",
+          0.1
+        ],
+        [
+          "皮手銬",
+          0.015
+        ],
+        [
+          "口球",
+          0.015
+        ],
+        [
+          "步鍊",
+          0.015
+        ],
+        [
+          "規矩項圈",
+          0.005
+        ],
+        [
+          "踮腳腳環",
+          0.005
+        ],
+        [
+          "磁吸手環",
+          0.005
+        ],
+        [
+          "捧乳手套",
+          0.005
+        ]
+      ],
+      "forge": [
+        [
+          2,
+          0.3
+        ],
+        [
+          3,
+          0.15
+        ]
+      ]
+    },
+    "deep": {
+      "money": [
+        15,
+        60
+      ],
+      "gear": 0.9,
+      "gear_extra": 0.35,
+      "items": [
+        [
+          "舞孃的臍環",
+          0.035
+        ],
+        [
+          "交際花的束腰馬甲",
+          0.035
+        ],
+        [
+          "決鬥者的耳墜",
+          0.035
+        ],
+        [
+          "夜行者的軟靴",
+          0.035
+        ],
+        [
+          "治療藥劑",
+          0.5
+        ],
+        [
+          "高等治療藥劑",
+          0.15
+        ],
+        [
+          "復甦藥劑",
+          0.15
+        ],
+        [
+          "活力藥劑",
+          0.2
+        ],
+        [
+          "雷光彈",
+          0.2
+        ],
+        [
+          "抗火藥劑",
+          0.15
+        ],
+        [
+          "古墓拓本",
+          0.15
+        ],
+        [
+          "全罩皮頭套",
+          0.015
+        ],
+        [
+          "皮革面罩口枷",
+          0.015
+        ],
+        [
+          "囚徒的符文枷",
+          0.01
+        ],
+        [
+          "流沙聖殿的舞孃紗衣",
+          0.02
+        ],
+        [
+          "壓制項圈",
+          0.006
+        ],
+        [
+          "吐真項圈",
+          0.006
+        ],
+        [
+          "奴言口環",
+          0.006
+        ],
+        [
+          "淫變繩縛",
+          0.006
+        ],
+        [
+          "播報束腰",
+          0.006
+        ],
+        [
+          "磁吸腳環",
+          0.006
+        ]
+      ],
+      "forge": [
+        [
+          3,
+          0.3
+        ],
+        [
+          4,
+          0.06
+        ]
+      ]
+    },
+    "abyss": {
+      "money": [
+        20,
+        80
+      ],
+      "gear": 1,
+      "gear_extra": 0.5,
+      "items": [
+        [
+          "舞孃的臍環",
+          0.05
+        ],
+        [
+          "交際花的束腰馬甲",
+          0.05
+        ],
+        [
+          "魅魔絲的蕾絲內褲",
+          0.05
+        ],
+        [
+          "決鬥者的耳墜",
+          0.05
+        ],
+        [
+          "夜行者的軟靴",
+          0.05
+        ],
+        [
+          "高等治療藥劑",
+          0.4
+        ],
+        [
+          "復甦藥劑",
+          0.25
+        ],
+        [
+          "活力藥劑",
+          0.25
+        ],
+        [
+          "雷光彈",
+          0.25
+        ],
+        [
+          "抗火藥劑",
+          0.2
+        ],
+        [
+          "古墓拓本",
+          0.2
+        ],
+        [
+          "囚徒的符文枷",
+          0.02
+        ],
+        [
+          "魔導震動栓",
+          0.02
+        ],
+        [
+          "夜蝶的吊襪腰帶",
+          0.03
+        ],
+        [
+          "壓制項圈",
+          0.008
+        ],
+        [
+          "姿勢束腰",
+          0.008
+        ],
+        [
+          "隨機尿道塞",
+          0.008
+        ],
+        [
+          "產卵肛塞",
+          0.008
+        ],
+        [
+          "淫變繩縛",
+          0.008
+        ]
+      ],
+      "forge": [
+        [
+          4,
+          0.25
+        ],
+        [
+          5,
+          0.04
+        ]
+      ]
+    }
+  },
+  "loadout": {
+    "$comment": "夥伴與敵對冒險者依等級即時生成的裝備：每個欄位從建議等級不超過角色等級的材料中挑（最高的一級機率 top、低一級 below、再低 lower），傳說材料另外乘上 legendary；頭、腿、手腕、腳、腰帶各有 pieces_base + pieces_per_level × 等級 的機率穿戴，首飾與兩枚戒指各有 jewelry_base + jewelry_per_level × 等級。",
+    "top": 0.35,
+    "below": 0.45,
+    "lower": 0.2,
+    "legendary": 0.15,
+    "pieces_base": 0.3,
+    "pieces_per_level": 0.06,
+    "jewelry_base": 0.05,
+    "jewelry_per_level": 0.04,
+    "jewelry_max": 0.7
+  }
+}

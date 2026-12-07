@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "poses": [
+    "idle_down",
+    "idle_up",
+    "idle_left",
+    "idle_right",
+    "walk_down",
+    "walk_up",
+    "walk_left",
+    "walk_right",
+    "battle_right",
+    "battle_left",
+    "attack_right",
+    "attack_left",
+    "defend_right",
+    "defend_left",
+    "hurt_right",
+    "hurt_left",
+    "emote_normal",
+    "emote_happy",
+    "emote_surprise",
+    "emote_sleep",
+    "emote_sweat"
+  ],
+  "sprites": [
+    "barbarian_f",
+    "barbarian_m",
+    "bard_f",
+    "bard_m",
+    "child_f",
+    "child_m",
+    "cleric_f",
+    "cleric_m",
+    "commoner_f",
+    "commoner_m",
+    "druid_f",
+    "druid_m",
+    "fighter_f",
+    "fighter_m",
+    "greyrock_soldier",
+    "merchant_f",
+    "merchant_m",
+    "monk_f",
+    "monk_m",
+    "noble_f",
+    "noble_m",
+    "npc_amber",
+    "npc_aurelia",
+    "npc_borin",
+    "npc_brunhild",
+    "npc_brynn",
+    "npc_gero",
+    "npc_greta_silverscale",
+    "npc_gwendolyn",
+    "npc_isadora",
+    "npc_kai",
+    "npc_kaspar_nord",
+    "npc_leia",
+    "npc_lulu",
+    "npc_mira",
+    "npc_noir",
+    "npc_oswin_bridge",
+    "npc_pom",
+    "npc_rein",
+    "npc_rune",
+    "npc_sister_agathe",
+    "npc_stella",
+    "paladin_f",
+    "paladin_m",
+    "priest_f",
+    "priest_m",
+    "ranger_f",
+    "ranger_m",
+    "rogue_f",
+    "rogue_m",
+    "royal_f",
+    "royal_m",
+    "wizard_f",
+    "wizard_m",
+    "wufu_f",
+    "wufu_m",
+    "xianshi_f",
+    "xianshi_m"
+  ],
+  "extras": {
+    "npc_amber": [
+      "attack_flurry_left",
+      "attack_flurry_right",
+      "attack_thrust_left",
+      "attack_thrust_right",
+      "emote_smirk",
+      "roll_air_left",
+      "roll_air_right",
+      "roll_land_left",
+      "roll_land_right",
+      "roll_start_left",
+      "roll_start_right",
+      "skill_stealth_left",
+      "skill_stealth_right"
+    ],
+    "npc_aurelia": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_borin": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_brunhild": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_brynn": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_gero": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_gwendolyn": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_isadora": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_kai": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_kaspar_nord": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_lulu": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_mira": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_noir": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_oswin_bridge": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_pom": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_rein": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "npc_stella": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ]
+  }
+}

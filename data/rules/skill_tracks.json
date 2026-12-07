@@ -1,0 +1,282 @@
+{
+  "$comment": "Phase 3：技能三軌分流（基礎池 / 導師高階傳授表 / 秘籍戲法池）與實戰熟練度自定義進化規則。",
+  "version": 1,
+  "tracks": {
+    "base_max_level": 10,
+    "base_max_circle": 5,
+    "mentor_min_skill_unlock": 6,
+    "mentor_min_spell_circle": 3,
+    "mentor_hours": 2,
+    "mentor_cost_by_quality": {
+      "common": 120,
+      "uncommon": 260,
+      "rare": 550,
+      "epic": 1200,
+      "legendary": 2800,
+      "mythic": 6000
+    },
+    "mentors": [
+      {
+        "id": "martial",
+        "name": "戰技教頭",
+        "title": "公會高階戰技導師",
+        "spots": ["guild"],
+        "classes": ["fighter", "barbarian", "ranger", "rogue", "monk", "wufu"],
+        "desc": "傳授中高階近戰戰技、箭術、暗殺與炎華外功絕學。"
+      },
+      {
+        "id": "arcane",
+        "name": "奧術導師",
+        "title": "秘法與符籙導師",
+        "spots": ["guild", "magic"],
+        "classes": ["wizard", "bard", "xianshi"],
+        "desc": "傳授中高環奧術法術、命運樂章與炎華符籙御劍之法。"
+      },
+      {
+        "id": "divine",
+        "name": "聖殿導師",
+        "title": "神聖與自然秘法導師",
+        "spots": ["guild", "temple"],
+        "classes": ["paladin", "cleric", "druid"],
+        "desc": "傳授高階聖光誓言、神恩祈禱與自然元素大法。"
+      }
+    ],
+    "tome": {
+      "base_price_cc": 220,
+      "study_hours": 2,
+      "shop_counts": {
+        "magic": 3,
+        "wanderer": 2,
+        "general": 1
+      },
+      "chest_chance": {
+        "outskirts": 0.15,
+        "shallow": 0.25,
+        "mid": 0.35,
+        "deep": 0.45,
+        "abyss": 0.55
+      },
+      "drop_chance": {
+        "armed": 0.1,
+        "elite": 0.25,
+        "boss": 0.6
+      }
+    }
+  },
+  "evolution": {
+    "tier_thresholds": [60, 150],
+    "budget_per_tier": 3,
+    "max_tier": 2,
+    "mastery_per_use": 10,
+    "mastery_bonus_crit_or_kill": 5,
+    "extra_hit_mult_factor": 0.72,
+    "affixes": [
+      {
+        "id": "elem_fire",
+        "name": "熾焰附魔",
+        "category": "element",
+        "group": "elem",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "damage",
+        "desc": "命中時額外附加 1d6 火焰傷害。",
+        "extra_damage": { "dice": "1d6", "type": "fire" }
+      },
+      {
+        "id": "elem_cold",
+        "name": "霜寒附魔",
+        "category": "element",
+        "group": "elem",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "damage",
+        "desc": "命中時額外附加 1d6 寒冰傷害。",
+        "extra_damage": { "dice": "1d6", "type": "cold" }
+      },
+      {
+        "id": "elem_lightning",
+        "name": "雷霆附魔",
+        "category": "element",
+        "group": "elem",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "damage",
+        "desc": "命中時額外附加 1d6 閃電傷害。",
+        "extra_damage": { "dice": "1d6", "type": "lightning" }
+      },
+      {
+        "id": "elem_psychic",
+        "name": "心靈侵蝕",
+        "category": "element",
+        "group": "elem",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "damage",
+        "desc": "命中時額外附加 1d6 心靈傷害。",
+        "extra_damage": { "dice": "1d6", "type": "psychic" }
+      },
+      {
+        "id": "elem_radiant",
+        "name": "聖光灌注",
+        "category": "element",
+        "group": "elem",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "damage",
+        "desc": "命中時額外附加 1d6 神聖傷害。",
+        "extra_damage": { "dice": "1d6", "type": "radiant" }
+      },
+      {
+        "id": "extra_hit",
+        "name": "連擊覺醒",
+        "category": "burst",
+        "group": "hits",
+        "cost": 3,
+        "max_stacks": 1,
+        "requires": "single_attack_damage",
+        "desc": "攻擊段數 +1（單段倍率調整為 ×0.72 以免失衡，極度適配連擊／附傷／賭暴擊流派）。",
+        "hits_delta": 1,
+        "mult_factor": 0.72
+      },
+      {
+        "id": "power_boost",
+        "name": "威能精進",
+        "category": "burst",
+        "cost": 2,
+        "max_stacks": 2,
+        "requires": "damage",
+        "desc": "技能傷害倍率 +20%。",
+        "mult_delta": 0.2
+      },
+      {
+        "id": "keen_edge",
+        "name": "破綻洞察",
+        "category": "burst",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "attack",
+        "desc": "命中修正 +2，幸運一擊閾值 -1。",
+        "hit_delta": 2,
+        "crit_delta": 1
+      },
+      {
+        "id": "debuff_bleed",
+        "name": "撕裂傷口",
+        "category": "debuff",
+        "group": "debuff",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "offensive",
+        "desc": "命中時附加 2 回合「流血」。",
+        "apply": { "status": "bleeding", "turns": 2, "to": "target", "on": "hit" }
+      },
+      {
+        "id": "debuff_poison",
+        "name": "淬毒滲透",
+        "category": "debuff",
+        "group": "debuff",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "offensive",
+        "desc": "命中時附加 2 回合「中毒」。",
+        "apply": { "status": "poisoned", "turns": 2, "to": "target", "on": "hit" }
+      },
+      {
+        "id": "debuff_chill",
+        "name": "凍傷遲緩",
+        "category": "debuff",
+        "group": "debuff",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "offensive",
+        "desc": "命中時附加 2 回合「寒霜」（迴避 -2）。",
+        "apply": { "status": "chilled", "turns": 2, "to": "target", "on": "hit" }
+      },
+      {
+        "id": "debuff_burn",
+        "name": "餘燼點燃",
+        "category": "debuff",
+        "group": "debuff",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "offensive",
+        "desc": "命中時附加 2 回合「燃燒」。",
+        "apply": { "status": "burning", "turns": 2, "to": "target", "on": "hit" }
+      },
+      {
+        "id": "debuff_mark",
+        "name": "破甲標記",
+        "category": "debuff",
+        "group": "debuff",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "offensive",
+        "desc": "命中時附加 2 回合「獵人標記」（全屬性易傷 +15%）。",
+        "apply": { "status": "hunter_mark", "turns": 2, "to": "target", "on": "hit" }
+      },
+      {
+        "id": "buff_precise",
+        "name": "戰技凝神",
+        "category": "buff",
+        "group": "self_buff",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "any",
+        "desc": "施放後自身獲得 1 次「精準」（下次攻擊優勢、暴擊閾值 -2）。",
+        "apply": { "status": "precise", "turns": 2, "to": "self", "on": "always" }
+      },
+      {
+        "id": "buff_shield",
+        "name": "護體真氣",
+        "category": "buff",
+        "group": "self_buff",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "any",
+        "desc": "施放後自身獲得 1 回合「守護」（迴避 +1、全減傷 +1）。",
+        "apply": { "status": "protected", "turns": 1, "to": "self", "on": "always" }
+      },
+      {
+        "id": "vampiric",
+        "name": "嗜血汲取",
+        "category": "buff",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "damage",
+        "desc": "附加 20% 傷害吸血。",
+        "lifesteal_delta": 0.2
+      },
+      {
+        "id": "swift_cast",
+        "name": "迅捷手法",
+        "category": "tempo",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "ap_ge_2",
+        "desc": "行動點消耗 -1 AP（最低不低於 1 AP）。",
+        "ap_delta": -1
+      },
+      {
+        "id": "extended_reach",
+        "name": "氣勁延伸",
+        "category": "tempo",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "ranged_or_melee",
+        "desc": "施放距離 +1 格。",
+        "range_delta": 1
+      },
+      {
+        "id": "heal_boost",
+        "name": "聖療增幅",
+        "category": "buff",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "heal",
+        "desc": "治療量額外 +1d6，並為目標附加 1 回合「守護」。",
+        "heal_flat_bonus": 4,
+        "apply": { "status": "protected", "turns": 1, "to": "target", "on": "always" }
+      }
+    ]
+  }
+}

@@ -1,0 +1,4190 @@
+{
+  "version": 1,
+  "total": 526,
+  "styles": [
+    "medieval",
+    "snow",
+    "elf",
+    "desert"
+  ],
+  "items": [
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_00",
+      "path": "sprites/modular/medieval/roofs/roof_base_00.webp",
+      "width": 68,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_01",
+      "path": "sprites/modular/medieval/roofs/roof_base_01.webp",
+      "width": 67,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_02",
+      "path": "sprites/modular/medieval/roofs/roof_base_02.webp",
+      "width": 67,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_03",
+      "path": "sprites/modular/medieval/roofs/roof_base_03.webp",
+      "width": 71,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_04",
+      "path": "sprites/modular/medieval/roofs/roof_base_04.webp",
+      "width": 65,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_05",
+      "path": "sprites/modular/medieval/roofs/roof_base_05.webp",
+      "width": 69,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_06",
+      "path": "sprites/modular/medieval/roofs/roof_base_06.webp",
+      "width": 119,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_07",
+      "path": "sprites/modular/medieval/roofs/roof_base_07.webp",
+      "width": 68,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_08",
+      "path": "sprites/modular/medieval/roofs/roof_base_08.webp",
+      "width": 68,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_09",
+      "path": "sprites/modular/medieval/roofs/roof_base_09.webp",
+      "width": 67,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_10",
+      "path": "sprites/modular/medieval/roofs/roof_base_10.webp",
+      "width": 70,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_11",
+      "path": "sprites/modular/medieval/roofs/roof_base_11.webp",
+      "width": 66,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_12",
+      "path": "sprites/modular/medieval/roofs/roof_base_12.webp",
+      "width": 69,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_base_13",
+      "path": "sprites/modular/medieval/roofs/roof_base_13.webp",
+      "width": 119,
+      "height": 70
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_00",
+      "path": "sprites/modular/medieval/walls/wall_base_00.webp",
+      "width": 69,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_01",
+      "path": "sprites/modular/medieval/walls/wall_base_01.webp",
+      "width": 68,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_02",
+      "path": "sprites/modular/medieval/walls/wall_base_02.webp",
+      "width": 68,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_03",
+      "path": "sprites/modular/medieval/walls/wall_base_03.webp",
+      "width": 70,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_04",
+      "path": "sprites/modular/medieval/walls/wall_base_04.webp",
+      "width": 60,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_05",
+      "path": "sprites/modular/medieval/walls/wall_base_05.webp",
+      "width": 65,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_06",
+      "path": "sprites/modular/medieval/walls/wall_base_06.webp",
+      "width": 63,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_base_07",
+      "path": "sprites/modular/medieval/walls/wall_base_07.webp",
+      "width": 57,
+      "height": 79
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_base_00",
+      "path": "sprites/modular/medieval/floors/floor_base_00.webp",
+      "width": 76,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_base_01",
+      "path": "sprites/modular/medieval/floors/floor_base_01.webp",
+      "width": 68,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_base_02",
+      "path": "sprites/modular/medieval/floors/floor_base_02.webp",
+      "width": 79,
+      "height": 63
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_base_03",
+      "path": "sprites/modular/medieval/floors/floor_base_03.webp",
+      "width": 73,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_base_04",
+      "path": "sprites/modular/medieval/floors/floor_base_04.webp",
+      "width": 66,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_base_05",
+      "path": "sprites/modular/medieval/floors/floor_base_05.webp",
+      "width": 65,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_base_06",
+      "path": "sprites/modular/medieval/floors/floor_base_06.webp",
+      "width": 73,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_base_00",
+      "path": "sprites/modular/medieval/roads/road_base_00.webp",
+      "width": 77,
+      "height": 64
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_base_01",
+      "path": "sprites/modular/medieval/roads/road_base_01.webp",
+      "width": 68,
+      "height": 64
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_base_02",
+      "path": "sprites/modular/medieval/roads/road_base_02.webp",
+      "width": 75,
+      "height": 64
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_base_03",
+      "path": "sprites/modular/medieval/roads/road_base_03.webp",
+      "width": 67,
+      "height": 63
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_base_04",
+      "path": "sprites/modular/medieval/roads/road_base_04.webp",
+      "width": 68,
+      "height": 63
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_base_05",
+      "path": "sprites/modular/medieval/roads/road_base_05.webp",
+      "width": 74,
+      "height": 64
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_base_06",
+      "path": "sprites/modular/medieval/roads/road_base_06.webp",
+      "width": 74,
+      "height": 64
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_base_00",
+      "path": "sprites/modular/medieval/doors/door_base_00.webp",
+      "width": 68,
+      "height": 77
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_base_01",
+      "path": "sprites/modular/medieval/doors/door_base_01.webp",
+      "width": 70,
+      "height": 77
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_base_02",
+      "path": "sprites/modular/medieval/doors/door_base_02.webp",
+      "width": 76,
+      "height": 80
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_base_03",
+      "path": "sprites/modular/medieval/doors/door_base_03.webp",
+      "width": 71,
+      "height": 77
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_base_00",
+      "path": "sprites/modular/medieval/windows/win_base_00.webp",
+      "width": 79,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_base_01",
+      "path": "sprites/modular/medieval/windows/win_base_01.webp",
+      "width": 74,
+      "height": 60
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_base_02",
+      "path": "sprites/modular/medieval/windows/win_base_02.webp",
+      "width": 80,
+      "height": 73
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_base_03",
+      "path": "sprites/modular/medieval/windows/win_base_03.webp",
+      "width": 78,
+      "height": 59
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_00",
+      "path": "sprites/modular/medieval/signs_props/prop_base_00.webp",
+      "width": 60,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_01",
+      "path": "sprites/modular/medieval/signs_props/prop_base_01.webp",
+      "width": 61,
+      "height": 60
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_02",
+      "path": "sprites/modular/medieval/signs_props/prop_base_02.webp",
+      "width": 59,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_03",
+      "path": "sprites/modular/medieval/signs_props/prop_base_03.webp",
+      "width": 60,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_04",
+      "path": "sprites/modular/medieval/signs_props/prop_base_04.webp",
+      "width": 60,
+      "height": 73
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_05",
+      "path": "sprites/modular/medieval/signs_props/prop_base_05.webp",
+      "width": 33,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_06",
+      "path": "sprites/modular/medieval/signs_props/prop_base_06.webp",
+      "width": 99,
+      "height": 92
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_07",
+      "path": "sprites/modular/medieval/signs_props/prop_base_07.webp",
+      "width": 52,
+      "height": 45
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_08",
+      "path": "sprites/modular/medieval/signs_props/prop_base_08.webp",
+      "width": 40,
+      "height": 47
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_09",
+      "path": "sprites/modular/medieval/signs_props/prop_base_09.webp",
+      "width": 34,
+      "height": 42
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_10",
+      "path": "sprites/modular/medieval/signs_props/prop_base_10.webp",
+      "width": 43,
+      "height": 113
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_11",
+      "path": "sprites/modular/medieval/signs_props/prop_base_11.webp",
+      "width": 38,
+      "height": 100
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_12",
+      "path": "sprites/modular/medieval/signs_props/prop_base_12.webp",
+      "width": 39,
+      "height": 98
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_13",
+      "path": "sprites/modular/medieval/signs_props/prop_base_13.webp",
+      "width": 53,
+      "height": 32
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_14",
+      "path": "sprites/modular/medieval/signs_props/prop_base_14.webp",
+      "width": 79,
+      "height": 42
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "prop_base_15",
+      "path": "sprites/modular/medieval/signs_props/prop_base_15.webp",
+      "width": 67,
+      "height": 34
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_00",
+      "path": "sprites/modular/medieval/furniture/furn_base_00.webp",
+      "width": 78,
+      "height": 54
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_01",
+      "path": "sprites/modular/medieval/furniture/furn_base_01.webp",
+      "width": 88,
+      "height": 54
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_02",
+      "path": "sprites/modular/medieval/furniture/furn_base_02.webp",
+      "width": 59,
+      "height": 93
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_03",
+      "path": "sprites/modular/medieval/furniture/furn_base_03.webp",
+      "width": 56,
+      "height": 107
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_04",
+      "path": "sprites/modular/medieval/furniture/furn_base_04.webp",
+      "width": 97,
+      "height": 67
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_05",
+      "path": "sprites/modular/medieval/furniture/furn_base_05.webp",
+      "width": 35,
+      "height": 38
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_06",
+      "path": "sprites/modular/medieval/furniture/furn_base_06.webp",
+      "width": 58,
+      "height": 39
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_07",
+      "path": "sprites/modular/medieval/furniture/furn_base_07.webp",
+      "width": 31,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_base_08",
+      "path": "sprites/modular/medieval/furniture/furn_base_08.webp",
+      "width": 73,
+      "height": 63
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_00",
+      "path": "sprites/modular/medieval/nature/nat_base_00.webp",
+      "width": 70,
+      "height": 42
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_01",
+      "path": "sprites/modular/medieval/nature/nat_base_01.webp",
+      "width": 66,
+      "height": 42
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_02",
+      "path": "sprites/modular/medieval/nature/nat_base_02.webp",
+      "width": 57,
+      "height": 42
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_03",
+      "path": "sprites/modular/medieval/nature/nat_base_03.webp",
+      "width": 57,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_04",
+      "path": "sprites/modular/medieval/nature/nat_base_04.webp",
+      "width": 67,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_05",
+      "path": "sprites/modular/medieval/nature/nat_base_05.webp",
+      "width": 44,
+      "height": 39
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_06",
+      "path": "sprites/modular/medieval/nature/nat_base_06.webp",
+      "width": 98,
+      "height": 67
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_07",
+      "path": "sprites/modular/medieval/nature/nat_base_07.webp",
+      "width": 72,
+      "height": 63
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_08",
+      "path": "sprites/modular/medieval/nature/nat_base_08.webp",
+      "width": 74,
+      "height": 63
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_base_09",
+      "path": "sprites/modular/medieval/nature/nat_base_09.webp",
+      "width": 47,
+      "height": 36
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "house_cottage",
+      "path": "sprites/modular/medieval/reference_buildings/house_cottage.webp",
+      "width": 456,
+      "height": 304
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "tavern",
+      "path": "sprites/modular/medieval/reference_buildings/tavern.webp",
+      "width": 472,
+      "height": 312
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "smithy",
+      "path": "sprites/modular/medieval/reference_buildings/smithy.webp",
+      "width": 452,
+      "height": 312
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_00",
+      "path": "sprites/modular/medieval/roofs/roof_ext_00.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_01",
+      "path": "sprites/modular/medieval/roofs/roof_ext_01.webp",
+      "width": 48,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_02",
+      "path": "sprites/modular/medieval/roofs/roof_ext_02.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_03",
+      "path": "sprites/modular/medieval/roofs/roof_ext_03.webp",
+      "width": 53,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_04",
+      "path": "sprites/modular/medieval/roofs/roof_ext_04.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_05",
+      "path": "sprites/modular/medieval/roofs/roof_ext_05.webp",
+      "width": 53,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_06",
+      "path": "sprites/modular/medieval/roofs/roof_ext_06.webp",
+      "width": 83,
+      "height": 50
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_07",
+      "path": "sprites/modular/medieval/roofs/roof_ext_07.webp",
+      "width": 49,
+      "height": 47
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_08",
+      "path": "sprites/modular/medieval/roofs/roof_ext_08.webp",
+      "width": 48,
+      "height": 47
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_09",
+      "path": "sprites/modular/medieval/roofs/roof_ext_09.webp",
+      "width": 49,
+      "height": 47
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_10",
+      "path": "sprites/modular/medieval/roofs/roof_ext_10.webp",
+      "width": 53,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_11",
+      "path": "sprites/modular/medieval/roofs/roof_ext_11.webp",
+      "width": 48,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_12",
+      "path": "sprites/modular/medieval/roofs/roof_ext_12.webp",
+      "width": 53,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_13",
+      "path": "sprites/modular/medieval/roofs/roof_ext_13.webp",
+      "width": 81,
+      "height": 48
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_14",
+      "path": "sprites/modular/medieval/roofs/roof_ext_14.webp",
+      "width": 50,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_15",
+      "path": "sprites/modular/medieval/roofs/roof_ext_15.webp",
+      "width": 48,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_16",
+      "path": "sprites/modular/medieval/roofs/roof_ext_16.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_17",
+      "path": "sprites/modular/medieval/roofs/roof_ext_17.webp",
+      "width": 53,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_18",
+      "path": "sprites/modular/medieval/roofs/roof_ext_18.webp",
+      "width": 48,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_19",
+      "path": "sprites/modular/medieval/roofs/roof_ext_19.webp",
+      "width": 53,
+      "height": 46
+    },
+    {
+      "style": "medieval",
+      "category": "roofs",
+      "name": "roof_ext_20",
+      "path": "sprites/modular/medieval/roofs/roof_ext_20.webp",
+      "width": 87,
+      "height": 53
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_00",
+      "path": "sprites/modular/medieval/walls/wall_ext_00.webp",
+      "width": 50,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_01",
+      "path": "sprites/modular/medieval/walls/wall_ext_01.webp",
+      "width": 49,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_02",
+      "path": "sprites/modular/medieval/walls/wall_ext_02.webp",
+      "width": 49,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_03",
+      "path": "sprites/modular/medieval/walls/wall_ext_03.webp",
+      "width": 53,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_04",
+      "path": "sprites/modular/medieval/walls/wall_ext_04.webp",
+      "width": 46,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_05",
+      "path": "sprites/modular/medieval/walls/wall_ext_05.webp",
+      "width": 48,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_06",
+      "path": "sprites/modular/medieval/walls/wall_ext_06.webp",
+      "width": 46,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "walls",
+      "name": "wall_ext_07",
+      "path": "sprites/modular/medieval/walls/wall_ext_07.webp",
+      "width": 45,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_ext_00",
+      "path": "sprites/modular/medieval/floors/floor_ext_00.webp",
+      "width": 56,
+      "height": 45
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_ext_01",
+      "path": "sprites/modular/medieval/floors/floor_ext_01.webp",
+      "width": 50,
+      "height": 45
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_ext_02",
+      "path": "sprites/modular/medieval/floors/floor_ext_02.webp",
+      "width": 58,
+      "height": 45
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_ext_03",
+      "path": "sprites/modular/medieval/floors/floor_ext_03.webp",
+      "width": 52,
+      "height": 44
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_ext_04",
+      "path": "sprites/modular/medieval/floors/floor_ext_04.webp",
+      "width": 49,
+      "height": 44
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_ext_05",
+      "path": "sprites/modular/medieval/floors/floor_ext_05.webp",
+      "width": 49,
+      "height": 44
+    },
+    {
+      "style": "medieval",
+      "category": "floors",
+      "name": "floor_ext_06",
+      "path": "sprites/modular/medieval/floors/floor_ext_06.webp",
+      "width": 50,
+      "height": 44
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_ext_00",
+      "path": "sprites/modular/medieval/roads/road_ext_00.webp",
+      "width": 55,
+      "height": 43
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_ext_01",
+      "path": "sprites/modular/medieval/roads/road_ext_01.webp",
+      "width": 51,
+      "height": 43
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_ext_02",
+      "path": "sprites/modular/medieval/roads/road_ext_02.webp",
+      "width": 55,
+      "height": 43
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_ext_03",
+      "path": "sprites/modular/medieval/roads/road_ext_03.webp",
+      "width": 50,
+      "height": 43
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_ext_04",
+      "path": "sprites/modular/medieval/roads/road_ext_04.webp",
+      "width": 52,
+      "height": 43
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_ext_05",
+      "path": "sprites/modular/medieval/roads/road_ext_05.webp",
+      "width": 54,
+      "height": 43
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "road_ext_06",
+      "path": "sprites/modular/medieval/roads/road_ext_06.webp",
+      "width": 52,
+      "height": 43
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_ext_00",
+      "path": "sprites/modular/medieval/doors/door_ext_00.webp",
+      "width": 56,
+      "height": 74
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_ext_01",
+      "path": "sprites/modular/medieval/doors/door_ext_01.webp",
+      "width": 64,
+      "height": 73
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_ext_02",
+      "path": "sprites/modular/medieval/doors/door_ext_02.webp",
+      "width": 66,
+      "height": 76
+    },
+    {
+      "style": "medieval",
+      "category": "doors",
+      "name": "door_ext_03",
+      "path": "sprites/modular/medieval/doors/door_ext_03.webp",
+      "width": 62,
+      "height": 74
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_ext_00",
+      "path": "sprites/modular/medieval/windows/win_ext_00.webp",
+      "width": 61,
+      "height": 66
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_ext_01",
+      "path": "sprites/modular/medieval/windows/win_ext_01.webp",
+      "width": 61,
+      "height": 65
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_ext_02",
+      "path": "sprites/modular/medieval/windows/win_ext_02.webp",
+      "width": 59,
+      "height": 72
+    },
+    {
+      "style": "medieval",
+      "category": "windows",
+      "name": "win_ext_03",
+      "path": "sprites/modular/medieval/windows/win_ext_03.webp",
+      "width": 54,
+      "height": 66
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "banner_ext_00",
+      "path": "sprites/modular/medieval/signs_props/banner_ext_00.webp",
+      "width": 338,
+      "height": 84
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "banner_ext_01",
+      "path": "sprites/modular/medieval/signs_props/banner_ext_01.webp",
+      "width": 41,
+      "height": 35
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "banner_ext_02",
+      "path": "sprites/modular/medieval/signs_props/banner_ext_02.webp",
+      "width": 36,
+      "height": 35
+    },
+    {
+      "style": "medieval",
+      "category": "signs_props",
+      "name": "banner_ext_03",
+      "path": "sprites/modular/medieval/signs_props/banner_ext_03.webp",
+      "width": 27,
+      "height": 30
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_00",
+      "path": "sprites/modular/medieval/furniture/furn_ext_00.webp",
+      "width": 80,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_01",
+      "path": "sprites/modular/medieval/furniture/furn_ext_01.webp",
+      "width": 72,
+      "height": 48
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_02",
+      "path": "sprites/modular/medieval/furniture/furn_ext_02.webp",
+      "width": 56,
+      "height": 82
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_03",
+      "path": "sprites/modular/medieval/furniture/furn_ext_03.webp",
+      "width": 56,
+      "height": 96
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_04",
+      "path": "sprites/modular/medieval/furniture/furn_ext_04.webp",
+      "width": 90,
+      "height": 64
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_05",
+      "path": "sprites/modular/medieval/furniture/furn_ext_05.webp",
+      "width": 62,
+      "height": 38
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_06",
+      "path": "sprites/modular/medieval/furniture/furn_ext_06.webp",
+      "width": 30,
+      "height": 33
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_07",
+      "path": "sprites/modular/medieval/furniture/furn_ext_07.webp",
+      "width": 31,
+      "height": 45
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_08",
+      "path": "sprites/modular/medieval/furniture/furn_ext_08.webp",
+      "width": 72,
+      "height": 52
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_09",
+      "path": "sprites/modular/medieval/furniture/furn_ext_09.webp",
+      "width": 49,
+      "height": 38
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_10",
+      "path": "sprites/modular/medieval/furniture/furn_ext_10.webp",
+      "width": 39,
+      "height": 38
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_11",
+      "path": "sprites/modular/medieval/furniture/furn_ext_11.webp",
+      "width": 38,
+      "height": 38
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_12",
+      "path": "sprites/modular/medieval/furniture/furn_ext_12.webp",
+      "width": 62,
+      "height": 39
+    },
+    {
+      "style": "medieval",
+      "category": "furniture",
+      "name": "furn_ext_13",
+      "path": "sprites/modular/medieval/furniture/furn_ext_13.webp",
+      "width": 44,
+      "height": 37
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_00",
+      "path": "sprites/modular/medieval/special/spec_ext_00.webp",
+      "width": 44,
+      "height": 62
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_01",
+      "path": "sprites/modular/medieval/special/spec_ext_01.webp",
+      "width": 29,
+      "height": 57
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_02",
+      "path": "sprites/modular/medieval/special/spec_ext_02.webp",
+      "width": 41,
+      "height": 65
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_03",
+      "path": "sprites/modular/medieval/special/spec_ext_03.webp",
+      "width": 28,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_04",
+      "path": "sprites/modular/medieval/special/spec_ext_04.webp",
+      "width": 41,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_05",
+      "path": "sprites/modular/medieval/special/spec_ext_05.webp",
+      "width": 35,
+      "height": 73
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_06",
+      "path": "sprites/modular/medieval/special/spec_ext_06.webp",
+      "width": 59,
+      "height": 81
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_07",
+      "path": "sprites/modular/medieval/special/spec_ext_07.webp",
+      "width": 52,
+      "height": 34
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_08",
+      "path": "sprites/modular/medieval/special/spec_ext_08.webp",
+      "width": 16,
+      "height": 52
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_09",
+      "path": "sprites/modular/medieval/special/spec_ext_09.webp",
+      "width": 52,
+      "height": 36
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_10",
+      "path": "sprites/modular/medieval/special/spec_ext_10.webp",
+      "width": 34,
+      "height": 44
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_11",
+      "path": "sprites/modular/medieval/special/spec_ext_11.webp",
+      "width": 60,
+      "height": 37
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_12",
+      "path": "sprites/modular/medieval/special/spec_ext_12.webp",
+      "width": 79,
+      "height": 67
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_13",
+      "path": "sprites/modular/medieval/special/spec_ext_13.webp",
+      "width": 51,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "spec_ext_14",
+      "path": "sprites/modular/medieval/special/spec_ext_14.webp",
+      "width": 39,
+      "height": 61
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_00",
+      "path": "sprites/modular/medieval/nature/nat_ext_00.webp",
+      "width": 45,
+      "height": 34
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_01",
+      "path": "sprites/modular/medieval/nature/nat_ext_01.webp",
+      "width": 95,
+      "height": 54
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_02",
+      "path": "sprites/modular/medieval/nature/nat_ext_02.webp",
+      "width": 163,
+      "height": 71
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_03",
+      "path": "sprites/modular/medieval/nature/nat_ext_03.webp",
+      "width": 38,
+      "height": 29
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_04",
+      "path": "sprites/modular/medieval/nature/nat_ext_04.webp",
+      "width": 58,
+      "height": 37
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_05",
+      "path": "sprites/modular/medieval/nature/nat_ext_05.webp",
+      "width": 56,
+      "height": 33
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_06",
+      "path": "sprites/modular/medieval/nature/nat_ext_06.webp",
+      "width": 49,
+      "height": 31
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_07",
+      "path": "sprites/modular/medieval/nature/nat_ext_07.webp",
+      "width": 75,
+      "height": 32
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_08",
+      "path": "sprites/modular/medieval/nature/nat_ext_08.webp",
+      "width": 101,
+      "height": 34
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_09",
+      "path": "sprites/modular/medieval/nature/nat_ext_09.webp",
+      "width": 49,
+      "height": 34
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_10",
+      "path": "sprites/modular/medieval/nature/nat_ext_10.webp",
+      "width": 57,
+      "height": 35
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_11",
+      "path": "sprites/modular/medieval/nature/nat_ext_11.webp",
+      "width": 77,
+      "height": 31
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_12",
+      "path": "sprites/modular/medieval/nature/nat_ext_12.webp",
+      "width": 54,
+      "height": 55
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_13",
+      "path": "sprites/modular/medieval/nature/nat_ext_13.webp",
+      "width": 70,
+      "height": 57
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_14",
+      "path": "sprites/modular/medieval/nature/nat_ext_14.webp",
+      "width": 71,
+      "height": 58
+    },
+    {
+      "style": "medieval",
+      "category": "nature",
+      "name": "nat_ext_15",
+      "path": "sprites/modular/medieval/nature/nat_ext_15.webp",
+      "width": 97,
+      "height": 56
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "guild",
+      "path": "sprites/modular/medieval/reference_buildings/guild.webp",
+      "width": 470,
+      "height": 216
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "temple",
+      "path": "sprites/modular/medieval/reference_buildings/temple.webp",
+      "width": 446,
+      "height": 258
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "brothel",
+      "path": "sprites/modular/medieval/reference_buildings/brothel.webp",
+      "width": 462,
+      "height": 230
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "inn",
+      "path": "sprites/modular/medieval/reference_buildings/inn.webp",
+      "width": 471,
+      "height": 229
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "stable",
+      "path": "sprites/modular/medieval/reference_buildings/stable.webp",
+      "width": 453,
+      "height": 217
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "shop",
+      "path": "sprites/modular/medieval/reference_buildings/shop.webp",
+      "width": 456,
+      "height": 229
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_00",
+      "path": "sprites/modular/snow/roofs/roof_00.webp",
+      "width": 109,
+      "height": 108
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_01",
+      "path": "sprites/modular/snow/roofs/roof_01.webp",
+      "width": 106,
+      "height": 105
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_02",
+      "path": "sprites/modular/snow/roofs/roof_02.webp",
+      "width": 105,
+      "height": 110
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_03",
+      "path": "sprites/modular/snow/roofs/roof_03.webp",
+      "width": 106,
+      "height": 110
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_04",
+      "path": "sprites/modular/snow/roofs/roof_04.webp",
+      "width": 100,
+      "height": 111
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_05",
+      "path": "sprites/modular/snow/roofs/roof_05.webp",
+      "width": 117,
+      "height": 119
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_06",
+      "path": "sprites/modular/snow/roofs/roof_06.webp",
+      "width": 142,
+      "height": 119
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_07",
+      "path": "sprites/modular/snow/roofs/roof_07.webp",
+      "width": 151,
+      "height": 114
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_08",
+      "path": "sprites/modular/snow/roofs/roof_08.webp",
+      "width": 187,
+      "height": 125
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_09",
+      "path": "sprites/modular/snow/roofs/roof_09.webp",
+      "width": 156,
+      "height": 136
+    },
+    {
+      "style": "snow",
+      "category": "roofs",
+      "name": "roof_10",
+      "path": "sprites/modular/snow/roofs/roof_10.webp",
+      "width": 36,
+      "height": 25
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_00",
+      "path": "sprites/modular/snow/walls/wall_00.webp",
+      "width": 104,
+      "height": 120
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_01",
+      "path": "sprites/modular/snow/walls/wall_01.webp",
+      "width": 105,
+      "height": 121
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_02",
+      "path": "sprites/modular/snow/walls/wall_02.webp",
+      "width": 106,
+      "height": 121
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_03",
+      "path": "sprites/modular/snow/walls/wall_03.webp",
+      "width": 105,
+      "height": 121
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_04",
+      "path": "sprites/modular/snow/walls/wall_04.webp",
+      "width": 103,
+      "height": 121
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_05",
+      "path": "sprites/modular/snow/walls/wall_05.webp",
+      "width": 90,
+      "height": 122
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_06",
+      "path": "sprites/modular/snow/walls/wall_06.webp",
+      "width": 98,
+      "height": 120
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_07",
+      "path": "sprites/modular/snow/walls/wall_07.webp",
+      "width": 96,
+      "height": 118
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_08",
+      "path": "sprites/modular/snow/walls/wall_08.webp",
+      "width": 107,
+      "height": 122
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_09",
+      "path": "sprites/modular/snow/walls/wall_09.webp",
+      "width": 98,
+      "height": 120
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_10",
+      "path": "sprites/modular/snow/walls/wall_10.webp",
+      "width": 87,
+      "height": 119
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_11",
+      "path": "sprites/modular/snow/walls/wall_11.webp",
+      "width": 27,
+      "height": 27
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_12",
+      "path": "sprites/modular/snow/walls/wall_12.webp",
+      "width": 24,
+      "height": 78
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_13",
+      "path": "sprites/modular/snow/walls/wall_13.webp",
+      "width": 78,
+      "height": 116
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_14",
+      "path": "sprites/modular/snow/walls/wall_14.webp",
+      "width": 24,
+      "height": 29
+    },
+    {
+      "style": "snow",
+      "category": "walls",
+      "name": "wall_15",
+      "path": "sprites/modular/snow/walls/wall_15.webp",
+      "width": 21,
+      "height": 87
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_00",
+      "path": "sprites/modular/snow/doors/door_00.webp",
+      "width": 87,
+      "height": 110
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_01",
+      "path": "sprites/modular/snow/doors/door_01.webp",
+      "width": 87,
+      "height": 110
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_02",
+      "path": "sprites/modular/snow/doors/door_02.webp",
+      "width": 100,
+      "height": 114
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_03",
+      "path": "sprites/modular/snow/doors/door_03.webp",
+      "width": 109,
+      "height": 113
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_04",
+      "path": "sprites/modular/snow/doors/door_04.webp",
+      "width": 133,
+      "height": 119
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_05",
+      "path": "sprites/modular/snow/doors/door_05.webp",
+      "width": 89,
+      "height": 112
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_06",
+      "path": "sprites/modular/snow/doors/door_06.webp",
+      "width": 87,
+      "height": 112
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_07",
+      "path": "sprites/modular/snow/doors/door_07.webp",
+      "width": 99,
+      "height": 114
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_08",
+      "path": "sprites/modular/snow/doors/door_08.webp",
+      "width": 109,
+      "height": 116
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_09",
+      "path": "sprites/modular/snow/doors/door_09.webp",
+      "width": 54,
+      "height": 94
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_10",
+      "path": "sprites/modular/snow/doors/door_10.webp",
+      "width": 105,
+      "height": 121
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_11",
+      "path": "sprites/modular/snow/doors/door_11.webp",
+      "width": 57,
+      "height": 78
+    },
+    {
+      "style": "snow",
+      "category": "doors",
+      "name": "door_12",
+      "path": "sprites/modular/snow/doors/door_12.webp",
+      "width": 59,
+      "height": 98
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_00",
+      "path": "sprites/modular/snow/windows/win_00.webp",
+      "width": 99,
+      "height": 90
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_01",
+      "path": "sprites/modular/snow/windows/win_01.webp",
+      "width": 101,
+      "height": 91
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_02",
+      "path": "sprites/modular/snow/windows/win_02.webp",
+      "width": 125,
+      "height": 95
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_03",
+      "path": "sprites/modular/snow/windows/win_03.webp",
+      "width": 104,
+      "height": 94
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_04",
+      "path": "sprites/modular/snow/windows/win_04.webp",
+      "width": 87,
+      "height": 95
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_05",
+      "path": "sprites/modular/snow/windows/win_05.webp",
+      "width": 92,
+      "height": 97
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_06",
+      "path": "sprites/modular/snow/windows/win_06.webp",
+      "width": 90,
+      "height": 97
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_07",
+      "path": "sprites/modular/snow/windows/win_07.webp",
+      "width": 83,
+      "height": 101
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_08",
+      "path": "sprites/modular/snow/windows/win_08.webp",
+      "width": 91,
+      "height": 96
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_09",
+      "path": "sprites/modular/snow/windows/win_09.webp",
+      "width": 81,
+      "height": 93
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_10",
+      "path": "sprites/modular/snow/windows/win_10.webp",
+      "width": 90,
+      "height": 97
+    },
+    {
+      "style": "snow",
+      "category": "windows",
+      "name": "win_11",
+      "path": "sprites/modular/snow/windows/win_11.webp",
+      "width": 79,
+      "height": 87
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_00",
+      "path": "sprites/modular/snow/roads/tile_00.webp",
+      "width": 94,
+      "height": 89
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_01",
+      "path": "sprites/modular/snow/roads/tile_01.webp",
+      "width": 95,
+      "height": 92
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_02",
+      "path": "sprites/modular/snow/roads/tile_02.webp",
+      "width": 97,
+      "height": 92
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_03",
+      "path": "sprites/modular/snow/roads/tile_03.webp",
+      "width": 98,
+      "height": 91
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_04",
+      "path": "sprites/modular/snow/roads/tile_04.webp",
+      "width": 99,
+      "height": 91
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_05",
+      "path": "sprites/modular/snow/roads/tile_05.webp",
+      "width": 97,
+      "height": 91
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_06",
+      "path": "sprites/modular/snow/roads/tile_06.webp",
+      "width": 97,
+      "height": 92
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_07",
+      "path": "sprites/modular/snow/roads/tile_07.webp",
+      "width": 97,
+      "height": 92
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_08",
+      "path": "sprites/modular/snow/roads/tile_08.webp",
+      "width": 90,
+      "height": 94
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_09",
+      "path": "sprites/modular/snow/roads/tile_09.webp",
+      "width": 94,
+      "height": 91
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_10",
+      "path": "sprites/modular/snow/roads/tile_10.webp",
+      "width": 98,
+      "height": 90
+    },
+    {
+      "style": "snow",
+      "category": "roads",
+      "name": "tile_11",
+      "path": "sprites/modular/snow/roads/tile_11.webp",
+      "width": 132,
+      "height": 83
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_00",
+      "path": "sprites/modular/snow/signs_props/prop_00.webp",
+      "width": 105,
+      "height": 72
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_01",
+      "path": "sprites/modular/snow/signs_props/prop_01.webp",
+      "width": 93,
+      "height": 72
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_02",
+      "path": "sprites/modular/snow/signs_props/prop_02.webp",
+      "width": 92,
+      "height": 72
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_03",
+      "path": "sprites/modular/snow/signs_props/prop_03.webp",
+      "width": 99,
+      "height": 68
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_04",
+      "path": "sprites/modular/snow/signs_props/prop_04.webp",
+      "width": 93,
+      "height": 68
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_05",
+      "path": "sprites/modular/snow/signs_props/prop_05.webp",
+      "width": 54,
+      "height": 97
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_06",
+      "path": "sprites/modular/snow/signs_props/prop_06.webp",
+      "width": 53,
+      "height": 97
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_07",
+      "path": "sprites/modular/snow/signs_props/prop_07.webp",
+      "width": 64,
+      "height": 83
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_08",
+      "path": "sprites/modular/snow/signs_props/prop_08.webp",
+      "width": 67,
+      "height": 89
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_09",
+      "path": "sprites/modular/snow/signs_props/prop_09.webp",
+      "width": 69,
+      "height": 77
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_10",
+      "path": "sprites/modular/snow/signs_props/prop_10.webp",
+      "width": 71,
+      "height": 77
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_11",
+      "path": "sprites/modular/snow/signs_props/prop_11.webp",
+      "width": 64,
+      "height": 75
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_12",
+      "path": "sprites/modular/snow/signs_props/prop_12.webp",
+      "width": 67,
+      "height": 76
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_13",
+      "path": "sprites/modular/snow/signs_props/prop_13.webp",
+      "width": 59,
+      "height": 79
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_14",
+      "path": "sprites/modular/snow/signs_props/prop_14.webp",
+      "width": 52,
+      "height": 103
+    },
+    {
+      "style": "snow",
+      "category": "signs_props",
+      "name": "prop_15",
+      "path": "sprites/modular/snow/signs_props/prop_15.webp",
+      "width": 36,
+      "height": 105
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_00",
+      "path": "sprites/modular/snow/furniture/stall_00.webp",
+      "width": 63,
+      "height": 57
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_01",
+      "path": "sprites/modular/snow/furniture/stall_01.webp",
+      "width": 62,
+      "height": 67
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_02",
+      "path": "sprites/modular/snow/furniture/stall_02.webp",
+      "width": 85,
+      "height": 78
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_03",
+      "path": "sprites/modular/snow/furniture/stall_03.webp",
+      "width": 52,
+      "height": 70
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_04",
+      "path": "sprites/modular/snow/furniture/stall_04.webp",
+      "width": 87,
+      "height": 78
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_05",
+      "path": "sprites/modular/snow/furniture/stall_05.webp",
+      "width": 90,
+      "height": 71
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_06",
+      "path": "sprites/modular/snow/furniture/stall_06.webp",
+      "width": 90,
+      "height": 69
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_07",
+      "path": "sprites/modular/snow/furniture/stall_07.webp",
+      "width": 111,
+      "height": 98
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_08",
+      "path": "sprites/modular/snow/furniture/stall_08.webp",
+      "width": 89,
+      "height": 59
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_09",
+      "path": "sprites/modular/snow/furniture/stall_09.webp",
+      "width": 84,
+      "height": 78
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_10",
+      "path": "sprites/modular/snow/furniture/stall_10.webp",
+      "width": 142,
+      "height": 100
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_11",
+      "path": "sprites/modular/snow/furniture/stall_11.webp",
+      "width": 105,
+      "height": 100
+    },
+    {
+      "style": "snow",
+      "category": "furniture",
+      "name": "stall_12",
+      "path": "sprites/modular/snow/furniture/stall_12.webp",
+      "width": 82,
+      "height": 81
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_00",
+      "path": "sprites/modular/snow/nature/nat_00.webp",
+      "width": 109,
+      "height": 128
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_01",
+      "path": "sprites/modular/snow/nature/nat_01.webp",
+      "width": 81,
+      "height": 110
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_02",
+      "path": "sprites/modular/snow/nature/nat_02.webp",
+      "width": 101,
+      "height": 124
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_03",
+      "path": "sprites/modular/snow/nature/nat_03.webp",
+      "width": 85,
+      "height": 75
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_04",
+      "path": "sprites/modular/snow/nature/nat_04.webp",
+      "width": 86,
+      "height": 83
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_05",
+      "path": "sprites/modular/snow/nature/nat_05.webp",
+      "width": 69,
+      "height": 83
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_06",
+      "path": "sprites/modular/snow/nature/nat_06.webp",
+      "width": 70,
+      "height": 38
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_07",
+      "path": "sprites/modular/snow/nature/nat_07.webp",
+      "width": 57,
+      "height": 70
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_08",
+      "path": "sprites/modular/snow/nature/nat_08.webp",
+      "width": 108,
+      "height": 62
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_09",
+      "path": "sprites/modular/snow/nature/nat_09.webp",
+      "width": 82,
+      "height": 91
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_10",
+      "path": "sprites/modular/snow/nature/nat_10.webp",
+      "width": 62,
+      "height": 91
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_11",
+      "path": "sprites/modular/snow/nature/nat_11.webp",
+      "width": 44,
+      "height": 89
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_12",
+      "path": "sprites/modular/snow/nature/nat_12.webp",
+      "width": 112,
+      "height": 78
+    },
+    {
+      "style": "snow",
+      "category": "nature",
+      "name": "nat_13",
+      "path": "sprites/modular/snow/nature/nat_13.webp",
+      "width": 126,
+      "height": 81
+    },
+    {
+      "style": "snow",
+      "category": "reference_buildings",
+      "name": "guild",
+      "path": "sprites/modular/snow/reference_buildings/guild.webp",
+      "width": 474,
+      "height": 226
+    },
+    {
+      "style": "snow",
+      "category": "reference_buildings",
+      "name": "temple",
+      "path": "sprites/modular/snow/reference_buildings/temple.webp",
+      "width": 455,
+      "height": 261
+    },
+    {
+      "style": "snow",
+      "category": "reference_buildings",
+      "name": "brothel",
+      "path": "sprites/modular/snow/reference_buildings/brothel.webp",
+      "width": 470,
+      "height": 240
+    },
+    {
+      "style": "snow",
+      "category": "reference_buildings",
+      "name": "inn",
+      "path": "sprites/modular/snow/reference_buildings/inn.webp",
+      "width": 470,
+      "height": 231
+    },
+    {
+      "style": "snow",
+      "category": "reference_buildings",
+      "name": "stable",
+      "path": "sprites/modular/snow/reference_buildings/stable.webp",
+      "width": 461,
+      "height": 220
+    },
+    {
+      "style": "snow",
+      "category": "reference_buildings",
+      "name": "shop",
+      "path": "sprites/modular/snow/reference_buildings/shop.webp",
+      "width": 467,
+      "height": 231
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_00",
+      "path": "sprites/modular/elf/roofs/roof_00.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_01",
+      "path": "sprites/modular/elf/roofs/roof_01.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_02",
+      "path": "sprites/modular/elf/roofs/roof_02.webp",
+      "width": 49,
+      "height": 45
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_03",
+      "path": "sprites/modular/elf/roofs/roof_03.webp",
+      "width": 54,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_04",
+      "path": "sprites/modular/elf/roofs/roof_04.webp",
+      "width": 51,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_05",
+      "path": "sprites/modular/elf/roofs/roof_05.webp",
+      "width": 54,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_06",
+      "path": "sprites/modular/elf/roofs/roof_06.webp",
+      "width": 82,
+      "height": 50
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_07",
+      "path": "sprites/modular/elf/roofs/roof_07.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_08",
+      "path": "sprites/modular/elf/roofs/roof_08.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_09",
+      "path": "sprites/modular/elf/roofs/roof_09.webp",
+      "width": 50,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_10",
+      "path": "sprites/modular/elf/roofs/roof_10.webp",
+      "width": 52,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_11",
+      "path": "sprites/modular/elf/roofs/roof_11.webp",
+      "width": 51,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_12",
+      "path": "sprites/modular/elf/roofs/roof_12.webp",
+      "width": 53,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_13",
+      "path": "sprites/modular/elf/roofs/roof_13.webp",
+      "width": 82,
+      "height": 53
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_14",
+      "path": "sprites/modular/elf/roofs/roof_14.webp",
+      "width": 51,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_15",
+      "path": "sprites/modular/elf/roofs/roof_15.webp",
+      "width": 51,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_16",
+      "path": "sprites/modular/elf/roofs/roof_16.webp",
+      "width": 51,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_17",
+      "path": "sprites/modular/elf/roofs/roof_17.webp",
+      "width": 54,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_18",
+      "path": "sprites/modular/elf/roofs/roof_18.webp",
+      "width": 53,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_19",
+      "path": "sprites/modular/elf/roofs/roof_19.webp",
+      "width": 54,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "roofs",
+      "name": "roof_20",
+      "path": "sprites/modular/elf/roofs/roof_20.webp",
+      "width": 83,
+      "height": 54
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_00",
+      "path": "sprites/modular/elf/walls/wall_00.webp",
+      "width": 48,
+      "height": 53
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_01",
+      "path": "sprites/modular/elf/walls/wall_01.webp",
+      "width": 49,
+      "height": 53
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_02",
+      "path": "sprites/modular/elf/walls/wall_02.webp",
+      "width": 48,
+      "height": 53
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_03",
+      "path": "sprites/modular/elf/walls/wall_03.webp",
+      "width": 54,
+      "height": 55
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_04",
+      "path": "sprites/modular/elf/walls/wall_04.webp",
+      "width": 49,
+      "height": 54
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_05",
+      "path": "sprites/modular/elf/walls/wall_05.webp",
+      "width": 45,
+      "height": 54
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_06",
+      "path": "sprites/modular/elf/walls/wall_06.webp",
+      "width": 45,
+      "height": 54
+    },
+    {
+      "style": "elf",
+      "category": "walls",
+      "name": "wall_07",
+      "path": "sprites/modular/elf/walls/wall_07.webp",
+      "width": 45,
+      "height": 54
+    },
+    {
+      "style": "elf",
+      "category": "floors",
+      "name": "floor_00",
+      "path": "sprites/modular/elf/floors/floor_00.webp",
+      "width": 56,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "floors",
+      "name": "floor_01",
+      "path": "sprites/modular/elf/floors/floor_01.webp",
+      "width": 51,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "floors",
+      "name": "floor_02",
+      "path": "sprites/modular/elf/floors/floor_02.webp",
+      "width": 57,
+      "height": 47
+    },
+    {
+      "style": "elf",
+      "category": "floors",
+      "name": "floor_03",
+      "path": "sprites/modular/elf/floors/floor_03.webp",
+      "width": 51,
+      "height": 45
+    },
+    {
+      "style": "elf",
+      "category": "floors",
+      "name": "floor_04",
+      "path": "sprites/modular/elf/floors/floor_04.webp",
+      "width": 49,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "floors",
+      "name": "floor_05",
+      "path": "sprites/modular/elf/floors/floor_05.webp",
+      "width": 50,
+      "height": 45
+    },
+    {
+      "style": "elf",
+      "category": "floors",
+      "name": "floor_06",
+      "path": "sprites/modular/elf/floors/floor_06.webp",
+      "width": 50,
+      "height": 45
+    },
+    {
+      "style": "elf",
+      "category": "roads",
+      "name": "road_00",
+      "path": "sprites/modular/elf/roads/road_00.webp",
+      "width": 55,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "roads",
+      "name": "road_01",
+      "path": "sprites/modular/elf/roads/road_01.webp",
+      "width": 52,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "roads",
+      "name": "road_02",
+      "path": "sprites/modular/elf/roads/road_02.webp",
+      "width": 55,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "roads",
+      "name": "road_03",
+      "path": "sprites/modular/elf/roads/road_03.webp",
+      "width": 49,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "roads",
+      "name": "road_04",
+      "path": "sprites/modular/elf/roads/road_04.webp",
+      "width": 53,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "roads",
+      "name": "road_05",
+      "path": "sprites/modular/elf/roads/road_05.webp",
+      "width": 53,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "roads",
+      "name": "road_06",
+      "path": "sprites/modular/elf/roads/road_06.webp",
+      "width": 52,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "doors",
+      "name": "door_00",
+      "path": "sprites/modular/elf/doors/door_00.webp",
+      "width": 59,
+      "height": 78
+    },
+    {
+      "style": "elf",
+      "category": "doors",
+      "name": "door_01",
+      "path": "sprites/modular/elf/doors/door_01.webp",
+      "width": 62,
+      "height": 78
+    },
+    {
+      "style": "elf",
+      "category": "doors",
+      "name": "door_02",
+      "path": "sprites/modular/elf/doors/door_02.webp",
+      "width": 68,
+      "height": 78
+    },
+    {
+      "style": "elf",
+      "category": "doors",
+      "name": "door_03",
+      "path": "sprites/modular/elf/doors/door_03.webp",
+      "width": 63,
+      "height": 78
+    },
+    {
+      "style": "elf",
+      "category": "windows",
+      "name": "win_00",
+      "path": "sprites/modular/elf/windows/win_00.webp",
+      "width": 62,
+      "height": 82
+    },
+    {
+      "style": "elf",
+      "category": "windows",
+      "name": "win_01",
+      "path": "sprites/modular/elf/windows/win_01.webp",
+      "width": 53,
+      "height": 79
+    },
+    {
+      "style": "elf",
+      "category": "windows",
+      "name": "win_02",
+      "path": "sprites/modular/elf/windows/win_02.webp",
+      "width": 59,
+      "height": 81
+    },
+    {
+      "style": "elf",
+      "category": "windows",
+      "name": "win_03",
+      "path": "sprites/modular/elf/windows/win_03.webp",
+      "width": 52,
+      "height": 79
+    },
+    {
+      "style": "elf",
+      "category": "signs_props",
+      "name": "banner_00",
+      "path": "sprites/modular/elf/signs_props/banner_00.webp",
+      "width": 339,
+      "height": 95
+    },
+    {
+      "style": "elf",
+      "category": "signs_props",
+      "name": "banner_01",
+      "path": "sprites/modular/elf/signs_props/banner_01.webp",
+      "width": 51,
+      "height": 42
+    },
+    {
+      "style": "elf",
+      "category": "signs_props",
+      "name": "banner_02",
+      "path": "sprites/modular/elf/signs_props/banner_02.webp",
+      "width": 37,
+      "height": 33
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_00",
+      "path": "sprites/modular/elf/furniture/furn_00.webp",
+      "width": 78,
+      "height": 64
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_01",
+      "path": "sprites/modular/elf/furniture/furn_01.webp",
+      "width": 71,
+      "height": 59
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_02",
+      "path": "sprites/modular/elf/furniture/furn_02.webp",
+      "width": 59,
+      "height": 87
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_03",
+      "path": "sprites/modular/elf/furniture/furn_03.webp",
+      "width": 61,
+      "height": 99
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_04",
+      "path": "sprites/modular/elf/furniture/furn_04.webp",
+      "width": 92,
+      "height": 66
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_05",
+      "path": "sprites/modular/elf/furniture/furn_05.webp",
+      "width": 65,
+      "height": 38
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_06",
+      "path": "sprites/modular/elf/furniture/furn_06.webp",
+      "width": 32,
+      "height": 34
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_07",
+      "path": "sprites/modular/elf/furniture/furn_07.webp",
+      "width": 34,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_08",
+      "path": "sprites/modular/elf/furniture/furn_08.webp",
+      "width": 74,
+      "height": 54
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_09",
+      "path": "sprites/modular/elf/furniture/furn_09.webp",
+      "width": 49,
+      "height": 39
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_10",
+      "path": "sprites/modular/elf/furniture/furn_10.webp",
+      "width": 40,
+      "height": 38
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_11",
+      "path": "sprites/modular/elf/furniture/furn_11.webp",
+      "width": 39,
+      "height": 38
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_12",
+      "path": "sprites/modular/elf/furniture/furn_12.webp",
+      "width": 66,
+      "height": 43
+    },
+    {
+      "style": "elf",
+      "category": "furniture",
+      "name": "furn_13",
+      "path": "sprites/modular/elf/furniture/furn_13.webp",
+      "width": 43,
+      "height": 37
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_00",
+      "path": "sprites/modular/elf/special/spec_00.webp",
+      "width": 84,
+      "height": 80
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_01",
+      "path": "sprites/modular/elf/special/spec_01.webp",
+      "width": 67,
+      "height": 77
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_02",
+      "path": "sprites/modular/elf/special/spec_02.webp",
+      "width": 35,
+      "height": 74
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_03",
+      "path": "sprites/modular/elf/special/spec_03.webp",
+      "width": 43,
+      "height": 81
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_04",
+      "path": "sprites/modular/elf/special/spec_04.webp",
+      "width": 43,
+      "height": 60
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_05",
+      "path": "sprites/modular/elf/special/spec_05.webp",
+      "width": 100,
+      "height": 124
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_06",
+      "path": "sprites/modular/elf/special/spec_06.webp",
+      "width": 61,
+      "height": 37
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_07",
+      "path": "sprites/modular/elf/special/spec_07.webp",
+      "width": 51,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_08",
+      "path": "sprites/modular/elf/special/spec_08.webp",
+      "width": 32,
+      "height": 46
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_09",
+      "path": "sprites/modular/elf/special/spec_09.webp",
+      "width": 64,
+      "height": 42
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_10",
+      "path": "sprites/modular/elf/special/spec_10.webp",
+      "width": 54,
+      "height": 63
+    },
+    {
+      "style": "elf",
+      "category": "special",
+      "name": "spec_11",
+      "path": "sprites/modular/elf/special/spec_11.webp",
+      "width": 40,
+      "height": 61
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_00",
+      "path": "sprites/modular/elf/nature/nat_00.webp",
+      "width": 44,
+      "height": 41
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_01",
+      "path": "sprites/modular/elf/nature/nat_01.webp",
+      "width": 54,
+      "height": 58
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_02",
+      "path": "sprites/modular/elf/nature/nat_02.webp",
+      "width": 104,
+      "height": 73
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_03",
+      "path": "sprites/modular/elf/nature/nat_03.webp",
+      "width": 84,
+      "height": 70
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_04",
+      "path": "sprites/modular/elf/nature/nat_04.webp",
+      "width": 39,
+      "height": 28
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_05",
+      "path": "sprites/modular/elf/nature/nat_05.webp",
+      "width": 58,
+      "height": 33
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_06",
+      "path": "sprites/modular/elf/nature/nat_06.webp",
+      "width": 54,
+      "height": 31
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_07",
+      "path": "sprites/modular/elf/nature/nat_07.webp",
+      "width": 58,
+      "height": 69
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_08",
+      "path": "sprites/modular/elf/nature/nat_08.webp",
+      "width": 78,
+      "height": 32
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_09",
+      "path": "sprites/modular/elf/nature/nat_09.webp",
+      "width": 102,
+      "height": 33
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_10",
+      "path": "sprites/modular/elf/nature/nat_10.webp",
+      "width": 49,
+      "height": 33
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_11",
+      "path": "sprites/modular/elf/nature/nat_11.webp",
+      "width": 75,
+      "height": 33
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_12",
+      "path": "sprites/modular/elf/nature/nat_12.webp",
+      "width": 74,
+      "height": 60
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_13",
+      "path": "sprites/modular/elf/nature/nat_13.webp",
+      "width": 71,
+      "height": 55
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_14",
+      "path": "sprites/modular/elf/nature/nat_14.webp",
+      "width": 93,
+      "height": 58
+    },
+    {
+      "style": "elf",
+      "category": "nature",
+      "name": "nat_15",
+      "path": "sprites/modular/elf/nature/nat_15.webp",
+      "width": 47,
+      "height": 49
+    },
+    {
+      "style": "elf",
+      "category": "reference_buildings",
+      "name": "guild",
+      "path": "sprites/modular/elf/reference_buildings/guild.webp",
+      "width": 472,
+      "height": 226
+    },
+    {
+      "style": "elf",
+      "category": "reference_buildings",
+      "name": "temple",
+      "path": "sprites/modular/elf/reference_buildings/temple.webp",
+      "width": 452,
+      "height": 260
+    },
+    {
+      "style": "elf",
+      "category": "reference_buildings",
+      "name": "brothel",
+      "path": "sprites/modular/elf/reference_buildings/brothel.webp",
+      "width": 461,
+      "height": 240
+    },
+    {
+      "style": "elf",
+      "category": "reference_buildings",
+      "name": "inn",
+      "path": "sprites/modular/elf/reference_buildings/inn.webp",
+      "width": 474,
+      "height": 232
+    },
+    {
+      "style": "elf",
+      "category": "reference_buildings",
+      "name": "stable",
+      "path": "sprites/modular/elf/reference_buildings/stable.webp",
+      "width": 462,
+      "height": 220
+    },
+    {
+      "style": "elf",
+      "category": "reference_buildings",
+      "name": "shop",
+      "path": "sprites/modular/elf/reference_buildings/shop.webp",
+      "width": 470,
+      "height": 232
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_00",
+      "path": "sprites/modular/desert/roofs/roof_00.webp",
+      "width": 52,
+      "height": 47
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_01",
+      "path": "sprites/modular/desert/roofs/roof_01.webp",
+      "width": 52,
+      "height": 48
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_02",
+      "path": "sprites/modular/desert/roofs/roof_02.webp",
+      "width": 52,
+      "height": 47
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_03",
+      "path": "sprites/modular/desert/roofs/roof_03.webp",
+      "width": 52,
+      "height": 44
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_04",
+      "path": "sprites/modular/desert/roofs/roof_04.webp",
+      "width": 52,
+      "height": 43
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_05",
+      "path": "sprites/modular/desert/roofs/roof_05.webp",
+      "width": 50,
+      "height": 43
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_06",
+      "path": "sprites/modular/desert/roofs/roof_06.webp",
+      "width": 60,
+      "height": 46
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_07",
+      "path": "sprites/modular/desert/roofs/roof_07.webp",
+      "width": 52,
+      "height": 47
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_08",
+      "path": "sprites/modular/desert/roofs/roof_08.webp",
+      "width": 52,
+      "height": 47
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_09",
+      "path": "sprites/modular/desert/roofs/roof_09.webp",
+      "width": 52,
+      "height": 46
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_10",
+      "path": "sprites/modular/desert/roofs/roof_10.webp",
+      "width": 52,
+      "height": 45
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_11",
+      "path": "sprites/modular/desert/roofs/roof_11.webp",
+      "width": 52,
+      "height": 45
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_12",
+      "path": "sprites/modular/desert/roofs/roof_12.webp",
+      "width": 50,
+      "height": 44
+    },
+    {
+      "style": "desert",
+      "category": "roofs",
+      "name": "roof_13",
+      "path": "sprites/modular/desert/roofs/roof_13.webp",
+      "width": 60,
+      "height": 47
+    },
+    {
+      "style": "desert",
+      "category": "walls",
+      "name": "wall_00",
+      "path": "sprites/modular/desert/walls/wall_00.webp",
+      "width": 425,
+      "height": 82
+    },
+    {
+      "style": "desert",
+      "category": "roads",
+      "name": "road_00",
+      "path": "sprites/modular/desert/roads/road_00.webp",
+      "width": 422,
+      "height": 66
+    },
+    {
+      "style": "desert",
+      "category": "fences",
+      "name": "fence_00",
+      "path": "sprites/modular/desert/fences/fence_00.webp",
+      "width": 425,
+      "height": 57
+    },
+    {
+      "style": "desert",
+      "category": "fences",
+      "name": "fence_01",
+      "path": "sprites/modular/desert/fences/fence_01.webp",
+      "width": 71,
+      "height": 37
+    },
+    {
+      "style": "desert",
+      "category": "fences",
+      "name": "fence_02",
+      "path": "sprites/modular/desert/fences/fence_02.webp",
+      "width": 77,
+      "height": 38
+    },
+    {
+      "style": "desert",
+      "category": "fences",
+      "name": "fence_03",
+      "path": "sprites/modular/desert/fences/fence_03.webp",
+      "width": 76,
+      "height": 39
+    },
+    {
+      "style": "desert",
+      "category": "fences",
+      "name": "fence_04",
+      "path": "sprites/modular/desert/fences/fence_04.webp",
+      "width": 99,
+      "height": 37
+    },
+    {
+      "style": "desert",
+      "category": "fences",
+      "name": "fence_05",
+      "path": "sprites/modular/desert/fences/fence_05.webp",
+      "width": 40,
+      "height": 38
+    },
+    {
+      "style": "desert",
+      "category": "doors",
+      "name": "door_00",
+      "path": "sprites/modular/desert/doors/door_00.webp",
+      "width": 56,
+      "height": 80
+    },
+    {
+      "style": "desert",
+      "category": "doors",
+      "name": "door_01",
+      "path": "sprites/modular/desert/doors/door_01.webp",
+      "width": 65,
+      "height": 80
+    },
+    {
+      "style": "desert",
+      "category": "doors",
+      "name": "door_02",
+      "path": "sprites/modular/desert/doors/door_02.webp",
+      "width": 65,
+      "height": 84
+    },
+    {
+      "style": "desert",
+      "category": "doors",
+      "name": "door_03",
+      "path": "sprites/modular/desert/doors/door_03.webp",
+      "width": 65,
+      "height": 84
+    },
+    {
+      "style": "desert",
+      "category": "windows",
+      "name": "win_00",
+      "path": "sprites/modular/desert/windows/win_00.webp",
+      "width": 48,
+      "height": 83
+    },
+    {
+      "style": "desert",
+      "category": "windows",
+      "name": "win_01",
+      "path": "sprites/modular/desert/windows/win_01.webp",
+      "width": 51,
+      "height": 81
+    },
+    {
+      "style": "desert",
+      "category": "windows",
+      "name": "win_02",
+      "path": "sprites/modular/desert/windows/win_02.webp",
+      "width": 50,
+      "height": 83
+    },
+    {
+      "style": "desert",
+      "category": "windows",
+      "name": "win_03",
+      "path": "sprites/modular/desert/windows/win_03.webp",
+      "width": 74,
+      "height": 83
+    },
+    {
+      "style": "desert",
+      "category": "signs_props",
+      "name": "banner_00",
+      "path": "sprites/modular/desert/signs_props/banner_00.webp",
+      "width": 230,
+      "height": 93
+    },
+    {
+      "style": "desert",
+      "category": "signs_props",
+      "name": "banner_01",
+      "path": "sprites/modular/desert/signs_props/banner_01.webp",
+      "width": 61,
+      "height": 62
+    },
+    {
+      "style": "desert",
+      "category": "signs_props",
+      "name": "banner_02",
+      "path": "sprites/modular/desert/signs_props/banner_02.webp",
+      "width": 52,
+      "height": 89
+    },
+    {
+      "style": "desert",
+      "category": "signs_props",
+      "name": "banner_03",
+      "path": "sprites/modular/desert/signs_props/banner_03.webp",
+      "width": 40,
+      "height": 44
+    },
+    {
+      "style": "desert",
+      "category": "signs_props",
+      "name": "banner_04",
+      "path": "sprites/modular/desert/signs_props/banner_04.webp",
+      "width": 33,
+      "height": 47
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_00",
+      "path": "sprites/modular/desert/furniture/furn_00.webp",
+      "width": 75,
+      "height": 49
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_01",
+      "path": "sprites/modular/desert/furniture/furn_01.webp",
+      "width": 310,
+      "height": 209
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_02",
+      "path": "sprites/modular/desert/furniture/furn_02.webp",
+      "width": 77,
+      "height": 55
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_03",
+      "path": "sprites/modular/desert/furniture/furn_03.webp",
+      "width": 58,
+      "height": 85
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_04",
+      "path": "sprites/modular/desert/furniture/furn_04.webp",
+      "width": 59,
+      "height": 96
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_05",
+      "path": "sprites/modular/desert/furniture/furn_05.webp",
+      "width": 85,
+      "height": 65
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_06",
+      "path": "sprites/modular/desert/furniture/furn_06.webp",
+      "width": 74,
+      "height": 72
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_07",
+      "path": "sprites/modular/desert/furniture/furn_07.webp",
+      "width": 32,
+      "height": 40
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_08",
+      "path": "sprites/modular/desert/furniture/furn_08.webp",
+      "width": 78,
+      "height": 52
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_09",
+      "path": "sprites/modular/desert/furniture/furn_09.webp",
+      "width": 51,
+      "height": 36
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_10",
+      "path": "sprites/modular/desert/furniture/furn_10.webp",
+      "width": 38,
+      "height": 36
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_11",
+      "path": "sprites/modular/desert/furniture/furn_11.webp",
+      "width": 38,
+      "height": 36
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_12",
+      "path": "sprites/modular/desert/furniture/furn_12.webp",
+      "width": 65,
+      "height": 39
+    },
+    {
+      "style": "desert",
+      "category": "furniture",
+      "name": "furn_13",
+      "path": "sprites/modular/desert/furniture/furn_13.webp",
+      "width": 44,
+      "height": 32
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_00",
+      "path": "sprites/modular/desert/special/spec_00.webp",
+      "width": 78,
+      "height": 112
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_01",
+      "path": "sprites/modular/desert/special/spec_01.webp",
+      "width": 44,
+      "height": 70
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_02",
+      "path": "sprites/modular/desert/special/spec_02.webp",
+      "width": 37,
+      "height": 70
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_03",
+      "path": "sprites/modular/desert/special/spec_03.webp",
+      "width": 46,
+      "height": 90
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_04",
+      "path": "sprites/modular/desert/special/spec_04.webp",
+      "width": 59,
+      "height": 74
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_05",
+      "path": "sprites/modular/desert/special/spec_05.webp",
+      "width": 42,
+      "height": 51
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_06",
+      "path": "sprites/modular/desert/special/spec_06.webp",
+      "width": 54,
+      "height": 44
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_07",
+      "path": "sprites/modular/desert/special/spec_07.webp",
+      "width": 44,
+      "height": 93
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_08",
+      "path": "sprites/modular/desert/special/spec_08.webp",
+      "width": 67,
+      "height": 56
+    },
+    {
+      "style": "desert",
+      "category": "special",
+      "name": "spec_09",
+      "path": "sprites/modular/desert/special/spec_09.webp",
+      "width": 48,
+      "height": 55
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_00",
+      "path": "sprites/modular/desert/nature/nat_00.webp",
+      "width": 167,
+      "height": 81
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_01",
+      "path": "sprites/modular/desert/nature/nat_01.webp",
+      "width": 71,
+      "height": 50
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_02",
+      "path": "sprites/modular/desert/nature/nat_02.webp",
+      "width": 70,
+      "height": 72
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_03",
+      "path": "sprites/modular/desert/nature/nat_03.webp",
+      "width": 76,
+      "height": 71
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_04",
+      "path": "sprites/modular/desert/nature/nat_04.webp",
+      "width": 56,
+      "height": 47
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_05",
+      "path": "sprites/modular/desert/nature/nat_05.webp",
+      "width": 42,
+      "height": 39
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_06",
+      "path": "sprites/modular/desert/nature/nat_06.webp",
+      "width": 66,
+      "height": 52
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_07",
+      "path": "sprites/modular/desert/nature/nat_07.webp",
+      "width": 49,
+      "height": 39
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_08",
+      "path": "sprites/modular/desert/nature/nat_08.webp",
+      "width": 56,
+      "height": 46
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_09",
+      "path": "sprites/modular/desert/nature/nat_09.webp",
+      "width": 158,
+      "height": 62
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_10",
+      "path": "sprites/modular/desert/nature/nat_10.webp",
+      "width": 81,
+      "height": 63
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_11",
+      "path": "sprites/modular/desert/nature/nat_11.webp",
+      "width": 65,
+      "height": 59
+    },
+    {
+      "style": "desert",
+      "category": "nature",
+      "name": "nat_12",
+      "path": "sprites/modular/desert/nature/nat_12.webp",
+      "width": 330,
+      "height": 27
+    },
+    {
+      "style": "desert",
+      "category": "reference_buildings",
+      "name": "guild",
+      "path": "sprites/modular/desert/reference_buildings/guild.webp",
+      "width": 474,
+      "height": 204
+    },
+    {
+      "style": "desert",
+      "category": "reference_buildings",
+      "name": "temple",
+      "path": "sprites/modular/desert/reference_buildings/temple.webp",
+      "width": 460,
+      "height": 220
+    },
+    {
+      "style": "desert",
+      "category": "reference_buildings",
+      "name": "brothel",
+      "path": "sprites/modular/desert/reference_buildings/brothel.webp",
+      "width": 470,
+      "height": 204
+    },
+    {
+      "style": "desert",
+      "category": "reference_buildings",
+      "name": "inn",
+      "path": "sprites/modular/desert/reference_buildings/inn.webp",
+      "width": 469,
+      "height": 228
+    },
+    {
+      "style": "desert",
+      "category": "reference_buildings",
+      "name": "stable",
+      "path": "sprites/modular/desert/reference_buildings/stable.webp",
+      "width": 450,
+      "height": 224
+    },
+    {
+      "style": "desert",
+      "category": "reference_buildings",
+      "name": "shop",
+      "path": "sprites/modular/desert/reference_buildings/shop.webp",
+      "width": 470,
+      "height": 232
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "tailor",
+      "path": "sprites/modular/medieval/reference_buildings/tailor.webp",
+      "width": 819,
+      "height": 758
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "informant",
+      "path": "sprites/modular/medieval/reference_buildings/informant.webp",
+      "width": 731,
+      "height": 745
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "water_river",
+      "path": "sprites/modular/medieval/roads/water_river.webp",
+      "width": 390,
+      "height": 399
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "bridge_ns",
+      "path": "sprites/modular/medieval/roads/bridge_ns.webp",
+      "width": 392,
+      "height": 451
+    },
+    {
+      "style": "medieval",
+      "category": "roads",
+      "name": "bridge_ew",
+      "path": "sprites/modular/medieval/roads/bridge_ew.webp",
+      "width": 479,
+      "height": 380
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "fountain_stone",
+      "path": "sprites/modular/medieval/special/fountain_stone.webp",
+      "width": 496,
+      "height": 524
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "magic",
+      "path": "sprites/modular/medieval/reference_buildings/magic.webp",
+      "w": 542,
+      "h": 635
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "jeweler",
+      "path": "sprites/modular/medieval/reference_buildings/jeweler.webp",
+      "w": 529,
+      "h": 504
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "carver",
+      "path": "sprites/modular/medieval/reference_buildings/carver.webp",
+      "w": 547,
+      "h": 566
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "tattoo",
+      "path": "sprites/modular/medieval/reference_buildings/tattoo.webp",
+      "w": 481,
+      "h": 626
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "grand_cathedral",
+      "path": "sprites/modular/medieval/reference_buildings/grand_cathedral.webp",
+      "w": 465,
+      "h": 730
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "noble_villa",
+      "path": "sprites/modular/medieval/reference_buildings/noble_villa.webp",
+      "w": 505,
+      "h": 513
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "bathhouse",
+      "path": "sprites/modular/medieval/reference_buildings/bathhouse.webp",
+      "w": 364,
+      "h": 463
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "rampart_wall",
+      "path": "sprites/modular/medieval/special/rampart_wall.webp",
+      "w": 284,
+      "h": 304
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "rampart_tower",
+      "path": "sprites/modular/medieval/special/rampart_tower.webp",
+      "w": 157,
+      "h": 445
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "city_gate",
+      "path": "sprites/modular/medieval/special/city_gate.webp",
+      "w": 376,
+      "h": 445
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "butcher",
+      "path": "sprites/modular/medieval/reference_buildings/butcher.webp",
+      "w": 617,
+      "h": 646
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "cobbler",
+      "path": "sprites/modular/medieval/reference_buildings/cobbler.webp",
+      "w": 569,
+      "h": 652
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "windoath_tower",
+      "path": "sprites/modular/medieval/reference_buildings/windoath_tower.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "golden_dice",
+      "path": "sprites/modular/medieval/reference_buildings/golden_dice.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "winery_exchange",
+      "path": "sprites/modular/medieval/reference_buildings/winery_exchange.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "riverside_atelier",
+      "path": "sprites/modular/medieval/reference_buildings/riverside_atelier.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "ship_galleon",
+      "path": "sprites/modular/medieval/special/ship_galleon.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "ship_brigantine",
+      "path": "sprites/modular/medieval/special/ship_brigantine.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "ship_caravel",
+      "path": "sprites/modular/medieval/special/ship_caravel.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "ship_sloop",
+      "path": "sprites/modular/medieval/special/ship_sloop.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "tidehaven_lighthouse",
+      "path": "sprites/modular/medieval/reference_buildings/tidehaven_lighthouse.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "seven_tides_hall",
+      "path": "sprites/modular/medieval/reference_buildings/seven_tides_hall.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "pearl_bathhouse",
+      "path": "sprites/modular/medieval/reference_buildings/pearl_bathhouse.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "ferry_lighthouse_cottage",
+      "path": "sprites/modular/medieval/reference_buildings/ferry_lighthouse_cottage.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "coral_sea_shrine",
+      "path": "sprites/modular/medieval/reference_buildings/coral_sea_shrine.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "fisherman_net_boat",
+      "path": "sprites/modular/medieval/special/fisherman_net_boat.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "coral_pearl_stall",
+      "path": "sprites/modular/medieval/special/coral_pearl_stall.webp"
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "rhine_knight_academy",
+      "path": "sprites/modular/medieval/reference_buildings/rhine_knight_academy.webp",
+      "width": 394,
+      "height": 401
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "rhine_imperial_armory",
+      "path": "sprites/modular/medieval/reference_buildings/rhine_imperial_armory.webp",
+      "width": 410,
+      "height": 411
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "rhine_citadel_palace",
+      "path": "sprites/modular/medieval/reference_buildings/rhine_citadel_palace.webp",
+      "width": 388,
+      "height": 470
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "rhine_mage_academy",
+      "path": "sprites/modular/medieval/reference_buildings/rhine_mage_academy.webp",
+      "width": 390,
+      "height": 463
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "rhine_fortress_gate",
+      "path": "sprites/modular/medieval/special/rhine_fortress_gate.webp",
+      "width": 360,
+      "height": 306
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "rhine_bastion_tower",
+      "path": "sprites/modular/medieval/special/rhine_bastion_tower.webp",
+      "width": 260,
+      "height": 422
+    },
+    {
+      "style": "medieval",
+      "category": "special",
+      "name": "rhine_parade_dais",
+      "path": "sprites/modular/medieval/special/rhine_parade_dais.webp",
+      "width": 320,
+      "height": 334
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "rhine_barracks",
+      "path": "sprites/modular/medieval/reference_buildings/rhine_barracks.webp",
+      "width": 360,
+      "height": 262
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "landmark_idol_stage",
+      "path": "sprites/modular/medieval/reference_buildings/landmark_idol_stage.webp",
+      "width": 400,
+      "height": 400
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "landmark_healers_academy",
+      "path": "sprites/modular/medieval/reference_buildings/landmark_healers_academy.webp",
+      "width": 400,
+      "height": 401
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "landmark_maid_cafe",
+      "path": "sprites/modular/medieval/reference_buildings/landmark_maid_cafe.webp",
+      "width": 340,
+      "height": 414
+    },
+    {
+      "style": "medieval",
+      "category": "reference_buildings",
+      "name": "landmark_odd_tower",
+      "path": "sprites/modular/medieval/reference_buildings/landmark_odd_tower.webp",
+      "width": 270,
+      "height": 501
+    }
+  ]
+}

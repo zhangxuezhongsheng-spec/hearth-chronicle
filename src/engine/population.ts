@@ -1,0 +1,1837 @@
+// NPC 名單與每日位置（見 docs/NPC_SYSTEM.md）。
+//
+// - 每個聚落第一次進入時建立一份名單：冒險者與普通人約各半（data/rules/npc_population.json）。
+//   名單用「存檔種子＋地點」的固定亂數生成，不影響遊戲的亂數。
+// - NPC 有標籤與活躍地點（地點＋地區＋權重）。每天在哪裡由「NPC id＋日期」的固定亂數決定，
+//   不需要另外存檔，重新整理也不會變。
+// - 店主、公會職員等職員沒有活躍地點，固定待在自己的設施；舊資料（沒有活躍地點）沿用同樣的規則。
+
+import { contentRevision, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, specialMaps, tagsExclusive, type Haunt, type Location, type NpcKind } from './data'
+import {
+  areaKeyName, currentArea, DUNGEON_LAYERS, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
+} from './grid'
+import { effectiveNpcRecord, flagsSignature, generateNpc, hashString, inLeadEvent, npcKind, npcRecord, npcRecordFast, npcSpot, occupationFor, pickNpcClass, weightedPick } from './npcs'
+import { buildNpcHaunts, createNpcGenBatch, generateWorldNpc, pickNpcTags, type NpcGenBatch } from './npcGenerator'
+import { lineageJobs } from './traits'
+import { Rng } from './rng'
+import { condMet } from './storyFlags'
+import { isNight } from './light'
+import { allyPlacement, allyPlacements, type AllyPlacements } from './story'
+import { followsLeader, inActiveSquad, squadIds } from './squads'
+import { classifyScheduleArchetype, npcScheduleBoundariesBetween, resolveNpcSchedule, type ScheduleVenue } from './npcSchedule'
+import type { GameState, NpcRecord, Roster } from './types'
+import { isWorldBossDefeated, WORLD_BOSSES, worldBossByMap, type WorldBossDef } from './worldBoss'
+import type { GameTime } from './types'
+import { addHours } from './state'
+import { isPointWalkable } from './freeMove'
+import { advanceNpcMovement, createNpcMovement, createNpcMovementContext, setNpcMovementTarget, type NpcMovementContext, type NpcMovementState } from './npcMovement'
+import { advanceNpcJourney, npcJourneyPosition, planNpcJourney, startNpcJourney, type NpcJourney } from './npcJourney'
+import type { NpcTransitEdge, NpcTransitPosition } from './npcTransit'
+import { campPeopleHere, isCampAreaKey } from './campMaps'
+import { formatTracePlace, recordNpcActivity, recordNpcVisitedPlace } from './npcTrace'
+
+function validNpcMovement(value: NpcMovementState | undefined): value is NpcMovementState {
+  return !!value && !!value.position && !!value.target
+    && typeof value.position.area === 'string' && typeof value.target.area === 'string'
+    && Number.isFinite(value.position.x) && Number.isFinite(value.position.y)
+    && Number.isFinite(value.target.x) && Number.isFinite(value.target.y)
+    && Number.isFinite(value.updatedAt)
+    && ['moving', 'arrived', 'blocked'].includes(value.status)
+}
+
+function validNpcJourney(value: NpcJourney | undefined): value is NpcJourney {
+  return !!value
+    && typeof value.npcId === 'string' && value.npcId.length > 0
+    && typeof value.origin === 'string' && value.origin.length > 0
+    && typeof value.destination === 'string' && value.destination.length > 0
+    && typeof value.destinationGate === 'string' && value.destinationGate.length > 0
+    && Array.isArray(value.legs) && value.legs.length > 0
+    && Number.isInteger(value.legIndex) && value.legIndex >= 0 && value.legIndex <= value.legs.length
+    && Number.isFinite(value.remainingDays) && value.remainingDays >= 0
+    && Number.isFinite(value.lastDay)
+    && ((value.status === 'travelling' && value.legIndex < value.legs.length) || value.status === 'waiting_at_gate')
+}
+
+const sameTransitPos = (a: NpcTransitPosition, b: NpcTransitPosition) =>
+  a.area === b.area && Math.hypot(a.x - b.x, a.y - b.y) < 1e-7
+
+function absoluteGameMinute(time: GameTime): number {
+  return time.day * 1440 + (time.hour ?? 9) * 60 + (time.minute ?? 0)
+}
+
+function absoluteGameDayFromMinute(absMinute: number): number {
+  return (absMinute - 1440) / 1440
+}
+
+/** 查詢聚落真實存在的城門格心座標；缺圖、缺城門或不可走時回傳 null，絕不臆造座標。 */
+export function settlementGatePosition(state: GameState, locId: string): NpcTransitPosition | null {
+  const loc = geography.locations.find((l) => l.id === locId && l.type !== 'dungeon')
+  if (!loc) return null
+  const gateBlock = settlementBlocks(loc).find((b) => b.kinds.has('gate'))
+  if (!gateBlock) return null
+  let area: Area
+  try { area = getArea(state, gateBlock.key) } catch { return null }
+  const gate = findKind(area, 'gate')
+  if (!gate) return null
+  const pos: NpcTransitPosition = { area: area.key, x: gate.x + 0.5, y: gate.y + 0.5 }
+  return isPointWalkable(area, pos.x, pos.y) ? pos : null
+}
+
+function transferRosterMembership(state: GameState, npcId: string, fromLoc: string, toLoc: string): void {
+  const rosters = state.rosters
+  if (!rosters) return
+  const src = rosters[fromLoc]
+  if (src) {
+    const idx = src.members.indexOf(npcId)
+    if (idx >= 0) src.members.splice(idx, 1)
+  }
+  const dst = rosters[toLoc]
+  if (dst && !dst.members.includes(npcId)) dst.members.push(npcId)
+}
+
+// ---- 生成（統一委託給隨機人物生成引擎 npcGenerator.ts） ----
+
+export const pickTags = pickNpcTags
+export const buildHaunts = buildNpcHaunts
+
+/** 沿道路相連的地點（一步） */
+function neighbors(locId: string): string[] {
+  return geography.routes.flatMap((r) => (r.a === locId ? [r.b] : r.b === locId ? [r.a] : []))
+}
+
+function isSettlement(locId: string): boolean {
+  return locationById(locId).type !== 'dungeon'
+}
+
+/** 生成一位名單上的居民 */
+export function generateResident(state: GameState, rng: Rng, loc: Location, kind: NpcKind, prefix?: string, batch?: NpcGenBatch): NpcRecord {
+  return generateWorldNpc(state, rng, {
+    location: loc,
+    kind,
+    ...(prefix ? { prefix } : {}),
+    ...(batch ? { batch } : {}),
+    joinRoster: false,
+  })
+}
+
+/** 地點的名單人數：地點類型的人數，個別地點可以另外指定（npc_population.json 的 roster_by_location） */
+export function rosterSize(loc: Location): { adventurer: number; commoner: number } | undefined {
+  return population.roster_by_location?.[loc.id] ?? population.roster[loc.type]
+}
+
+/** 不佔名單名額的固定 NPC：不受雇用的（統治者、機構首長……）與成人向角色 */
+export function outsideQuota(id: string): boolean {
+  return isUnhireable(id) || !!namedNpcById(id)?.adult
+}
+
+function takesSlot(rec: NpcRecord, kind: NpcKind): boolean {
+  return npcKind(rec) === kind && !outsideQuota(rec.id)
+}
+
+/** 新局一次建立所有有名單的地點（O(N) 共用命名與編號池）；不應在讀取舊存檔時呼叫。 */
+export function initializeWorldPopulation(state: GameState): void {
+  const batch = createNpcGenBatch(state)
+  for (const loc of geography.locations) createRoster(state, loc.id, batch)
+}
+
+/** 只使用既有居民修復舊檔缺失的名單，不生成或覆蓋人物。 */
+export function ensureRoster(state: GameState, locId: string): Roster | undefined {
+  const loc = locationById(locId)
+  if (!rosterSize(loc)) return undefined
+  const rosters = (state.rosters ??= {})
+  if (rosters[locId]) return rosters[locId]
+  const assigned = new Set(Object.values(rosters).flatMap((r) => r.members))
+  const members = allNpcs(state).filter((r) => r.location === locId && !assigned.has(r.id)).map((r) => r.id)
+  return (rosters[locId] = { members, day: state.time.day })
+}
+
+function createRoster(state: GameState, locId: string, batch?: NpcGenBatch): Roster | undefined {
+  const loc = locationById(locId)
+  const size = rosterSize(loc)
+  if (!size) return undefined
+  const rosters = (state.rosters ??= {})
+  if (rosters[locId]) return rosters[locId]
+  ensureMadam(state, loc, batch)
+  // 具名 NPC：所屬地點是這裡的算進冒險者或普通人的名額（不受雇用的統治者、機構首長不佔名額）
+  const named = namedNpcs.filter((n) => n.location === locId)
+  const rng = new Rng(hashString(`${state.seed}:roster:${locId}`))
+  const members = named.map((n) => n.id)
+  const namedCount = (k: NpcKind) => named.filter((n) => takesSlot(n as NpcRecord, k)).length
+  const generatedAdvs: NpcRecord[] = []
+  for (let i = namedCount('adventurer'); i < size.adventurer; i++) {
+    const adv = generateResident(state, rng, loc, 'adventurer', undefined, batch)
+    members.push(adv.id)
+    generatedAdvs.push(adv)
+  }
+  // 開局即把約 45% 的一般冒險者編成持久 2–4 人小隊（共享 haunts 與日程，同進同出、結伴在野外圍攻精英怪；不額外生人）
+  const squadTarget = Math.floor(generatedAdvs.length * 0.45)
+  let sqIdx = 0
+  let cursor = 0
+  while (cursor + 1 < squadTarget) {
+    const remain = squadTarget - cursor
+    const groupSize = remain <= 4 ? remain : rng.int(2, Math.min(4, remain))
+    const squadId = `sq_${locId}_${++sqIdx}`
+    const leader = generatedAdvs[cursor]!
+    for (let k = 0; k < groupSize; k++) {
+      const mate = generatedAdvs[cursor + k]!
+      mate.group = squadId
+      if (k > 0 && leader.haunts?.length) mate.haunts = leader.haunts.map((h) => ({ ...h }))
+    }
+    cursor += groupSize
+  }
+  for (let i = namedCount('commoner'); i < size.commoner; i++) members.push(generateResident(state, rng, loc, 'commoner', undefined, batch).id)
+  // 有娼館的城鎮：至少有幾位娼妓
+  if (zonesOf(loc).includes('brothel')) {
+    const have = members.filter((id) => npcRecord(state, id)?.tags?.includes('prostitute')).length
+    for (let i = have; i < population.brothel_workers; i++) members.push(generateWorker(state, rng, loc, batch).id)
+  }
+  rosters[locId] = { members, day: state.time.day }
+  return rosters[locId]
+}
+
+/** 娼妓：普通人，主要待在娼館 */
+function generateWorker(state: GameState, rng: Rng, loc: Location, batch?: NpcGenBatch): NpcRecord {
+  return generateWorldNpc(state, rng, {
+    location: loc,
+    kind: 'commoner',
+    brothelWorker: true,
+    prefix: 'cmn',
+    ...(batch ? { batch } : {}),
+    joinRoster: false,
+  })
+}
+
+/** 娼館的老鴇：店主（商人）兼娼妓，固定待在娼館 */
+export function madamId(locId: string): string {
+  return `keeper_${locId}_brothel`
+}
+
+function ensureMadam(state: GameState, loc: Location, batch?: NpcGenBatch) {
+  if (!zonesOf(loc).includes('brothel') || npcRecord(state, madamId(loc.id))) return
+  const rng = new Rng(hashString(`${state.seed}:madam:${loc.id}`))
+  generateNpc(state, rng, {
+    id: madamId(loc.id), kind: 'commoner', tags: ['prostitute', 'merchant'], occupation: '老鴇', level: rng.int(2, 5),
+    location: loc.id, spot: 'brothel', ...(loc.faction ? { faction: loc.faction } : {}),
+  }, 'gen', batch)
+}
+
+// ---- 每天在哪裡 ----
+
+/** 劇情旗標不符合時不出現（固定 NPC 的 requires） */
+export function visibleNpc(state: GameState, rec: Pick<NpcRecord, 'id' | 'requires'>): boolean {
+  return condMet(state, rec.requires)
+}
+
+/** NPC 今天在哪裡（依活躍地點的權重，用 NPC id 或小隊 id＋日期的固定亂數）；沒有活躍地點時為 undefined */
+export function whereToday(rec: Pick<NpcRecord, 'id' | 'haunts' | 'group'>, day: number): Haunt | undefined {
+  const haunts = rec.haunts ?? []
+  if (!haunts.length) return undefined
+  const rng = new Rng(hashString(`${rec.group ?? rec.id}@${day}`))
+  const i = Number(weightedPick(rng, Object.fromEntries(haunts.map((h, idx) => [String(idx), h.weight]))))
+  return haunts[i]
+}
+
+/** 所有登錄過的 NPC（遊戲中的紀錄優先，加上還沒登場的具名 NPC） */
+export function allNpcs(state: GameState): NpcRecord[] {
+  const seen = new Set<string>()
+  const out: NpcRecord[] = []
+  for (const rec of [...Object.values(state.npcs ?? {}), ...namedNpcs.map((n) => npcRecord(state, n.id)!)]) {
+    if (seen.has(rec.id)) continue
+    seen.add(rec.id)
+    out.push(rec)
+  }
+  return out
+}
+
+/** 地下城的活躍地點：今天在第幾層（周邊到深層；底層是 A 級的地方，不會遇到一般冒險者） */
+function layerOf(rec: Pick<NpcRecord, 'id'>, day: number): number {
+  return hashString(`${rec.id}@${day}:layer`) % Math.min(4, DUNGEON_LAYERS.length)
+}
+
+function pickBlock(rec: Pick<NpcRecord, 'id' | 'kind' | 'tags'>, day: number, blocks: { key: string; indoor?: boolean; kinds: Set<CellKind> }[]): string | undefined {
+  if (!blocks.length) return undefined
+  // 有室內區塊的城市：大型主城街區、酒館一樓與公會大廳有高人氣，其餘室內點綴訪客
+  if (blocks.some((b) => b.indoor)) {
+    const isAdv = rec.kind === 'adventurer'
+    const rng = new Rng(hashString(`${rec.id}@${day}:block`))
+    const weights: Record<string, number> = {}
+    for (const b of blocks) {
+      let w = b.indoor ? 0.36 : (isAdv ? 8.5 : 12.5)
+      if (b.indoor && b.kinds.has('tavern')) w = isAdv ? 3.8 : 2.6
+      else if (b.indoor && b.kinds.has('bed')) w = isAdv ? 0.35 : 0.2
+      else if (b.indoor && b.kinds.has('guild')) w = isAdv ? 2.2 : 0.4
+      else if (b.indoor && (b.kinds.has('shop') || b.kinds.has('inn'))) w = isAdv ? 0.55 : 0.85
+      else if (b.indoor && b.kinds.has('temple')) w = (rec.tags?.includes('priest') || rec.tags?.includes('bishop')) ? 5.5 : 0.45
+      weights[b.key] = w
+    }
+    return weightedPick(rng, weights)
+  }
+  return blocks[hashString(`${rec.id}@${day}:block`) % blocks.length]!.key
+}
+
+const SHOP_VENUE_KINDS: readonly CellKind[] = ['shop', 'magic', 'jeweler', 'smithy', 'tailor', 'carver', 'adult_shop']
+
+/** 該 NPC 的 haunts 是否允許外出至近郊／地下城（刻意只配 zone:'town' 的城內角色如密探商人、偶像不亂跑去郊外打怪） */
+function allowsOutskirts(rec: Pick<NpcRecord, 'haunts'>): boolean {
+  const haunts = rec.haunts
+  if (!haunts?.length) return false
+  return haunts.some((h) => h.zone === 'outskirts' || h.zone === 'dungeon')
+}
+
+/** 夜間歸寢（sleep）時該城鎮對應的真實室內休息區塊（優先旅店室內，次選非娼館床鋪或酒館室內），讓 NPC 實際走進屋裡睡覺而非停在街頭或野外 */
+function sleepRestAreaKey(rec: Pick<NpcRecord, 'id'>, day: number, loc: Location): string | undefined {
+  const blocks = settlementBlocks(loc)
+  const inns = blocks.filter((b) => b.indoor && b.kinds.has('inn'))
+  if (inns.length) return inns[hashString(`${rec.id}@${day}:sleep_inn`) % inns.length]!.key
+  const beds = blocks.filter((b) => b.indoor && b.kinds.has('bed') && !b.kinds.has('brothel'))
+  if (beds.length) return beds[hashString(`${rec.id}@${day}:sleep_bed`) % beds.length]!.key
+  const taverns = blocks.filter((b) => b.indoor && b.kinds.has('tavern'))
+  if (taverns.length) return taverns[hashString(`${rec.id}@${day}:sleep_tavern`) % taverns.length]!.key
+  return undefined
+}
+
+/** 判斷已被 npcMovement 接管的 NPC 是否已真實走進室內休息區並處於當前夜間入睡時段（防止跨城多日後白天仍睡死舊城、或夜間點擊對話時當場秒睡蒸發） */
+function isSleepingInRestArea(
+  state: Pick<GameState, 'time'>,
+  movement: NpcMovementState,
+  rec: Pick<NpcRecord, 'id' | 'location' | 'kind' | 'class' | 'tags' | 'occupation' | 'group'>,
+): boolean {
+  if (movement.status !== 'arrived' || !movement.scheduleKey?.endsWith(':sleep')) return false
+  if (resolveNpcSchedule(rec, state.time).venue !== 'sleep') return false
+  const locId = areaLocationId(movement.position.area) ?? rec.location
+  const loc = geography.locations.find((l) => l.id === locId && l.type !== 'dungeon')
+  if (!loc) return false
+  const restBlock = settlementBlocks(loc).find((b) => b.key === movement.position.area)
+  if (!restBlock?.indoor) return false
+  return restBlock.kinds.has('inn') || (restBlock.kinds.has('bed') && !restBlock.kinds.has('brothel')) || restBlock.kinds.has('tavern')
+}
+
+/** 依 24 小時活人日程的目標場所，挑出最契合的城鎮區塊（兼顧室內設施與室外大街／市集／聖坪／王宮活力，避免所有人都悶在室內讓大街變空城） */
+function pickScheduledBlock(
+  rec: Pick<NpcRecord, 'id' | 'kind' | 'tags'>,
+  day: number,
+  loc: Location,
+  venue: ScheduleVenue,
+): string | undefined {
+  const blocks = settlementBlocks(loc)
+  if (!blocks.length) return undefined
+  const pickOne = (pool: typeof blocks, salt: string) =>
+    pool[hashString(`${rec.id}@${day}:${salt}`) % pool.length]?.key
+  const rollPct = (salt: string) => hashString(`${rec.id}@${day}:${salt}:io`) % 100
+  const outdoorTown = blocks.filter((b) => !b.indoor && b.zone === 'town')
+  const outdoorAll = blocks.filter((b) => !b.indoor)
+  const outdoorNoblePalace = blocks.filter((b) => !b.indoor && (b.zone === 'noble' || b.zone === 'palace'))
+
+  // 依照比例在「室內設施」與「對應室外主街／露天市集」之間分流，讓室內外都充滿煙火氣
+  const pickIndoorOrOutdoor = (
+    indoorPool: typeof blocks,
+    outdoorPrefer: typeof blocks,
+    indoorPct: number,
+    salt: string,
+  ): string | undefined => {
+    const outPool = outdoorPrefer.length ? outdoorPrefer : (outdoorTown.length ? outdoorTown : outdoorAll)
+    if (indoorPool.length && outPool.length) {
+      return rollPct(salt) < indoorPct ? pickOne(indoorPool, `${salt}_in`) : pickOne(outPool, `${salt}_out`)
+    }
+    if (indoorPool.length) return pickOne(indoorPool, `${salt}_in`)
+    if (outPool.length) return pickOne(outPool, `${salt}_out`)
+    return pickBlock(rec, day, blocks.filter((b) => b.zone === 'town'))
+  }
+
+  switch (venue) {
+    case 'guild': {
+      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('guild'))
+      const outPrefer = outdoorAll.filter((b) => b.kinds.has('guild') || b.key.endsWith('/gate') || b.key.endsWith('/docks') || b.key.endsWith('/ferry'))
+      return pickIndoorOrOutdoor(indoor, outPrefer, 50, 'guild')
+    }
+    case 'tavern': {
+      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('tavern'))
+      const outPrefer = outdoorAll.filter((b) => b.kinds.has('tavern') || b.zone === 'town')
+      return pickIndoorOrOutdoor(indoor, outPrefer, 55, 'tavern')
+    }
+    case 'inn': {
+      const indoor = blocks.filter((b) => b.indoor && (b.kinds.has('inn') || b.kinds.has('bed')))
+      const outPrefer = outdoorTown
+      return pickIndoorOrOutdoor(indoor, outPrefer, 50, 'inn')
+    }
+    case 'brothel': {
+      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('brothel'))
+      if (indoor.length) return pickOne(indoor, 'brothel')
+      const any = blocks.filter((b) => b.kinds.has('brothel'))
+      if (any.length) return pickOne(any, 'brothel')
+      // 城鎮沒有娼館時，優雅退回酒館或城內主街
+      const fallback = blocks.filter((b) => b.kinds.has('tavern') || (!b.indoor && b.zone === 'town'))
+      return pickOne(fallback.length ? fallback : blocks, 'brothel_fb')
+    }
+    case 'shop': {
+      const indoorShops = blocks.filter((b) => b.indoor && SHOP_VENUE_KINDS.some((k) => b.kinds.has(k)))
+      const outMarkets = outdoorAll.filter((b) => b.key.endsWith('/market') || b.key.endsWith('/docks') || b.key.endsWith('/ferry') || b.key.endsWith('/gate') || b.key.endsWith('/bank'))
+      // 露天魚市、珍珠沙灘攤與大集市皆為熱門採買點：65% 留在室外逛市集，35% 進店內挑選
+      return pickIndoorOrOutdoor(indoorShops, outMarkets.length ? outMarkets : outdoorTown, 35, 'shop')
+    }
+    case 'temple': {
+      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('temple'))
+      const outSacred = outdoorAll.filter((b) => b.key.endsWith('/sanctum') || b.key.endsWith('/palace') || b.key.endsWith('/town') || b.key.endsWith('/village'))
+      // 大聖堂聖坪、海靈祠廣場與神殿外庭同樣吸引大量香客與朝聖者
+      return pickIndoorOrOutdoor(indoor, outSacred.length ? outSacred : outdoorAll, 40, 'temple')
+    }
+    case 'noble': {
+      const nobleBlocks = outdoorNoblePalace.length ? outdoorNoblePalace : blocks.filter((b) => b.zone === 'noble' || b.zone === 'palace')
+      if (nobleBlocks.length) return pickOne(nobleBlocks, 'noble')
+      return pickOne(outdoorTown.length ? outdoorTown : blocks, 'noble_fb')
+    }
+    case 'street': {
+      // 讓王宮廣場、大聖堂聖坪與貴族大道也有巡衛、訪客、商旅與朝聖者自然漫步，徹底告別 0 人空區
+      if (outdoorNoblePalace.length && outdoorTown.length) {
+        return rollPct('street_zone') < 22
+          ? pickOne(outdoorNoblePalace, 'street_np')
+          : pickOne(outdoorTown, 'street')
+      }
+      if (outdoorAll.length) return pickOne(outdoorAll, 'street')
+      return pickBlock(rec, day, blocks.filter((b) => b.zone === 'town'))
+    }
+    default:
+      return pickBlock(rec, day, outdoorAll.length ? outdoorAll : blocks.filter((b) => b.zone === 'town'))
+  }
+}
+
+function countRecordKeys(obj: Record<string, unknown> | undefined): number {
+  if (!obj) return 0
+  let n = 0
+  for (const _ in obj) n++
+  return n
+}
+
+interface SlaveMasterCache {
+  day: number
+  npcsRef: GameState['npcs']
+  count: number
+  byLoc: Map<string, NpcRecord[]>
+}
+const slaveMasterCache = new WeakMap<GameState, SlaveMasterCache>()
+
+/**
+ * 奴隸（tags 含 'slave'）絕對無法獨立出現在地圖上：
+ * 確定性綁定同城一位存活、未入主角隊且此刻在場的貴族或皇族主人；若目前無在場的貴族／皇族則回傳 undefined。
+ */
+export function resolveSlaveMaster(
+  state: GameState,
+  slave: NpcRecord,
+  day = state.time.day,
+  allies?: AllyPlacements,
+): NpcRecord | undefined {
+  if (!slave.tags?.includes('slave')) return undefined
+  const todayLoc = whereToday(slave, day)?.location ?? slave.location
+  const npcs = state.npcs ?? {}
+  const count = countRecordKeys(npcs)
+  let entry = slaveMasterCache.get(state)
+  if (!entry || entry.day !== day || entry.npcsRef !== state.npcs || entry.count !== count) {
+    entry = { day, npcsRef: state.npcs, count, byLoc: new Map() }
+    slaveMasterCache.set(state, entry)
+  }
+  let nobles = entry.byLoc.get(todayLoc)
+  if (!nobles) {
+    nobles = localCandidatesFor(state, todayLoc)
+      .filter((r) =>
+        !r.tags?.includes('slave')
+        && (r.tags?.includes('noble') || r.tags?.includes('royal'))
+        && (r.location === todayLoc || whereToday(r, day)?.location === todayLoc),
+      )
+      .sort((a, b) => a.id.localeCompare(b.id))
+    entry.byLoc.set(todayLoc, nobles)
+  }
+  const inParty = new Set(state.party.map((m) => m.id))
+  const candidates = nobles.filter((r) => r.id !== slave.id && !r.dead && !inParty.has(r.id))
+  if (!candidates.length) return undefined
+
+  // 依奴隸 id＋日期做確定性起點輪詢，挑出一位此刻真正在場（非歸寢）的貴族／皇族主人
+  const start = hashString(`${slave.id}@${day}:master`) % candidates.length
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[(start + i) % candidates.length]!
+    const area = areaOf(state, cand, day, allies)
+    if (area) return cand
+  }
+  return undefined
+}
+
+/** NPC 此刻在哪個區域（區域 key）；若此刻歸寢休息或不在地圖上時為 undefined */
+export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, allies?: AllyPlacements): string | undefined {
+  if (rec.dead) return undefined
+  // 特殊任務在場的友方：站在任務點旁邊（不看自己的出現條件）；allies 是一次算好的整批（peopleHere）
+  const ally = allyPlacement(state, rec.id, allies)
+  if (ally) return ally.area
+  // 暫時停駐／寄放酒館／留守看家／同居者（如收編離隊後的蕾婭）：優先於原始劇情出場條件 requires，避免收編後被 requires 攔截蒸發
+  if (rec.at && day <= rec.at.until) return rec.at.area
+  if (!rec.staying && !rec.cohabit && !visibleNpc(state, rec)) return undefined
+  // 在線索事件裡登場、等主角去的人：不在城裡
+  if (inLeadEvent(state, rec.id)) return undefined
+  // 劇情階段覆寫的固定站位（如星屑三重奏夜間回專屬後台）優先於小隊跟隨，避免隊員被拽去擠在隊長格旁
+  const fixed = fixedCell(rec)
+  if (fixed && rec.stage !== undefined) return fixed.area
+  // 小隊的隊員：今天跟著隊長
+  const lead = followsLeader(state, rec, day)
+  if (lead) return areaOf(state, lead, day, allies)
+  // 固定 NPC：站在指定的格子
+  if (fixed) return fixed.area
+  // 跨城旅途中的固定 NPC 不出現在任何城內區塊
+  if (day === state.time.day && validNpcJourney(state.npcJourneys?.[rec.id])) return undefined
+  // 已接管的居民只以持久化的實際位置為準；日程與 Boss 流動不再重置位置。
+  // 若已真實走回室內旅店／休息點且當前確屬夜間歸寢時段，則回客房歇息（從大廳與街頭消失，天亮再出門）。
+  const movement = state.npcMovement?.[rec.id]
+  if (day === state.time.day && validNpcMovement(movement) && !rec.tags?.includes('slave')) {
+    return isSleepingInRestArea(state, movement, rec) ? undefined : movement.position.area
+  }
+  // 世界 Boss 專屬大圖跨地圖動態流動：按每 4 小時時段從城鎮真實冒險者中輪換進林攻略 Boss 或打小怪，時段結束自動回城或去其他地點，絕不固定焊死！
+  const wbDest = worldBossFlowAreaFor(state, rec.id, day)
+  if (wbDest) return wbDest
+
+  // 奴隸絕對規則（除非是固定駐點職員）：完全無法獨立出現，必定緊跟綁定的貴族或皇族
+  if (rec.tags?.includes('slave') && !isStaffNpc(rec)) {
+    const master = resolveSlaveMaster(state, rec, day, allies)
+    return master ? areaOf(state, master, day, allies) : undefined
+  }
+
+  const today = whereToday(rec, day)
+  if (today) {
+    const loc = locationById(today.location)
+    const schedule = resolveNpcSchedule(rec, { day, hour: state.time.hour ?? 9, minute: state.time.minute ?? 0 })
+
+    // 夜晚已進入房間歸寢休息：從室外／大廳消失
+    if (schedule.venue === 'sleep') return undefined
+
+    // 歸屬地下城時：只有冒險者外出時段才去地下城，其餘時間回相鄰城鎮照作息活動
+    if (loc.type === 'dungeon') {
+      if (schedule.venue === 'outskirts' || schedule.venue === 'dungeon') {
+        return layerKey(loc.id, layerOf(rec, day))
+      }
+      const homeSettlement = isSettlement(rec.location)
+        ? locationById(rec.location)
+        : locationById(neighbors(loc.id).find(isSettlement) ?? rec.location)
+      if (!isSettlement(homeSettlement.id)) return undefined
+      return pickScheduledBlock(rec, day, homeSettlement, schedule.venue)
+    }
+
+    // 郊外活動：貴族／皇族／娼妓／商人／孩童在日程引擎裡已排除 outskirts；只設 zone:'town' 的城內角色亦留在城內
+    if (schedule.venue === 'outskirts') {
+      if (allowsOutskirts(rec)) return outskirtsKey(loc.id)
+      const fallbackVenue: ScheduleVenue = rec.tags?.includes('merchant') ? 'shop' : 'street'
+      return pickScheduledBlock(rec, day, loc, fallbackVenue)
+    }
+
+    // 城內各場所（冒險者公會、酒館、旅店、商店、娼館、神殿、貴族街區、城市街道）
+    return pickScheduledBlock(rec, day, loc, schedule.venue)
+  }
+
+  // 沒有活躍地點：職員在自己的設施所在的區塊；其他人（舊資料、入住旅館時認識的人……）要認識才找得到
+  const loc = locationById(rec.location)
+  const blocks = settlementBlocks(loc)
+  const spot = npcSpot(rec)
+  if (spot) return (blocks.find((b) => b.indoor && b.kinds.has(spot as CellKind)) ?? blocks.find((b) => b.kinds.has(spot as CellKind)))?.key
+  if (!state.relationships?.[rec.id]) return undefined
+  return pickBlock(rec, day, blocks.filter((b) => b.zone === 'town'))
+}
+
+/** 東大陸（炎華之地）的地區：「今天在哪」跨大陸時另外註明 */
+const EAST = new Set(['yanhua_south', 'yanhua_north'])
+const continentOf = (region: string | undefined) => (region && EAST.has(region) ? '炎華之地' : '中央大陸')
+function regionOfArea(key: string): string | undefined {
+  const locId = key.startsWith('sm/') ? specialMaps[key.slice(3)]?.location : key.split('/')[0]
+  return locId ? geography.locations.find((l) => l.id === locId)?.region : undefined
+}
+
+/**
+ * 認識的人此刻在哪（人際關係頁的「所在」；docs/NPC_SYSTEM.md 第 5 節）：和地圖上擺人用同一套（areaOf），
+ * 只算名字、不建地圖。在另一片大陸時另外註明。allies 是一次算好的任務友方（整批查的時候傳進來）。
+ */
+export function whereaboutsText(state: GameState, rec: NpcRecord, allies?: AllyPlacements): string {
+  if (rec.dead) return '已經不在人世'
+  // 被制伏、倒在地上等你處置的人：在你手上（處置完之前不能離開，通常就在身邊）
+  const held = state.captives?.npcs.includes(rec.id) ? state.captives.area : undefined
+  if (held) return held === currentArea(state).key ? '被你制伏，在身邊' : `被你制伏，在${areaKeyName(held)}`
+  const journey = state.npcJourneys?.[rec.id]
+  if (validNpcJourney(journey)) {
+    const jp = npcJourneyPosition(journey)
+    if (jp.kind === 'gate') {
+      const destName = geography.locations.find((l) => l.id === jp.location)?.name ?? jp.location
+      return `剛抵達${destName}城門外`
+    }
+    const fromName = geography.locations.find((l) => l.id === jp.from)?.name ?? jp.from
+    const toName = geography.locations.find((l) => l.id === jp.to)?.name ?? jp.to
+    return `正從${fromName}前往${toName}的途中`
+  }
+  const followLead = !(fixedCell(rec) && rec.stage !== undefined) ? followsLeader(state, rec) : undefined
+  const leadJourney = followLead ? state.npcJourneys?.[followLead.id] : undefined
+  if (followLead && validNpcJourney(leadJourney)) {
+    const jp = npcJourneyPosition(leadJourney)
+    if (jp.kind === 'gate') {
+      const destName = geography.locations.find((l) => l.id === jp.location)?.name ?? jp.location
+      return `隨${followLead.name}剛抵達${destName}城門外`
+    }
+    const fromName = geography.locations.find((l) => l.id === jp.from)?.name ?? jp.from
+    const toName = geography.locations.find((l) => l.id === jp.to)?.name ?? jp.to
+    return `隨${followLead.name}正從${fromName}前往${toName}的途中`
+  }
+  const key = areaOf(state, rec, state.time.day, allies)
+  if (!key) {
+    const sleepOwner = followLead ?? rec
+    if (sleepOwner.haunts?.length) {
+      const sched = resolveNpcSchedule(sleepOwner, state.time)
+      if (sched.venue === 'sleep') {
+        const homeName = isSettlement(sleepOwner.location) ? locationById(sleepOwner.location).name : ''
+        return homeName ? `正在${homeName}的房內歇息` : '正在房內歇息'
+      }
+      if (sched.venue === 'follow_master') return '隨侍在主人宅邸中'
+    }
+    return '行蹤不明'
+  }
+  const here = currentArea(state).key === key
+  const name = areaKeyName(key)
+  const there = continentOf(regionOfArea(key))
+  const mine = continentOf(locationById(state.location).region)
+  return `${here ? '就在這一帶：' : ''}${name}${there !== mine ? `（在${there}，不在這片大陸）` : ''}`
+}
+
+/** 認識的人今天在哪：用 id 查（不會把還沒登場的固定 NPC 寫進存檔，但會正確套用當前劇情階段與晝夜） */
+export function whereaboutsOf(state: GameState, id: string, allies?: AllyPlacements): string {
+  const rec = effectiveNpcRecord(state, id)
+  return rec ? whereaboutsText(state, rec, allies) : '行蹤不明'
+}
+
+/** 地標的格子：依地標的類型（landmarks.json 的 types）決定生成的人站在這裡的權重，取各類型裡最高的 */
+function landmarkWeight(kind: string, who: NpcKind, tags: string[]): number {
+  const l = landmarkDef(kind)
+  if (!l) return 0
+  let w = 0
+  for (const t of l.types) {
+    const npc = landmarkTypes[t]?.npc
+    if (!npc) continue
+    w = Math.max(w, npc[who] ?? 0, ...tags.map((g) => npc.tags?.[g] ?? 0))
+  }
+  return w
+}
+
+/** 固定站的格子：有明確 fixed 座標優先；否則待在地標且未透過階段搬離原城／改走 haunts 的人維持站在地標上 */
+export function fixedCell(rec: NpcRecord): { area: string; x: number; y: number } | undefined {
+  if (rec.fixed) return rec.fixed
+  if (rec.landmark) {
+    if (rec.stage === undefined || (!rec.haunts?.length && rec.location === namedNpcById(rec.id)?.location)) {
+      const l = landmarkDef(rec.landmark)
+      if (l) return l.at
+    }
+  }
+  return undefined
+}
+
+// 隨機的人在格子上的分佈：城內優先聚集在廣場、主幹道、碼頭棧橋與石橋，避免散落到地圖邊角草坪；野外維持草地與林徑
+const CELL_WEIGHTS: Record<NpcKind, Partial<Record<CellKind, number>>> = {
+  adventurer: { tavern: 6, guild: 5, inn: 2.2, plaza: 5.2, floor: 3.8, bridge: 3.2, alley: 1.8, carpet: 2.2, sand: 2.0, shop: 1.5, temple: 0.8, resource: 1, quest: 1, safe: 2, grass: 0.25, tallgrass: 0.6, trail: 1.8 },
+  commoner: { plaza: 5.8, floor: 4.5, bridge: 3.5, alley: 2.4, sand: 2.2, carpet: 1.8, shop: 2.5, tavern: 1.4, inn: 1.2, temple: 1.4, resource: 1, quest: 1, grass: 0.12 },
+}
+const TAG_CELLS: Record<string, Partial<Record<CellKind, number>>> = {
+  priest: { temple: 8 },
+  bishop: { temple: 10 },
+  merchant: { shop: 4, plaza: 3 },
+  prostitute: { brothel: 10 },
+}
+
+/** 畫面上 NPC 自主散步離開原始格、但玩家實際走到其身邊點擊對話時，暫時記錄其在當前區域的真實停步格（切區／結束對話即清除，不寫入存檔） */
+const liveNpcCells = new WeakMap<GameState, Map<string, { area: string; x: number; y: number }>>()
+
+export function setLiveNpcCell(state: GameState, id: string, area: string, x: number, y: number): void {
+  let map = liveNpcCells.get(state)
+  if (!map) {
+    map = new Map()
+    liveNpcCells.set(state, map)
+  }
+  map.set(id, { area, x, y })
+}
+
+export function clearLiveNpcCells(state: GameState, id?: string): void {
+  const map = liveNpcCells.get(state)
+  if (!map) return
+  if (id) map.delete(id)
+  else map.clear()
+}
+
+/** NPC 在區域裡的格子：職員在自己的設施，暫時待著的人在指定的格子，其他人依日期與時段（每 6 小時）分佈 */
+export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: AllyPlacements): { x: number; y: number } | null {
+  const pinned = liveNpcCells.get(state)?.get(rec.id)
+  if (pinned && pinned.area === area.key && pinned.x >= 0 && pinned.y >= 0 && pinned.x < area.width && pinned.y < area.height) {
+    return { x: pinned.x, y: pinned.y }
+  }
+  const ally = allyPlacement(state, rec.id, allies)
+  if (ally?.area === area.key) return { x: ally.x, y: ally.y }
+  if (rec.at && rec.at.area === area.key && state.time.day <= rec.at.until) return { x: rec.at.x, y: rec.at.y }
+  // 劇情階段覆寫的固定站位優先於小隊跟隨
+  const fixed = fixedCell(rec)
+  if (fixed && rec.stage !== undefined) {
+    return fixed.area === area.key && fixed.x < area.width && fixed.y < area.height ? { x: fixed.x, y: fixed.y } : null
+  }
+  // 小隊的隊員：站在隊長旁邊
+  const lead = followsLeader(state, rec)
+  if (lead) {
+    const at = npcCell(state, lead, area, allies)
+    return at ? besideCell(area, at, rec.id) : null
+  }
+  if (fixed?.area === area.key && fixed.x < area.width && fixed.y < area.height) return { x: fixed.x, y: fixed.y }
+  // 奴隸（非職員）：強制站在綁定的貴族／皇族主人身邊，絕不獨自遊蕩
+  if (rec.tags?.includes('slave') && !isStaffNpc(rec)) {
+    const master = resolveSlaveMaster(state, rec, state.time.day, allies)
+    if (!master) return null
+    const at = npcCell(state, master, area, allies)
+    return at ? besideCell(area, at, rec.id) : null
+  }
+  if (validNpcJourney(state.npcJourneys?.[rec.id])) return null
+  const movement = state.npcMovement?.[rec.id]
+  if (validNpcMovement(movement) && !rec.tags?.includes('slave')) {
+    if (isSleepingInRestArea(state, movement, rec)) return null
+    return movement.position.area === area.key
+      ? { x: Math.floor(movement.position.x), y: Math.floor(movement.position.y) }
+      : null
+  }
+  const spot = !rec.haunts?.length ? npcSpot(rec) : undefined
+  if (spot) return findKind(area, spot as CellKind)
+  if (area.kind === 'special' && worldBossByMap(area.special)) {
+    const wbPos = worldBossFlowCell(state, rec, area)
+    if (wbPos) return wbPos
+  }
+  // 室內區塊：一般客人與冒險者分佈在地板與地毯上，把櫃檯與床鋪留給店主與住宿使用
+  const weights: Partial<Record<CellKind, number>> = area.indoor ? { floor: 5, carpet: 3 } : { ...CELL_WEIGHTS[npcKind(rec)] }
+  if (!area.indoor) {
+    for (const t of rec.tags ?? []) Object.assign(weights, TAG_CELLS[t] ?? {})
+    // 依當前 24 小時日程的目標場所大幅提高對應設施地格權重（讓來公會接委託的站在公會旁、逛娼館的在娼館旁）
+    if (area.kind === 'settlement') {
+      const sched = resolveNpcSchedule(rec, state.time)
+      for (const ck of sched.preferredCells) {
+        weights[ck] = Math.max(weights[ck] ?? 0, 12)
+      }
+    }
+  }
+  const slot = Math.floor((state.time.hour ?? 0) / 6)
+  const rng = new Rng(hashString(`${rec.id}@${state.time.day}#${slot}@${area.key}`))
+  const kind = npcKind(rec)
+  const tags = rec.tags ?? []
+  const buckets = areaKindBuckets(area)
+  const entries: { indices: number[]; w: number }[] = []
+  let totalWeight = 0
+  for (const [ck, indices] of buckets) {
+    const w = weights[ck] ?? (area.indoor ? 0 : landmarkWeight(ck, kind, tags))
+    if (w > 0 && indices.length > 0) {
+      totalWeight += w * indices.length
+      entries.push({ indices, w })
+    }
+  }
+  if (totalWeight <= 0) return null
+  let roll = rng.next() * totalWeight
+  let picked = entries[0]!.indices[0]!
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!
+    const bucketW = e.w * e.indices.length
+    if (roll < bucketW || i === entries.length - 1) {
+      const idx = Math.min(e.indices.length - 1, Math.max(0, Math.floor(roll / e.w)))
+      picked = e.indices[idx]!
+      break
+    }
+    roll -= bucketW
+  }
+  return { x: picked % area.width, y: Math.floor(picked / area.width) }
+}
+
+const areaKindBucketCache = new WeakMap<Area, { len: number; buckets: Map<CellKind, number[]> }>()
+function areaKindBuckets(area: Area): Map<CellKind, number[]> {
+  const cells = area.cells
+  const hit = areaKindBucketCache.get(area)
+  if (hit && hit.len === cells.length) return hit.buckets
+  const buckets = new Map<CellKind, number[]>()
+  for (let i = 0; i < cells.length; i++) {
+    const ck = cells[i]!.kind
+    let list = buckets.get(ck)
+    if (!list) buckets.set(ck, list = [])
+    list.push(i)
+  }
+  areaKindBucketCache.set(area, { len: cells.length, buckets })
+  return buckets
+}
+
+const NPC_WALK_SPEED = 0.6
+
+interface LocalNpcIndex {
+  npcsRef: GameState['npcs']
+  count: number
+  flagsSig: number
+  night: boolean
+  contentRev: number
+  byLoc: Map<string, Set<string>>
+  byArea: Map<string, Set<string>>
+  byGroup: Map<string, Set<string>>
+  slavesByLoc: Map<string, Set<string>>
+  homeNpcIds: Set<string>
+}
+const localIndexCache = new WeakMap<GameState, LocalNpcIndex>()
+
+/** 顯式失效本存檔的區域 NPC 與奴隸主人索引快取（離隊、寄放、同居、階段搬家等原地改位時呼叫） */
+export function invalidateLocalNpcIndex(state: GameState): void {
+  localIndexCache.delete(state)
+  slaveMasterCache.delete(state)
+}
+
+function areaLocationId(areaKey: string): string | undefined {
+  if (areaKey.startsWith('sm/')) return specialMaps[areaKey.slice(3)]?.location
+  const slash = areaKey.indexOf('/')
+  return slash > 0 ? areaKey.slice(0, slash) : undefined
+}
+
+function getLocalNpcIndex(state: GameState): LocalNpcIndex {
+  const npcs = state.npcs ?? {}
+  const count = countRecordKeys(npcs)
+  const flagsSig = flagsSignature(state.flags)
+  const night = isNight(state.time)
+  const contentRev = contentRevision()
+  let entry = localIndexCache.get(state)
+  if (!entry || entry.npcsRef !== state.npcs || entry.count !== count || entry.flagsSig !== flagsSig || entry.night !== night || entry.contentRev !== contentRev) {
+    const byLoc = new Map<string, Set<string>>()
+    const byArea = new Map<string, Set<string>>()
+    const byGroup = new Map<string, Set<string>>()
+    const slavesByLoc = new Map<string, Set<string>>()
+    const homeNpcIds = new Set<string>()
+    const addTo = (map: Map<string, Set<string>>, key: string | undefined, id: string) => {
+      if (!key) return
+      let set = map.get(key)
+      if (!set) map.set(key, set = new Set())
+      set.add(id)
+    }
+    for (const rec of allNpcs(state)) {
+      addTo(byLoc, rec.location, rec.id)
+      for (const h of rec.haunts ?? []) addTo(byLoc, h.location, rec.id)
+      const fix = fixedCell(rec)
+      if (fix) {
+        addTo(byArea, fix.area, rec.id)
+        addTo(byLoc, areaLocationId(fix.area), rec.id)
+      }
+      if (rec.at) {
+        addTo(byArea, rec.at.area, rec.id)
+        addTo(byLoc, areaLocationId(rec.at.area), rec.id)
+      }
+      if (rec.group) addTo(byGroup, rec.group, rec.id)
+      if (rec.tags?.includes('slave') && !isStaffNpc(rec)) {
+        addTo(slavesByLoc, rec.location, rec.id)
+        for (const h of rec.haunts ?? []) addTo(slavesByLoc, h.location, rec.id)
+      }
+      if (rec.staying || rec.cohabit || rec.at?.area.startsWith('home/')) {
+        homeNpcIds.add(rec.id)
+      }
+    }
+    entry = { npcsRef: state.npcs, count, flagsSig, night, contentRev, byLoc, byArea, byGroup, slavesByLoc, homeNpcIds }
+    localIndexCache.set(state, entry)
+  }
+  return entry
+}
+
+function expandGroupAndSlaveIds(state: GameState, entry: LocalNpcIndex, ids: Set<string>, locId: string): void {
+  const groups = new Set<string>()
+  const squadMembersToAdd: string[] = []
+  let hasNoble = false
+  for (const id of ids) {
+    const rec = state.npcs?.[id] ?? (namedNpcById(id) as NpcRecord | undefined)
+    if (!rec) continue
+    if (rec.group) groups.add(rec.group)
+    // 同步展開固定劇情小隊（曙光勇者團、星屑三重奏、旅歌隊等），防止隊長跨城或進世界 Boss 圖時隊員從候選集漏掉而隱身
+    const sq = inActiveSquad(state, id)
+    if (sq) {
+      for (const mid of squadIds(sq)) {
+        if (!ids.has(mid)) squadMembersToAdd.push(mid)
+      }
+    }
+    if (!hasNoble && !rec.tags?.includes('slave') && (rec.tags?.includes('noble') || rec.tags?.includes('royal'))) {
+      hasNoble = true
+    }
+  }
+  for (const mid of squadMembersToAdd) ids.add(mid)
+  for (const g of groups) {
+    for (const mid of entry.byGroup.get(g) ?? []) ids.add(mid)
+  }
+  if (hasNoble) {
+    for (const sid of entry.slavesByLoc.get(locId) ?? []) ids.add(sid)
+  }
+}
+
+function resolveCandidateRecords(
+  state: GameState,
+  ids: Set<string>,
+  entry: LocalNpcIndex,
+): NpcRecord[] {
+  const out: NpcRecord[] = []
+  const { flagsSig, night, contentRev } = entry
+  for (const id of ids) {
+    // 具名角色一律經由 npcRecordFast() 確保晝夜／旗標 stage 與 syncPlacement 永遠最新，且同批零重複雜湊 flags
+    const rec = namedNpcById(id) ? npcRecordFast(state, id, flagsSig, night, contentRev) : state.npcs?.[id]
+    if (rec) out.push(rec)
+  }
+  return out
+}
+
+function localCandidatesFor(state: GameState, locId: string, areaKey?: string, allies?: AllyPlacements): NpcRecord[] {
+  const entry = getLocalNpcIndex(state)
+  const ids = new Set<string>(entry.byLoc.get(locId) ?? [])
+  if (areaKey) {
+    for (const id of entry.byArea.get(areaKey) ?? []) ids.add(id)
+  }
+  for (const id of state.rosters?.[locId]?.members ?? []) ids.add(id)
+  const mov = state.npcMovement
+  if (mov) {
+    const prefix = `${locId}/`
+    for (const id in mov) {
+      const areaStr = mov[id]?.position?.area
+      if (areaStr && (areaStr.startsWith(prefix) || (areaKey && areaStr === areaKey))) ids.add(id)
+    }
+  }
+  if (allies && areaKey) {
+    for (const [id, pos] of allies.entries()) {
+      if (pos.area === areaKey) ids.add(id)
+    }
+  }
+  expandGroupAndSlaveIds(state, entry, ids, locId)
+  return resolveCandidateRecords(state, ids, entry)
+}
+
+function candidatesForArea(state: GameState, area: Area, allies?: AllyPlacements): NpcRecord[] {
+  if (area.kind === 'settlement' || area.kind === 'wild' || area.kind === 'dungeon') {
+    return localCandidatesFor(state, area.location, area.key, allies)
+  }
+  const entry = getLocalNpcIndex(state)
+  if (area.kind === 'special') {
+    const ids = new Set<string>(entry.byArea.get(area.key) ?? [])
+    if (allies) {
+      for (const [id, pos] of allies.entries()) {
+        if (pos.area === area.key) ids.add(id)
+      }
+    }
+    if (state.npcMovement) {
+      for (const [id, m] of Object.entries(state.npcMovement)) {
+        if (m?.position?.area === area.key) ids.add(id)
+      }
+    }
+    if (area.special && worldBossByMap(area.special)) {
+      const slot = Math.floor((state.time.hour ?? 0) / 4)
+      for (const [id, hit] of worldBossFlowTable(state, state.time.day, slot).entries()) {
+        if (hit.wb.specialMapId === area.special) ids.add(id)
+      }
+    }
+    expandGroupAndSlaveIds(state, entry, ids, area.location)
+    return resolveCandidateRecords(state, ids, entry)
+  }
+  if (area.kind === 'home' || area.kind === 'side') {
+    const ids = new Set<string>(entry.byArea.get(area.key) ?? [])
+    if (area.kind === 'home') {
+      for (const id of entry.homeNpcIds) ids.add(id)
+      for (const id of Object.keys(state.relationships ?? {})) ids.add(id)
+    }
+    if (allies) {
+      for (const [id, pos] of allies.entries()) {
+        if (pos.area === area.key) ids.add(id)
+      }
+    }
+    if (state.npcMovement) {
+      for (const [id, m] of Object.entries(state.npcMovement)) {
+        if (m?.position?.area === area.key) ids.add(id)
+      }
+    }
+    expandGroupAndSlaveIds(state, entry, ids, area.location)
+    return resolveCandidateRecords(state, ids, entry)
+  }
+  return allNpcs(state)
+}
+
+function advanceAndLandJourney(state: GameState, id: string, journey: NpcJourney, nowDay: number, nowMin: number): void {
+  if (nowDay < journey.lastDay) return
+  const next = advanceNpcJourney(journey, nowDay)
+  ;(state.npcJourneys ??= {})[id] = next
+  if (next.status !== 'waiting_at_gate') return
+  const destGate = settlementGatePosition(state, next.destination)
+  if (!destGate || destGate.area !== next.destinationGate) return
+  // 原子切換：離開旅途並站到目的地真實城門（絕不直接落地室內或重複計入）
+  let rec = state.npcs?.[id]
+  if (!rec) {
+    const named = namedNpcById(id)
+    if (named) rec = ((state.npcs ??= {})[id] = { ...(named as NpcRecord) })
+  }
+  if (rec) rec.location = next.destination
+  transferRosterMembership(state, id, next.origin, next.destination)
+  ;(state.npcMovement ??= {})[id] = createNpcMovement(destGate, nowMin)
+  delete state.npcJourneys[id]
+  localIndexCache.delete(state)
+  const originName = geography.locations.find((l) => l.id === next.origin)?.name ?? next.origin
+  const destName = geography.locations.find((l) => l.id === next.destination)?.name ?? next.destination
+  recordNpcActivity(state, id, {
+    day: Math.floor(nowDay),
+    hour: Math.floor((nowMin % 1440) / 60),
+    locationId: next.destination,
+    placeName: destName,
+    venue: 'arrival',
+    action: `從${originName}一路趕路抵達了${destName}`,
+    areaKey: destGate.area,
+  })
+}
+
+function tryDepartAtGate(
+  state: GameState,
+  rec: NpcRecord,
+  motion: NpcMovementState,
+  locId: string,
+  destLoc: string,
+  localGate: NpcTransitPosition,
+  destGate: NpcTransitPosition,
+  departMin: number,
+  nowDay: number,
+  nowMin: number,
+): boolean {
+  if (motion.status !== 'arrived' || !sameTransitPos(motion.position, localGate)) return false
+  const journey = startNpcJourney({
+    npcId: rec.id,
+    origin: locId,
+    destination: destLoc,
+    atGate: { location: locId, gate: localGate.area },
+    destinationGate: destGate.area,
+    day: absoluteGameDayFromMinute(departMin),
+  })
+  if (!journey) return false
+  if (state.npcMovement) delete state.npcMovement[rec.id]
+  ;(state.npcJourneys ??= {})[rec.id] = journey
+  const originName = geography.locations.find((l) => l.id === locId)?.name ?? locId
+  const destName = geography.locations.find((l) => l.id === destLoc)?.name ?? destLoc
+  const departDay = Math.floor(departMin / 1440)
+  recordNpcVisitedPlace(state, rec.id, { locationId: locId, placeName: originName, venue: 'town', lastDay: departDay })
+  recordNpcActivity(state, rec.id, {
+    day: departDay,
+    hour: Math.floor((departMin % 1440) / 60),
+    locationId: locId,
+    placeName: `${originName}往${destName}的官道`,
+    venue: 'journey',
+    action: `從${originName}出發前往${destName}`,
+  })
+  advanceAndLandJourney(state, rec.id, journey, nowDay, nowMin)
+  return true
+}
+
+const outskirtsSafeCache = new WeakMap<Area, { src: NpcTransitPosition[]; safe: NpcTransitPosition[] }>()
+
+/** 推進全世界跨城旅程與目前聚落（含近郊城門聯通）的實體步行；使用遊戲絕對分鐘與共用拓撲快取。
+ * 冒險者與居民前往近郊時必須真實走過城門進出；跨城須先實際走到本城城門並沿官道推進，抵達目的城門才接入城內。 */
+export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<string>): void {
+  if (!state?.time || !Number.isFinite(state.time.day)) return
+  const now = absoluteGameMinute(state.time)
+  if (!Number.isFinite(now)) return
+  const nowDay = absoluteGameDayFromMinute(now)
+  const inParty = new Set(state.party.map((p) => p.id))
+
+  // 1) 全世界在途 NPC（不限玩家當前城鎮）依遊戲絕對日推進，抵門驗證後原子接入；自動清掉已死亡或在隊中的無效旅程
+  if (state.npcJourneys) {
+    for (const id of Object.keys(state.npcJourneys)) {
+      const journey = state.npcJourneys[id]
+      if (!validNpcJourney(journey)) continue
+      const rec = state.npcs?.[id]
+      if (rec?.dead || inParty.has(id)) {
+        delete state.npcJourneys[id]
+        continue
+      }
+      advanceAndLandJourney(state, id, journey, nowDay, now)
+    }
+  }
+
+  // 2) 玩家當前聚落的固定地圖＋近郊步行（僅在世界人口或移動紀錄存在時運行）
+  const hasWorldData = (state.rosters && Object.keys(state.rosters).length > 0)
+    || (state.npcMovement && Object.keys(state.npcMovement).length > 0)
+    || (state.npcs && Object.keys(state.npcs).length > 0)
+  if (!hasWorldData) return
+  const loc = geography.locations.find((l) => l.id === state.location && l.type !== 'dungeon')
+  if (!loc) return
+  const blocks = settlementBlocks(loc)
+  const areas: Area[] = []
+  for (const b of blocks) {
+    try { areas.push(getArea(state, b.key)) } catch { /* 地圖缺失時不可補造位置 */ }
+  }
+  const localGate = settlementGatePosition(state, loc.id)
+  const outskirtsArea = state.areas?.[outskirtsKey(loc.id)] ?? outskirtsLayoutArea(loc)
+  const extraEdges: NpcTransitEdge[] = []
+  if (outskirtsArea) {
+    areas.push(outskirtsArea)
+    const outExit = findKind(outskirtsArea, 'exit')
+    if (localGate && outExit) {
+      const exitPos: NpcTransitPosition = { area: outskirtsArea.key, x: outExit.x + 0.5, y: outExit.y + 0.5 }
+      if (isPointWalkable(outskirtsArea, exitPos.x, exitPos.y)) {
+        extraEdges.push({ from: localGate, to: exitPos }, { from: exitPos, to: localGate })
+      }
+    }
+  }
+  if (!areas.length) return
+  const ctx: NpcMovementContext = createNpcMovementContext(areas, extraEdges)
+  const byKey = ctx.graph.byKey
+  let outskirtsSafePoints: NpcTransitPosition[] = []
+  if (outskirtsArea) {
+    const rawPts = ctx.walkablePoints.get(outskirtsArea.key) ?? []
+    const cachedSafe = outskirtsSafeCache.get(outskirtsArea)
+    if (cachedSafe && cachedSafe.src === rawPts) {
+      outskirtsSafePoints = cachedSafe.safe
+    } else {
+      outskirtsSafePoints = rawPts.filter((pt) => {
+        const c = outskirtsArea.cells[Math.floor(pt.y) * outskirtsArea.width + Math.floor(pt.x)]
+        return c && c.kind !== 'exit' && c.kind !== 'trap' && c.kind !== 'boss' && c.kind !== 'link'
+      })
+      outskirtsSafeCache.set(outskirtsArea, { src: rawPts, safe: outskirtsSafePoints })
+    }
+  }
+  const destGateCache = new Map<string, NpcTransitPosition | null>()
+  const roadCache = new Map<string, boolean>()
+  const getDestGate = (destId: string): NpcTransitPosition | null => {
+    if (!destGateCache.has(destId)) destGateCache.set(destId, settlementGatePosition(state, destId))
+    return destGateCache.get(destId)!
+  }
+  const hasRoadTo = (destId: string): boolean => {
+    if (!roadCache.has(destId)) roadCache.set(destId, !!planNpcJourney(loc.id, destId))
+    return roadCache.get(destId)!
+  }
+  const allies = allyPlacements(state)
+  const leadCast = new Set<string>()
+  for (const pool of Object.values(state.leadPools ?? {})) {
+    for (const l of pool.leads) {
+      if (l.status === 'active' && (l.until === undefined || state.time.day <= l.until) && l.cast) {
+        for (const cid of l.cast) leadCast.add(cid)
+      }
+    }
+  }
+
+  for (const rec of localCandidatesFor(state, loc.id, undefined, allies)) {
+    if (rec.dead || inParty.has(rec.id) || !rec.haunts?.length || fixedCell(rec) || rec.tags?.includes('slave') || leadCast.has(rec.id)) continue
+    if (frozenIds?.has(rec.id)) continue
+    if (rec.at) {
+      if (state.time.day <= rec.at.until) continue
+      // 離隊酒館暫駐等過期 rec.at 順手清掉，避免永久阻止同步喚醒
+      if (state.npcs?.[rec.id]?.at) delete state.npcs[rec.id]!.at
+    }
+    if (validNpcJourney(state.npcJourneys?.[rec.id])) continue
+    let motion = state.npcMovement?.[rec.id]
+    if (motion && !validNpcMovement(motion)) continue
+    if (motion && !byKey.has(motion.position.area)) continue
+    if (motion && motion.updatedAt === now) continue
+    if (!motion) {
+      const todayHere = whereToday(rec, state.time.day)
+      if (!todayHere || (todayHere.location !== loc.id && rec.location !== loc.id)) continue
+    }
+    if (followsLeader(state, rec)) {
+      // 隊員重新跟隨隊長時清掉先前脫隊日遺留的獨立移動紀錄，避免陳舊座標污染
+      if (state.npcMovement?.[rec.id]) delete state.npcMovement[rec.id]
+      continue
+    }
+    if (allyPlacement(state, rec.id, allies) || !visibleNpc(state, rec)) continue
+    if (!motion) {
+      const initialArea = areaOf(state, rec, state.time.day, allies)
+      const a = initialArea && byKey.get(initialArea)
+      if (!a) continue
+      const cell = npcCell(state, rec, a, allies)
+      const reachablePts = ctx.walkablePoints.get(a.key)
+      const reachableKeys = ctx.walkablePointKeys.get(a.key)
+      let initPos: NpcTransitPosition | undefined
+      if (cell && isPointWalkable(a, cell.x + 0.5, cell.y + 0.5)) {
+        const candidate: NpcTransitPosition = { area: a.key, x: cell.x + 0.5, y: cell.y + 0.5 }
+        // 避免初始化落入櫃檯後／圍欄內的孤立可走格而永久 blocked（O(1) 集合查表）
+        if (!reachablePts?.length || reachableKeys?.has(cell.y * a.width + cell.x)) {
+          initPos = candidate
+        } else {
+          let best = reachablePts[0]!
+          let bestD = Infinity
+          for (const pt of reachablePts) {
+            const d = Math.hypot(pt.x - candidate.x, pt.y - candidate.y)
+            if (d < bestD) { bestD = d; best = pt }
+          }
+          initPos = best
+        }
+      } else if (reachablePts?.length) {
+        initPos = reachablePts[hashString(`${rec.id}@${state.time.day}:init`) % reachablePts.length]!
+      }
+      if (!initPos) continue
+      motion = createNpcMovement(initPos, now)
+      ;(state.npcMovement ??= {})[rec.id] = motion
+      continue
+    }
+    if (now < motion.updatedAt) continue
+    const start = Math.max(motion.updatedAt, now - 1440)
+    if (start > motion.updatedAt) motion = { ...motion, updatedAt: start }
+
+    const boundaries = npcScheduleBoundariesBetween(rec, start, now)
+    // 快速路徑：兩次同步之間無任何日程邊界且已有當前目標簽章
+    if (boundaries.length === 0 && motion.scheduleKey) {
+      if (motion.scheduleKey.startsWith('depart:')) {
+        const destId = motion.scheduleKey.slice('depart:'.length)
+        motion = advanceNpcMovement(motion, now, NPC_WALK_SPEED, areas, extraEdges, ctx)
+        const destGate = localGate ? getDestGate(destId) : null
+        if (localGate && destGate && tryDepartAtGate(state, rec, motion, loc.id, destId, localGate, destGate, now, nowDay, now)) {
+          continue
+        }
+      } else if (motion.status === 'arrived' && sameTransitPos(motion.position, motion.target)) {
+        const curArea = byKey.get(motion.position.area)
+        motion = curArea && isPointWalkable(curArea, motion.position.x, motion.position.y)
+          ? { ...motion, updatedAt: now }
+          : advanceNpcMovement(motion, now, NPC_WALK_SPEED, areas, extraEdges, ctx)
+      } else {
+        motion = advanceNpcMovement(motion, now, NPC_WALK_SPEED, areas, extraEdges, ctx)
+      }
+      ;(state.npcMovement ??= {})[rec.id] = motion
+      continue
+    }
+
+    let signature = motion.scheduleKey ?? ''
+    const times = motion.scheduleKey ? boundaries : [start, ...boundaries]
+    let departed = false
+    let cachedDay = -1
+    let cachedToday: Haunt | undefined
+    for (const t of times) {
+      const day = Math.floor(t / 1440)
+      const minute = t - day * 1440
+      if (day !== cachedDay) {
+        cachedDay = day
+        cachedToday = whereToday(rec, day)
+      }
+      const today = cachedToday
+      const schedule = resolveNpcSchedule(rec, { day, hour: Math.floor(minute / 60), minute: minute % 60 })
+
+      // 跨城意圖：先確認本城門、目的城門與官道路線，並實際走到本城城門後才啟程
+      let effectiveLoc = today?.location
+      if (today && today.location !== loc.id) {
+        const destGate = localGate ? getDestGate(today.location) : null
+        if (localGate && destGate && hasRoadTo(today.location)) {
+          const key = `depart:${today.location}`
+          motion = advanceNpcMovement(motion, t, NPC_WALK_SPEED, areas, extraEdges, ctx)
+          if (signature === key && tryDepartAtGate(state, rec, motion, loc.id, today.location, localGate, destGate, t, nowDay, now)) {
+            departed = true
+            break
+          }
+          if (key !== signature) {
+            signature = key
+            motion = { ...setNpcMovementTarget(motion, localGate), scheduleKey: key }
+            if (tryDepartAtGate(state, rec, motion, loc.id, today.location, localGate, destGate, t, nowDay, now)) {
+              departed = true
+              break
+            }
+          }
+          continue
+        }
+        // 無官道可達（如雪嶺鎮僅有山路）時：若本城也在其 haunts 範圍內（如河谷鎮常駐波林），就留在本城照正常作息活動，不整天僵死原地
+        if (rec.haunts.some((h) => h.location === loc.id)) {
+          effectiveLoc = loc.id
+        }
+      }
+
+      const key = `${day}:${effectiveLoc ?? ''}:${schedule.venue}`
+      if (key === signature) continue
+      signature = key
+      motion = advanceNpcMovement(motion, t, NPC_WALK_SPEED, areas, extraEdges, ctx)
+      let targetKey: string | undefined
+      if (effectiveLoc === loc.id && !['dungeon', 'follow_master'].includes(schedule.venue)) {
+        if (schedule.venue === 'sleep') {
+          targetKey = sleepRestAreaKey(rec, day, loc)
+        } else if (schedule.venue === 'outskirts') {
+          targetKey = allowsOutskirts(rec)
+            ? outskirtsArea?.key
+            : pickScheduledBlock(rec, day, loc, rec.tags?.includes('merchant') ? 'shop' : 'street')
+        } else {
+          targetKey = pickScheduledBlock(rec, day, loc, schedule.venue)
+        }
+      }
+      const choices = targetKey
+        ? (targetKey === outskirtsArea?.key && outskirtsSafePoints.length ? outskirtsSafePoints : ctx.walkablePoints.get(targetKey))
+        : undefined
+      if (!choices?.length) {
+        motion = { ...setNpcMovementTarget(motion, motion.position), scheduleKey: key }
+        continue
+      }
+      const target = choices[hashString(`${rec.id}@${day}:${schedule.venue}:movement`) % choices.length]!
+      motion = { ...setNpcMovementTarget(motion, target), scheduleKey: key }
+      if (effectiveLoc === loc.id && schedule.venue !== 'sleep' && schedule.venue !== 'follow_master') {
+        recordNpcActivity(state, rec.id, {
+          day,
+          hour: Math.floor(minute / 60),
+          locationId: loc.id,
+          placeName: formatTracePlace(loc.id, schedule.venue),
+          venue: schedule.venue,
+          action: schedule.activity,
+          areaKey: target.area,
+        })
+      }
+    }
+    if (departed) continue
+    motion = advanceNpcMovement(motion, now, NPC_WALK_SPEED, areas, extraEdges, ctx)
+    if (signature.startsWith('depart:') && localGate) {
+      const destId = signature.slice('depart:'.length)
+      const destGate = getDestGate(destId)
+      if (destGate && tryDepartAtGate(state, rec, motion, loc.id, destId, localGate, destGate, now, nowDay, now)) {
+        continue
+      }
+    }
+    ;(state.npcMovement ??= {})[rec.id] = motion
+  }
+}
+
+/** 語意別名：同步全世界跨城旅程與當前聚落 NPC 步行。 */
+export const syncWorldNpcMovement = syncTownNpcMovement
+
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const
+
+/** 隊長旁邊走得到的一格（依隊員 id 固定挑；四周都走不到時和隊長同一格） */
+function besideCell(area: Area, at: { x: number; y: number }, id: string): { x: number; y: number } {
+  const blocked = new Set(['wall', 'water', 'manor', 'rampart', 'tree', 'fountain', 'house', 'bldg', 'well', 'cart', 'fence', 'crate', 'plant', 'board', 'archery_target', 'scarecrow', 'weapon_rack', 'watch_tower', 'cell_bars', 'torch_wall', 'counter', 'table', 'barrel', 'fireplace', 'shelf', 'nightstand'])
+  const open = AROUND.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))
+    .filter((p) => p.x >= 0 && p.y >= 0 && p.x < area.width && p.y < area.height && !blocked.has(area.cells[p.y * area.width + p.x]!.kind))
+  return open.length ? open[hashString(`${id}:beside`) % open.length]! : at
+}
+
+/** 人物對話與交易互動距離：2 格（讓主角可隔著一格吧台／櫃檯與店主、公會接待員或桌對面的客人對話） */
+export const TALK_RANGE = 2
+
+export interface PresentNpc {
+  rec: NpcRecord
+  kind: NpcKind
+  /** 職員：店主、公會職員等，固定待在自己的設施 */
+  staff: boolean
+  x: number
+  y: number
+  /** 和主角的距離（格；斜角也算一格） */
+  dist: number
+  /** 所屬冒險者小隊識別鍵（隨機 2–4 人小隊或固定劇情小隊；單人冒險者為 undefined） */
+  squadKey?: string
+  /** 同隊目前在此區域的在場人數（>= 2 表示成隊行動） */
+  squadSize?: number
+  /** 奴隸綁定跟隨的貴族／皇族主人 id（存在時地圖上寸步不離貼身隨行） */
+  followMasterId?: string
+  /** 固定冒險者小隊（如曙光勇者團、星屑三重奏）今天跟隨的隊長 id（存在時地圖上結伴平滑跟走） */
+  followLeaderId?: string
+  /** 當前 24 小時日程活動描述（例如「在冒險者公會接取委託」「在酒館吃晚飯喝酒」） */
+  scheduleActivity?: string
+  /** 是否為吟遊詩人（留駐酒館與街道傳唱） */
+  isBard?: boolean
+}
+
+/** 取得 NPC 所屬的小隊識別鍵（隨機組隊 rec.group 優先，其次為固定劇情小隊） */
+export function npcSquadKey(state: GameState, rec: Pick<NpcRecord, 'id' | 'group'>): string | undefined {
+  if (rec.group) return rec.group
+  const fixed = inActiveSquad(state, rec.id)
+  if (fixed) return `fixed:${fixed.leader}`
+  return undefined
+}
+
+/** 查詢指定格子周圍 radius 格內（含該格）可參與合戰的非敵對冒險者 NPC id（不在隊伍裡、存活、非敵對） */
+export function nearbyJointAllies(state: GameState, area: Area, x: number, y: number, radius = 1, maxAllies = 2): string[] {
+  const inParty = new Set(state.party.map((m) => m.id))
+  const allies = allyPlacements(state)
+  const found: { id: string; dist: number; level: number }[] = []
+  for (const rec of allNpcs(state)) {
+    if (rec.dead || inParty.has(rec.id)) continue
+    if (npcKind(rec) !== 'adventurer' || isStaffNpc(rec)) continue
+    if (isHostile(state, rec, area.kind)) continue
+    if (areaOf(state, rec, state.time.day, allies) !== area.key) continue
+    const cell = npcCell(state, rec, area, allies)
+    if (!cell) continue
+    const dist = Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y))
+    if (dist <= radius) {
+      found.push({ id: rec.id, dist, level: rec.level ?? 1 })
+    }
+  }
+  found.sort((a, b) => a.dist - b.dist || b.level - a.level)
+  return found.slice(0, maxAllies).map((f) => f.id)
+}
+
+function timeHours(t: GameTime): number {
+  return t.day * 24 + (t.hour ?? 0) + (t.minute ?? 0) / 60
+}
+
+/** 支援戰鬥剩餘時間（小時）；已逾期回傳 0 */
+export function skirmishHoursLeft(state: Pick<GameState, 'time'>, sk: { expiresAt?: GameTime } | undefined): number {
+  if (!sk?.expiresAt) return 0
+  return Math.max(0, timeHours(sk.expiresAt) - timeHours(state.time))
+}
+
+/** 清理區域內已逾時的支援激戰：時間到了玩家沒去支援，戰鬥會自動結束並釋放參戰冒險者 */
+export function expireAreaSkirmishes(state: GameState, area: Area): number {
+  if (area.kind === 'settlement' || area.kind === 'home' || area.kind === 'road') return 0
+  if (area.kind === 'special' && specialMaps[area.special ?? '']?.peaceful) return 0
+  const nowH = timeHours(state.time)
+  let expired = 0
+  for (const c of area.cells) {
+    if (!c.skirmish) continue
+    const overdue = c.skirmish.expiresAt
+      ? nowH >= timeHours(c.skirmish.expiresAt)
+      : (area.day !== undefined && state.time.day > area.day)
+    if (!overdue) continue
+    for (const aid of c.skirmish.allies) {
+      const rec = state.npcs?.[aid]
+      if (rec?.at && rec.at.area === area.key) delete rec.at
+    }
+    delete c.skirmish
+    if (!c.done) c.done = true
+    expired++
+  }
+  return expired
+}
+
+/** 清理存檔中所有區域已逾時的支援激戰 */
+export function expireAllSkirmishes(state: GameState): number {
+  let total = 0
+  for (const area of Object.values(state.areas ?? {})) {
+    total += expireAreaSkirmishes(state, area)
+  }
+  return total
+}
+
+/** 為野外、地下城與世界 Boss 大圖生成限時「冒險者激戰中」支援點（動態交叉雙劍標記，逾期自動結束） */
+export function ensureAreaSkirmishes(state: GameState, area: Area) {
+  expireAreaSkirmishes(state, area)
+  const isWbMap = area.kind === 'special' && !!worldBossByMap(area.special)
+  if (area.kind !== 'wild' && area.kind !== 'dungeon' && !isWbMap) return
+  const target = isWbMap ? 2 : 1
+  const occupied = new Set(area.cells.flatMap((c) => c.skirmish?.allies ?? []))
+  let remaining = target - area.cells.filter((c) => !c.done && c.skirmish?.allies.length).length
+  if (remaining <= 0) return
+  const inParty = new Set(state.party.map((m) => m.id))
+  const allies = allyPlacements(state)
+  const candidates = allNpcs(state).filter((r) => !r.dead && !inParty.has(r.id) && !occupied.has(r.id)
+    && npcKind(r) === 'adventurer' && !isStaffNpc(r) && !fixedCell(r)
+    && !r.tags?.includes('villain') && !r.hostile && !r.staying && !r.cohabit && !r.at
+    && !inLeadEvent(state, r.id) && visibleNpc(state, r)
+    && areaOf(state, r, state.time.day, allies) === area.key)
+  for (let i = 0; i < area.cells.length && remaining > 0; i++) {
+    const cell = area.cells[i]!
+    if (cell.done || cell.skirmish || cell.kind !== 'encounter' || !cell.group?.length) continue
+    const x = i % area.width, y = Math.floor(i / area.width)
+    const nearby = candidates.filter((r) => {
+      if (occupied.has(r.id)) return false
+      const at = npcCell(state, r, area, allies)
+      return at && Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= 1
+    }).slice(0, 2)
+    if (!nearby.length) continue
+    const ids = nearby.map((r) => r.id)
+    ids.forEach((id) => occupied.add(id))
+    cell.skirmish = { allies: ids, rewardCc: isWbMap ? 150 : area.kind === 'dungeon' ? 140 : 90, expiresAt: addHours(state.time, 4) }
+    remaining--
+  }
+}
+
+type WorldBossFlowIntent = 'boss' | 'camp' | 'hunt'
+
+interface WbFlowEntry {
+  wb: WorldBossDef
+  intent: WorldBossFlowIntent
+}
+
+/**
+ * 世界 Boss 流動名單（npcId → 在哪張專屬大圖、什麼意圖）的整批快取。
+ * 這份名單一個 4 小時時段內固定不變，但以前每問一個 NPC 就把 32 個世界 Boss 全部重算一次、
+ * 每個 Boss 內部又把全部 NPC 重掃一遍，走一格要重複幾千次（玩家回報：城裡走一步卡兩三秒）。
+ * 現在整批算一次、整段時段共用，走格子只做 O(1) 查表。
+ */
+let wbFlowCacheKey = ''
+let wbFlowTableCache = new Map<string, WbFlowEntry>()
+let wbFlowFastState: GameState | null = null
+let wbFlowFastDay = -1
+let wbFlowFastSlot = -1
+let wbFlowFastFlagsCount = -1
+let wbFlowFastPartyKey = ''
+let wbFlowFastRosterCount = -1
+
+/** 清掉流動名單快取（世界 Boss 被討伐、換日、跨時段等名單會變的時候呼叫） */
+export function invalidateWorldBossFlow() {
+  wbFlowCacheKey = ''
+  wbFlowTableCache = new Map()
+  wbFlowFastState = null
+  wbFlowFastPartyKey = ''
+}
+
+function worldBossFlowTable(state: GameState, day: number, slot: number): Map<string, WbFlowEntry> {
+  const flagsCount = countRecordKeys(state.flags)
+  const rosterCount = countRecordKeys(state.rosters)
+  let partyKey = ''
+  for (let i = 0; i < state.party.length; i++) partyKey += `${state.party[i]!.id},`
+  if (
+    wbFlowFastState === state
+    && wbFlowFastDay === day
+    && wbFlowFastSlot === slot
+    && wbFlowFastFlagsCount === flagsCount
+    && wbFlowFastPartyKey === partyKey
+    && wbFlowFastRosterCount === rosterCount
+  ) {
+    return wbFlowTableCache
+  }
+  let defeatedBits = ''
+  for (let i = 0; i < WORLD_BOSSES.length; i++) {
+    defeatedBits += isWorldBossDefeated(state, WORLD_BOSSES[i]!.id) ? '1' : '0'
+  }
+  const key = `${state.seed}|${day}|${slot}|${rosterCount}|${partyKey}|${defeatedBits}`
+  if (wbFlowCacheKey === key) {
+    wbFlowFastState = state
+    wbFlowFastDay = day
+    wbFlowFastSlot = slot
+    wbFlowFastFlagsCount = flagsCount
+    wbFlowFastPartyKey = partyKey
+    wbFlowFastRosterCount = rosterCount
+    return wbFlowTableCache
+  }
+  const table = new Map<string, WbFlowEntry>()
+  for (const wb of WORLD_BOSSES) {
+    for (const [npcId, intent] of worldBossFlowFor(state, wb, day, slot)) table.set(npcId, { wb, intent })
+  }
+  wbFlowCacheKey = key
+  wbFlowTableCache = table
+  wbFlowFastState = state
+  wbFlowFastDay = day
+  wbFlowFastSlot = slot
+  wbFlowFastFlagsCount = flagsCount
+  wbFlowFastPartyKey = partyKey
+  wbFlowFastRosterCount = rosterCount
+  return table
+}
+
+/**
+ * 計算指定時段（每 4 小時輪換一波）正在某張世界 Boss 專屬大圖活動的真實冒險者與意圖：
+ * - 直接從歸屬城鎮（及鄰近城鎮）的真實冒險者名單中隨機輪流抽選，不寫死 rec.at。
+ * - 時段更替時，這批冒險者自動離開森林回到城市酒館／公會／近郊，換上另一批不同面孔進林！
+ */
+function worldBossFlowFor(state: GameState, wb: WorldBossDef, day: number, slot: number): Map<string, WorldBossFlowIntent> {
+  const out = new Map<string, WorldBossFlowIntent>()
+  const roster = state.rosters?.[wb.townId]
+  if (!roster?.members.length) return out
+
+  const inParty = new Set(state.party.map((m) => m.id))
+  const pool: NpcRecord[] = []
+  const seen = new Set<string>()
+  const collectFrom = (ids: string[]) => {
+    for (const id of ids) {
+      if (seen.has(id) || inParty.has(id)) continue
+      const rec = npcRecord(state, id)
+      if (!rec || rec.dead || npcKind(rec) !== 'adventurer') continue
+      if (isStaffNpc(rec) || fixedCell(rec) || rec.tags?.includes('villain')) continue
+      if (rec.at && day <= rec.at.until) continue
+      if (inLeadEvent(state, rec.id) || !visibleNpc(state, rec) || validNpcJourney(state.npcJourneys?.[rec.id])) continue
+      seen.add(id)
+      pool.push(rec)
+    }
+  }
+  collectFrom(roster.members)
+  // 若鄰近聚落也已經建立名單，偶爾也有外城冒險者慕名前來討伐
+  for (const nb of neighbors(wb.townId)) {
+    const nr = state.rosters?.[nb]
+    if (nr?.members.length) collectFrom(nr.members.slice(0, 6))
+  }
+  if (!pool.length) return out
+
+  const rng = new Rng(hashString(`${state.seed}:wb_flow:${wb.id}:${day}:${slot}`))
+  const defeated = isWorldBossDefeated(state, wb.id)
+
+  // 洗牌挑選本時段進林的冒險者（世界 Boss 存活時 5～7 人高機率雲集；討伐後回落為 1～2 名巡林客）
+  const shuffled = [...pool]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = rng.int(0, i)
+    ;[shuffled[i], shuffled[j]] = [shuffled[j]!, shuffled[i]!]
+  }
+  const want = defeated ? Math.min(shuffled.length, rng.int(1, 2)) : Math.min(shuffled.length, rng.int(5, 7))
+  const chosen = shuffled.slice(0, want)
+
+  if (defeated) {
+    for (const rec of chosen) out.set(rec.id, rng.chance(0.5) ? 'camp' : 'hunt')
+    return out
+  }
+
+  // 等級偏高的 2～3 位去古壇周邊攻略世界 Boss，其餘去前線營地或林中打小怪
+  const byLv = [...chosen].sort((a, b) => (b.level ?? 1) - (a.level ?? 1))
+  const bossHunters = Math.min(byLv.length, rng.chance(0.7) ? 3 : 2)
+  for (let i = 0; i < byLv.length; i++) {
+    const rec = byLv[i]!
+    if (i < bossHunters) out.set(rec.id, 'boss')
+    else out.set(rec.id, i % 2 === 0 ? 'camp' : 'hunt')
+  }
+  return out
+}
+
+function worldBossFlowAreaFor(state: GameState, npcId: string, day: number): string | undefined {
+  const slot = Math.floor((state.time.hour ?? 0) / 4)
+  const hit = worldBossFlowTable(state, day, slot).get(npcId)
+  return hit ? `sm/${hit.wb.specialMapId}` : undefined
+}
+
+function worldBossFlowCell(state: GameState, rec: NpcRecord, area: Area): { x: number; y: number } | null {
+  const wb = worldBossByMap(area.special)
+  if (!wb) return null
+  const day = state.time.day
+  const slot = Math.floor((state.time.hour ?? 0) / 4)
+  const intent = worldBossFlowTable(state, day, slot).get(rec.id)?.intent ?? 'hunt'
+  const blocked = new Set<CellKind>([
+    'wall', 'water', 'rock', 'bush', 'snow_tree', 'tombstone', 'dead_tree', 'battlement', 'obsidian_rock', 'rot_stump',
+    'boss', 'encounter', 'elite', 'trap', 'chest', 'link', 'exit',
+  ])
+  const bossRing: { x: number; y: number }[] = []
+  const campRing: { x: number; y: number }[] = []
+  const huntRing: { x: number; y: number }[] = []
+  for (let y = 0; y < area.height; y++) {
+    for (let x = 0; x < area.width; x++) {
+      const c = area.cells[y * area.width + x]!
+      if (blocked.has(c.kind)) continue
+      const dBoss = Math.max(Math.abs(x - wb.at.x), Math.abs(y - wb.at.y))
+      if (dBoss >= 2 && dBoss <= 3) bossRing.push({ x, y })
+      else if (c.kind === 'safe' || (y >= 10 && y <= 14 && x >= 8 && x <= 25)) campRing.push({ x, y })
+      else if (dBoss > 3) huntRing.push({ x, y })
+    }
+  }
+  const bucket = intent === 'boss' && bossRing.length
+    ? bossRing
+    : intent === 'camp' && campRing.length
+      ? campRing
+      : huntRing.length
+        ? huntRing
+        : [...campRing, ...bossRing]
+  if (!bucket.length) return null
+  const idx = hashString(`${rec.id}@${day}#${slot}@${area.key}`) % bucket.length
+  return bucket[idx]!
+}
+
+/**
+ * 確保世界 Boss 所屬城鎮擁有足夠多不同面孔且含精銳戰力的真實城鎮冒險者池（用於每 4 小時在城市與世界 Boss 大圖間自由流動，絕不把任何人焊死在 Boss 地圖上！）
+ */
+export function spawnWorldBossAdventurers(_state: GameState, _area: Area) {
+  // 世界 Boss 流動名單直接使用現有名單，不再補生成員。
+}
+
+/** 這個區域裡的人（不含隊友；但進入長休營地專屬特殊地圖時會把全體隊友擺出來讓主角自由聊天），依距離排序 */
+export function peopleHere(state: GameState): PresentNpc[] {
+  const area = currentArea(state)
+  const p = position(state)
+  if (isCampAreaKey(area.key)) {
+    return campPeopleHere(state, area, p)
+  }
+  const inParty = new Set(state.party.map((m) => m.id))
+  const out: PresentNpc[] = []
+  // 任務在場的友方：整批算一次，不要每個 NPC 各把任務點掃一遍
+  const allies = allyPlacements(state)
+  const candidates = candidatesForArea(state, area, allies)
+  for (const rec of candidates) {
+    if (inParty.has(rec.id) || areaOf(state, rec, state.time.day, allies) !== area.key) continue
+    const cell = npcCell(state, rec, area, allies)
+    if (!cell) continue
+    const staff = isStaffNpc(rec)
+    const squadKey = npcSquadKey(state, rec)
+    const sched = !staff ? resolveNpcSchedule(rec, state.time) : undefined
+    const followMaster = !staff && rec.tags?.includes('slave')
+      ? resolveSlaveMaster(state, rec, state.time.day, allies)?.id
+      : undefined
+    const followLeader = !(fixedCell(rec) && rec.stage !== undefined)
+      ? followsLeader(state, rec)?.id
+      : undefined
+    const isBard = classifyScheduleArchetype(rec) === 'bard'
+    out.push({
+      rec,
+      kind: npcKind(rec),
+      staff,
+      ...cell,
+      dist: Math.max(Math.abs(cell.x - p.x), Math.abs(cell.y - p.y)),
+      ...(squadKey ? { squadKey } : {}),
+      ...(followMaster ? { followMasterId: followMaster } : {}),
+      ...(followLeader ? { followLeaderId: followLeader } : {}),
+      ...(sched ? { scheduleActivity: sched.activity } : {}),
+      ...(isBard ? { isBard: true } : {}),
+    })
+  }
+  const squadCounts = new Map<string, number>()
+  for (const item of out) {
+    if (item.squadKey) squadCounts.set(item.squadKey, (squadCounts.get(item.squadKey) ?? 0) + 1)
+  }
+  for (const item of out) {
+    if (item.squadKey) item.squadSize = squadCounts.get(item.squadKey) ?? 1
+  }
+  // 大世界官道偶遇進入局部臨時地圖（state.side.roadNpc）：把偶遇的跨城旅人真實擺進現場，支援對話、送禮、交易與招募
+  if (area.kind === 'side' && state.side?.area === area.key && state.side.roadNpc) {
+    const rn = state.side.roadNpc
+    if (!inParty.has(rn.id) && !out.some((x) => x.rec.id === rn.id)) {
+      const rec = npcRecord(state, rn.id)
+      if (rec && !rec.dead) {
+        out.push({
+          rec,
+          kind: npcKind(rec),
+          staff: false,
+          x: rn.x,
+          y: rn.y,
+          dist: Math.max(Math.abs(rn.x - p.x), Math.abs(rn.y - p.y)),
+          scheduleActivity: rn.activity,
+        })
+      }
+    }
+  }
+  return out.sort((a, b) => a.dist - b.dist || Number(b.staff) - Number(a.staff) || a.rec.name.localeCompare(b.rec.name))
+}
+
+/**
+ * 職員：店主、公會職員這類固定待在自己設施的人（不能雇用、偷襲，名單上列在「店主與職員」）。
+ * 沒有活躍地點的固定 NPC 預設待在酒館（npcSpot），但待在地標或固定格子的冒險者不是職員：
+ * 和其他冒險者一樣可以雇用、偷襲（玩家回報：待在地標的角色明明能雇用，卻沒有雇用與偷襲的按鈕）
+ */
+export function isStaffNpc(rec: NpcRecord): boolean {
+  if (rec.haunts?.length) return false
+  if (npcKind(rec) === 'adventurer' && !rec.keeper && fixedCell(rec)) return false
+  return !!npcSpot(rec)
+}
+
+/** 身邊的人：互動距離（2 格內，含隔著吧台／櫃檯）的 NPC */
+export function nearbyPeople(state: GameState): PresentNpc[] {
+  return peopleHere(state).filter((p) => p.dist <= TALK_RANGE)
+}
+
+/** 角色現在是否在主角身邊：隊友永遠在；其他人要在同一個區域、互動距離內（2 格，可隔著吧台／櫃檯對話） */
+export function presentHere(state: GameState, id: string): boolean {
+  if (state.party.some((m) => m.id === id)) return true
+  // 被制伏、倒在地上等你處置的人：一直在你手上
+  if (state.captives?.npcs.includes(id) && state.captives.area === currentArea(state).key) return true
+  const area = currentArea(state)
+  // 大世界官道偶遇進入臨時地圖的跨城旅人
+  if (area.kind === 'side' && state.side?.area === area.key && state.side.roadNpc?.id === id) {
+    const rn = state.side.roadNpc
+    const p = position(state)
+    return Math.max(Math.abs(rn.x - p.x), Math.abs(rn.y - p.y)) <= TALK_RANGE
+  }
+  // 只算這一個人今天在哪一格（和 peopleHere 同樣的規則），不必把全部 NPC 的位置都排一遍：
+  // 後期存檔登錄的 NPC 很多，受訓、邀請這類清單對每個人各問一次時會變成很慢（玩家回報：城裡每個操作都卡）
+  const rec = npcRecord(state, id)
+  if (!rec) return false
+  const allies = allyPlacements(state)
+  if (areaOf(state, rec, state.time.day, allies) !== area.key) return false
+  const cell = npcCell(state, rec, area, allies)
+  if (!cell) return false
+  const p = position(state)
+  return Math.max(Math.abs(cell.x - p.x), Math.abs(cell.y - p.y)) <= TALK_RANGE
+}
+
+/** 區域 key 是聚落裡的區塊（不是近郊、地下城、房子） */
+function inTownArea(key: string): boolean {
+  const [loc, block] = key.split('/')
+  return !!loc && !!block && geography.locations.some((l) => l.id === loc && l.type !== 'dungeon') && block !== 'outskirts'
+}
+
+/** 今天在這座城裡（任何區塊）、可以雇用的冒險者 */
+export function adventurersInTown(state: GameState): NpcRecord[] {
+  const inParty = new Set(state.party.map((m) => m.id))
+  ensureRoster(state, state.location)
+  return allNpcs(state).filter((rec) => {
+    // 留在你家看家的夥伴、和你同居的人（cohabit.ts）不算
+    if (inParty.has(rec.id) || npcKind(rec) !== 'adventurer' || rec.hostile || rec.staying || rec.cohabit) return false
+    if (rec.dead || !visibleNpc(state, rec) || inLeadEvent(state, rec.id)) return false
+    // 暫時待在城裡某一格的人（例如剛離隊、在酒館待幾天）
+    if (rec.at && state.time.day <= rec.at.until && inTownArea(rec.at.area)) return rec.at.area.split('/')[0] === state.location
+    const fixed = fixedCell(rec)
+    if (fixed) return fixed.area.split('/')[0] === state.location
+    const today = whereToday(rec, state.time.day)
+    if (today) return today.location === state.location && today.zone !== 'outskirts' && today.zone !== 'dungeon'
+    // 舊資料：離隊後回到酒館的人
+    return rec.location === state.location && npcSpot(rec) === 'tavern' && !/^(slv|pty|mst)_/.test(rec.id)
+  })
+}
+
+/** 今天在城裡、或就在身邊（野外、地下城）的冒險者都可以雇用 */
+export function hireable(state: GameState): NpcRecord[] {
+  const list = adventurersInTown(state)
+  for (const p of nearbyPeople(state)) {
+    if (p.kind === 'adventurer' && !p.staff && !p.rec.hostile && !p.rec.staying && !p.rec.cohabit && !isHostile(state, p.rec) && !list.includes(p.rec)) list.push(p.rec)
+  }
+  // 不受雇用的固定 NPC（統治者……）不列入；小隊不拆開雇用（只能整隊邀請）
+  return list.filter((r) => !isUnhireable(r.id) && !inActiveSquad(state, r.id))
+}
+
+/** 這位固定 NPC 不能偷襲、不能偷竊（看內容頁籤的設定） */
+export function isGuarded(id: string, kind: 'attack' | 'steal'): boolean {
+  const def = namedNpcById(id)
+  return !!(kind === 'attack' ? def?.no_attack : def?.no_steal)
+}
+
+/** 這位固定 NPC 不受雇用 */
+export function isUnhireable(id: string): boolean {
+  return !!namedNpcById(id)?.unhireable
+}
+
+/**
+ * 敵對：被攻擊過、或在野外與地下城遇到「惡人」或關係很差的冒險者。
+ * 在城裡，惡人與關係差的人不會動手（只有被攻擊過的人保持敵對）。
+ */
+export function isHostile(state: GameState, rec: NpcRecord | undefined, areaKind = currentArea(state).kind): boolean {
+  if (!rec) return false
+  // 留在自己房子裡、寄放在酒館的夥伴與奴隸是主角的人：惡人、親密度低、以前打過都不算敵對
+  // （房子的地圖不是聚落，以前戰後收為奴隸的惡人送回家就一直顯示敵對）
+  if (rec.staying && rec.character) return false
+  if (rec.hostile) return true
+  if (areaKind === 'settlement' || npcKind(rec) !== 'adventurer') return false
+  // 好人：被攻擊過才會動手
+  if (rec.tags?.some((t) => npcTags.tags[t]?.never_hostile)) return false
+  const affinity = state.relationships?.[rec.id]?.affinity
+  return !!rec.tags?.includes('villain') || (affinity !== undefined && affinity <= population.hostility.affinity)
+}
+
+// ---- 名單變動 ----
+
+/** 每 period_days 天，每份名單有機率發生一件事：有人搬來、冒險者搬家、旅人離開（見 npc_population.json） */
+export function refreshRosters(_state: GameState) {
+  // 固定人口：保留名單及死亡紀錄，不補人、不刪人。
+}
+
+// ---- 野外與地下城遇到的人 ----
+
+export function spawnVisitors(_state: GameState, _area: Area, _from: { x: number; y: number } | null) {
+  // 原本會生成新人物；固定人口下不額外產生訪客。
+}
+
+export function ensureRandomAdventurerSquads(
+  _state: GameState,
+  _area: Area,
+  _from: { x: number; y: number } | null = null,
+): string[][] {
+  // 不重寫既有角色的 group，避免破壞舊存檔與劇情隊伍。
+  return []
+}
+
+/** 保留舊檔的所有人物，不因缺少名單或關係而刪除。 */
+export function pruneNpcs(_state: GameState) {}
+
+// ---- AI 潤飾 ----
+
+/** AI 潤飾的文字（名字、外貌、性格、背景，普通人還有職業描述）；數值不變 */
+export interface NpcFlavor { id: string; name?: string; appearance?: string; personality?: string; background?: string; occupation?: string }
+
+/** 名單上還沒潤飾過的人：生成的、還不認識的（名單變動搬來的新居民也算，到這裡時再潤飾一次） */
+export function unflavored(state: GameState, locId: string): NpcRecord[] {
+  const roster = state.rosters?.[locId]
+  if (!roster) return []
+  return roster.members
+    .map((id) => state.npcs?.[id])
+    .filter((r): r is NpcRecord => !!r?.generated && !r.flavored && !state.relationships?.[r.id])
+}
+
+/**
+ * 套用 AI 潤飾的文字。sent：送給 AI 的人（buildRosterPrompt 當時的 unflavored）；
+ * 等 AI 回應的這段時間名單可能變了，只標記真的送出去的人，新搬來的人留到下次。
+ */
+export function applyRosterFlavor(state: GameState, locId: string, flavors: NpcFlavor[], sent?: string[]) {
+  const roster = state.rosters?.[locId]
+  if (!roster) return
+  const list = unflavored(state, locId).filter((r) => !sent || sent.includes(r.id))
+  const ids = new Set(list.map((r) => r.id))
+  const clip = (s: unknown, n: number) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
+  const usedNames = new Set([...Object.values(state.npcs ?? {}).map((n) => n.name), ...namedNpcs.map((n) => n.name), ...state.party.map((m) => m.name)])
+  for (const f of flavors) {
+    const rec = state.npcs?.[f.id]
+    if (!rec || !ids.has(f.id)) continue
+    const name = clip(f.name, 12)
+    if (name && !usedNames.has(name)) {
+      usedNames.add(name)
+      rec.name = name
+    }
+    rec.appearance = clip(f.appearance, 160) || rec.appearance
+    rec.personality = clip(f.personality, 120) || rec.personality
+    const bg = clip(f.background, 160)
+    if (bg) rec.background = bg
+    const occupation = clip(f.occupation, 12)
+    if (occupation && npcKind(rec) === 'commoner') rec.occupation = occupation
+  }
+  // 交給 AI 的人都算潤飾過（AI 漏掉的人保留原本的文字，不再重問）
+  for (const rec of list) rec.flavored = true
+}

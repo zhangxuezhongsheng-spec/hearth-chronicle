@@ -1,0 +1,474 @@
+{
+  "$comment": "衛兵警戒、通緝、罰金與聲望（見 docs/NPC_SYSTEM.md 第 9 節）。警戒是每個地點 0～max，最後一次犯案後每 decay_days 天降 1；達到 max 時被該地點所屬的勢力通緝。出入城門時，警戒 1 以上要檢定（主角靈巧或魅力取高，DC = gate_dc_base + gate_dc_per_level × 警戒），失敗當天就過不去，要繳警戒罰金；通緝時不能檢定，必須繳通緝罰金。罰金以一般人的生活費（economy.json 的 commoner_living_cc_per_day）計：警戒 = alert_days 天 × 警戒等級，通緝 = wanted_days 天，再乘上該勢力聲望的 fine 倍率。reputation_bands 依聲望（≥ min）調整買入價（buy）、賣出價（sell）與罰金倍率（fine）。palace_reputation = 進入王城需要的聲望；聲望不夠時可以說服王城的衛兵（palace_persuade，見下）。",
+  "version": 1,
+  "alert": {
+    "max": 3,
+    "decay_days": 7,
+    "gate_dc_base": 10,
+    "gate_dc_per_level": 3
+  },
+  "fines": {
+    "alert_days": 7,
+    "wanted_days": 60
+  },
+  "reputation_bands": [
+    {
+      "min": 10,
+      "buy": -0.1,
+      "sell": 0.1,
+      "fine": 0.6
+    },
+    {
+      "min": 5,
+      "buy": -0.05,
+      "sell": 0.05,
+      "fine": 0.8
+    },
+    {
+      "min": -4,
+      "buy": 0,
+      "sell": 0,
+      "fine": 1
+    },
+    {
+      "min": -9,
+      "buy": 0.15,
+      "sell": -0.15,
+      "fine": 1.5
+    },
+    {
+      "min": -999,
+      "buy": 0.3,
+      "sell": -0.3,
+      "fine": 2
+    }
+  ],
+  "palace_reputation": 10,
+  "palace_persuade": {
+    "$comment": "聲望不夠時說服王城的衛兵（主角魅力）：DC = dc_base + floor(差的聲望 × dc_per_reputation)，最多 dc_max。成功當天可以自由進出王城；失敗當天不會再聽你說；大失敗（擲出 1）衛兵起疑，這裡的警戒 + fumble_alert。",
+    "dc_base": 13,
+    "dc_per_reputation": 0.5,
+    "dc_max": 24,
+    "fumble_alert": 1
+  },
+  "steal": {
+    "$comment": "偷到的錢 = 一般人生活費 × loot_days[對方的財富等級] × (0.5～1.5)；大成功加倍，另外偷到的物品見 items。DC = base + 2 × 生命層級差 + wary（財富等級 ≥ 2 的人比較警覺）- floor(親密度 / 25)。",
+    "base": 12,
+    "wary": 2,
+    "loot_days": [
+      0.2,
+      1,
+      4,
+      15,
+      50
+    ],
+    "fail": {
+      "affinity": -5,
+      "alert": 1,
+      "reputation": -1
+    },
+    "fumble": {
+      "affinity": -10,
+      "alert": 2,
+      "reputation": -2
+    },
+    "items": {
+      "$comment": "偷到的物品（docs/NPC_SYSTEM.md 第 8 節）：大成功時錢加一件物品；成功時有 success_chance 的機率改成偷到一件物品（不拿錢）。物品照對方的身分挑：標籤（tags）、冒險者的職業（classes）各對到幾個池子（pools），都沒有時用 default。池子：jewels 是首飾與寶石（貴族、王族身上的），jeweler 是珠寶匠的工具與材料；categories 物品類別、shops 哪間店賣的（物品的 tags）、names 指定名稱，三者是「且」（有寫的才算）；裝備、情報、家具、獨特物品不會偷到，成人用品店的東西只有池子的 shops 寫了 adult_shop 才算。價值上限 = 偷到的錢的上限 × value_mult × (1 + 對方等級 × per_level)（大成功再 × 2）；優先挑價格在上限 min_ratio 以上的，沒有就挑上限以下最貴的幾件之一。便宜的（價格不到上限的 1/4）一次 1～3 個。",
+      "success_chance": 0.35,
+      "value_mult": 3,
+      "per_level": 0.1,
+      "min_ratio": 0.15,
+      "pools": {
+        "pocket": {
+          "categories": [
+            "food",
+            "gear",
+            "material"
+          ],
+          "shops": [
+            "general",
+            "tavern"
+          ]
+        },
+        "potions": {
+          "categories": [
+            "consumable"
+          ],
+          "shops": [
+            "general",
+            "temple"
+          ]
+        },
+        "luxury": {
+          "names": [
+            "天青瓷盞",
+            "雲錦",
+            "北珠",
+            "萍江繡帕",
+            "松煙墨錠",
+            "樺樹皮畫",
+            "金錠",
+            "銀錠",
+            "天青釉",
+            "陳年果酒",
+            "精緻甜點",
+            "龍團茶餅"
+          ]
+        },
+        "holy": {
+          "shops": [
+            "temple"
+          ],
+          "categories": [
+            "consumable",
+            "material",
+            "gear"
+          ]
+        },
+        "arcane": {
+          "shops": [
+            "magic"
+          ],
+          "categories": [
+            "consumable",
+            "scroll",
+            "material",
+            "gear"
+          ]
+        },
+        "trade_goods": {
+          "shops": [
+            "general"
+          ],
+          "categories": [
+            "consumable",
+            "gear",
+            "material"
+          ]
+        },
+        "smith": {
+          "shops": [
+            "smith"
+          ],
+          "categories": [
+            "material",
+            "gear"
+          ]
+        },
+        "tailor": {
+          "shops": [
+            "tailor"
+          ],
+          "categories": [
+            "material",
+            "gear"
+          ]
+        },
+        "jewels": {
+          "names": [
+            "銀絲髮簪",
+            "珍珠耳墜",
+            "琥珀胸針",
+            "金手鐲",
+            "翡翠玉佩",
+            "藍寶石",
+            "紅寶石",
+            "家紋金戒",
+            "鑲寶石金項鍊",
+            "鴿血紅寶石",
+            "北珠",
+            "金錠",
+            "銀錠"
+          ]
+        },
+        "jeweler": {
+          "shops": [
+            "jeweler"
+          ],
+          "categories": [
+            "material",
+            "gear"
+          ]
+        },
+        "kitchen": {
+          "categories": [
+            "food"
+          ]
+        },
+        "farm": {
+          "names": [
+            "藥草種子",
+            "乳香草種子",
+            "莓果苗",
+            "魔乳果苗",
+            "菇菌孢子",
+            "藥草",
+            "生肉",
+            "風乾肉",
+            "黑麵包"
+          ]
+        },
+        "travel": {
+          "names": [
+            "乾糧",
+            "水袋",
+            "麻繩（50 呎）",
+            "火把（10 根）",
+            "指南針",
+            "偏遠地區簡易地圖",
+            "油燈",
+            "燈油",
+            "止血繃帶"
+          ]
+        },
+        "rogue": {
+          "names": [
+            "撬鎖工具組",
+            "火焰瓶",
+            "冰霜瓶",
+            "止血繃帶",
+            "瑔州香料",
+            "白鐵鑰匙",
+            "藍鋼鑰匙"
+          ]
+        },
+        "fighter": {
+          "names": [
+            "磨刀石",
+            "止血繃帶",
+            "巨力藥劑",
+            "鐵膚藥劑",
+            "微弱治療藥劑",
+            "治療藥劑"
+          ]
+        },
+        "music": {
+          "names": [
+            "馬頭琴",
+            "萍江繡帕",
+            "麥酒",
+            "陳年果酒",
+            "茶點"
+          ]
+        },
+        "brothel": {
+          "shops": [
+            "adult_shop",
+            "tavern"
+          ],
+          "categories": [
+            "consumable",
+            "food"
+          ]
+        }
+      },
+      "tags": {
+        "traveler": [
+          "travel",
+          "pocket"
+        ],
+        "merchant": [
+          "trade_goods",
+          "luxury"
+        ],
+        "commoner": [
+          "pocket"
+        ],
+        "slave": [
+          "pocket"
+        ],
+        "noble": [
+          "luxury",
+          "jewels"
+        ],
+        "royal": [
+          "luxury",
+          "jewels"
+        ],
+        "priest": [
+          "holy"
+        ],
+        "bishop": [
+          "holy",
+          "luxury"
+        ],
+        "prostitute": [
+          "brothel"
+        ],
+        "hunter": [
+          "travel",
+          "farm"
+        ],
+        "farmer": [
+          "farm",
+          "kitchen"
+        ],
+        "fisher": [
+          "kitchen",
+          "travel"
+        ],
+        "sailor": [
+          "travel",
+          "kitchen"
+        ],
+        "mercenary": [
+          "fighter",
+          "potions"
+        ],
+        "scholar": [
+          "arcane",
+          "luxury"
+        ],
+        "performer": [
+          "music"
+        ],
+        "blacksmith": [
+          "smith"
+        ],
+        "carpenter": [
+          "smith"
+        ],
+        "leatherworker": [
+          "tailor"
+        ],
+        "jeweler": [
+          "jeweler",
+          "jewels"
+        ],
+        "alchemist": [
+          "arcane",
+          "holy"
+        ],
+        "cook": [
+          "kitchen",
+          "farm"
+        ],
+        "thief": [
+          "rogue"
+        ],
+        "smuggler": [
+          "rogue",
+          "trade_goods"
+        ]
+      },
+      "classes": {
+        "fighter": [
+          "fighter",
+          "potions"
+        ],
+        "barbarian": [
+          "fighter",
+          "travel"
+        ],
+        "paladin": [
+          "fighter",
+          "holy"
+        ],
+        "ranger": [
+          "travel",
+          "potions"
+        ],
+        "rogue": [
+          "rogue",
+          "potions"
+        ],
+        "monk": [
+          "potions",
+          "travel"
+        ],
+        "bard": [
+          "music",
+          "potions"
+        ],
+        "cleric": [
+          "holy"
+        ],
+        "druid": [
+          "farm",
+          "holy"
+        ],
+        "wizard": [
+          "arcane"
+        ],
+        "wufu": [
+          "fighter",
+          "potions"
+        ],
+        "xianshi": [
+          "arcane",
+          "holy"
+        ]
+      },
+      "default": [
+        "pocket"
+      ]
+    }
+  },
+  "attack": {
+    "$comment": "偷襲（靈巧）：DC = base + floor(對方等級 / 2)。成功先手開戰、沒有目擊者；部分成功沒有先手、沒有目擊者；失敗被目擊；大失敗被目擊而且對方先手。被目擊時：對方敵對，現在的地點警戒 + alert_here、聲望 reputation_here；對方每個活躍地點（聚落）警戒 + alert_haunts、所屬勢力聲望 reputation_haunts。",
+    "base": 12,
+    "alert_here": 2,
+    "reputation_here": -2,
+    "alert_haunts": 1,
+    "reputation_haunts": -1
+  },
+  "captives": {
+    "$comment": "打贏冒險者後處置被制伏的人（engine/captives.ts）。依誰先動手：party = 主角偷襲，npc = 對方攔路（正當防衛）。alert 只在有衛兵的聚落裡加（這裡的警戒）；reputation 加在這個地點所屬的勢力，對好人等的額外聲望（標籤的 crime_reputation）只在主角先動手時算。放過對方先動手的人：對方欠你一份情，親密度 release_affinity。劫財（rob）與劫色（violate，只在開啟成人向時）不算處置，做完還是要處置：劫財拿走 rob_money_per_level × 等級 × (0.5～1.5) 白鸛；兩者都會降低對方的親密度（affinity），每個人各一次。",
+    "enslave": {
+      "party": {
+        "alert": 2,
+        "reputation": -3
+      },
+      "npc": {
+        "alert": 1,
+        "reputation": -1
+      }
+    },
+    "execute": {
+      "party": {
+        "alert": 3,
+        "reputation": -4
+      },
+      "npc": {
+        "alert": 0,
+        "reputation": 0
+      }
+    },
+    "rob": {
+      "party": {
+        "alert": 1,
+        "reputation": -1
+      },
+      "npc": {
+        "alert": 0,
+        "reputation": 0
+      }
+    },
+    "violate": {
+      "party": {
+        "alert": 2,
+        "reputation": -3
+      },
+      "npc": {
+        "alert": 1,
+        "reputation": -2
+      }
+    },
+    "rob_money_per_level": 30,
+    "affinity": {
+      "rob": -10,
+      "violate": -30
+    },
+    "release_affinity": 5,
+    "abduct": {
+      "party": {
+        "alert": 2,
+        "reputation": -2
+      },
+      "npc": {
+        "alert": 1,
+        "reputation": -1
+      }
+    }
+  }
+}

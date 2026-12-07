@@ -1,0 +1,452 @@
+{
+  "$comment": "Phase 4 特質四大經歷產出（公會晉升大專精 / 世界 Boss 獵殺 / 勢力聲望 / 劇情抉擇）與行為熟練度自然領悟特質配置。",
+  "version": 1,
+  "guild_promotions": {
+    "E": {
+      "label": "公會 E 級晉升大專精",
+      "options": ["watchful", "pathfinder", "brawler"],
+      "narration_hint": "通過冒險者公會 E 級考核，正式脫離菜鳥行列，對冒險之道有了初步領悟"
+    },
+    "D": {
+      "label": "公會 D 級晉升大專精",
+      "options": ["veteran", "survivor", "nimble"],
+      "narration_hint": "晉升公會 D 級，在實戰與奔波中磨礪出老練身手"
+    },
+    "C": {
+      "label": "公會 C 級晉升大專精",
+      "options": ["keen_eye", "thick_skin", "iron_will"],
+      "narration_hint": "晉升公會 C 級中堅，歷經生死考驗後心志與軀體皆躍上新台階"
+    },
+    "B": {
+      "label": "公會 B 級晉升大專精",
+      "options": ["battle_lust", "diplomat", "scholar"],
+      "narration_hint": "晉升公會 B 級精英，名聲與戰力皆已足以震懾一方"
+    },
+    "A": {
+      "label": "公會 A 級晉升大專精",
+      "options": ["born_leader", "lucky", "respectable"],
+      "narration_hint": "晉升公會 A 級王牌，已是大陸屈指可數的領軍人物"
+    },
+    "S": {
+      "label": "公會 S 級傳奇大專精",
+      "options": ["battle_lust", "born_leader", "lucky"],
+      "narration_hint": "登頂冒險者公會 S 級傳奇席位，萬眾矚目之下凝練出專屬傳奇專精"
+    }
+  },
+  "world_boss_region_boons": {
+    "central": {
+      "title_prefix": "破陣者",
+      "desc_suffix": "在中央平原討伐此等巨擘的威名令敵人膽寒，攻擊命中 +1，威嚇與委託檢定 +1。",
+      "effects": [
+        { "combat": { "hit": 1 } },
+        { "check": { "skills": ["intimidate"], "contexts": ["quest"] }, "bonus": 1 }
+      ]
+    },
+    "north": {
+      "title_prefix": "凜冬獵手",
+      "desc_suffix": "於北境極寒中斬殺霸主的歷練使體魄不畏嚴寒，冰霜傷害 ×0.85，戰鬥豁免 +1。",
+      "effects": [
+        { "resist": { "cold": -0.15 } },
+        { "combat": { "save": 1 } }
+      ]
+    },
+    "south": {
+      "title_prefix": "焚燼獵魔",
+      "desc_suffix": "穿行焦土並斬落荒原巨獸的餘威化為戰意，火焰傷害 ×0.85，攻擊傷害 +1。",
+      "effects": [
+        { "resist": { "fire": -0.15 } },
+        { "combat": { "damage": 1 } }
+      ]
+    },
+    "forest": {
+      "title_prefix": "森境狩者",
+      "desc_suffix": "在古樹密林深處完成絕殺的直覺永存於身，毒素傷害 ×0.85，閃避 +1。",
+      "effects": [
+        { "resist": { "poison": -0.15 } },
+        { "combat": { "evade": 1 } }
+      ]
+    },
+    "west": {
+      "title_prefix": "荒原追獵",
+      "desc_suffix": "跨越戈壁沙暴斬殺霸主後磨出的獵殺本能，暴擊門檻 -1，求生檢定 +1。",
+      "effects": [
+        { "combat": { "crit": -1 } },
+        { "check": { "skills": ["survival"] }, "bonus": 1 }
+      ]
+    },
+    "east_sea": {
+      "title_prefix": "逐浪斬蛟",
+      "desc_suffix": "於怒濤礁島間伏殺海境霸主的膽魄，閃電傷害 ×0.85，閃避 +1。",
+      "effects": [
+        { "resist": { "lightning": -0.15 } },
+        { "combat": { "evade": 1 } }
+      ]
+    },
+    "yanhua_south": {
+      "title_prefix": "平妖鎮厄",
+      "desc_suffix": "鎮壓炎華南域大妖異獸的功業護身，心靈傷害 ×0.85，豁免 +1。",
+      "effects": [
+        { "resist": { "psychic": -0.15 } },
+        { "combat": { "save": 1 } }
+      ]
+    },
+    "yanhua_north": {
+      "title_prefix": "北原鎮朔",
+      "desc_suffix": "在遼闊草原斬落凶獸的豪氣，物理減傷 +1，攻擊命中 +1。",
+      "effects": [
+        { "combat": { "dr": 1, "hit": 1 } }
+      ]
+    }
+  },
+  "faction_perks": {
+    "guild": {
+      "friendly": { "threshold": 25, "perk_id": "veteran", "label": "公會老將" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_guild_honored",
+          "name": "傳奇公會徽章",
+          "desc": "冒險者公會授予崇敬冒險者的最高榮譽徽章：委託與探索感知檢定 +2，先攻 +1。",
+          "category": "explore",
+          "effects": [
+            { "check": { "contexts": ["quest"], "skills": ["perception"] }, "bonus": 2 },
+            { "check": { "contexts": ["initiative"] }, "bonus": 1 }
+          ]
+        }
+      }
+    },
+    "holy_ring": {
+      "friendly": { "threshold": 25, "perk_id": "temple_friend", "label": "聖環之友" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_holy_ring_honored",
+          "name": "聖環祝聖",
+          "desc": "受聖環教廷樞機祝聖的恩澤：暗影傷害 ×0.85，戰鬥豁免 +1，信仰檢定 +1。",
+          "category": "body",
+          "effects": [
+            { "resist": { "dark": -0.15 } },
+            { "combat": { "save": 1 } },
+            { "check": { "attrs": ["fai"] }, "bonus": 1 }
+          ]
+        }
+      }
+    },
+    "rhine_empire": {
+      "friendly": { "threshold": 25, "perk_id": "respectable", "label": "帝國義士" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_rhine_empire_honored",
+          "name": "萊茵騎士勳銜",
+          "desc": "萊茵帝國親授的榮譽勳銜：攻擊命中 +1，物理減傷 +1，與守衛貴族交涉 +2。",
+          "category": "combat",
+          "effects": [
+            { "combat": { "hit": 1, "dr": 1 } },
+            { "check": { "vs_tags": ["noble", "guard"] }, "bonus": 2 }
+          ]
+        }
+      }
+    },
+    "dawn_kingdom": {
+      "friendly": { "threshold": 25, "perk_id": "scholar", "label": "晨曦客卿" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_dawn_kingdom_honored",
+          "name": "晨曦秘塔印記",
+          "desc": "獲晨曦王國法師塔認可的印記：奧術傷害 ×0.85，智力檢定 +2。",
+          "category": "craft",
+          "effects": [
+            { "resist": { "arcane": -0.15 } },
+            { "check": { "attrs": ["int"] }, "bonus": 2 }
+          ]
+        }
+      }
+    },
+    "aude_federation": {
+      "friendly": { "threshold": 25, "perk_id": "merchant_eye", "label": "奧德商盟夥伴" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_aude_federation_honored",
+          "name": "金秤特權通行證",
+          "desc": "奧德聯邦商會授予的特權金章：交易與說服檢定 +2，閃避 +1。",
+          "category": "social",
+          "effects": [
+            { "check": { "skills": ["trade", "persuade"] }, "bonus": 2 },
+            { "combat": { "evade": 1 } }
+          ]
+        }
+      }
+    },
+    "human_alliance": {
+      "friendly": { "threshold": 25, "perk_id": "diplomat", "label": "聯盟特使" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_human_alliance_honored",
+          "name": "諸國和平使節",
+          "desc": "在人類諸國皆享有極高聲望：談判與城門盤查 +2，戰鬥豁免 +1。",
+          "category": "social",
+          "effects": [
+            { "check": { "contexts": ["negotiation", "gate"] }, "bonus": 2 },
+            { "combat": { "save": 1 } }
+          ]
+        }
+      }
+    },
+    "dwarf_clans": {
+      "friendly": { "threshold": 25, "perk_id": "artisan", "label": "爐火之友" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_dwarf_clans_honored",
+          "name": "矮人爐心誓約",
+          "desc": "獲北境矮人氏族以秘銀銘刻的盟友之誓：物理減傷 +1，工藝檢定 +2，火焰傷害 ×0.85。",
+          "category": "craft",
+          "effects": [
+            { "combat": { "dr": 1 } },
+            { "check": { "skills": ["craft"] }, "bonus": 2 },
+            { "resist": { "fire": -0.15 } }
+          ]
+        }
+      }
+    },
+    "elf_court": {
+      "friendly": { "threshold": 25, "perk_id": "pathfinder", "label": "林間賓客" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_elf_court_honored",
+          "name": "銀月林冠賜福",
+          "desc": "古樹森林精靈王庭賜予的林冠微光：閃避 +1，潛行與求生檢定 +2。",
+          "category": "explore",
+          "effects": [
+            { "combat": { "evade": 1 } },
+            { "check": { "skills": ["stealth", "survival"] }, "bonus": 2 }
+          ]
+        }
+      }
+    },
+    "demon_council": {
+      "friendly": { "threshold": 25, "perk_id": "menacing", "label": "魔議客卿" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_demon_council_honored",
+          "name": "血羽領主印契",
+          "desc": "魔族領主議會默許通行的暗紅印契：攻擊傷害 +1，暴擊門檻 -1，威嚇檢定 +2。",
+          "category": "combat",
+          "effects": [
+            { "combat": { "damage": 1, "crit": -1 } },
+            { "check": { "skills": ["intimidate"] }, "bonus": 2 }
+          ]
+        }
+      }
+    },
+    "wild_tribes": {
+      "friendly": { "threshold": 25, "perk_id": "survivor", "label": "荒野盟友" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_wild_tribes_honored",
+          "name": "圖騰戰士紋印",
+          "desc": "西部部落長老親手繪下的戰士圖騰：攻擊傷害 +1，物理減傷 +1，求生檢定 +2。",
+          "category": "body",
+          "effects": [
+            { "combat": { "damage": 1, "dr": 1 } },
+            { "check": { "skills": ["survival"] }, "bonus": 2 }
+          ]
+        }
+      }
+    },
+    "four_seasons": {
+      "friendly": { "threshold": 25, "perk_id": "devout", "label": "四時清客" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_four_seasons_honored",
+          "name": "四時靈犀訣",
+          "desc": "玉璘四時殿傳授的吐納秘法：戰鬥豁免 +1，自然與冰霜傷害 ×0.85。",
+          "category": "body",
+          "effects": [
+            { "combat": { "save": 1 } },
+            { "resist": { "cold": -0.15, "poison": -0.15 } }
+          ]
+        }
+      }
+    },
+    "seven_tides": {
+      "friendly": { "threshold": 25, "perk_id": "streetwise", "label": "七潮海友" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_seven_tides_honored",
+          "name": "七潮航海令",
+          "desc": "東海七潮議會頒發的免稅旗令：閃避 +1，旅途與交易檢定 +2。",
+          "category": "explore",
+          "effects": [
+            { "combat": { "evade": 1 } },
+            { "check": { "contexts": ["travel"], "skills": ["trade"] }, "bonus": 2 }
+          ]
+        }
+      }
+    },
+    "yanye_court": {
+      "friendly": { "threshold": 25, "perk_id": "diplomat", "label": "大燁清流" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_yanye_court_honored",
+          "name": "龍安紫綬官印",
+          "desc": "大燁朝廷嘉獎的清貴榮銜：說服與談判檢定 +2，魅力與智力檢定 +1。",
+          "category": "social",
+          "effects": [
+            { "check": { "skills": ["persuade"], "contexts": ["negotiation"] }, "bonus": 2 },
+            { "check": { "attrs": ["cha", "int"] }, "bonus": 1 }
+          ]
+        }
+      }
+    },
+    "jinmo_league": {
+      "friendly": { "threshold": 25, "perk_id": "streetwise", "label": "金墨同道" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_jinmo_league_honored",
+          "name": "金墨暗香帖",
+          "desc": "金墨盟核心執事親贈的玄鐵名帖：暴擊門檻 -1，巧手與潛行檢定 +2。",
+          "category": "explore",
+          "effects": [
+            { "combat": { "crit": -1 } },
+            { "check": { "skills": ["sleight", "stealth"] }, "bonus": 2 }
+          ]
+        }
+      }
+    },
+    "tidan_khanate": {
+      "friendly": { "threshold": 25, "perk_id": "star_sleeper", "label": "草原之友" },
+      "honored": {
+        "threshold": 60,
+        "custom": {
+          "id": "faction_tidan_khanate_honored",
+          "name": "金帳蒼狼佩",
+          "desc": "媞丹汗國王庭賞賜的狼牙金佩：攻擊命中 +1，先攻 +2，野外旅途檢定 +2。",
+          "category": "combat",
+          "effects": [
+            { "combat": { "hit": 1 } },
+            { "check": { "contexts": ["initiative", "travel"] }, "bonus": 2 }
+          ]
+        }
+      }
+    }
+  },
+  "behavioral_mastery": [
+    {
+      "perk_id": "star_sleeper",
+      "threshold": 100,
+      "category": "生存與紮營",
+      "how": "進行短休（+15，野外/地下城 +25）與長休（+20，安全房/紮營 +30）",
+      "narration_hint": "歷經一次次短暫歇息與漫長守夜，身體和心神早已習慣了聽風辨向、以地為席，終於自然掌握了在野外安然紮營長休的本領"
+    },
+    {
+      "perk_id": "brawler",
+      "threshold": 100,
+      "category": "實戰磨礪",
+      "how": "戰鬥中發動攻擊並命中敵人（每次命中 +4）",
+      "narration_hint": "在連番短兵相接與拳腳兵刃的碰撞中，出手的節奏與發力角度渾然天成，自然領悟了老練的格鬥直覺"
+    },
+    {
+      "perk_id": "thick_skin",
+      "threshold": 100,
+      "category": "實戰磨礪",
+      "how": "戰鬥中承受傷害並咬牙扛住（每次受擊 +6，單場上限 +24）",
+      "narration_hint": "一次次硬吃刀劍與衝擊卻不曾倒下，筋骨與卸力本能日漸結實，練就了皮糙肉厚的耐打體魄"
+    },
+    {
+      "perk_id": "nimble",
+      "threshold": 100,
+      "category": "實戰磨礪",
+      "how": "戰鬥中成功閃避敵人的攻擊（每次閃避 +10）",
+      "narration_hint": "在槍林彈雨與利爪寒芒之間反覆騰挪閃避，步法愈發輕盈敏銳，終於修成了身手矯健的條件反射"
+    },
+    {
+      "perk_id": "keen_eye",
+      "threshold": 100,
+      "category": "實戰磨礪",
+      "how": "戰鬥中擊出幸運一擊／暴擊（每次暴擊 +20）",
+      "narration_hint": "屢次於電光火石間捕捉對手破綻並一擊重創，雙眼已經習慣直接鎖定敵人最脆弱的空門"
+    },
+    {
+      "perk_id": "iron_will",
+      "threshold": 100,
+      "category": "實戰磨礪",
+      "how": "戰鬥中豁免檢定或瀕死豁免成功（每次成功 +20）",
+      "narration_hint": "屢次在詛咒、控制或生死邊緣憑意志硬生生掙脫，心智如百煉精鋼般不再輕易動搖"
+    },
+    {
+      "perk_id": "fire_born",
+      "threshold": 100,
+      "category": "環境抗性",
+      "how": "戰鬥中承受火焰傷害並挺過灼燒（每次 +20）",
+      "narration_hint": "反覆在烈焰與灼熱氣浪中浴火求生，肌膚與氣息對高溫生出了驚人的適應力"
+    },
+    {
+      "perk_id": "cold_blooded",
+      "threshold": 100,
+      "category": "環境抗性",
+      "how": "戰鬥中承受寒冰傷害並挺過嚴寒（每次 +20）",
+      "narration_hint": "一次次挺過刺骨冰霜與凍結痛楚，血脈在低溫中依然能穩定流轉"
+    },
+    {
+      "perk_id": "poison_tolerance",
+      "threshold": 100,
+      "category": "環境抗性",
+      "how": "戰鬥中承受毒素傷害並硬撐過來（每次 +20）",
+      "narration_hint": "多次遭逢毒霧與劇毒侵蝕卻挺了過來，體內漸漸生出了對毒素的頑強抗性"
+    },
+    {
+      "perk_id": "merchant_eye",
+      "threshold": 100,
+      "category": "市井交易",
+      "how": "在商店進行買賣交易（每次 +10）或殺價交涉（+20）",
+      "narration_hint": "見慣了各地市集的標價、行情與掌櫃眼色，對貨色成色與議價心理瞭然於胸"
+    },
+    {
+      "perk_id": "light_fingers",
+      "threshold": 100,
+      "category": "探索技藝",
+      "how": "撬開上鎖的寶箱（成功 +25，嘗試失敗 +10）",
+      "narration_hint": "指尖一次次探入鎖芯傾聽彈簧細響，手指變得愈發靈巧穩健，對機關鎖具得心應手"
+    },
+    {
+      "perk_id": "artisan",
+      "threshold": 100,
+      "category": "工藝鍛造",
+      "how": "親手打造裝備或依配方煉金／製作（每次 +20，大成功 +30）",
+      "narration_hint": "在無數次敲打、調配與火候掌控之中，雙手積累了紮實的匠人手感，技藝豁然精進"
+    },
+    {
+      "perk_id": "hard_worker",
+      "threshold": 100,
+      "category": "市井歷練",
+      "how": "在城鎮各處打工做活（每小時 +8）",
+      "narration_hint": "腳踏實地完成一樁又一樁辛苦差事，幹活的手腳越來越俐落，耐力與條理都更勝從前"
+    },
+    {
+      "perk_id": "veteran",
+      "threshold": 100,
+      "category": "冒險歷練",
+      "how": "完成並向公會交付委託（每次 +20）",
+      "narration_hint": "一單接一單漂亮地辦妥公會委託，對各地情報、流程與突發狀況早已熟門熟路"
+    },
+    {
+      "perk_id": "pathfinder",
+      "threshold": 100,
+      "category": "探索旅途",
+      "how": "完成長途旅行抵達目的地（+25）",
+      "narration_hint": "翻山越嶺走遍無數商道與險徑，光憑星象、地形與風聲就能準確辨識前路"
+    }
+  ]
+}

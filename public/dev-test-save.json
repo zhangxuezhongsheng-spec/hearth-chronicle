@@ -1,0 +1,672 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 20261204,
+    "rngState": -2067069397,
+    "time": {
+      "day": 1,
+      "hour": 8,
+      "minute": 0
+    },
+    "location": "soriel",
+    "money_cc": 49400,
+    "party": [
+      {
+        "id": "pc",
+        "name": "亞瑟・試煉者",
+        "race": "human",
+        "class": "fighter",
+        "level": 24,
+        "xp": 600,
+        "attrs": {
+          "str": 12,
+          "dex": 10,
+          "int": 8,
+          "fai": 10,
+          "cha": 10
+        },
+        "attrPoints": 11,
+        "hp": 156,
+        "maxHp": 156,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm",
+          "rage",
+          "reckless_blow",
+          "fire_bolt",
+          "ray_of_frost",
+          "magic_missile",
+          "burning_hands",
+          "arcane_recovery"
+        ],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "鐵長劍",
+            "spec": {
+              "base": "longsword",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻汗衫",
+            "spec": {
+              "base": "undershirt",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻貼身短褲",
+            "spec": {
+              "base": "briefs",
+              "material": "linen"
+            }
+          }
+        },
+        "birthplace": "soriel",
+        "faction": "holy_ring",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 4800
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "pendingAbilityChoices": [
+          [
+            "measured_strike",
+            "guard_stance",
+            "feinting_attack"
+          ],
+          [
+            "action_surge",
+            "disarming_attack",
+            "measured_strike"
+          ],
+          [
+            "fighter_charge",
+            "action_surge",
+            "disarming_attack"
+          ],
+          [
+            "sweeping_strike",
+            "trip_attack",
+            "action_surge"
+          ],
+          [
+            "sweeping_strike",
+            "disarming_attack",
+            "menacing_attack"
+          ],
+          [
+            "precise_stance",
+            "disarming_attack",
+            "shield_bash"
+          ],
+          [
+            "menacing_attack",
+            "guard_stance",
+            "fighter_charge"
+          ],
+          [
+            "fighter_charge",
+            "disarming_attack",
+            "measured_strike"
+          ],
+          [
+            "feinting_attack",
+            "disarming_attack",
+            "fighter_charge"
+          ]
+        ],
+        "perkOffers": [
+          {
+            "id": "po-1",
+            "source": "公會 E 級晉升大專精",
+            "options": [
+              "watchful",
+              "pathfinder",
+              "brawler"
+            ],
+            "pitch": true
+          }
+        ],
+        "unlockedSubClasses": [
+          "barbarian",
+          "wizard"
+        ],
+        "subClassMastery": {
+          "barbarian": 45,
+          "wizard": 30
+        },
+        "activeSubClass": "barbarian",
+        "loadout": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm",
+          "rage",
+          "reckless_blow",
+          "magic_missile"
+        ],
+        "skillMastery": {
+          "power_strike": 60,
+          "second_wind": 45,
+          "fire_bolt": 150
+        },
+        "perkMastery": {
+          "star_sleeper": 85,
+          "merchant_eye": 90,
+          "brawler": 96,
+          "artisan": 80,
+          "thick_skin": 60,
+          "keen_eye": 40,
+          "pathfinder": 50
+        },
+        "hitDiceUsed": 0
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 15
+      },
+      {
+        "name": "龍血力量聖藥",
+        "qty": 3
+      },
+      {
+        "name": "風靈迅捷聖藥",
+        "qty": 2
+      },
+      {
+        "name": "星髓奧智聖藥",
+        "qty": 2
+      },
+      {
+        "name": "力量激發秘藥",
+        "qty": 2
+      },
+      {
+        "name": "靈巧疾風秘藥",
+        "qty": 2
+      },
+      {
+        "name": "奧智明心秘藥",
+        "qty": 2
+      },
+      {
+        "name": "《聖焰秘籍》",
+        "qty": 1
+      },
+      {
+        "name": "《荊棘鞭秘籍》",
+        "qty": 1
+      },
+      {
+        "name": "《惡言相加秘籍》",
+        "qty": 1
+      },
+      {
+        "name": "藥草",
+        "qty": 20
+      },
+      {
+        "name": "光泉水",
+        "qty": 20
+      },
+      {
+        "name": "共鳴晶體",
+        "qty": 10
+      },
+      {
+        "name": "硫磺結晶",
+        "qty": 10
+      },
+      {
+        "name": "熒光苔蘚",
+        "qty": 10
+      },
+      {
+        "name": "夜光蘑菇",
+        "qty": 10
+      },
+      {
+        "name": "月光晶片",
+        "qty": 6
+      },
+      {
+        "name": "祖靈的淚珠",
+        "qty": 3
+      },
+      {
+        "name": "共鳴水晶核",
+        "qty": 3
+      },
+      {
+        "name": "帳篷",
+        "qty": 1
+      },
+      {
+        "name": "開鎖工具",
+        "qty": 3
+      }
+    ],
+    "quests": [],
+    "recruited": [],
+    "reputation": {
+      "guild": 24,
+      "holy_ring": 58
+    },
+    "flags": {
+      "guild_promo_perk:E": true,
+      "fix:story_virgin_1109": true
+    },
+    "reports": [
+      {
+        "schema_version": "0.1",
+        "report_id": "r-000001",
+        "kind": "action",
+        "time": {
+          "start": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          },
+          "end": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          }
+        },
+        "location": {
+          "at": "soriel",
+          "region": "central",
+          "scene": "索里耶爾"
+        },
+        "party": [
+          {
+            "id": "pc",
+            "name": "亞瑟・試煉者",
+            "race": "human",
+            "class": "fighter",
+            "level": 24,
+            "rank": "D",
+            "hp": [
+              156,
+              156,
+              156
+            ],
+            "stamina": [
+              101,
+              101,
+              101
+            ],
+            "status": [],
+            "equipment": [
+              "鐵長劍",
+              "鐵盾",
+              "鐵鍊甲",
+              "亞麻汗衫",
+              "亞麻貼身短褲"
+            ]
+          }
+        ],
+        "outcome": {
+          "result": "success",
+          "summary": "亞瑟・試煉者在導師指導下解鎖副職業【野蠻人】，開啟核心機制被動【血怒沸騰】，並習得基礎能力：【狂暴】、【魯莽猛擊】，已設為當前生效副職。"
+        },
+        "changes": {
+          "money_cc": -300,
+          "skills_gained": [
+            {
+              "actor": "pc",
+              "skill": "狂暴",
+              "quality": "common",
+              "source": "study"
+            },
+            {
+              "actor": "pc",
+              "skill": "魯莽猛擊",
+              "quality": "common",
+              "source": "study"
+            }
+          ]
+        },
+        "narration": {
+          "length": "short"
+        },
+        "lore_keys": [
+          "索里耶爾",
+          "中央平原與丘陵地帶"
+        ]
+      },
+      {
+        "schema_version": "0.1",
+        "report_id": "r-000002",
+        "kind": "action",
+        "time": {
+          "start": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          },
+          "end": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          }
+        },
+        "location": {
+          "at": "soriel",
+          "region": "central",
+          "scene": "索里耶爾"
+        },
+        "party": [
+          {
+            "id": "pc",
+            "name": "亞瑟・試煉者",
+            "race": "human",
+            "class": "fighter",
+            "level": 24,
+            "rank": "D",
+            "hp": [
+              156,
+              156,
+              156
+            ],
+            "stamina": [
+              101,
+              101,
+              101
+            ],
+            "status": [],
+            "equipment": [
+              "鐵長劍",
+              "鐵盾",
+              "鐵鍊甲",
+              "亞麻汗衫",
+              "亞麻貼身短褲"
+            ]
+          }
+        ],
+        "outcome": {
+          "result": "success",
+          "summary": "亞瑟・試煉者在導師指導下解鎖副職業【法師】，開啟核心機制被動【奧術回響】，並習得基礎能力：【火焰箭】、【寒冰射線】、【魔法飛彈】、【燃燒之手】、【奧術回復】。"
+        },
+        "changes": {
+          "money_cc": -300,
+          "skills_gained": [
+            {
+              "actor": "pc",
+              "skill": "火焰箭",
+              "quality": "common",
+              "source": "study"
+            },
+            {
+              "actor": "pc",
+              "skill": "寒冰射線",
+              "quality": "common",
+              "source": "study"
+            },
+            {
+              "actor": "pc",
+              "skill": "魔法飛彈",
+              "quality": "common",
+              "source": "study"
+            },
+            {
+              "actor": "pc",
+              "skill": "燃燒之手",
+              "quality": "common",
+              "source": "study"
+            },
+            {
+              "actor": "pc",
+              "skill": "奧術回復",
+              "quality": "common",
+              "source": "study"
+            }
+          ]
+        },
+        "narration": {
+          "length": "short"
+        },
+        "lore_keys": [
+          "索里耶爾",
+          "中央平原與丘陵地帶"
+        ]
+      },
+      {
+        "schema_version": "0.1",
+        "report_id": "r-000003",
+        "kind": "action",
+        "time": {
+          "start": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          },
+          "end": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          }
+        },
+        "location": {
+          "at": "soriel",
+          "region": "central",
+          "scene": "索里耶爾"
+        },
+        "party": [
+          {
+            "id": "pc",
+            "name": "亞瑟・試煉者",
+            "race": "human",
+            "class": "fighter",
+            "level": 24,
+            "rank": "D",
+            "hp": [
+              156,
+              156,
+              156
+            ],
+            "stamina": [
+              101,
+              101,
+              101
+            ],
+            "status": [],
+            "equipment": [
+              "鐵長劍",
+              "鐵盾",
+              "鐵鍊甲",
+              "亞麻汗衫",
+              "亞麻貼身短褲"
+            ]
+          }
+        ],
+        "outcome": {
+          "result": "success",
+          "summary": "亞瑟・試煉者將生效副職業切換為【野蠻人】，啟動核心機制被動【血怒沸騰】。"
+        },
+        "changes": {},
+        "narration": {
+          "length": "short"
+        },
+        "lore_keys": [
+          "索里耶爾",
+          "中央平原與丘陵地帶"
+        ]
+      },
+      {
+        "schema_version": "0.1",
+        "report_id": "r-000004",
+        "kind": "event",
+        "time": {
+          "start": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          },
+          "end": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          }
+        },
+        "location": {
+          "at": "soriel",
+          "region": "central",
+          "scene": "索里耶爾"
+        },
+        "party": [
+          {
+            "id": "pc",
+            "name": "亞瑟・試煉者",
+            "race": "human",
+            "class": "fighter",
+            "level": 24,
+            "rank": "D",
+            "hp": [
+              156,
+              156,
+              156
+            ],
+            "stamina": [
+              101,
+              101,
+              101
+            ],
+            "status": [],
+            "equipment": [
+              "鐵長劍",
+              "鐵盾",
+              "鐵鍊甲",
+              "亞麻汗衫",
+              "亞麻貼身短褲"
+            ]
+          }
+        ],
+        "outcome": {
+          "result": "success",
+          "summary": "【Phase 1–4 綜合測試專用存檔】已為您準備就緒：\n1. 主職戰士 Lv.12 + 已解鎖「野蠻人 / 法師」雙副職（角色面板可切換測核心被動）；\n2. 技能【重擊】(60/60) 與【火焰箭】(150/150) 可在角色詳情→能力頁立即點擊「進化」；\n3. 目前正站在索里耶爾公會：可直測導師高階技能傳授、副職拜師；行囊內備妥 3 本失傳戲法秘籍、永久/限時秘藥與 Lv.5 煉金全套材料；\n4. 行為特質熟練度臨門一腳：短休/長休 1 次立領【星夜露宿】、商店買 1 樣立領【生意頭腦】、煉金 1 次立領【巧手】、出城打 1 刀立領【打架好手】（皆會自動觸發 AI 寫突破正文）；\n5. 右上角「待處理」備妥公會 E 級晉升大專精特質三選一。"
+        },
+        "changes": {},
+        "narration": {
+          "pov": "second_person",
+          "length": "short"
+        },
+        "lore_keys": [
+          "索里耶爾",
+          "中央平原與丘陵地帶"
+        ]
+      }
+    ],
+    "nextReportNo": 5,
+    "relationships": {},
+    "memories": [
+      {
+        "id": "m-r-000004",
+        "time": {
+          "day": 1,
+          "hour": 8,
+          "minute": 0
+        },
+        "location": "soriel",
+        "scene": "索里耶爾",
+        "participants": [
+          "pc"
+        ],
+        "summary": "【Phase 1–4 綜合測試專用存檔】已為您準備就緒：\n1. 主職戰士 Lv.12 + 已解鎖「野蠻人 / 法師」雙副職（角色面板可切換測核心被動）；\n2. 技能【重擊】(60/60) 與【火焰箭】(150/150) 可在角色詳情→能力頁立即點擊「進化」；\n3. 目前正站在索里耶爾公會：可直測導師高階技能傳授、副職拜師；行囊內備妥 3 本失傳戲法秘籍、永久/限時秘藥與 Lv.5 煉金全套材料；\n4. 行為特質熟練度臨門一腳：短休/長休 1 次立領【星夜露宿】、商店買 1 樣立領【生意頭腦】、煉金 1 次立領【巧手】、出城打 1 刀立領【打架好手】（皆會自動觸發 AI 寫突破正文）；\n5. 右上角「待處理」備妥公會 E 級晉升大專精特質三選一。",
+        "importance": 1,
+        "report": "r-000004"
+      }
+    ],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": {
+      "rank": "D",
+      "merit": 120
+    },
+    "homes": {},
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "position": {
+      "area": "soriel/market_g_in",
+      "x": 5,
+      "y": 1
+    },
+    "trail": [
+      {
+        "time": {
+          "day": 1,
+          "hour": 8,
+          "minute": 0
+        },
+        "location": "soriel",
+        "spot": "索里耶爾・聖環冒險者分會・冒險者公會"
+      }
+    ],
+    "npcs": {},
+    "suggestions": []
+  },
+  "narrations": {},
+  "usage": {}
+}

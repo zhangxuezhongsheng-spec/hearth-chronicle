@@ -1,0 +1,828 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 302,
+    "rngState": 1071848051,
+    "time": {
+      "day": 1,
+      "hour": 8,
+      "minute": 0
+    },
+    "location": "soriel",
+    "money_cc": 500,
+    "party": [
+      {
+        "id": "pc",
+        "name": "古堡中規模階梯攻防",
+        "race": "human",
+        "class": "fighter",
+        "level": 12,
+        "xp": 0,
+        "attrs": {
+          "str": 12,
+          "dex": 10,
+          "int": 8,
+          "fai": 10,
+          "cha": 10
+        },
+        "attrPoints": 0,
+        "hp": 320,
+        "maxHp": 320,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm"
+        ],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "鐵長劍",
+            "spec": {
+              "base": "longsword",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻汗衫",
+            "spec": {
+              "base": "undershirt",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻貼身短褲",
+            "spec": {
+              "base": "briefs",
+              "material": "linen"
+            }
+          }
+        },
+        "birthplace": "soriel",
+        "faction": "holy_ring",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "stamina": 96
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 5
+      }
+    ],
+    "quests": [],
+    "recruited": [],
+    "reputation": {},
+    "flags": {},
+    "reports": [],
+    "nextReportNo": 1,
+    "relationships": {},
+    "memories": [],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": {
+      "rank": "F",
+      "merit": 0
+    },
+    "homes": {},
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "combat": {
+      "id": "c-1",
+      "location": "soriel",
+      "startTime": {
+        "day": 1,
+        "hour": 8,
+        "minute": 0
+      },
+      "round": 1,
+      "order": [
+        "pc",
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5"
+      ],
+      "turn": 0,
+      "combatants": [
+        {
+          "threat": 12,
+          "threatMult": 1.4950000000000003,
+          "id": "pc",
+          "name": "古堡中規模階梯攻防",
+          "side": "party",
+          "classId": "fighter",
+          "level": 12,
+          "attrs": {
+            "str": 12,
+            "dex": 10,
+            "int": 8,
+            "fai": 10,
+            "cha": 10
+          },
+          "prof": 4,
+          "hp": 320,
+          "maxHp": 320,
+          "staminaMod": 1,
+          "tempHp": 0,
+          "ap": 5,
+          "apMax": 5,
+          "apRegen": 4,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "power_strike",
+            "second_wind",
+            "battle_rhythm"
+          ],
+          "weapon": {
+            "name": "長劍",
+            "dice": "1d8",
+            "type": "slashing",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 3,
+          "resist": {
+            "slashing": -0.25
+          },
+          "offense": {},
+          "baseMods": {
+            "hit": 3,
+            "save": 1
+          },
+          "castingAttr": "str",
+          "statuses": [],
+          "initiative": 18,
+          "saveBonus": {
+            "str": 0,
+            "dex": 0,
+            "int": 0,
+            "fai": 0,
+            "cha": 0
+          },
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "dmgMult": 1.8,
+          "baseInitiative": 18,
+          "pos": {
+            "x": 1,
+            "y": 3
+          },
+          "facing": "E",
+          "moveMax": 6,
+          "moveLeft": 6
+        },
+        {
+          "id": "e1",
+          "name": "巨大・硬殼的工會的試煉魔像 A",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 131,
+          "maxHp": 131,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2,
+            "damage": 2,
+            "dr": 3,
+            "evade": -2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 19,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "xpMult": 1.68,
+          "ai": {},
+          "traits": [
+            "huge",
+            "armored"
+          ],
+          "baseInitiative": 19,
+          "pos": {
+            "x": 3,
+            "y": 3
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e2",
+          "name": "工會的試煉魔像 B",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 87,
+          "maxHp": 87,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 8,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 8,
+          "pos": {
+            "x": 3,
+            "y": 2
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e3",
+          "name": "工會的試煉魔像 C",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 87,
+          "maxHp": 87,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 18,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 18,
+          "pos": {
+            "x": 9,
+            "y": 3
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e4",
+          "name": "工會的試煉魔像 D",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 87,
+          "maxHp": 87,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 9,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 9,
+          "pos": {
+            "x": 9,
+            "y": 2
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e5",
+          "name": "年老的工會的試煉魔像 E",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 70,
+          "maxHp": 70,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 1,
+            "save": 1
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 18,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "xpMult": 0.9,
+          "ai": {},
+          "traits": [
+            "old"
+          ],
+          "baseInitiative": 18,
+          "pos": {
+            "x": 9,
+            "y": 4
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        }
+      ],
+      "timeline": [],
+      "status": "ongoing",
+      "grid": {
+        "width": 10,
+        "height": 7,
+        "theme": "castle",
+        "tiles": [
+          "void",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "ground",
+          "cover",
+          "ground",
+          "void",
+          "ground",
+          "ground",
+          "obstacle",
+          "ground",
+          "cover",
+          "ground",
+          "ground",
+          "obstacle",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "obstacle",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "obstacle",
+          "ground",
+          "ground",
+          "void",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "void"
+        ],
+        "deployCols": 2,
+        "elevations": [
+          0,
+          1,
+          1,
+          1,
+          0.5,
+          0,
+          0,
+          -1,
+          -1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          -0.5,
+          -1,
+          -1,
+          1,
+          1,
+          1,
+          1,
+          0.5,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          -0.5,
+          -1,
+          -1,
+          -1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          0,
+          1,
+          1,
+          1,
+          0.5,
+          0,
+          0,
+          -0.5,
+          -1,
+          0
+        ],
+        "rampDirs": [
+          null,
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null,
+          "W",
+          null,
+          null
+        ],
+        "layoutName": "十字聖壇・層疊登高階梯"
+      },
+      "phase": "active",
+      "startHp": {
+        "pc": 320,
+        "e1": 131,
+        "e2": 87,
+        "e3": 87,
+        "e4": 87,
+        "e5": 70
+      },
+      "startStamina": {
+        "pc": 101
+      },
+      "staminaChanges": [
+        {
+          "actor": "pc",
+          "before": 101,
+          "after": 96,
+          "max": 101,
+          "reason": "戰鬥開始"
+        }
+      ],
+      "affinity": {},
+      "scene": "古堡中規模階梯攻防"
+    }
+  },
+  "narrations": {},
+  "usage": {}
+}

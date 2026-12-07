@@ -1,0 +1,376 @@
+{
+  "$comment": "裝備的基本類型（gear.json 的底材以這裡的武器與上身防具為基礎；材料與附魔另外加成）。武器：dice 傷害骰、type 傷害屬性、attr 命中與傷害使用的屬性、scale 依等級提升傷害骰（武僧）。防具：evade 護甲防禦／迴避修正（重甲與中甲為高基礎護甲防）、dex_cap 靈巧對防禦與迴避下限的上限（重甲 0 不吃靈巧、中甲 1、輕甲與布甲不設限）、dr 物理減傷、resist / offense 傷害倍率加減（見 damage_types.json）。",
+  "version": 1,
+  "weapons": {
+    "unarmed": {
+      "name": "徒手",
+      "dice": "1d4",
+      "type": "bludgeoning",
+      "attr": "str",
+      "natural": true,
+      "range": 1
+    },
+    "longsword": {
+      "name": "長劍",
+      "dice": "1d8",
+      "type": "slashing",
+      "attr": "str",
+      "range": 1
+    },
+    "greataxe": {
+      "name": "巨斧",
+      "dice": "1d12",
+      "type": "slashing",
+      "attr": "str",
+      "threat": 0.1,
+      "range": 1
+    },
+    "warhammer": {
+      "name": "戰鎚",
+      "dice": "1d8",
+      "type": "bludgeoning",
+      "attr": "str",
+      "threat": 0.1,
+      "range": 1
+    },
+    "mace": {
+      "name": "鎚矛",
+      "dice": "1d6",
+      "type": "bludgeoning",
+      "attr": "str",
+      "range": 1
+    },
+    "quarterstaff": {
+      "name": "長棍",
+      "dice": "1d6",
+      "type": "bludgeoning",
+      "attr": "str",
+      "range": 2
+    },
+    "rapier": {
+      "name": "細劍",
+      "dice": "1d8",
+      "type": "piercing",
+      "attr": "dex",
+      "threat": -0.05,
+      "range": 1
+    },
+    "shortsword": {
+      "name": "短劍",
+      "dice": "1d6",
+      "type": "piercing",
+      "attr": "dex",
+      "threat": -0.05,
+      "range": 1
+    },
+    "scimitar": {
+      "name": "彎刀",
+      "dice": "1d6",
+      "type": "slashing",
+      "attr": "dex",
+      "range": 1
+    },
+    "dagger": {
+      "name": "匕首",
+      "dice": "1d4",
+      "type": "piercing",
+      "attr": "dex",
+      "threat": -0.1,
+      "range": 1
+    },
+    "longbow": {
+      "name": "長弓",
+      "dice": "1d8",
+      "type": "piercing",
+      "attr": "dex",
+      "threat": -0.15,
+      "range": 6
+    },
+    "monk_fists": {
+      "name": "武僧拳腳",
+      "dice": "1d6",
+      "type": "bludgeoning",
+      "attr": "dex",
+      "scale": {
+        "5": "1d8",
+        "11": "1d10",
+        "17": "1d12"
+      },
+      "natural": true,
+      "range": 1
+    },
+    "greatsword": {
+      "name": "雙手劍",
+      "dice": "2d6",
+      "type": "slashing",
+      "attr": "str",
+      "threat": 0.1,
+      "range": 1
+    },
+    "halberd": {
+      "name": "長戟",
+      "dice": "1d10",
+      "type": "slashing",
+      "attr": "str",
+      "threat": 0.05,
+      "range": 2
+    },
+    "podao": {
+      "name": "朴刀",
+      "dice": "1d10",
+      "type": "slashing",
+      "attr": "str",
+      "threat": 0.05,
+      "range": 2
+    },
+    "horn_bow": {
+      "name": "角弓",
+      "dice": "1d8",
+      "type": "piercing",
+      "attr": "dex",
+      "threat": -0.1,
+      "range": 6
+    },
+    "spear": {
+      "name": "長槍",
+      "dice": "1d8",
+      "type": "piercing",
+      "attr": "str",
+      "range": 2
+    },
+    "crossbow": {
+      "name": "弩",
+      "dice": "1d10",
+      "type": "piercing",
+      "attr": "dex",
+      "threat": -0.15,
+      "range": 5
+    },
+    "whip": {
+      "name": "長鞭",
+      "dice": "1d6",
+      "type": "slashing",
+      "attr": "dex",
+      "threat": -0.05,
+      "range": 2
+    },
+    "rift_blade": {
+      "name": "錯時刃",
+      "dice": "1d8",
+      "type": "force",
+      "attr": "dex",
+      "threat": -0.05,
+      "range": 2
+    },
+    "banner_spear": {
+      "name": "戰旗長槍",
+      "dice": "1d10",
+      "type": "piercing",
+      "attr": "str",
+      "threat": 0.15,
+      "range": 2
+    },
+    "glance_bow": {
+      "name": "殘光長弓",
+      "dice": "1d10",
+      "type": "radiant",
+      "attr": "dex",
+      "threat": -0.1,
+      "range": 6
+    },
+    "vine_whip": {
+      "name": "禁果藤鞭",
+      "dice": "1d6",
+      "type": "slashing",
+      "attr": "dex",
+      "range": 2
+    }
+  },
+  "armors": {
+    "none": {
+      "name": "無",
+      "evade": 0,
+      "dr": 0,
+      "threat": -0.1
+    },
+    "cloth": {
+      "name": "布衣",
+      "evade": 0,
+      "dr": 0,
+      "threat": -0.1
+    },
+    "mage_robe": {
+      "name": "法師袍",
+      "evade": 0,
+      "dr": 0,
+      "threat": -0.1
+    },
+    "archmage_robe": {
+      "name": "大法師法袍",
+      "evade": 1,
+      "dr": 0,
+      "resist": {
+        "fire": -0.15,
+        "cold": -0.15,
+        "lightning": -0.15
+      },
+      "threat": -0.1
+    },
+    "xianshi_robe": {
+      "name": "仙道法衣",
+      "evade": 1,
+      "dr": 0,
+      "resist": {
+        "psychic": -0.2,
+        "force": -0.15
+      },
+      "threat": -0.1
+    },
+    "cleric_vestments": {
+      "name": "神官聖袍",
+      "evade": 0,
+      "dr": 0,
+      "resist": {
+        "necrotic": -0.25,
+        "psychic": -0.15
+      },
+      "threat": -0.05
+    },
+    "monk_robe": {
+      "name": "武僧袍",
+      "evade": 2,
+      "dr": 0,
+      "threat": -0.05
+    },
+    "leather": {
+      "name": "皮甲",
+      "evade": 1,
+      "dr": 0
+    },
+    "studded_leather": {
+      "name": "鑲釘皮甲",
+      "evade": 2,
+      "dr": 1
+    },
+    "bikini": {
+      "name": "比基尼鎧甲",
+      "evade": 3,
+      "dr": 0,
+      "threat": 0.05
+    },
+    "chain": {
+      "name": "鍊甲",
+      "evade": 2,
+      "dr": 1,
+      "dex_cap": 1,
+      "resist": {
+        "slashing": -0.2
+      },
+      "threat": 0.05
+    },
+    "chain_shield": {
+      "name": "鍊甲與盾",
+      "evade": 3,
+      "dr": 1,
+      "dex_cap": 1,
+      "resist": {
+        "slashing": -0.2
+      },
+      "threat": 0.15
+    },
+    "breastplate": {
+      "name": "胸甲",
+      "evade": 3,
+      "dr": 1,
+      "dex_cap": 1,
+      "resist": {
+        "piercing": -0.2
+      },
+      "threat": 0.1
+    },
+    "scale": {
+      "name": "鱗甲",
+      "evade": 3,
+      "dr": 1,
+      "dex_cap": 1,
+      "resist": {
+        "slashing": -0.2
+      },
+      "threat": 0.15
+    },
+    "echo_mail": {
+      "name": "回響鱗鎧",
+      "evade": 3,
+      "dr": 1,
+      "dex_cap": 1,
+      "resist": {
+        "slashing": -0.2,
+        "necrotic": -0.25
+      },
+      "threat": 0.1
+    },
+    "half_plate": {
+      "name": "半身板甲",
+      "evade": 4,
+      "dr": 1,
+      "dex_cap": 1,
+      "resist": {
+        "slashing": -0.2
+      },
+      "threat": 0.15
+    },
+    "splint": {
+      "name": "板條甲",
+      "evade": 4,
+      "dr": 2,
+      "dex_cap": 0,
+      "resist": {
+        "slashing": -0.2,
+        "piercing": -0.1
+      },
+      "threat": 0.2
+    },
+    "plate": {
+      "name": "板甲",
+      "evade": 5,
+      "dr": 2,
+      "dex_cap": 0,
+      "resist": {
+        "slashing": -0.25,
+        "piercing": -0.2,
+        "lightning": 0.25
+      },
+      "threat": 0.25
+    },
+    "bushen": {
+      "name": "步人甲",
+      "evade": 5,
+      "dr": 3,
+      "dex_cap": 0,
+      "resist": {
+        "slashing": -0.25,
+        "piercing": -0.2,
+        "bludgeoning": -0.15
+      },
+      "threat": 0.25
+    },
+    "fruit_corset": {
+      "name": "禁果束衣",
+      "evade": 2,
+      "dr": 0,
+      "resist": {
+        "lust": -0.25
+      }
+    },
+    "glimmer_veil": {
+      "name": "鱗光薄紗",
+      "evade": 1,
+      "dr": 0,
+      "resist": {
+        "lust": -0.25,
+        "psychic": -0.25
+      },
+      "threat": -0.1
+    }
+  }
+}

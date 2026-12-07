@@ -1,0 +1,575 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 301,
+    "rngState": -1895506709,
+    "time": {
+      "day": 1,
+      "hour": 8,
+      "minute": 0
+    },
+    "location": "dawnlight",
+    "money_cc": 500,
+    "party": [
+      {
+        "id": "pc",
+        "name": "林間小規模高坡遭遇",
+        "race": "human",
+        "class": "fighter",
+        "level": 12,
+        "xp": 0,
+        "attrs": {
+          "str": 12,
+          "dex": 10,
+          "int": 8,
+          "fai": 10,
+          "cha": 10
+        },
+        "attrPoints": 0,
+        "hp": 320,
+        "maxHp": 320,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm"
+        ],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "鐵長劍",
+            "spec": {
+              "base": "longsword",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻汗衫",
+            "spec": {
+              "base": "undershirt",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻貼身短褲",
+            "spec": {
+              "base": "briefs",
+              "material": "linen"
+            }
+          }
+        },
+        "birthplace": "soriel",
+        "faction": "holy_ring",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "stamina": 96
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 5
+      }
+    ],
+    "quests": [],
+    "recruited": [],
+    "reputation": {},
+    "flags": {},
+    "reports": [],
+    "nextReportNo": 1,
+    "relationships": {},
+    "memories": [],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": {
+      "rank": "F",
+      "merit": 0
+    },
+    "homes": {},
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "combat": {
+      "id": "c-1",
+      "location": "dawnlight",
+      "startTime": {
+        "day": 1,
+        "hour": 8,
+        "minute": 0
+      },
+      "round": 1,
+      "order": [
+        "pc",
+        "e1",
+        "e2"
+      ],
+      "turn": 0,
+      "combatants": [
+        {
+          "threat": 12,
+          "threatMult": 1.4950000000000003,
+          "id": "pc",
+          "name": "林間小規模高坡遭遇",
+          "side": "party",
+          "classId": "fighter",
+          "level": 12,
+          "attrs": {
+            "str": 12,
+            "dex": 10,
+            "int": 8,
+            "fai": 10,
+            "cha": 10
+          },
+          "prof": 4,
+          "hp": 320,
+          "maxHp": 320,
+          "staminaMod": 1,
+          "tempHp": 0,
+          "ap": 5,
+          "apMax": 5,
+          "apRegen": 4,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "power_strike",
+            "second_wind",
+            "battle_rhythm"
+          ],
+          "weapon": {
+            "name": "長劍",
+            "dice": "1d8",
+            "type": "slashing",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 3,
+          "resist": {
+            "slashing": -0.25
+          },
+          "offense": {},
+          "baseMods": {
+            "hit": 3,
+            "save": 1
+          },
+          "castingAttr": "str",
+          "statuses": [],
+          "initiative": 11,
+          "saveBonus": {
+            "str": 0,
+            "dex": 0,
+            "int": 0,
+            "fai": 0,
+            "cha": 0
+          },
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "dmgMult": 1.8,
+          "baseInitiative": 11,
+          "pos": {
+            "x": 1,
+            "y": 3
+          },
+          "facing": "E",
+          "moveMax": 6,
+          "moveLeft": 6
+        },
+        {
+          "id": "e1",
+          "name": "哥布林 A",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 8,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 8,
+          "pos": {
+            "x": 8,
+            "y": 0
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        },
+        {
+          "id": "e2",
+          "name": "哥布林 B",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 22,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 22,
+          "pos": {
+            "x": 7,
+            "y": 0
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        }
+      ],
+      "timeline": [],
+      "status": "ongoing",
+      "grid": {
+        "width": 10,
+        "height": 6,
+        "theme": "forest",
+        "tiles": [
+          "ground",
+          "ground",
+          "ground",
+          "void",
+          "void",
+          "void",
+          "void",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "difficult",
+          "obstacle",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "obstacle",
+          "cover",
+          "obstacle",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "ground",
+          "ground",
+          "stairs",
+          "ground",
+          "void",
+          "void",
+          "void",
+          "void",
+          "ground",
+          "difficult",
+          "ground"
+        ],
+        "deployCols": 2,
+        "elevations": [
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -0.5,
+          0,
+          0,
+          0,
+          -0.5,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          0,
+          0
+        ],
+        "rampDirs": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "N",
+          null,
+          null,
+          null,
+          null,
+          "N",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "N",
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "layoutName": "束腰峽谷・單側懸崖堡壘"
+      },
+      "phase": "active",
+      "startHp": {
+        "pc": 320,
+        "e1": 21,
+        "e2": 21
+      },
+      "startStamina": {
+        "pc": 101
+      },
+      "staminaChanges": [
+        {
+          "actor": "pc",
+          "before": 101,
+          "after": 96,
+          "max": 101,
+          "reason": "戰鬥開始"
+        }
+      ],
+      "affinity": {},
+      "scene": "林間小規模高坡遭遇"
+    }
+  },
+  "narrations": {},
+  "usage": {}
+}

@@ -1,0 +1,481 @@
+{
+  "$comment": "夥伴系統：入隊方式、離隊規則、短休／長休、非戰鬥狀態。說明見 docs/COMPANIONS.md。金額單位為白鸛幣。",
+  "version": 1,
+  "bonds": {
+    "hired": "雇傭",
+    "voluntary": "自願",
+    "slave": "奴隸",
+    "leader": "隊長",
+    "ally": "隊員",
+    "guest": "任務同行",
+    "captive": "俘虜"
+  },
+  "$comment_guest": "任務同行（guest）：特殊任務讓固定 NPC 暫時入隊，不佔隊伍名額（最多 guest_max 人），不能遣散，任務的結果讓他離隊。",
+  "guest_max": 2,
+  "$comment_leave_stay": "離隊的人（遣散、親密度太低離開……）留在這座城鎮的酒館等幾天，之後才照自己的活動範圍走動；在冒險區域離隊時是最近的聚落。",
+  "leave_stay_days": 7,
+  "leave_threshold": -20,
+  "$comment_combat_affinity": "戰鬥給的親密度（並肩作戰獲勝 +2、主角在戰鬥中替他治療 +1，治療每場只算一次）最多把親密度推到 combat_affinity_cap（39 是「友好/好感」的上緣）；再往上要靠聊天、送禮、自由行動、長休的互動這些經營關係的行動。扣的不受影響。",
+  "combat_affinity_cap": 39,
+  "initial_affinity": {
+    "hired": 0,
+    "voluntary": 10,
+    "slave": -10,
+    "leader": 5,
+    "ally": 0,
+    "guest": 5,
+    "captive": -25
+  },
+  "tavern": {
+    "$comment": "可以雇用的人 = 今天在城裡的冒險者（地點名單，見 data/rules/npc_population.json 與 docs/NPC_SYSTEM.md）。要價 = (a + b × 等級 + c × 等級²) × (1 ± asking_variance)，建立名單時決定。",
+    "asking": {
+      "a": 60,
+      "b": 45,
+      "c": 10
+    },
+    "asking_variance": 0.25,
+    "hire": {
+      "$comment": "出價 ≥ 要價直接成交；否則魅力檢定。DC = base + ceil(fee_weight × (1 - 出價/要價)) + level_gap × max(0, 候選等級 - 主角等級)，夾在 [min, max]。",
+      "base": 10,
+      "fee_weight": 12,
+      "level_gap": 2,
+      "min": 5,
+      "max": 30
+    }
+  },
+  "wait_party": {
+    "$comment": "在酒館等待其他隊伍邀請。機率 = base + per_cha_mod × mod(魅力) + per_level × 等級，夾在 [0.05, max]。對方可能付給主角簽約金 = pay_per_level × 主角等級 × (1 + max(0, mod(魅力)) × 0.25)。",
+    "hours": 3,
+    "base": 0.3,
+    "per_cha_mod": 0.08,
+    "per_level": 0.02,
+    "max": 0.85,
+    "pay_chance": 0.35,
+    "pay_chance_per_cha_mod": 0.1,
+    "pay_per_level": 40,
+    "leader_level": [
+      0,
+      2
+    ]
+  },
+  "invite": {
+    "$comment": "邀請認識的人入隊：親密度至少 min_affinity。DC = base - floor(親密度 / affinity_step) + level_gap × max(0, 對方等級 - 主角等級)，不受雇用的人（統治者、機構首長……）再 +unhireable。AI 判定的自由行動讓對象入隊（join 效果）也要符合這些條件、達到這個 DC；對方先開口邀請主角同行（join 效果的 offered）而且親密度至少 offered_min_affinity 時，不比這個 DC（其他條件照舊，沒答應成也不加冷卻）。",
+    "min_affinity": 0,
+    "offered_min_affinity": 30,
+    "base": 16,
+    "affinity_step": 10,
+    "level_gap": 2,
+    "unhireable": 6
+  },
+  "squad": {
+    "$comment": "固定 NPC 的小隊（NpcDef.squad）：只能整隊邀請（邀請的 DC 每多一名隊員 +invite_per_member，看隊長的親密度），或請他們帶主角同行。同行的 DC = base - floor(隊長親密度 / affinity_step) + per_companion × 主角帶的同伴數 + level_gap × max(0, 隊長等級 - 主角等級)，至少 min。",
+    "invite_per_member": 1,
+    "join": {
+      "base": 12,
+      "min": 5,
+      "affinity_step": 10,
+      "per_companion": 2,
+      "level_gap": 1
+    }
+  },
+  "leave_party": {
+    "$comment": "主角離開別人的隊伍：在下一次休息時進行。sneak = 靈巧檢定對 DC base + floor(隊長等級 / 2)；formal 不需檢定。",
+    "sneak_base": 11,
+    "affinity": {
+      "formal": -3,
+      "sneak_success": -12,
+      "sneak_fail": -20
+    }
+  },
+  "rest": {
+    "$comment": "依 D&D 5e：短休 1 小時，可花生命骰回復生命值（每顆 = 生命骰 + mod(力量) + mod(信仰)，至少 1）；長休 8 小時，需要旅店或安全點，生命值與法術環全滿、每次休息的能力重置、回復一半生命骰（至少 1）。兩次長休至少隔 long_rest_gap_hours 小時（第 1 天 08:00 長休，16 小時後的第 2 天 00:00 就能再長休）；這是預設值，設定的「遊戲規則」可以改成 0～24。荒野與地下城（安全房以外）短休有機率被襲擊。",
+    "short_hours": 1,
+    "long_hours": 8,
+    "long_rest_gap_hours": 16,
+    "ambush": {
+      "settlement": 0,
+      "home": 0,
+      "wild": 0.15,
+      "dungeon": 0.25,
+      "road": 0.15,
+      "side": 0.2,
+      "special": 0.2
+    }
+  },
+  "noncombatant": {
+    "$comment": "無法戰鬥的隊員（普通人）：不參與戰鬥、不分經驗。戰敗時各自檢定 d20 + floor(親密度 / affinity_step) ≥ dc：成功＝救助（先逃走一段時間去搬救兵，rescue_hours 小時後帶人回來，戰敗不損失金錢）；失敗＝逃跑（先回到安全的地方等你，獲得「暫時離隊」，回到聚落或安全房時歸隊）。兩者都以 return_hp_ratio 的生命值歸隊。",
+    "defeat_check": {
+      "dc": 12,
+      "affinity_step": 10
+    },
+    "rescue_hours": 2,
+    "return_hp_ratio": 0.5
+  },
+  "conditions": {
+    "$comment": "非戰鬥狀態（Character.status）。check_penalty 會加在主動行動檢定上（負數是加值；check_attrs 只影響這些屬性的檢定）；clears 表示何時解除。combat_mods、combat_temp_hp：每場戰鬥的加減與開始時的暫時生命。group 與 rank：同一組只留一個，高的取代低的（用餐）。stacks_to：已經有這個狀態時再獲得一次，改成另一個狀態（喝酒）；replaces：獲得時拿掉這些狀態。",
+    "slave_mark": {
+      "name": "奴隸契約印記",
+      "desc": "頸上刻著奴隸契約的印記。"
+    },
+    "fugitive": {
+      "name": "逃亡奴隸",
+      "desc": "契約仍在，公會、神殿等官方機構不接待，旅店加價且可能通報。"
+    },
+    "punished": {
+      "name": "受罰",
+      "desc": "被主人懲罰，下次長休前所有檢定 -2。",
+      "check_penalty": 2,
+      "clears": "long_rest"
+    },
+    "blessed": {
+      "name": "祝福",
+      "desc": "神殿的祝福，下次長休前所有檢定 +1。",
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "morning_sickness": {
+      "name": "孕吐",
+      "desc": "懷孕初期，一早起來就想吐，渾身沒力：下次長休前力量檢定 -1。",
+      "check_penalty": 1,
+      "check_attrs": [
+        "str"
+      ],
+      "clears": "long_rest"
+    },
+    "contraceptive": {
+      "name": "避孕",
+      "desc": "喝了避子湯：下次長休前不會受孕。",
+      "clears": "long_rest"
+    },
+    "family_smile_lasting": {
+      "name": "家人的笑容",
+      "desc": "在育嬰室看過孩子，心裡踏實得很：接下來兩次長休前所有檢定 +1。",
+      "group": "family",
+      "rank": 2,
+      "check_penalty": -1,
+      "clears": "long_rest",
+      "then": "family_smile",
+      "replaces": [
+        "family_smile"
+      ]
+    },
+    "home_warmth": {
+      "name": "家的溫暖",
+      "desc": "和同住的人一起醒來，心裡踏實：下次長休前所有檢定 +1。",
+      "group": "family",
+      "rank": 1,
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "family_smile": {
+      "name": "家人的笑容",
+      "desc": "看過孩子，心裡踏實：下次長休前所有檢定 +1。",
+      "group": "family",
+      "rank": 1,
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "newlywed_blessing": {
+      "name": "新婚祝福",
+      "desc": "剛剛攜手結為連理，滿心歡喜：下次長休前所有檢定 +2。",
+      "group": "family",
+      "rank": 3,
+      "check_penalty": -2,
+      "clears": "long_rest"
+    },
+    "carrying_baby": {
+      "name": "懷抱嬰兒",
+      "desc": "正抱著嬰兒隨行照料：無法上場參與戰鬥（力量與靈巧檢定 -1，把寶寶安頓在家或神殿後解除）。",
+      "check_penalty": 1,
+      "check_attrs": [
+        "str",
+        "dex"
+      ]
+    },
+    "fetal_joy": {
+      "name": "胎動的喜悅",
+      "desc": "感覺到肚子裡的小傢伙在動，整個人都亮了起來：下次長休前魅力檢定 +1。",
+      "check_penalty": -1,
+      "check_attrs": [
+        "cha"
+      ],
+      "clears": "long_rest"
+    },
+    "backache": {
+      "name": "腰痠背痛",
+      "desc": "肚子太沉，腰痠得直不起來：下次長休前力量檢定 -1。",
+      "check_penalty": 1,
+      "check_attrs": [
+        "str"
+      ],
+      "clears": "long_rest"
+    },
+    "cramp": {
+      "name": "抽筋",
+      "desc": "夜裡腿抽筋，到現在還在痛：下次長休前靈巧檢定 -1。",
+      "check_penalty": 1,
+      "check_attrs": [
+        "dex"
+      ],
+      "clears": "long_rest"
+    },
+    "away": {
+      "name": "暫時離隊",
+      "desc": "戰敗時逃到安全的地方等你；回到聚落或安全房時以一半生命值歸隊。"
+    },
+    "grievous_wound": {
+      "name": "重傷",
+      "desc": "在戰鬥中倒地受創，傷勢尚未痊癒：下次長休前所有檢定 -2（含攻擊命中與豁免），長休後移除。",
+      "check_penalty": 2,
+      "combat_mods": {
+        "hit": -2,
+        "save": -2
+      },
+      "clears": "long_rest"
+    },
+    "shaken": {
+      "name": "驚魂未定",
+      "desc": "戰敗後的遭遇讓你心神不寧，下次長休前所有檢定 -1。",
+      "check_penalty": 1,
+      "clears": "long_rest"
+    },
+    "fed_light": {
+      "name": "果腹",
+      "desc": "吃了點東西。下次長休前，每場戰鬥開始時獲得 3 點暫時生命。",
+      "group": "meal",
+      "rank": 1,
+      "combat_temp_hp": 3,
+      "clears": "long_rest"
+    },
+    "well_rested": {
+      "name": "睡得香甜",
+      "desc": "在舒適的家裡好好睡了一覺。下次長休前，每場戰鬥開始時獲得 5 點暫時生命，主動行動檢定 +1。",
+      "group": "home_rest",
+      "rank": 1,
+      "combat_temp_hp": 5,
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "set_noble": {
+      "name": "貴族的品味",
+      "desc": "在湊齊了貴族擺設的家裡醒來，舉手投足都多了幾分氣派：下次長休前魅力檢定 +1。",
+      "check_penalty": -1,
+      "check_attrs": [
+        "cha"
+      ],
+      "clears": "long_rest"
+    },
+    "set_hunter": {
+      "name": "獵人的晨起",
+      "desc": "在獵人小屋般的家裡醒來，手腳格外俐落：下次長休前力量與靈巧檢定 +1。",
+      "check_penalty": -1,
+      "check_attrs": [
+        "str",
+        "dex"
+      ],
+      "clears": "long_rest"
+    },
+    "set_east": {
+      "name": "庭院的靜心",
+      "desc": "在東方庭院般的家裡醒來，心神澄明：下次長休前豁免 +1。",
+      "combat_mods": {
+        "save": 1
+      },
+      "clears": "long_rest"
+    },
+    "study_focus": {
+      "name": "書房的專注",
+      "desc": "在書房裡睡了一覺，醒來時思路清楚：下次長休前智力檢定 +1。",
+      "group": "study",
+      "rank": 1,
+      "check_penalty": -1,
+      "check_attrs": [
+        "int"
+      ],
+      "clears": "long_rest"
+    },
+    "set_scholar": {
+      "name": "書齋的沉思",
+      "desc": "在湊齊了學者擺設的書房裡醒來，腦子轉得特別快：下次長休前智力檢定 +2。",
+      "group": "study",
+      "rank": 2,
+      "check_penalty": -2,
+      "check_attrs": [
+        "int"
+      ],
+      "clears": "long_rest"
+    },
+    "refreshed": {
+      "name": "精神飽滿",
+      "desc": "在佈置得很講究的家裡睡了一覺，整個人神清氣爽。下次長休前，每場戰鬥開始時獲得 8 點暫時生命，主動行動檢定 +1，豁免 +1。",
+      "group": "home_rest",
+      "rank": 2,
+      "combat_temp_hp": 8,
+      "check_penalty": -1,
+      "combat_mods": {
+        "save": 1
+      },
+      "clears": "long_rest"
+    },
+    "invigorated": {
+      "name": "神采奕奕",
+      "desc": "在華美得像宮殿的家裡睡了一覺，精力充沛。下次長休前，每場戰鬥開始時獲得 12 點暫時生命，主動行動檢定 +1，豁免 +1，迴避 +1。",
+      "group": "home_rest",
+      "rank": 3,
+      "combat_temp_hp": 12,
+      "check_penalty": -1,
+      "combat_mods": {
+        "save": 1,
+        "evade": 1
+      },
+      "clears": "long_rest"
+    },
+    "fed_well": {
+      "name": "飽足",
+      "desc": "熱騰騰的一餐下肚。下次長休前，每場戰鬥開始時獲得 6 點暫時生命。",
+      "group": "meal",
+      "rank": 2,
+      "combat_temp_hp": 6,
+      "clears": "long_rest"
+    },
+    "fed_fine": {
+      "name": "美食",
+      "desc": "一頓講究的料理讓人心滿意足。下次長休前，每場戰鬥開始時獲得 8 點暫時生命，所有檢定 +1。",
+      "group": "meal",
+      "rank": 3,
+      "combat_temp_hp": 8,
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "fed_feast": {
+      "name": "盛宴",
+      "desc": "吃了一場豐盛的宴席，精神百倍。下次長休前，每場戰鬥開始時獲得 12 點暫時生命，命中 +1，所有檢定 +1。",
+      "group": "meal",
+      "rank": 4,
+      "combat_temp_hp": 12,
+      "combat_mods": {
+        "hit": 1
+      },
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "fed_legend": {
+      "name": "傳說料理",
+      "desc": "吃了一頓只有自己能做出來的大餐，渾身是勁。下次長休前，每場戰鬥開始時獲得 16 點暫時生命，命中與傷害 +1，所有檢定 +1。",
+      "group": "meal",
+      "rank": 5,
+      "combat_temp_hp": 16,
+      "combat_mods": {
+        "hit": 1,
+        "damage": 1
+      },
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "cheered": {
+      "name": "興致高昂",
+      "desc": "喝了點酒，膽子也大了。下次長休前魅力檢定 +1；再喝會變成微醺。",
+      "check_penalty": -1,
+      "check_attrs": [
+        "cha"
+      ],
+      "stacks_to": "tipsy",
+      "clears": "long_rest"
+    },
+    "tipsy": {
+      "name": "微醺",
+      "desc": "喝多了，腳步有點飄。下次長休前所有檢定 -1，戰鬥中命中 -1。",
+      "check_penalty": 1,
+      "combat_mods": {
+        "hit": -1
+      },
+      "replaces": [
+        "cheered"
+      ],
+      "clears": "long_rest"
+    },
+    "honed": {
+      "name": "磨利",
+      "desc": "武器剛磨過，鋒利得很。下次長休前戰鬥傷害 +1。",
+      "combat_mods": {
+        "damage": 1
+      },
+      "clears": "long_rest"
+    },
+    "relaxed": {
+      "name": "放鬆",
+      "desc": "剛剛過了愉快的時光，下次長休前所有檢定 +1。",
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "aroused": {
+      "name": "發情",
+      "desc": "身體還在發燙，腦袋裡只想著那件事。下次長休前所有檢定 -1。",
+      "check_penalty": 1,
+      "clears": "long_rest"
+    },
+    "sensitive": {
+      "name": "敏感",
+      "desc": "被碰過的地方還在發麻，連衣服的摩擦都受不了。下次長休前靈巧檢定 -2。",
+      "check_penalty": 2,
+      "check_attrs": [
+        "dex"
+      ],
+      "clears": "long_rest"
+    },
+    "afterglow": {
+      "name": "餘韻",
+      "desc": "剛剛的感覺還沒有退，很難專心。下次長休前智力檢定 -2。",
+      "check_penalty": 2,
+      "check_attrs": [
+        "int"
+      ],
+      "clears": "long_rest"
+    },
+    "virile": {
+      "name": "精力旺盛",
+      "desc": "吃了壯陽的料理，全身發熱、精神百倍。下次長休前，每場戰鬥的慾望上限 +20%。",
+      "combat_lust_max": 0.2,
+      "clears": "long_rest"
+    },
+    "dazed": {
+      "name": "恍惚",
+      "desc": "腦袋昏昏沉沉的，分不清剛剛是不是真的。下次長休前信仰檢定 -2。",
+      "check_penalty": 2,
+      "check_attrs": [
+        "fai"
+      ],
+      "clears": "long_rest"
+    },
+    "drained": {
+      "name": "虛脫",
+      "desc": "全身的力氣都被抽乾了。下次長休前力量檢定 -2，戰鬥傷害 -1。",
+      "check_penalty": 2,
+      "check_attrs": [
+        "str"
+      ],
+      "combat_mods": {
+        "damage": -1
+      },
+      "clears": "long_rest"
+    },
+    "disheveled": {
+      "name": "衣衫不整",
+      "desc": "衣服被扯壞、溶掉了一部分，整個人狼狽不堪。下次長休前魅力檢定 -1。",
+      "check_penalty": 1,
+      "check_attrs": [
+        "cha"
+      ],
+      "clears": "long_rest"
+    },
+    "parasite_glow": {
+      "name": "饜足的光彩",
+      "desc": "喚醒了馴服的寄生物，全身都帶著饜足的光彩。下次長休前魅力檢定 +2。",
+      "check_penalty": -2,
+      "check_attrs": [
+        "cha"
+      ],
+      "clears": "long_rest"
+    }
+  }
+}

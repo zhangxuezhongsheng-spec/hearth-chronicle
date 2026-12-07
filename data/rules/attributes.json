@@ -1,0 +1,49 @@
+{
+  "$comment": "五屬性與種族。屬性值 1-30，調整值 = floor((屬性值 - 10) / 2)。建角時依職業優先順序分配硬核基礎陣列 [11, 10, 10, 9, 8]，再加輕量化種族加值（總和 +2）與 1 點自由點數（1 級單項上限 13）；每升 2 級獲得 1 點屬性點。種族天賦是 perks.json 裡的種族特質（race 欄位），依角色的種族自動擁有。",
+  "version": 2,
+  "attributes": [
+    { "id": "str", "name": "力量", "short": "力", "desc": "力量武器的命中與傷害、生命值、力量豁免" },
+    { "id": "dex", "name": "靈巧", "short": "巧", "desc": "靈巧武器的命中與傷害、迴避、行動點、幸運一擊、先攻" },
+    { "id": "int", "name": "智力", "short": "智", "desc": "奧術法術（法師）、法術環" },
+    { "id": "fai", "name": "信仰", "short": "信", "desc": "神術與自然法術（牧師、德魯伊、聖騎士、遊俠）、生命值、法術環、維持專注" },
+    { "id": "cha", "name": "魅力", "short": "魅", "desc": "吟遊法術（吟遊詩人）、行動點、幸運一擊" }
+  ],
+  "score": { "min": 1, "max": 30 },
+  "creation": {
+    "array": [11, 10, 10, 9, 8],
+    "bonus_points": 1,
+    "max_score": 13
+  },
+  "level_up_points": 1,
+  "level_up_every_levels": 2,
+  "respec": { "$comment": "神殿的洗點（重新分配屬性點）：主角或自己隊上的夥伴的屬性退回職業與種族的基本值，建角時加的點、升級與經驗換來的點全部變回未分配的屬性點，再自己重新分配。費用 cost_per_level × 洗點那位的等級，花 hours 小時。", "cost_per_level": 50, "hours": 2 },
+  "races": {
+    "human": {
+      "name": "人類", "emoji": "🧑", "bonus": { "str": 1, "cha": 1 }
+    },
+    "elf": {
+      "name": "精靈", "emoji": "🧝", "bonus": { "dex": 1, "int": 1 }
+    },
+    "dwarf": {
+      "name": "矮人", "emoji": "🧔", "bonus": { "str": 1, "fai": 1 }
+    },
+    "demon": {
+      "name": "魔族", "emoji": "😈", "bonus": { "str": 1, "cha": 1 }
+    },
+    "catfolk": {
+      "name": "貓魅族", "emoji": "🐱", "bonus": { "dex": 1, "cha": 1 }
+    },
+    "yulin": {
+      "name": "玉璘族", "emoji": "🐉", "bonus": { "cha": 1, "fai": 1 }, "image_tags": "fish tail, shark tail"
+    },
+    "hualong": {
+      "name": "化龍族", "emoji": "🐲", "bonus": { "int": 1, "str": 1 }, "image_tags": "dragon horns, patches of dragon scales on the skin"
+    },
+    "linghu": {
+      "name": "靈狐族", "emoji": "🦊", "bonus": { "fai": 1, "cha": 1 }, "image_tags": "fox ears, fox tail"
+    },
+    "centaur": {
+      "name": "人馬族", "emoji": "🐎", "bonus": { "str": 1, "dex": 1 }, "image_tags": "centaur, human upper body, horse lower body with four legs"
+    }
+  }
+}

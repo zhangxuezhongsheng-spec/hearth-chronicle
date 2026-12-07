@@ -1,0 +1,1624 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { combatProjectionKey, type CombatProjection } from './combatProjection'
+import mapUrl from '../../../assets/map/elondia-map.webp'
+import eastMapUrl from '../../../assets/map/yanhua-map.webp'
+import worldOverviewUrl from '../../../assets/map/world-overview.webp'
+import { geography, locationById } from '@/engine/data'
+import { cellName, effectiveKind, linkTargetName, position } from '@/engine/grid'
+import { sceneSpots } from '@/engine/landmarks'
+import { TALK_RANGE } from '@/engine/population'
+import { tavernAudio, type TavernAudioState } from '@/engine/tavernAudio'
+import { useGame } from '@/stores/game'
+import { usePartyControl } from '@/stores/partyControl'
+import AppDialog from '@/components/AppDialog.vue'
+import AreaMap from '@/components/AreaMap.vue'
+import CombatView from '@/components/CombatView.vue'
+import ExpeditionBar from '@/components/ExpeditionBar.vue'
+import PeoplePanel from '@/components/PeoplePanel.vue'
+import PlacePanel from '@/components/PlacePanel.vue'
+import RestPanel from '@/components/RestPanel.vue'
+import RoadPanel from '@/components/RoadPanel.vue'
+import WorldOverviewMap from '@/components/WorldOverviewMap.vue'
+import GameIcon from '@/components/ui/GameIcon.vue'
+import Tabletop3DScene, { type AtlasFramePayload, type AtlasPhasePublic, type AtlasTravelerInput } from './Tabletop3DScene.vue'
+import TabletopDmScreen from './TabletopDmScreen.vue'
+import TabletopNpcDialogue from './TabletopNpcDialogue.vue'
+import TabletopHeroCard from './TabletopHeroCard.vue'
+import TabletopLogTome from './TabletopLogTome.vue'
+import TabletopTopHud from './TabletopTopHud.vue'
+import TabletopNpcLocator from './TabletopNpcLocator.vue'
+import CampRestTheatre from '@/components/camp/CampRestTheatre.vue'
+import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
+import { canCampHere, innCost, isDungeonCampfire, longRestBlocked, type RestPlace } from '@/engine/rest'
+import { formatMoney } from '@/engine/money'
+import WorldMapHud from '@/components/worldmap/WorldMapHud.vue'
+import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonModels'
+import { useFastTravelController } from '@/components/worldmap/useFastTravelController'
+import { seedWorldNpcJourneys, worldNpcTravelers } from '@/engine/worldNpcTravel'
+import type { CharTab } from '@/components/party/memberInfo'
+
+defineProps<{
+  moneyShown: number
+  crime: { text: string; title: string } | null
+  eventCount: number
+  blockingEvent: boolean
+  pendingSkills: boolean
+  suggestionCount: number
+  readyQuests: number
+  enslaved: boolean
+  canAskMaster: boolean
+  ownsSlaves: boolean
+}>()
+
+const emit = defineEmits<{
+  openParty: []
+  openInventory: []
+  openRelations: []
+  openNotebook: []
+  openCraft: []
+  openContract: []
+  openSlaves: []
+  openSaves: []
+  openSettings: [section?: string]
+  openEvents: []
+  openCharacter: [memberId: string, tab: CharTab]
+  switchTab: [tab: 'prompts' | 'content']
+  quickSave: []
+  quickLoad: []
+  goHome: []
+}>()
+
+const game = useGame()
+const s = computed(() => game.state!)
+const inCombat = computed(() => !!s.value.combat)
+const combatProjection = shallowRef<CombatProjection | null>(null)
+provide(combatProjectionKey, combatProjection)
+const loc = computed(() => locationById(s.value.location))
+const regionName = computed(() => geography.regions.find((r) => r.id === loc.value.region)?.name ?? '')
+const pos = computed(() => position(s.value))
+
+/** 3D 桌心鋪設的世界地圖（可自由切換西大陸／東大陸／世界總覽） */
+const tableMapMode = ref<'auto' | 'west' | 'east' | 'world'>('auto')
+const tableBgUrl = computed(() => {
+  if (tableMapMode.value === 'west') return mapUrl
+  if (tableMapMode.value === 'east') return eastMapUrl
+  if (tableMapMode.value === 'world') return worldOverviewUrl
+  return loc.value.region.startsWith('yanhua') ? eastMapUrl : mapUrl
+})
+
+/** 中間區域地圖是否展開（關閉後由鐵鏈向上吊起，切為第一人稱 3D 桌面自由拖拽賞圖模式！） */
+const mapBoardOpen = ref(true)
+/** 3D 大木桌世界輿圖機關模式（點擊「開啟世界地圖」或長途旅行啟程時啟動！） */
+const onWorldRoad = computed(() => !!s.value.road && game.area.kind === 'road' && !inCombat.value)
+const worldMapMode = ref(onWorldRoad.value)
+const atlasPhase = ref<AtlasPhasePublic>('idle')
+const inWorldMapView = computed(() => worldMapMode.value || atlasPhase.value !== 'idle')
+const atlasFrame = shallowRef<AtlasFramePayload>({
+  screenLabels: [],
+  regionLabels: [],
+  realmLabels: [],
+  npcTravelerLabels: [],
+  activeDioramaNode: null,
+  camDist: 390,
+  camYaw: 0,
+})
+
+const fastTravel = useFastTravelController({
+  onFocusTraveler(cue) {
+    scene3dRef.value?.atlasFocusPoint(cue.wx, cue.wz, cue.dist, cue.pitch)
+  },
+  onArrived() {
+    worldMapMode.value = false
+    mapBoardOpen.value = true
+    tomeHidden.value = false
+  },
+})
+
+const partyCtrl = usePartyControl()
+const partyVisuals = computed(() =>
+  extractPartyVisualMembers(game.state?.party, {
+    leaderId: partyCtrl.leaderId,
+    followEnabled: partyCtrl.followEnabled,
+  }),
+)
+
+const atlasTravelerState = computed<AtlasTravelerInput | null>(() => {
+  const j = fastTravel.journey.value
+  if (!j || !j.onWorldMap) return null
+  return {
+    active: true,
+    fromId: j.legFromId,
+    toId: j.legToId,
+    progress: j.legProgress,
+    mode: j.legMode,
+    moving: !fastTravel.pausedByUser.value && (!fastTravel.activeEncounter.value || fastTravel.subStep.value < 0.84),
+    alert: fastTravel.slowingForEvent.value || !!fastTravel.activeEncounter.value,
+    followCamera: fastTravel.followTraveler.value,
+    party: partyVisuals.value,
+  }
+})
+
+/** 打開 3D 大世界地圖時，確保非當前城的跨城旅人也在官道上活躍旅行 */
+watch(
+  () => worldMapMode.value,
+  (open) => {
+    if (open && game.state) seedWorldNpcJourneys(game.state)
+  },
+  { immediate: true },
+)
+
+const atlasNpcTravelers = computed(() => {
+  if (!worldMapMode.value && !fastTravel.isFastTravelling.value) return []
+  const st = game.state
+  if (!st) return []
+  void st.time.day
+  void st.time.hour
+  void st.time.minute
+  void st.npcJourneys
+  const extraDays = fastTravel.journey.value?.onWorldMap
+    ? fastTravel.journey.value.subElapsedDays
+    : 0
+  return worldNpcTravelers(st, extraDays)
+})
+
+function onAtlasFrame(payload: AtlasFramePayload) {
+  atlasFrame.value = payload
+  if (atlasPhase.value === 'open') {
+    fastTravel.tickFastTravel(payload.dt ?? 0.016, payload.travelerWorld)
+  }
+}
+
+function onEngageEncounter() {
+  fastTravel.chooseEngage()
+  if (game.state?.roadEvent) {
+    emit('openEvents')
+  }
+}
+
+function onRefocusTraveler() {
+  fastTravel.resumeCameraFollow()
+  const tw = atlasFrame.value.travelerWorld
+  if (tw) {
+    scene3dRef.value?.atlasFocusPoint(tw.wx, tw.wz, 56, 0.88)
+  }
+}
+
+/** 是否處於「鐵鏈向上拉走」狀態：點 3D 賞桌、進入戰鬥、或打開 3D 桌面世界地圖時，DM 頂欄三卡＋沙盒地圖整體由鐵鏈由下往上拉出畫面 */
+const boardHoisted = computed(() => inCombat.value || !mapBoardOpen.value || inWorldMapView.value)
+/** 記錄是否發生過收放切換，讓初次進遊戲靜態落位、之後每次開關／戰鬥都播放完整《魔獸爭霸3》鐵鏈升降動畫與音效 */
+const hoistToggled = ref(false)
+watch(boardHoisted, (hoisted) => {
+  hoistToggled.value = true
+  tavernAudio.playChainHoist(hoisted)
+})
+/** 立體桌面微傾視角 vs 平面俯視切換 */
+const tiltMode = ref(true)
+/** DM 桌屏收合切換 */
+const dmCollapsed = ref(false)
+/** 右側懸浮古籍日誌一鍵收合（賞桌或全屏戰棋時更開闊） */
+const tomeHidden = ref(false)
+const scene3dRef = ref<InstanceType<typeof Tabletop3DScene> | null>(null)
+/** 懸浮互動卷宗（場所 / 此處人物；休整與意向已移至頂部桌屏右卡） */
+const drawerTab = ref<'place' | 'people' | null>(null)
+const showRestDialog = ref(false)
+const showCampNotebook = ref(false)
+function openDrawer(tab: 'place' | 'people') {
+  drawerTab.value = drawerTab.value === tab ? null : tab
+}
+
+const inCampMap = computed(() => game.inCampMap)
+const campLogList = computed(() => game.campLogEntries)
+const campPlace = computed<RestPlace | null>(() => {
+  const c = game.cell
+  const a = game.area
+  const k = effectiveKind(c)
+  if (k === 'inn' || c.kind === 'bed') return 'inn'
+  if (c.kind === 'safe' && !isDungeonCampfire(s.value)) return 'safe'
+  if (a.kind === 'home') return 'home'
+  if (canCampHere(s.value)) return 'camp'
+  if (a.kind === 'settlement') return 'inn'
+  return null
+})
+const campBlockedReason = computed(() => {
+  if (inCampMap.value) return null
+  if (isDungeonCampfire(s.value)) return '地下城的篝火只能短休（安全不會被襲擊），長休請返回城鎮旅店、自家或在城外紮營'
+  if (!campPlace.value) return '此處無法紮營長休（需旅店、私宅或【星夜露宿】）'
+  const b = longRestBlocked(s.value, campPlace.value)
+  if (b) return b
+  if (campPlace.value === 'inn' && s.value.money_cc < innCost(s.value)) {
+    return `旅費不足（需 ${formatMoney(innCost(s.value))}）`
+  }
+  const rations = s.value.inventory.find((i) => i.name === '乾糧')?.qty ?? 0
+  if ((campPlace.value === 'safe' || campPlace.value === 'camp') && rations < s.value.party.length) {
+    return `乾糧不足（需 ${s.value.party.length} 份）`
+  }
+  return null
+})
+
+function onBigCampButtonClick() {
+  if (inCampMap.value) {
+    void game.finishCampAndSleep()
+    return
+  }
+  if (campBlockedReason.value || !campPlace.value) {
+    showRestDialog.value = true
+    return
+  }
+  void game.startCampLongRest(campPlace.value)
+}
+
+watch(() => game.guildDialog, (v) => {
+  if (v) drawerTab.value = 'place'
+})
+
+watch(inCombat, (on) => {
+  if (on) {
+    drawerTab.value = null
+    showRestDialog.value = false
+    worldMapMode.value = false
+  }
+})
+
+/** 出城／進城／進出建築／上下樓／換層／離開特殊圖／啟程旅行／傳送時自動收起懸浮卷宗與地圖彈窗，並同步大世界快速旅行與局部遭遇地圖切換！ */
+const areaTransitionKey = computed(() => (game.state ? `${game.area.key}|${game.state.location}|${game.state.road ? 'road' : ''}` : ''))
+watch(areaTransitionKey, () => {
+  drawerTab.value = null
+  showWorldMap.value = false
+  showRestDialog.value = false
+  if (onWorldRoad.value) {
+    worldMapMode.value = true
+  } else {
+    worldMapMode.value = false
+    mapBoardOpen.value = true
+  }
+  if (game.guildDialog) game.guildDialog = null
+})
+
+watch(
+  onWorldRoad,
+  (active) => {
+    if (active) {
+      drawerTab.value = null
+      showWorldMap.value = false
+      showRestDialog.value = false
+      worldMapMode.value = true
+    } else if (!inCombat.value) {
+      worldMapMode.value = false
+      mapBoardOpen.value = true
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  () => fastTravel.activeRoutePath.value,
+  (path) => {
+    const j = fastTravel.journey.value
+    if (path && j) {
+      scene3dRef.value?.atlasSetSelection(j.toId, path)
+    }
+  },
+)
+
+/** 同區移動到其他格子時，自動收起原本針對舊格子的場所卷宗 */
+watch(() => (game.state ? `${pos.value.x},${pos.value.y}` : ''), () => {
+  if (drawerTab.value === 'place') drawerTab.value = null
+})
+
+/** 2D 平面詳圖彈窗（西大陸／東大陸平面圖） */
+const showWorldMap = ref(false)
+const mapTab = ref<'overview' | 'continent' | 'east'>('continent')
+const pendingWorldFocusNode = ref<string | null>(null)
+function openWorldMap() {
+  drawerTab.value = null
+  showRestDialog.value = false
+  worldMapMode.value = true
+}
+function focusNpcOnWorldMap(locationId: string) {
+  pendingWorldFocusNode.value = locationId
+  openWorldMap()
+  if (atlasPhase.value === 'open') {
+    scene3dRef.value?.atlasFlyToNode(locationId, true)
+    pendingWorldFocusNode.value = null
+  }
+}
+watch(atlasPhase, (phase) => {
+  if (phase === 'open' && pendingWorldFocusNode.value) {
+    const id = pendingWorldFocusNode.value
+    pendingWorldFocusNode.value = null
+    scene3dRef.value?.atlasFlyToNode(id, true)
+  }
+})
+function onWorldMapTravelled() {
+  // 啟程後保持在 3D 大世界地圖，直接啟動類《天國：拯救》角色自動移動！
+  worldMapMode.value = true
+  fastTravel.resumeCameraFollow()
+}
+function open2dWorldMaps() {
+  mapTab.value = loc.value.region.startsWith('yanhua') ? 'east' : 'continent'
+  showWorldMap.value = true
+}
+
+/** 當前腳下格是否有可互動場所或通道 */
+const spotInfo = computed(() => {
+  const c = game.cell
+  const k = effectiveKind(c)
+  if (c.kind === 'link') {
+    return { label: `前往・${linkTargetName(s.value) ?? '別處'}`, action: 'link' as const, hot: true }
+  }
+  const p = position(s.value)
+  const spotName = sceneSpots(s.value).get(`${p.x},${p.y}`)
+  if (spotName) {
+    return { label: `打開・${spotName}`, action: 'place' as const, hot: true }
+  }
+  const passive = new Set(['floor', 'grass', 'tallgrass', 'trail', 'alley', 'plaza', 'bridge', 'carpet', 'sand', 'snow', 'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground', 'road'])
+  const name = c.name || cellName(k) || '此處'
+  return {
+    label: passive.has(k) ? `場所卷宗` : `打開・${name}`,
+    action: 'place' as const,
+    hot: !passive.has(k),
+  }
+})
+
+const nearCount = computed(() => game.here.filter((p) => p.dist <= TALK_RANGE).length)
+const lastCheckTotal = computed(() => {
+  const c = s.value.reports.at(-1)?.check
+  if (!c) return null
+  return { roll: c.roll ?? 0, total: c.total }
+})
+
+function onSpotClick() {
+  if (inCampMap.value && (game.cell.kind === 'bed' || game.cell.kind === 'exit')) {
+    void game.finishCampAndSleep()
+    return
+  }
+  if (spotInfo.value.action === 'link') {
+    drawerTab.value = null
+    game.crossLink()
+  } else {
+    openDrawer('place')
+  }
+}
+
+function onStageKeyDown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+  if (worldMapMode.value && !onWorldRoad.value) {
+    worldMapMode.value = false
+    return
+  }
+  if (drawerTab.value !== null) {
+    drawerTab.value = null
+  }
+}
+
+const isFreeTableView = computed(() => !inCombat.value && !inWorldMapView.value && !mapBoardOpen.value && drawerTab.value === null)
+
+/** 中世紀酒館原聲與環境音狀態（點擊頁面任意處自動解鎖，支援一鍵靜音與分軌開關） */
+const audioState = ref<TavernAudioState>(tavernAudio.getState())
+let unsubAudio: (() => void) | null = null
+
+function onFirstUserGesture() {
+  if (!audioState.value.muted) {
+    tavernAudio.ensureStarted()
+  }
+}
+
+onMounted(() => {
+  unsubAudio = tavernAudio.subscribe((st) => {
+    audioState.value = st
+  })
+  window.addEventListener('pointerdown', onFirstUserGesture, { once: true })
+  window.addEventListener('keydown', onFirstUserGesture, { once: true })
+  window.addEventListener('keydown', onStageKeyDown)
+})
+
+onBeforeUnmount(() => {
+  unsubAudio?.()
+  unsubAudio = null
+  window.removeEventListener('pointerdown', onFirstUserGesture)
+  window.removeEventListener('keydown', onFirstUserGesture)
+  window.removeEventListener('keydown', onStageKeyDown)
+})
+</script>
+
+<template>
+  <div class="tabletop-root" :class="{ combat: inCombat, 'free-view': isFreeTableView }">
+    <!-- 底層真正 3D 建模跑團大木桌（涵蓋全屏底層，支援 3D 賞桌、戰典展開、以及左右推拉隔斷轉場揭示的真 3D 沙盤世界地圖！） -->
+    <Tabletop3DScene
+      ref="scene3dRef"
+      :map-url="tableBgUrl"
+      :interactive="isFreeTableView"
+      :combat-active="inCombat"
+      :world-map-active="worldMapMode"
+      :here-location="loc.id"
+      :atlas-traveler="atlasTravelerState"
+      :atlas-npc-travelers="atlasNpcTravelers"
+      @projection-ready="combatProjection = $event"
+      @atlas-phase="atlasPhase = $event"
+      @atlas-frame="onAtlasFrame"
+      @open-world-map="openWorldMap"
+      @atlas-user-pan="fastTravel.detachCameraFollow()"
+    />
+
+    <!-- 3D 大木桌世界輿圖全屏懸浮 HUD（隔斷門拉開後淡入） -->
+    <WorldMapHud
+      :here="loc.id"
+      :visible="atlasPhase === 'open'"
+      :screen-labels="atlasFrame.screenLabels"
+      :region-labels="atlasFrame.regionLabels"
+      :realm-labels="atlasFrame.realmLabels"
+      :npc-traveler-labels="atlasFrame.npcTravelerLabels"
+      :active-diorama-node="atlasFrame.activeDioramaNode"
+      :cam-dist="atlasFrame.camDist"
+      :cam-yaw="atlasFrame.camYaw"
+      :journey="fastTravel.journey.value"
+      :speed-mode="fastTravel.speedMode.value"
+      :paused="fastTravel.pausedByUser.value"
+      :slowing-for-event="fastTravel.slowingForEvent.value"
+      :following-camera="fastTravel.followTraveler.value"
+      :active-encounter="fastTravel.activeEncounter.value"
+      :encounter-countdown-ratio="fastTravel.encounterCountdownRatio.value"
+      :encounter-countdown-seconds="fastTravel.encounterCountdownLeft.value"
+      :ambient-activity="fastTravel.currentAmbientActivity.value"
+      :ambient-key="fastTravel.ambientActivitySeq.value"
+      @close="worldMapMode = false"
+      @travelled="onWorldMapTravelled"
+      @open2d-maps="open2dWorldMaps"
+      @fly-overview="scene3dRef?.atlasFlyToOverview()"
+      @fly-node="(id, closeUp) => scene3dRef?.atlasFlyToNode(id, closeUp)"
+      @focus-point="(wx, wz) => scene3dRef?.atlasFocusPoint(wx, wz, 42, 0.86)"
+      @zoom="(f) => scene3dRef?.atlasZoom(f)"
+      @reset-north="scene3dRef?.atlasResetNorth()"
+      @set-top-down="(on) => scene3dRef?.atlasSetTopDown(on)"
+      @set-light-mood="(m) => scene3dRef?.atlasSetLightMood(m)"
+      @set-routes-visible="(on) => scene3dRef?.atlasSetRoutesVisible(on)"
+      @set-borders-visible="(on) => scene3dRef?.atlasSetBordersVisible(on)"
+      @set-filters="(f) => scene3dRef?.atlasSetFilters(f)"
+      @set-selection="(id, p) => scene3dRef?.atlasSetSelection(id, p)"
+      @toggle-speed="fastTravel.toggleSpeed()"
+      @toggle-pause="fastTravel.togglePause()"
+      @refocus-traveler="onRefocusTraveler"
+      @engage-encounter="onEngageEncounter"
+      @bypass-encounter="fastTravel.chooseBypass()"
+    />
+    <div v-if="inCombat" class="combat-orbit-controls" role="group" aria-label="戰典視角控制">
+      <span class="orbit-hint">中鍵拖動旋轉・滾輪縮放</span>
+      <button type="button" title="向左旋轉" aria-label="向左旋轉戰典視角" @click="combatProjection?.orbit(-0.24, 0)">↶</button>
+      <button type="button" title="抬高視角" aria-label="抬高戰典視角" @click="combatProjection?.orbit(0, 0.14)">↑</button>
+      <button type="button" title="降低視角" aria-label="降低戰典視角" @click="combatProjection?.orbit(0, -0.14)">↓</button>
+      <button type="button" title="向右旋轉" aria-label="向右旋轉戰典視角" @click="combatProjection?.orbit(0.24, 0)">↷</button>
+      <button type="button" class="orbit-reset" title="重置視角" aria-label="重置戰典視角" @click="combatProjection?.resetOrbit()">重置</button>
+    </div>
+    <!-- Only the ground grid is projected. All battle controls remain screen-facing. -->
+    <div v-if="inCombat" class="combat-floating-hud">
+      <CombatView tabletop-surface />
+    </div>
+
+    <!-- 魔獸爭霸 3 風格鐵鏈吊裝總成：頂部 DM 三欄位＋沙盒世界地圖作為整體，點擊 3D 賞桌或進入戰鬥時由雙鐵鏈垂直拉出畫面，結束／重開時原位垂降歸位 -->
+    <div
+      class="table-center wc3-hoist-stage"
+      :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted }"
+    >
+      <div
+        class="wc3-hoist-rig"
+        :class="{ hoisted: boardHoisted, 'has-toggled': hoistToggled }"
+        :inert="boardHoisted"
+        :aria-hidden="boardHoisted"
+      >
+        <!-- 兩條自螢幕頂部垂下的中世紀重鍛鐵鏈，勾住 DM 頂欄三卡與下方沙盒地圖板 -->
+        <div class="wc3-chain left" aria-hidden="true">
+          <span class="chain-links" />
+          <span class="chain-shackle" />
+        </div>
+        <div class="wc3-chain right" aria-hidden="true">
+          <span class="chain-links" />
+          <span class="chain-shackle" />
+        </div>
+
+        <div class="dm-top-slot">
+          <TabletopDmScreen
+            :collapsed="dmCollapsed"
+            @toggle="dmCollapsed = !dmCollapsed"
+            @open-world-map="openWorldMap"
+            @open-notebook="emit('openNotebook')"
+            @open-rest-more="showRestDialog = true"
+          />
+          <TabletopNpcDialogue />
+        </div>
+
+        <!-- 連接頂部三欄與沙盒地圖板的短鐵鏈吊環，確保視覺與運動完全一體 -->
+        <div class="wc3-bridge-chains" aria-hidden="true">
+          <span class="bridge-chain left" />
+          <span class="bridge-chain right" />
+        </div>
+
+        <div v-if="s.road && game.area.kind !== 'road'" class="road-float">
+          <RoadPanel />
+        </div>
+
+        <!-- 寬敞長方形羊皮紙測繪地圖板 -->
+        <div class="board-perspective" :class="{ tilted: tiltMode }">
+          <div class="parchment-board">
+            <div class="board-pins" aria-hidden="true">
+              <span class="pin tl" /><span class="pin tr" />
+              <span class="pin bl" /><span class="pin br" />
+            </div>
+
+            <div class="board-head">
+              <ExpeditionBar />
+              <div class="board-head-acts">
+                <button
+                  type="button"
+                  class="tilt-toggle"
+                  :title="tiltMode ? '切換為平面俯視角' : '切換為立體跑團桌面視角'"
+                  @click="tiltMode = !tiltMode"
+                >
+                  <GameIcon name="compass" :size="12" />
+                  <span>{{ tiltMode ? '立體視角' : '平視' }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="tilt-toggle close-board"
+                  title="收起區域地圖，以第一人稱拖拽、旋轉、縮放自由瀏覽 3D 跑團木桌與世界地圖！"
+                  @click="mapBoardOpen = false"
+                >
+                  <span>✕ 收起賞桌</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="board-map-shell">
+              <AreaMap />
+            </div>
+
+            <footer class="board-cartouche">
+              <div class="cart-left">
+                <strong class="cart-title">{{ game.area.name }}</strong>
+                <span class="cart-sub">{{ loc.name }}・{{ regionName }}・第 {{ s.time.day }} 天</span>
+              </div>
+              <div class="cart-scale" aria-hidden="true">
+                <span class="compass-n">北 ↑</span>
+                <span class="scale-bar"><i>0</i><i>5</i><i>10 尺</i></span>
+              </div>
+            </footer>
+          </div>
+
+          <!-- 桌面右下角雙骰與座標裝飾牌 -->
+          <div class="alea-card" :title="`當前座標 (${pos.x}, ${pos.y})`">
+            <span class="alea-dice"><GameIcon name="d20" :size="15" /></span>
+            <span class="alea-text">
+              <small>{{ lastCheckTotal ? 'ALEA・上輪檢定' : 'COORD・位置' }}</small>
+              <b>{{ lastCheckTotal ? `合計 ${lastCheckTotal.total}` : `${pos.x}, ${pos.y}` }}</b>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 探索模式底部快捷動作條（正中嵌大圓形鎏金「長休／入睡」按鈕！） -->
+      <template v-if="!inCombat && !inWorldMapView">
+        <div v-if="mapBoardOpen" class="dock-bar">
+          <button type="button" class="dock-btn" :class="{ hot: spotInfo.hot, on: drawerTab === 'place' }" @click="onSpotClick">
+            <GameIcon :name="inCampMap && game.cell.kind === 'bed' ? 'moon' : spotInfo.action === 'link' ? 'right' : 'door'" :size="14" />
+            <span>{{ inCampMap && game.cell.kind === 'bed' ? '就寢入睡' : spotInfo.label }}</span>
+          </button>
+          <button type="button" class="dock-btn" :class="{ on: drawerTab === 'people' }" @click="openDrawer('people')">
+            <GameIcon name="users" :size="14" />
+            <span>{{ inCampMap ? '營地隊友' : '此處人物' }}</span>
+            <small v-if="nearCount" class="dock-num">{{ nearCount }}</small>
+          </button>
+
+          <!-- 底部正中醒目大圓形「長休／安然入睡」主按鈕 -->
+          <button
+            type="button"
+            class="camp-orb-btn"
+            :class="{ sleeping: inCampMap, disabled: !inCampMap && !!campBlockedReason, pulsing: inCampMap || (!campBlockedReason && campLogList.length > 0) }"
+            :title="inCampMap ? '結束長休營地自由交流，安然入睡迎接新的一天' : (campBlockedReason || `開啟長休夜話與營地休整${campLogList.length ? `（長休記事本有 ${campLogList.length} 件待演大事）` : ''}`)"
+            @click="onBigCampButtonClick"
+          >
+            <span class="orb-ring" aria-hidden="true" />
+            <GameIcon :name="inCampMap ? 'bed' : 'moon'" :size="22" />
+            <span class="orb-label">{{ inCampMap ? '入睡' : '長休' }}</span>
+            <span v-if="!inCampMap && campLogList.length > 0" class="orb-badge">{{ campLogList.length }}</span>
+          </button>
+
+          <button type="button" class="dock-btn" title="查看長休記事本（下次長休預定演繹的事件佇列）" @click="showCampNotebook = true">
+            <GameIcon name="book" :size="14" />
+            <span>長休記事</span>
+            <small v-if="campLogList.length" class="dock-num">{{ campLogList.length }}</small>
+          </button>
+          <button type="button" class="dock-btn" title="收起區域地圖，第一人稱拖拽瀏覽 3D 雕花木桌與世界地圖" @click="mapBoardOpen = false">
+            <GameIcon name="compass" :size="14" />
+            <span>3D 賞桌</span>
+          </button>
+        </div>
+
+        <!-- 收起中間地圖後的「第一人稱坐姿原位 360° 環顧酒館與賞桌」浮動控制條 -->
+        <div v-else class="free-table-bar">
+          <span class="free-hint">🖱️ 拖動 360° 轉頭環顧酒館 · 滾輪拉近 · 點擊桌心世界地圖進入 3D 沙盤 · 雙擊回看桌面</span>
+          <div class="free-acts">
+            <button type="button" class="dock-btn hot" @click="mapBoardOpen = true">
+              <GameIcon name="map" :size="14" />
+              <span>展開區域地圖</span>
+            </button>
+            <button
+              type="button"
+              class="dock-btn"
+              title="啟動桌面推拉隔斷機關，進入 3D 立體世界輿圖（也可直接點擊桌心世界地圖）"
+              @click="openWorldMap"
+            >
+              <GameIcon name="compass" :size="14" />
+              <span>3D 世界地圖</span>
+            </button>
+            <div class="look-presets" role="group" aria-label="快捷轉頭視角">
+              <button type="button" class="preset-btn" title="回看正前方跑團桌面" @click="scene3dRef?.lookAtPreset('table')">桌面</button>
+              <button type="button" class="preset-btn" title="抬頭看正前方熊熊燃燒的酒館大壁爐" @click="scene3dRef?.lookAtPreset('hearth')">壁爐</button>
+              <button type="button" class="preset-btn" title="向左轉頭看酒館橡木吧台與酒架" @click="scene3dRef?.lookAtPreset('bar')">吧台</button>
+              <button type="button" class="preset-btn" title="轉身環顧酒館大門、懸賞欄與二樓階梯" @click="scene3dRef?.lookAtPreset('room')">後廳</button>
+              <button type="button" class="preset-btn" title="低頭細看車削雕花桌腳與織毯" @click="scene3dRef?.lookAtPreset('legs')">桌腳</button>
+            </div>
+            <select v-model="tableMapMode" class="map-switch" aria-label="切換桌面世界地圖">
+              <option value="auto">桌圖：隨所在地</option>
+              <option value="west">桌圖：埃隆迪亞大陸</option>
+              <option value="east">桌圖：炎華之地</option>
+              <option value="world">桌圖：雙大陸總覽</option>
+            </select>
+            <button type="button" class="dock-btn" @click="tomeHidden = !tomeHidden">
+              <GameIcon name="book" :size="14" />
+              <span>{{ tomeHidden ? '顯示日誌卷軸' : '隱藏日誌全屏賞桌' }}</span>
+            </button>
+            <button
+              type="button"
+              class="dock-btn"
+              :class="{ on: !audioState.muted }"
+              :title="audioState.muted ? '點擊取消靜音' : '點擊靜音'"
+              @click="tavernAudio.toggleMute()"
+            >
+              <span>{{ audioState.muted ? '🔇 靜音中' : '🔊 酒館音' }}</span>
+            </button>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- 探索模式：左右懸浮 HUD 與卷宗抽屜 -->
+    <template v-if="!inCombat && !inWorldMapView">
+      <!-- 左上角懸浮 HUD（時鐘星盤 + 追蹤任務 + 隊伍成員名牌） -->
+      <div class="float-tl">
+        <TabletopTopHud
+          :crime="crime"
+          :event-count="eventCount"
+          :blocking-event="blockingEvent"
+          @open-people="openDrawer('people')"
+          @open-notebook="emit('openNotebook')"
+          @open-relations="emit('openRelations')"
+          @open-events="emit('openEvents')"
+          @open-member="(id) => emit('openCharacter', id, 'stats')"
+        />
+
+        <!-- 酒館背景音樂 & 喧鬧氛圍音一鍵靜音控制條 -->
+        <div class="tavern-audio-bar" role="group" aria-label="酒館音樂與環境音控制">
+          <button
+            type="button"
+            class="audio-btn main"
+            :class="{ muted: audioState.muted }"
+            :title="audioState.muted ? '點擊取消靜音，開啟中世紀酒館音樂與喧鬧環境音' : '點擊一鍵靜音'"
+            @click="tavernAudio.toggleMute()"
+          >
+            <span class="audio-ico" aria-hidden="true">{{ audioState.muted ? '🔇' : '🔊' }}</span>
+            <span>{{ audioState.muted ? '已靜音' : '酒館原聲' }}</span>
+          </button>
+          <button
+            type="button"
+            class="audio-chip"
+            :class="{ on: !audioState.muted && audioState.musicEnabled }"
+            title="開關中世紀酒館吟遊詩人音樂（魯特琴／木笛／手鼓）"
+            @click="tavernAudio.toggleMusic()"
+          >樂</button>
+          <button
+            type="button"
+            class="audio-chip"
+            :class="{ on: !audioState.muted && audioState.ambienceEnabled }"
+            title="開關酒館環境氛圍音（壁爐柴火／酒客叫罵起哄／碰杯喝酒）"
+            @click="tavernAudio.toggleAmbience()"
+          >喧</button>
+        </div>
+
+        <!-- 左側 NPC 位置查找器（預設收合零開銷，展開後可即時搜尋全世界／本城／同區 NPC 精確位置與一鍵尋路） -->
+        <TabletopNpcLocator @focus-world-node="focusNpcOnWorldMap" />
+      </div>
+
+      <!-- 左下角懸浮主角檔案卡 -->
+      <div class="float-bl">
+        <TabletopHeroCard
+          :money-shown="moneyShown"
+          @open-character="(id, tab) => emit('openCharacter', id, tab)"
+          @open-party="emit('openParty')"
+        />
+      </div>
+
+      <!-- 懸浮「場所／人物」羊皮紙卷宗抽屜 -->
+      <div v-show="drawerTab !== null" class="drawer-backdrop" @click.self="drawerTab = null">
+        <section class="drawer-sheet parchment">
+          <header class="drawer-head">
+            <nav class="drawer-tabs">
+              <button type="button" :class="{ on: drawerTab === 'place' }" @click="drawerTab = 'place'">
+                <GameIcon name="door" :size="14" />場所功能
+              </button>
+              <button type="button" :class="{ on: drawerTab === 'people' }" @click="drawerTab = 'people'">
+                <GameIcon name="users" :size="14" />此處人物（{{ game.here.length }}）
+              </button>
+            </nav>
+            <button type="button" class="drawer-close" aria-label="關閉卷宗" @click="drawerTab = null">✕</button>
+          </header>
+          <div class="drawer-body">
+            <div v-show="drawerTab === 'place'"><PlacePanel /></div>
+            <div v-show="drawerTab === 'people'"><PeoplePanel /></div>
+          </div>
+        </section>
+      </div>
+    </template>
+
+    <!-- 右側「帶呼吸感的懸浮羊皮紙古籍窗口」（四邊離屏懸浮，透出 3D 星空與雕花木桌！） -->
+    <div v-if="!inCombat && !inWorldMapView && !tomeHidden" class="floating-tome">
+      <TabletopLogTome
+        :pending-skills="pendingSkills"
+        :suggestion-count="suggestionCount"
+        :ready-quests="readyQuests"
+        :enslaved="enslaved"
+        :can-ask-master="canAskMaster"
+        :owns-slaves="ownsSlaves"
+        @open-party="emit('openParty')"
+        @open-inventory="emit('openInventory')"
+        @open-relations="emit('openRelations')"
+        @open-notebook="emit('openNotebook')"
+        @open-craft="emit('openCraft')"
+        @open-contract="emit('openContract')"
+        @open-slaves="emit('openSlaves')"
+        @open-saves="emit('openSaves')"
+        @open-settings="(sec) => emit('openSettings', sec)"
+        @open-place="openDrawer('place')"
+        @open-rest="showRestDialog = true"
+        @open-world-map="openWorldMap"
+        @switch-tab="(t) => emit('switchTab', t)"
+        @quick-save="emit('quickSave')"
+        @quick-load="emit('quickLoad')"
+        @go-home="emit('goHome')"
+      />
+    </div>
+    <button
+      v-else-if="!inCombat && !inWorldMapView"
+      type="button"
+      class="tome-restore-tab"
+      title="展開右側冒險日誌古籍"
+      @click="tomeHidden = false"
+    >
+      <GameIcon name="book" :size="15" />
+      <span>展開日誌</span>
+    </button>
+
+    <!-- 世界地圖彈窗（寬銀幕 3D 立體輿圖＋雙大陸 2D 詳圖） -->
+    <AppDialog :open="showWorldMap" title="世界輿圖" icon="map" width="1440px" @close="showWorldMap = false">
+      <nav class="wm-tabs" role="tablist">
+        <button role="tab" :aria-selected="mapTab === 'overview'" :class="{ on: mapTab === 'overview' }" @click="mapTab = 'overview'">3D 世界總覽</button>
+        <button role="tab" :aria-selected="mapTab === 'continent'" :class="{ on: mapTab === 'continent' }" @click="mapTab = 'continent'">埃隆迪亞大陸（平面）</button>
+        <button role="tab" :aria-selected="mapTab === 'east'" :class="{ on: mapTab === 'east' }" @click="mapTab = 'east'">炎華之地（平面）</button>
+      </nav>
+      <WorldOverviewMap v-if="mapTab === 'overview'" :here="loc.id" @close="showWorldMap = false" />
+      <img v-else-if="mapTab === 'continent'" :src="mapUrl" alt="埃隆迪亞大陸地圖" class="wm-img" />
+      <img v-else :src="eastMapUrl" alt="炎華之地（東大陸）地圖" class="wm-img" />
+      <p class="small muted">目前位置：{{ loc.name }}（{{ regionName }}）</p>
+    </AppDialog>
+
+    <!-- 進階休整與戰外施法彈窗（由頂部桌屏右卡「施法/更多」或右側日誌入口打開） -->
+    <AppDialog :open="showRestDialog" title="休整與戰外施法" icon="bed" width="620px" @close="showRestDialog = false">
+      <RestPanel />
+    </AppDialog>
+
+    <!-- 長休記事本預覽彈窗 -->
+    <AppDialog :open="showCampNotebook" title="長休記事本・待演夜話佇列" icon="book" width="560px" @close="showCampNotebook = false">
+      <div class="camp-notebook-body">
+        <p class="small muted">冒險期間發生的好感轉折（雇傭 40 轉正夥伴／80 好感表白）、首領慶功、瀕死救命與故鄉見聞都會記在這裡；按下正中大圓「長休」按鈕時，將依優先級串聯成專屬夜話劇本。</p>
+        <ul v-if="campLogList.length" class="camp-note-list">
+          <li v-for="(item, idx) in campLogList" :key="item.id" class="camp-note-item" :class="{ lead: idx === 0 }">
+            <div class="note-head">
+              <span class="note-kind">{{ CAMP_EVENT_LABEL[item.kind] }}</span>
+              <strong>{{ item.title }}</strong>
+              <span v-if="idx === 0" class="note-next">下次長休主戲</span>
+            </div>
+            <p class="note-desc">{{ item.summary }}</p>
+          </li>
+        </ul>
+        <p v-else class="small muted">目前記事本尚無待演大事，下次長休將呈現一段溫馨平靜的營地夜話。</p>
+      </div>
+    </AppDialog>
+
+    <!-- 長休準備轉圈＋Galgame 雙框夜話＋入睡漸變過場 -->
+    <CampRestTheatre />
+  </div>
+</template>
+
+<style scoped>
+.tabletop-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #050814;
+  z-index: 10;
+}
+
+.combat-orbit-controls {
+  position: absolute;
+  z-index: 18;
+  top: 180px;
+  left: calc((100% - 340px) / 2);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid #bc975c88;
+  border-radius: 8px;
+  background: rgba(18, 15, 13, .9);
+  box-shadow: 0 4px 16px #0008, inset 0 1px 0 #ffefcd18;
+  color: #ead7b5;
+  pointer-events: auto;
+}
+.combat-orbit-controls .orbit-hint {
+  padding: 0 7px 0 3px;
+  color: #c6b18c;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.combat-orbit-controls button {
+  min-width: 30px;
+  height: 28px;
+  border: 1px solid #a47d45;
+  border-radius: 5px;
+  background: linear-gradient(#463624, #211a14);
+  color: #f1d18a;
+  font-size: 15px;
+  cursor: pointer;
+}
+.combat-orbit-controls button:hover { background: #70552f; }
+.combat-orbit-controls .orbit-reset { padding: 0 8px; font-size: 11px; }
+
+/* 左上角 & 左下角懸浮 HUD（左側查找器展開時自然浮在左下角主角卡之上不互相遮擋） */
+.float-tl {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  z-index: 17;
+  pointer-events: none;
+}
+.float-bl {
+  position: absolute;
+  left: 20px;
+  bottom: 18px;
+  z-index: 15;
+  pointer-events: none;
+}
+
+/* 右側懸浮羊皮紙古籍窗口（上下右留足 24~26px 呼吸感邊距，絕不死貼屏幕邊緣！） */
+.floating-tome {
+  position: absolute;
+  top: 24px;
+  right: 26px;
+  bottom: 24px;
+  width: 454px;
+  z-index: 16;
+  display: flex;
+  pointer-events: auto;
+}
+@media (max-width: 1500px) {
+  .floating-tome { width: 416px; right: 16px; top: 14px; bottom: 14px; }
+}
+@media (max-width: 1220px) {
+  .floating-tome { width: 368px; right: 12px; }
+}
+
+.tome-restore-tab {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f3e4c2, #dcc28c);
+  border: 1.5px solid #966e32;
+  color: #2d1b0c;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
+}
+.tome-restore-tab:hover { filter: brightness(1.06); }
+
+/* 中央桌面焦點區（浮於 3D 跑團大桌正中，讓左側 HUD 與右側懸浮日誌之間自然呼吸） */
+.table-center {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  padding: 14px 28px 62px 312px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.table-center.tome-open {
+  padding-right: 500px;
+}
+@media (max-width: 1500px) {
+  .table-center { padding-left: 298px; }
+  .table-center.tome-open { padding-right: 450px; }
+}
+@media (max-width: 1220px) {
+  .table-center.tome-open { padding-right: 394px; }
+}
+
+.table-center.board-closed {
+  justify-content: center;
+}
+
+/* ===== 《魔獸爭霸 3》風格重鍛鐵鏈吊裝總成（頂部三欄 DM 屏風＋長方形沙盒地圖純垂直對稱升降） ===== */
+.wc3-hoist-rig {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  pointer-events: none;
+}
+.wc3-hoist-rig.hoisted {
+  transform: translate3d(0, calc(-100vh - 220px), 0);
+  pointer-events: none;
+}
+.wc3-hoist-rig.has-toggled.hoisted {
+  animation: wc3-hoist-up 0.58s cubic-bezier(0.58, 0.04, 0.8, 0.24) forwards;
+}
+.wc3-hoist-rig.has-toggled:not(.hoisted) {
+  animation: wc3-hoist-down 0.78s cubic-bezier(0.2, 0.86, 0.34, 1) forwards;
+}
+
+@keyframes wc3-hoist-up {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  12% {
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    transform: translate3d(0, calc(-100vh - 220px), 0);
+  }
+}
+
+@keyframes wc3-hoist-down {
+  0% {
+    transform: translate3d(0, calc(-100vh - 220px), 0);
+  }
+  68% {
+    transform: translate3d(0, 15px, 0);
+  }
+  82% {
+    transform: translate3d(0, -6px, 0);
+  }
+  92% {
+    transform: translate3d(0, 2px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* 自畫面頂部垂下勾住頂欄兩側的中世紀重鍛鐵鏈（左右嚴格鏡像對稱 ±176px） */
+.wc3-chain {
+  position: absolute;
+  bottom: calc(100% - 14px);
+  width: 24px;
+  height: 120vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+  z-index: 3;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.85));
+}
+.wc3-chain.left {
+  left: calc(50% - 176px);
+}
+.wc3-chain.right {
+  left: calc(50% + 176px);
+}
+.chain-links {
+  width: 22px;
+  flex: 1 1 auto;
+  background-repeat: repeat-y;
+  background-position: center bottom;
+  background-size: 22px 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='34' viewBox='0 0 22 34'%3E%3Cdefs%3E%3ClinearGradient id='g1' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23231f1d'/%3E%3Cstop offset='0.35' stop-color='%236c665f'/%3E%3Cstop offset='0.65' stop-color='%233d3834'/%3E%3Cstop offset='1' stop-color='%23181412'/%3E%3C/linearGradient%3E%3ClinearGradient id='g2' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%231c1816'/%3E%3Cstop offset='0.5' stop-color='%237b7369'/%3E%3Cstop offset='1' stop-color='%23161311'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='3.5' y='1.5' width='15' height='21' rx='7.5' fill='none' stroke='url(%23g1)' stroke-width='4.2'/%3E%3Crect x='3.5' y='1.5' width='15' height='21' rx='7.5' fill='none' stroke='%230d0b0a' stroke-width='0.9'/%3E%3Crect x='8.5' y='15' width='5' height='18' rx='2.5' fill='url(%23g2)' stroke='%23120f0d' stroke-width='1.1'/%3E%3C/svg%3E");
+}
+.chain-shackle {
+  width: 22px;
+  height: 18px;
+  margin-top: -5px;
+  border-radius: 9px 9px 5px 5px;
+  background: radial-gradient(circle at 38% 32%, #8a7f70, #3a332d 58%, #1a1512 100%);
+  border: 2px solid #16110e;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 232, 185, 0.35),
+    0 2px 5px rgba(0, 0, 0, 0.85);
+}
+.chain-shackle::after {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 3px auto 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e4be73, #6d4d1d 70%, #2d1e09);
+  border: 1px solid #1b1207;
+}
+
+/* 銜接頂部三欄與下方沙盒地圖板的短鐵鏈吊環（與上方主鏈嚴格對齊 ±176px） */
+.wc3-bridge-chains {
+  position: relative;
+  width: 352px;
+  max-width: 90%;
+  height: 10px;
+  margin: -10px 0 -8px;
+  pointer-events: none;
+  z-index: 3;
+}
+.bridge-chain {
+  position: absolute;
+  top: -6px;
+  width: 16px;
+  height: 24px;
+  background-repeat: repeat-y;
+  background-position: center;
+  background-size: 16px 24px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24'%3E%3Crect x='3' y='1.5' width='10' height='14' rx='5' fill='none' stroke='%2359524a' stroke-width='3.2'/%3E%3Crect x='3' y='1.5' width='10' height='14' rx='5' fill='none' stroke='%23120f0d' stroke-width='0.8'/%3E%3Crect x='6.2' y='10' width='3.6' height='13' rx='1.8' fill='%236d655b' stroke='%23120f0d' stroke-width='0.9'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+}
+.bridge-chain.left { left: 0; transform: translateX(-50%); }
+.bridge-chain.right { right: 0; transform: translateX(50%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wc3-hoist-rig.has-toggled.hoisted,
+  .wc3-hoist-rig.has-toggled:not(.hoisted) {
+    animation: none;
+    transition: transform 0.2s ease;
+  }
+}
+
+.dm-top-slot {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  z-index: 12;
+}
+.road-float {
+  width: min(640px, 100%);
+  z-index: 6;
+  pointer-events: auto;
+}
+.road-float :deep(.panel) {
+  margin-bottom: 0;
+  padding: 8px 12px;
+}
+
+/* 鋪在 3D 桌上的寬敞長方形立體羊皮紙地圖板（11×7 寬闊視口） */
+.board-perspective {
+  position: relative;
+  width: min(740px, calc((100vh - 355px) * 1.62), 100%);
+  min-width: min(440px, 100%);
+  perspective: 1200px;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+.parchment-board {
+  position: relative;
+  width: 100%;
+  padding: 10px 14px 10px;
+  border-radius: 5px;
+  background:
+    var(--paper-noise),
+    radial-gradient(circle at 25% 15%, rgba(255, 250, 234, 0.65), transparent 60%),
+    linear-gradient(172deg, #f3e6c8 0%, #e4cfa0 62%, #d4b982 100%);
+  border: 2px solid #96723c;
+  box-shadow:
+    0 5px 0 #7b5a2c,
+    0 7px 0 #463116,
+    0 24px 44px rgba(0, 0, 0, 0.8),
+    inset 0 0 0 2px rgba(255, 246, 224, 0.55);
+  color: #312114;
+  transition: transform 0.28s ease, box-shadow 0.28s ease;
+}
+.board-perspective.tilted .parchment-board {
+  transform: rotateX(11deg);
+  transform-origin: 50% 62%;
+  box-shadow:
+    0 8px 0 #7b5a2c,
+    0 11px 0 #3f2b12,
+    0 32px 54px rgba(0, 0, 0, 0.86),
+    inset 0 0 0 2px rgba(255, 246, 224, 0.55);
+}
+
+.board-pins .pin {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f5d892, #825b22);
+  border: 1px solid #4a3210;
+  pointer-events: none;
+}
+.pin.tl { top: 5px; left: 5px; }
+.pin.tr { top: 5px; right: 5px; }
+.pin.bl { bottom: 5px; left: 5px; }
+.pin.br { bottom: 5px; right: 5px; }
+
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.board-head-acts {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tilt-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  min-height: 0;
+  border-radius: 999px;
+  border: 1px solid #9e773c;
+  background: rgba(255, 249, 232, 0.82);
+  color: #5a3c1a;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tilt-toggle:hover {
+  border-color: #7c2d16;
+  color: #7c2d16;
+}
+.tilt-toggle.close-board {
+  background: rgba(154, 44, 28, 0.12);
+  border-color: #9e4832;
+  color: #7c2514;
+}
+.tilt-toggle.close-board:hover {
+  background: #8e2718;
+  color: #fff2d6;
+}
+
+.board-map-shell :deep(.map-wrap) { margin-top: 0; gap: 4px; }
+.board-map-shell :deep(.cam-bar) { background: rgba(54, 36, 18, 0.85); border-color: #8c6632; color: #f3e4c4; }
+.board-map-shell :deep(.legend) { margin-top: 2px; color: #5b4024; }
+.board-map-shell :deep(.legend summary) { color: #6b4c2a; }
+
+.board-cartouche {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1.5px double rgba(128, 92, 42, 0.55);
+}
+.cart-left { min-width: 0; }
+.cart-title { display: block; font-size: 1.02rem; font-weight: 900; letter-spacing: 0.1em; color: #29190c; line-height: 1.15; }
+.cart-sub { display: block; margin-top: 1px; font-size: 0.72rem; color: #684b2c; }
+.cart-scale { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; color: #5b3e1f; font-size: 0.66rem; }
+.compass-n { font-weight: 800; letter-spacing: 0.08em; }
+.scale-bar { display: inline-flex; justify-content: space-between; width: 68px; border-top: 2px solid #5b3e1f; padding-top: 1px; }
+.scale-bar i { font-style: normal; }
+
+.alea-card {
+  position: absolute;
+  right: -108px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f6e8c8, #dfc693);
+  border: 1.5px solid #966e32;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.65);
+  color: #362210;
+  pointer-events: auto;
+  z-index: 8;
+}
+@media (max-width: 1560px) {
+  .alea-card { display: none; }
+}
+.alea-dice {
+  width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: #2b1d12; color: #f3ce7c; border: 1px solid #c99b46;
+}
+.alea-text { display: flex; flex-direction: column; line-height: 1.1; }
+.alea-text small { font-size: 0.6rem; color: #77562e; letter-spacing: 0.06em; }
+.alea-text b { font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+
+/* 桌面底部情境快捷動作條（絕對定位於底欄，收放鐵鏈時零版面抖動） */
+.dock-bar {
+  position: absolute;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  z-index: 9;
+  pointer-events: auto;
+}
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  min-height: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(36, 27, 20, 0.94), rgba(20, 15, 12, 0.96));
+  border: 1.5px solid #8c6a34;
+  color: #eedcb8;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+  transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+}
+.dock-btn:hover, .dock-btn.on {
+  border-color: #f0cf80;
+  color: #fff3cf;
+  transform: translateY(-1px);
+}
+.dock-btn.hot {
+  background: linear-gradient(180deg, #b83d29, #7d2215);
+  border-color: #f0c272;
+  color: #fff2d4;
+  box-shadow: 0 0 18px rgba(214, 78, 48, 0.5), 0 6px 16px rgba(0, 0, 0, 0.65);
+}
+.dock-num {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d9a54a;
+  color: #211408;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+/* 底部正中醒目大圓形「長休／入睡」鎏金按鈕 */
+.camp-orb-btn {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  margin: -18px 6px -6px;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2.5px solid #f4cd72;
+  background:
+    radial-gradient(circle at 32% 28%, #5e3f24 0%, #2d1c13 58%, #160e0a 100%);
+  color: #ffe8a8;
+  cursor: pointer;
+  box-shadow:
+    0 0 0 3px rgba(24, 15, 10, 0.88),
+    0 10px 26px rgba(0, 0, 0, 0.78),
+    0 0 20px rgba(240, 190, 82, 0.36),
+    inset 0 2px 6px rgba(255, 240, 194, 0.35);
+  transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.camp-orb-btn:hover {
+  transform: translateY(-4px) scale(1.06);
+  border-color: #fff0b8;
+  box-shadow:
+    0 0 0 3px rgba(24, 15, 10, 0.9),
+    0 14px 30px rgba(0, 0, 0, 0.84),
+    0 0 28px rgba(255, 210, 96, 0.62),
+    inset 0 2px 8px rgba(255, 245, 208, 0.5);
+}
+.camp-orb-btn.sleeping {
+  background:
+    radial-gradient(circle at 32% 28%, #7a3e28 0%, #421c18 62%, #1d0c0b 100%);
+  border-color: #ffd982;
+}
+.camp-orb-btn.disabled {
+  opacity: 0.62;
+  filter: saturate(0.5);
+}
+.camp-orb-btn.pulsing .orb-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(248, 208, 114, 0.55);
+  animation: orb-pulse 2.2s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes orb-pulse {
+  0% { transform: scale(0.96); opacity: 0.75; }
+  100% { transform: scale(1.22); opacity: 0; }
+}
+.orb-label {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-shadow: 0 1px 3px #000;
+}
+.orb-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #e5513c, #a42318);
+  border: 1.5px solid #ffe49c;
+  color: #fff6e0;
+  font-size: 0.68rem;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+.camp-notebook-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 520px;
+}
+.camp-note-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.camp-note-item {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(24, 18, 13, 0.65);
+  border: 1px solid rgba(196, 156, 86, 0.35);
+}
+.camp-note-item.lead {
+  border-color: rgba(244, 198, 96, 0.75);
+  background: rgba(54, 34, 18, 0.62);
+}
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.note-kind {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(226, 178, 86, 0.2);
+  border: 1px solid rgba(226, 178, 86, 0.45);
+  color: #f6d78e;
+}
+.note-next {
+  margin-left: auto;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #ffcf72;
+}
+.note-desc {
+  margin: 5px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #d7c7aa;
+}
+
+/* 第一人稱 3D 賞桌模式底部控制條 */
+.free-table-bar {
+  position: absolute;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(22, 17, 14, 0.86), rgba(12, 10, 10, 0.92));
+  border: 1.5px solid #96723c;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+  z-index: 9;
+  pointer-events: auto;
+  animation: free-bar-in 0.28s ease-out both;
+}
+@keyframes free-bar-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.free-hint {
+  font-size: 0.76rem;
+  color: #e6d2a4;
+  letter-spacing: 0.04em;
+}
+.free-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.map-switch {
+  padding: 5px 10px;
+  min-height: 0;
+  border-radius: 999px;
+  border: 1.5px solid #8c6a34;
+  background: rgba(26, 20, 16, 0.95);
+  color: #f0ddb8;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+/* 酒館原聲 & 氛圍音常駐靜音條 */
+.tavern-audio-bar {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(28, 21, 16, 0.9), rgba(16, 12, 10, 0.94));
+  border: 1.5px solid #8c6a34;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+}
+.audio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  min-height: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(217, 165, 74, 0.16);
+  color: #f4dfb0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.audio-btn:hover { background: rgba(217, 165, 74, 0.3); color: #fff6dc; }
+.audio-btn.muted { background: rgba(120, 90, 75, 0.22); color: #a89984; }
+.audio-chip {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  min-height: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(176, 134, 68, 0.45);
+  background: rgba(20, 15, 12, 0.7);
+  color: #8f806c;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.audio-chip.on {
+  border-color: #e6ba64;
+  background: rgba(214, 158, 56, 0.26);
+  color: #ffe8b0;
+}
+
+/* 快捷轉頭視角切換組 */
+.look-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: rgba(14, 10, 8, 0.75);
+  border: 1px solid rgba(154, 118, 60, 0.65);
+}
+.preset-btn {
+  padding: 4px 9px;
+  min-height: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #e2cfa4;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.preset-btn:hover {
+  background: rgba(217, 165, 74, 0.28);
+  color: #fff3cf;
+}
+
+/* 懸浮「場所／人物／休整」羊皮紙卷宗浮窗 */
+.drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: rgba(6, 7, 12, 0.52);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.drawer-sheet {
+  width: min(640px, 94%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background:
+    var(--paper-noise),
+    linear-gradient(175deg, #f5e8cc 0%, #e7d3a8 100%);
+  border: 2px solid #8c6530;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.8), inset 0 0 0 2px rgba(255, 248, 226, 0.55);
+  overflow: hidden;
+}
+.drawer-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px;
+  background: linear-gradient(180deg, #3c2616, #28190e); border-bottom: 2px solid #b58a42;
+}
+.drawer-tabs { display: flex; gap: 6px; }
+.drawer-tabs button {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; min-height: 0; border-radius: 4px;
+  border: 1px solid transparent; background: transparent; box-shadow: none; color: #c8b08a; font-size: 0.82rem; cursor: pointer;
+}
+.drawer-tabs button:hover { color: #f6e4bc; }
+.drawer-tabs button.on {
+  background: linear-gradient(180deg, #f3e4c2, #dcc28c); border-color: #a67e3e; color: #2d1b0c; font-weight: 800;
+}
+.drawer-close {
+  width: 28px; height: 28px; padding: 0; min-height: 0; border-radius: 4px;
+  border: 1px solid #8c6a34; background: rgba(255, 232, 180, 0.12); color: #f0d28c; cursor: pointer;
+}
+.drawer-close:hover { background: rgba(214, 72, 48, 0.45); color: #fff; }
+.drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+.drawer-body :deep(.panel) { background: rgba(255, 250, 236, 0.62); border-color: rgba(146, 108, 52, 0.45); box-shadow: none; }
+.rest-stack { display: grid; gap: 10px; }
+
+/* Transparent HUD gaps let native input reach the projected battle grid. */
+.combat-floating-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  padding: 12px;
+  box-sizing: border-box;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.wm-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.wm-tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.wm-img { width: 100%; border-radius: var(--radius); }
+</style>

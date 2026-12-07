@@ -1,0 +1,795 @@
+{
+  "$comment": "BUFF / DEBUFF。持續時間以回合計，在擁有者的回合開始時 -1；charges 為觸發次數，用完即消失。mods：hit 命中、evade 迴避、save 豁免、damage 武器傷害（固定值）、dr 減傷（全屬性）、ap_regen 行動點回復、crit 幸運一擊閾值降低。luck：幸運骰（正值加、負值減），luck_on 指定作用的擲骰（attack / evade / save）。advantage / disadvantage：擲兩次取高 / 取低。attacked_advantage：攻擊此目標的人擲兩次取高。resist / offense：傷害倍率加減（見 damage_types.json）。dot / hot：回合開始時的持續傷害 / 治療。pulse：回合開始時對隨機敵人造成傷害。on_hit：武器命中時附加傷害或狀態。control：stun 無法行動且無法迴避、silence 無法施法與戲法、no_cast 無法施法、taunt 只能攻擊施放者、confuse 隨機攻擊任何人。special：undying 致命傷保留 1 HP、halve_next 下一次受到的傷害減半、reduce_next 下一次物理傷害減去 value。",
+  "version": 1,
+  "statuses": {
+    "defending": {
+      "name": "防禦",
+      "kind": "buff",
+      "mods": {
+        "evade": 3
+      }
+    },
+    "blessed": {
+      "name": "祝福",
+      "kind": "buff",
+      "luck": "1d4",
+      "luck_on": [
+        "attack",
+        "save"
+      ],
+      "mods": {
+        "initiative": 3
+      }
+    },
+    "guided": {
+      "name": "神導",
+      "kind": "buff",
+      "luck": "1d4",
+      "luck_on": [
+        "attack",
+        "save"
+      ],
+      "charges": 1
+    },
+    "inspired": {
+      "name": "激勵",
+      "kind": "buff",
+      "luck": "1d6",
+      "luck_on": [
+        "attack",
+        "save",
+        "evade"
+      ],
+      "charges": 1
+    },
+    "inspired_greater": {
+      "name": "高等激勵",
+      "kind": "buff",
+      "luck": "1d10",
+      "luck_on": [
+        "attack",
+        "save",
+        "evade"
+      ],
+      "charges": 2
+    },
+    "inspire": {
+      "name": "鼓舞",
+      "kind": "buff",
+      "mods": {
+        "hit": 2
+      }
+    },
+    "war_song": {
+      "name": "戰歌",
+      "kind": "buff",
+      "mods": {
+        "hit": 1,
+        "ap_regen": 1
+      }
+    },
+    "protected": {
+      "name": "守護",
+      "kind": "buff",
+      "mods": {
+        "evade": 1,
+        "dr": 1
+      }
+    },
+    "faith_shield": {
+      "name": "信仰護盾",
+      "kind": "buff",
+      "mods": {
+        "evade": 2
+      }
+    },
+    "steadfast": {
+      "name": "堅守",
+      "kind": "buff",
+      "mods": {
+        "dr": 3,
+        "threat": 0.5
+      }
+    },
+    "hidden": {
+      "name": "隱匿",
+      "kind": "buff",
+      "mods": {
+        "evade": 4,
+        "threat": -0.5
+      }
+    },
+    "shield_spell": {
+      "name": "護盾術",
+      "kind": "buff",
+      "mods": {
+        "evade": 5
+      }
+    },
+    "danger_sense": {
+      "name": "野性直覺",
+      "kind": "buff",
+      "advantage": [
+        "evade"
+      ]
+    },
+    "precise": {
+      "name": "精準",
+      "kind": "buff",
+      "advantage": [
+        "attack"
+      ],
+      "mods": {
+        "crit": 2
+      },
+      "charges": 1
+    },
+    "battle_trance": {
+      "name": "戰意",
+      "kind": "buff",
+      "mods": {
+        "hit": 3,
+        "damage": 4,
+        "ap_regen": 1
+      }
+    },
+    "raging": {
+      "name": "狂暴",
+      "kind": "buff",
+      "mods": {
+        "damage": 2
+      },
+      "resist": {
+        "physical": -0.5
+      },
+      "control": "no_cast"
+    },
+    "fury": {
+      "name": "狂戰之怒",
+      "kind": "buff",
+      "mods": {
+        "damage": 5,
+        "ap_regen": 2
+      }
+    },
+    "deadly_rhythm": {
+      "name": "致命節奏",
+      "kind": "buff",
+      "mods": {
+        "crit": 3
+      }
+    },
+    "diamond": {
+      "name": "金剛",
+      "kind": "buff",
+      "resist": {
+        "all": -0.25
+      }
+    },
+    "empty_body": {
+      "name": "空身",
+      "kind": "buff",
+      "advantage": [
+        "evade"
+      ],
+      "mods": {
+        "dr": 5
+      }
+    },
+    "avatar": {
+      "name": "天使化身",
+      "kind": "buff",
+      "mods": {
+        "hit": 2,
+        "damage": 3
+      },
+      "offense": {
+        "radiant": 0.5
+      }
+    },
+    "hasted": {
+      "name": "加速",
+      "kind": "buff",
+      "mods": {
+        "evade": 2,
+        "ap_regen": 2,
+        "initiative": 12
+      }
+    },
+    "blur": {
+      "name": "朦朧",
+      "kind": "buff",
+      "attacked_disadvantage": true
+    },
+    "invisible": {
+      "name": "隱形",
+      "kind": "buff",
+      "advantage": [
+        "attack",
+        "evade"
+      ]
+    },
+    "potion_fire_ward": {
+      "name": "抗火",
+      "kind": "buff",
+      "resist": {
+        "fire": -0.5
+      }
+    },
+    "potion_cold_ward": {
+      "name": "抗寒",
+      "kind": "buff",
+      "resist": {
+        "cold": -0.5
+      }
+    },
+    "potion_poison_ward": {
+      "name": "抗毒",
+      "kind": "buff",
+      "resist": {
+        "poison": -0.5
+      }
+    },
+    "potion_might": {
+      "name": "巨力",
+      "kind": "buff",
+      "mods": {
+        "damage": 3
+      }
+    },
+    "potion_ironskin": {
+      "name": "鐵膚",
+      "kind": "buff",
+      "mods": {
+        "dr": 2
+      }
+    },
+    "potion_swift": {
+      "name": "迅捷",
+      "kind": "buff",
+      "mods": {
+        "evade": 2
+      }
+    },
+    "potion_focus": {
+      "name": "專注",
+      "kind": "buff",
+      "mods": {
+        "hit": 2
+      }
+    },
+    "barkskin": {
+      "name": "樹皮",
+      "kind": "buff",
+      "mods": {
+        "dr": 3
+      }
+    },
+    "stoneskin": {
+      "name": "石膚",
+      "kind": "buff",
+      "resist": {
+        "physical": -0.5
+      }
+    },
+    "holy_aura": {
+      "name": "神聖光環",
+      "kind": "buff",
+      "advantage": [
+        "evade",
+        "save"
+      ]
+    },
+    "blade_ward": {
+      "name": "劍刃防護",
+      "kind": "buff",
+      "resist": {
+        "physical": -0.5
+      }
+    },
+    "undying": {
+      "name": "不倒",
+      "kind": "buff",
+      "special": "undying",
+      "charges": 1
+    },
+    "uncanny": {
+      "name": "閃避本能",
+      "kind": "buff",
+      "special": "halve_next",
+      "charges": 1
+    },
+    "deflecting": {
+      "name": "偏轉",
+      "kind": "buff",
+      "special": "reduce_next",
+      "charges": 1
+    },
+    "poison_blade": {
+      "name": "毒刃",
+      "kind": "buff",
+      "on_hit": {
+        "status": "poisoned",
+        "turns": 3
+      },
+      "charges": 3
+    },
+    "crusader": {
+      "name": "聖戰光輝",
+      "kind": "buff",
+      "on_hit": {
+        "dice": "1d4",
+        "type": "radiant"
+      }
+    },
+    "beast_form": {
+      "name": "野獸形態",
+      "kind": "buff",
+      "mods": {
+        "damage": 2,
+        "hit": 1
+      }
+    },
+    "regen": {
+      "name": "再生",
+      "kind": "buff",
+      "hot": "1d6"
+    },
+    "spiritual_weapon": {
+      "name": "靈體武器",
+      "kind": "buff",
+      "pulse": {
+        "dice": "1d8",
+        "type": "force",
+        "mod": true
+      }
+    },
+    "guardian": {
+      "name": "信仰守衛",
+      "kind": "buff",
+      "pulse": {
+        "dice": "4d8",
+        "type": "radiant"
+      }
+    },
+    "call_lightning": {
+      "name": "召雷",
+      "kind": "buff",
+      "pulse": {
+        "dice": "3d10",
+        "type": "lightning"
+      }
+    },
+    "fighting_spirit": {
+      "name": "戰魂",
+      "kind": "buff",
+      "advantage": [
+        "attack"
+      ]
+    },
+    "giant_might": {
+      "name": "巨人之力",
+      "kind": "buff",
+      "mods": {
+        "damage": 3,
+        "dr": 1,
+        "threat": 0.3
+      }
+    },
+    "bear_spirit": {
+      "name": "熊之魂",
+      "kind": "buff",
+      "resist": {
+        "physical": -0.25
+      },
+      "mods": {
+        "threat": 0.3
+      }
+    },
+    "storm_aura": {
+      "name": "風暴之怒",
+      "kind": "buff",
+      "pulse": {
+        "dice": "2d6",
+        "type": "lightning"
+      }
+    },
+    "zealous": {
+      "name": "狂熱",
+      "kind": "buff",
+      "advantage": [
+        "attack",
+        "save"
+      ]
+    },
+    "aided": {
+      "name": "援助",
+      "kind": "buff",
+      "advantage": [
+        "attack"
+      ],
+      "charges": 1
+    },
+    "astral_self": {
+      "name": "星界之身",
+      "kind": "buff",
+      "mods": {
+        "hit": 2,
+        "damage": 2,
+        "dr": 2
+      }
+    },
+    "sun_shield": {
+      "name": "日盾",
+      "kind": "buff",
+      "pulse": {
+        "dice": "3d6",
+        "type": "radiant"
+      },
+      "resist": {
+        "radiant": -0.5
+      }
+    },
+    "inner_force": {
+      "name": "內勁",
+      "kind": "buff",
+      "mods": {
+        "hit": 1,
+        "damage": 3
+      }
+    },
+    "iron_shirt": {
+      "name": "鐵布衫",
+      "kind": "buff",
+      "mods": {
+        "dr": 2
+      },
+      "resist": {
+        "physical": -0.25
+      }
+    },
+    "golden_light": {
+      "name": "金光",
+      "kind": "buff",
+      "mods": {
+        "evade": 2,
+        "save": 2
+      }
+    },
+    "sword_array": {
+      "name": "飛劍",
+      "kind": "buff",
+      "pulse": {
+        "dice": "2d8",
+        "type": "force",
+        "mod": true
+      }
+    },
+    "sacred_weapon": {
+      "name": "神聖武器",
+      "kind": "buff",
+      "mods": {
+        "hit": 2
+      },
+      "on_hit": {
+        "dice": "1d6",
+        "type": "radiant"
+      }
+    },
+    "bane": {
+      "name": "災禍",
+      "kind": "debuff",
+      "luck": "-1d4",
+      "luck_on": [
+        "attack",
+        "save"
+      ]
+    },
+    "cutting": {
+      "name": "削語",
+      "kind": "debuff",
+      "luck": "-1d6",
+      "luck_on": [
+        "attack",
+        "save",
+        "evade"
+      ],
+      "charges": 1
+    },
+    "mind_sliver": {
+      "name": "心靈之楔",
+      "kind": "debuff",
+      "luck": "-1d4",
+      "luck_on": [
+        "save"
+      ],
+      "charges": 1
+    },
+    "hindered": {
+      "name": "妨礙",
+      "kind": "debuff",
+      "disadvantage": [
+        "attack"
+      ],
+      "charges": 1
+    },
+    "frightened": {
+      "name": "恐懼",
+      "kind": "debuff",
+      "disadvantage": [
+        "attack"
+      ]
+    },
+    "blinded": {
+      "name": "致盲",
+      "kind": "debuff",
+      "disadvantage": [
+        "attack"
+      ],
+      "attacked_advantage": true
+    },
+    "restrained": {
+      "name": "束縛",
+      "kind": "debuff",
+      "disadvantage": [
+        "evade"
+      ],
+      "attacked_advantage": true,
+      "struggle": 0
+    },
+    "glued": {
+      "name": "膠膜",
+      "kind": "debuff",
+      "control": "stun",
+      "struggle": 0
+    },
+    "swallowed": {
+      "name": "吞入",
+      "kind": "debuff",
+      "control": "stun",
+      "struggle": 2
+    },
+    "exposed": {
+      "name": "破綻",
+      "kind": "debuff",
+      "mods": {
+        "evade": -3
+      }
+    },
+    "overawed": {
+      "name": "威壓",
+      "kind": "debuff",
+      "mods": {
+        "save": -1
+      }
+    },
+    "chilled": {
+      "name": "寒霜",
+      "kind": "debuff",
+      "mods": {
+        "evade": -2
+      }
+    },
+    "shocked": {
+      "name": "電擊",
+      "kind": "debuff",
+      "mods": {
+        "ap_regen": -1
+      }
+    },
+    "stunned": {
+      "name": "暈眩",
+      "kind": "debuff",
+      "control": "stun"
+    },
+    "silenced": {
+      "name": "沉默",
+      "kind": "debuff",
+      "control": "silence"
+    },
+    "taunted": {
+      "name": "嘲諷",
+      "kind": "debuff",
+      "control": "taunt"
+    },
+    "confused": {
+      "name": "困惑",
+      "kind": "debuff",
+      "control": "confuse"
+    },
+    "dancing": {
+      "name": "舞動",
+      "kind": "debuff",
+      "disadvantage": [
+        "attack",
+        "evade"
+      ]
+    },
+    "marked": {
+      "name": "印記",
+      "kind": "debuff",
+      "resist": {
+        "all": 0.25
+      }
+    },
+    "death_mark": {
+      "name": "死亡印記",
+      "kind": "debuff",
+      "resist": {
+        "all": 0.5
+      }
+    },
+    "guiding_light": {
+      "name": "光導",
+      "kind": "debuff",
+      "attacked_advantage": true,
+      "charges": 1
+    },
+    "outlined": {
+      "name": "妖火",
+      "kind": "debuff",
+      "attacked_advantage": true
+    },
+    "prone": {
+      "name": "倒地",
+      "kind": "debuff",
+      "disadvantage": [
+        "attack"
+      ],
+      "attacked_advantage": true
+    },
+    "disarmed": {
+      "name": "繳械",
+      "kind": "debuff",
+      "mods": {
+        "hit": -2,
+        "damage": -3
+      }
+    },
+    "poisoned": {
+      "name": "中毒",
+      "kind": "debuff",
+      "dot": {
+        "dice": "1d4",
+        "type": "poison"
+      },
+      "mods": {
+        "hit": -1
+      }
+    },
+    "burning": {
+      "name": "燃燒",
+      "kind": "debuff",
+      "dot": {
+        "dice": "1d6",
+        "type": "fire"
+      }
+    },
+    "bleeding": {
+      "name": "流血",
+      "kind": "debuff",
+      "dot": {
+        "dice": "1d4",
+        "type": "slashing"
+      }
+    },
+    "spirit_guardians": {
+      "name": "靈體衛士",
+      "kind": "debuff",
+      "dot": {
+        "dice": "3d8",
+        "type": "radiant"
+      }
+    },
+    "moonbeam": {
+      "name": "月華光束",
+      "kind": "debuff",
+      "dot": {
+        "dice": "2d10",
+        "type": "radiant"
+      }
+    },
+    "spike_growth": {
+      "name": "荊棘叢生",
+      "kind": "debuff",
+      "dot": {
+        "dice": "2d4",
+        "type": "piercing"
+      }
+    },
+    "insect_plague": {
+      "name": "昆蟲瘟疫",
+      "kind": "debuff",
+      "dot": {
+        "dice": "4d10",
+        "type": "piercing"
+      }
+    },
+    "blade_barrier": {
+      "name": "劍刃屏障",
+      "kind": "debuff",
+      "dot": {
+        "dice": "4d10",
+        "type": "slashing"
+      }
+    },
+    "spent": {
+      "name": "脫力",
+      "kind": "debuff",
+      "control": "stun",
+      "no_cleanse": true
+    },
+    "charm_veil": {
+      "name": "魅惑光環",
+      "kind": "buff",
+      "attacked_disadvantage": true
+    },
+    "pain_pleasure": {
+      "name": "痛即是悅",
+      "kind": "buff"
+    },
+    "guarded": {
+      "name": "受到侍奉",
+      "kind": "buff",
+      "charges": 1
+    },
+    "groveling": {
+      "name": "跪伏",
+      "kind": "buff",
+      "mods": {
+        "dr": 2
+      }
+    },
+    "bind_stance": {
+      "name": "縛身",
+      "kind": "buff",
+      "mods": {
+        "dr": 2,
+        "save": 2
+      }
+    },
+    "dealer_luck": {
+      "name": "莊家的好運",
+      "kind": "buff",
+      "mods": {
+        "crit": 2
+      }
+    },
+    "frozen_pose": {
+      "name": "定格",
+      "kind": "buff",
+      "control": "stun",
+      "resist": {
+        "all": -1
+      },
+      "no_cleanse": true
+    },
+    "spoils_resolve": {
+      "name": "戰利品的覺悟",
+      "kind": "buff"
+    },
+    "sacrifice_sigil": {
+      "name": "獻祭的契紋",
+      "kind": "buff",
+      "no_cleanse": true
+    },
+    "vigor_draught": {
+      "name": "精力充沛",
+      "kind": "buff"
+    },
+    "hunter_mark": {
+      "name": "獵人標記",
+      "kind": "debuff",
+      "resist": {
+        "all": 0.15
+      }
+    },
+    "concussed": {
+      "name": "震盪",
+      "kind": "debuff",
+      "mods": {
+        "hit": -2
+      }
+    }
+  }
+}

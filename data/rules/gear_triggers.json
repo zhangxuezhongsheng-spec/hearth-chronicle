@@ -1,0 +1,207 @@
+{
+  "$comment": "Phase 5：終局世界 Boss 裝備與高階鍛造觸發詞條（接入 combatTriggers.ts）與 2 件套神話／傳說套裝規則。",
+  "version": 1,
+  "triggers": {
+    "crit_lifesteal": {
+      "id": "crit_lifesteal",
+      "name": "嗜血收割",
+      "hook": "on_crit",
+      "desc": "幸運一擊時回復本次傷害 18% 的生命值（每回合限 2 次）。",
+      "lifesteal_ratio": 0.18,
+      "per_turn": 2
+    },
+    "crit_lightning": {
+      "id": "crit_lightning",
+      "name": "雷鳴追擊",
+      "hook": "on_crit",
+      "desc": "幸運一擊時額外降下 2d6 閃電追傷（每回合限 2 次）。",
+      "damage": { "dice": "2d6", "type": "lightning" },
+      "per_turn": 2
+    },
+    "crit_ap_surge": {
+      "id": "crit_ap_surge",
+      "name": "迅捷狂潮",
+      "hook": "on_crit",
+      "desc": "幸運一擊時額外回復 1 點行動點（每回合限 1 次）。",
+      "ap_gain": 1,
+      "per_turn": 1
+    },
+    "hit_sunder": {
+      "id": "hit_sunder",
+      "name": "破甲蝕刻",
+      "hook": "on_hit",
+      "desc": "攻擊命中時 45% 機率蝕刻破綻，施加 2 回合「獵人標記」（易傷 +15%，每回合限 1 次）。",
+      "chance": 0.45,
+      "status": "hunter_mark",
+      "turns": 2,
+      "per_turn": 1
+    },
+    "hit_frost_nova": {
+      "id": "hit_frost_nova",
+      "name": "霜凍新星",
+      "hook": "on_hit",
+      "desc": "攻擊命中時 40% 機率迸發 1d8 寒冰追傷並附加 2 回合「寒霜」（每回合限 1 次）。",
+      "chance": 0.4,
+      "damage": { "dice": "1d8", "type": "cold" },
+      "status": "chilled",
+      "turns": 2,
+      "per_turn": 1
+    },
+    "hit_radiant_smite": {
+      "id": "hit_radiant_smite",
+      "name": "破曉聖裁",
+      "hook": "on_hit",
+      "desc": "攻擊命中時額外附加 1d8 神聖傷害，對不死或魔族目標傷害加倍（每回合限 2 次）。",
+      "damage": { "dice": "1d8", "type": "radiant" },
+      "bonus_kinds": ["undead", "demon"],
+      "per_turn": 2
+    },
+    "cast_arcane_shield": {
+      "id": "cast_arcane_shield",
+      "name": "奧術壁壘",
+      "hook": "on_cast",
+      "desc": "施放法術時獲得 14 點臨時護盾（每回合限 1 次）。",
+      "shield": 14,
+      "per_turn": 1
+    },
+    "heal_cleanse_ward": {
+      "id": "heal_cleanse_ward",
+      "name": "聖恩淨護",
+      "hook": "on_heal",
+      "desc": "治療友方時額外賦予 12 點臨時護盾，並有 50% 機率淨化 1 項減益（每回合限 1 次）。",
+      "shield": 12,
+      "cleanse_chance": 0.5,
+      "per_turn": 1
+    },
+    "damaged_thorns": {
+      "id": "damaged_thorns",
+      "name": "荊棘反震",
+      "hook": "on_damaged",
+      "desc": "受到敵人攻擊傷害時，向攻擊者反震 2d6 穿刺傷害（每回合限 2 次）。",
+      "damage": { "dice": "2d6", "type": "piercing" },
+      "per_turn": 2
+    },
+    "kill_frenzy": {
+      "id": "kill_frenzy",
+      "name": "斬殺狂熱",
+      "hook": "on_kill",
+      "desc": "擊殺敵人時回復 2 點行動點與 15% 最大生命值（每回合限 1 次）。",
+      "ap_gain": 2,
+      "heal_ratio": 0.15,
+      "per_turn": 1
+    },
+    "turn_regen_shield": {
+      "id": "turn_regen_shield",
+      "name": "星辰庇護",
+      "hook": "on_turn_start",
+      "desc": "每回合開始時自動回復 10 HP 並獲得 10 點星辰護盾。",
+      "heal": 10,
+      "shield": 10
+    },
+    "low_hp_bastion": {
+      "id": "low_hp_bastion",
+      "name": "絕境鐵壁",
+      "hook": "on_damaged",
+      "desc": "生命降至 40% 以下時立即展開 40 點絕境護盾並獲得 2 回合堅毅（每場戰鬥限 1 次）。",
+      "hp_below": 0.4,
+      "shield": 40,
+      "per_combat": 1
+    }
+  },
+  "sets": {
+    "set_ashen_crown": {
+      "id": "set_ashen_crown",
+      "name": "灰燼皇冠",
+      "pieces_required": 2,
+      "desc": "【2 件套】火焰／神聖傷害 +20%；每回合首次攻擊命中必點燃目標並追加 2d6 神聖烈焰傷害。",
+      "passive_offense": { "fire": 0.2, "radiant": 0.2 },
+      "hook": "on_hit",
+      "damage": { "dice": "2d6", "type": "fire" },
+      "status": "burning",
+      "turns": 2,
+      "per_turn": 1
+    },
+    "set_abyssal_tide": {
+      "id": "set_abyssal_tide",
+      "name": "歸墟潮汐",
+      "pieces_required": 2,
+      "desc": "【2 件套】寒冰與閃電抗性 -35%、物理減傷 +2；受到敵人傷害時反震 1d10 寒冰霜潮並附加「寒霜」。",
+      "passive_mods": { "dr": 2 },
+      "passive_resist": { "cold": -0.35, "lightning": -0.35 },
+      "hook": "on_damaged",
+      "damage": { "dice": "1d10", "type": "cold" },
+      "status": "chilled",
+      "turns": 2,
+      "per_turn": 2
+    },
+    "set_chronos_echo": {
+      "id": "set_chronos_echo",
+      "name": "編年時序",
+      "pieces_required": 2,
+      "desc": "【2 件套】行動點回復 +1、先攻 +3；每回合首次施法或攻擊命中時有 45% 機率觸發時序回溯，返還 1 點行動點。",
+      "passive_mods": { "ap_regen": 1, "initiative": 3 },
+      "hook": "on_action_echo",
+      "chance": 0.45,
+      "ap_gain": 1,
+      "per_turn": 1
+    },
+    "set_crimson_eclipse": {
+      "id": "set_crimson_eclipse",
+      "name": "永夜血月",
+      "pieces_required": 2,
+      "desc": "【2 件套】幸運一擊閾值 -1、迴避 +2；幸運一擊時回復造成傷害 22% 生命並施加 2 回合「流血」。",
+      "passive_mods": { "crit": 1, "evade": 2 },
+      "hook": "on_crit",
+      "lifesteal_ratio": 0.22,
+      "status": "bleeding",
+      "turns": 2,
+      "per_turn": 2
+    },
+    "set_astral_architect": {
+      "id": "set_astral_architect",
+      "name": "星界織夢",
+      "pieces_required": 2,
+      "desc": "【2 件套】全豁免 +2、全屬性傷害 +15%；開戰獲得 45 點星界護盾，且每回合首次命中追加 2d8 力場追傷。",
+      "passive_mods": { "save": 2 },
+      "passive_offense": { "all": 0.15 },
+      "combat_start_shield": 45,
+      "hook": "on_hit",
+      "damage": { "dice": "2d8", "type": "force" },
+      "per_turn": 1
+    },
+    "set_dawn_vanguard": {
+      "id": "set_dawn_vanguard",
+      "name": "晨星守望",
+      "pieces_required": 2,
+      "desc": "【2 件套】命中 +2、減傷 +2；開戰獲得 25 點破曉護盾，擊殺目標回復 1 點行動點與 12% 最大生命。",
+      "passive_mods": { "hit": 2, "dr": 2 },
+      "combat_start_shield": 25,
+      "hook": "on_kill",
+      "ap_gain": 1,
+      "heal_ratio": 0.12,
+      "per_turn": 1
+    }
+  },
+  "craft_infusion": {
+    "$comment": "高階鍛造（Tier >= 5 且品質達 epic 或 legendary）依輔料元素或部位自動賦能觸發詞條。",
+    "min_tier": 5,
+    "qualities": ["epic", "legendary"],
+    "by_element": {
+      "fire": "hit_sunder",
+      "cold": "hit_frost_nova",
+      "lightning": "crit_lightning",
+      "radiant": "hit_radiant_smite",
+      "necrotic": "crit_lifesteal",
+      "force": "cast_arcane_shield",
+      "psychic": "crit_ap_surge",
+      "poison": "hit_sunder"
+    },
+    "by_slot_fallback": {
+      "main_hand": ["hit_sunder", "crit_lightning", "hit_radiant_smite", "crit_lifesteal"],
+      "off_hand": ["damaged_thorns", "low_hp_bastion", "cast_arcane_shield"],
+      "body": ["low_hp_bastion", "damaged_thorns", "turn_regen_shield"],
+      "accessory": ["turn_regen_shield", "heal_cleanse_ward", "crit_ap_surge"],
+      "ring": ["crit_ap_surge", "kill_frenzy", "cast_arcane_shield"]
+    }
+  }
+}

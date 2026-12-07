@@ -1,0 +1,120 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 202607,
+    "rngState": 202607,
+    "time": { "day": 3, "hour": 21, "minute": 0 },
+    "location": "rivervale",
+    "money_cc": 25000,
+    "party": [
+      {
+        "id": "pc",
+        "name": "旅人・星屑專屬護衛",
+        "race": "human",
+        "class": "fighter",
+        "level": 5,
+        "xp": 0,
+        "attrs": { "str": 14, "dex": 12, "int": 10, "fai": 10, "cha": 14 },
+        "attrPoints": 0,
+        "hp": 46,
+        "maxHp": 46,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": ["power_strike", "second_wind", "battle_rhythm"],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": { "name": "鐵長劍", "spec": { "base": "longsword", "material": "iron" } },
+          "off_hand": { "name": "鐵盾", "spec": { "base": "shield", "material": "iron" } },
+          "body": { "name": "鐵鍊甲", "spec": { "base": "chain", "material": "iron" } },
+          "underwear_top": { "name": "亞麻汗衫", "spec": { "base": "undershirt", "material": "linen" } },
+          "underwear_bottom": { "name": "亞麻貼身短褲", "spec": { "base": "briefs", "material": "linen" } }
+        },
+        "birthplace": "rivervale",
+        "faction": "human_alliance",
+        "crafts": {
+          "smithing": { "level": 0, "xp": 0 },
+          "woodworking": { "level": 0, "xp": 0 },
+          "leatherwork": { "level": 0, "xp": 0 },
+          "tailoring": { "level": 0, "xp": 0 },
+          "jewelcraft": { "level": 0, "xp": 0 },
+          "alchemy": { "level": 0, "xp": 0 },
+          "cooking": { "level": 0, "xp": 0 }
+        }
+      }
+    ],
+    "inventory": [{ "name": "乾糧", "qty": 5 }],
+    "quests": [],
+    "recruited": [],
+    "reputation": { "human_alliance": 10 },
+    "flags": {
+      "story:idol_road": true,
+      "story:group_idols_done": true,
+      "story:idol_quartet": true,
+      "story:stella_lover": true,
+      "story:noir_lover": true,
+      "story:pom_lover": true
+    },
+    "reports": [],
+    "nextReportNo": 1,
+    "relationships": {
+      "npc_stella": {
+        "id": "npc_stella",
+        "name": "史黛拉",
+        "affinity": 85,
+        "appearance": "「星屑三重奏」的元氣隊長兼中心。",
+        "toPlayer": "戀人（星屑三重奏專屬護衛兼經紀人）",
+        "toOthers": { "npc_noir": "同團夥伴", "npc_pom": "同團夥伴" },
+        "firstMet": { "time": { "day": 1, "hour": 14, "minute": 0 }, "location": "rivervale" }
+      },
+      "npc_noir": {
+        "id": "npc_noir",
+        "name": "諾瓦",
+        "affinity": 85,
+        "appearance": "「星屑三重奏」的酷系創作主唱。",
+        "toPlayer": "戀人（星屑三重奏專屬護衛兼經紀人）",
+        "toOthers": { "npc_stella": "同團夥伴", "npc_pom": "同團夥伴" },
+        "firstMet": { "time": { "day": 1, "hour": 14, "minute": 0 }, "location": "rivervale" }
+      },
+      "npc_pom": {
+        "id": "npc_pom",
+        "name": "波姆",
+        "affinity": 85,
+        "appearance": "「星屑三重奏」的甜美忙內兼排班擔當。",
+        "toPlayer": "戀人（星屑三重奏專屬護衛兼經紀人）",
+        "toOthers": { "npc_stella": "同團夥伴", "npc_noir": "同團夥伴" },
+        "firstMet": { "time": { "day": 1, "hour": 14, "minute": 0 }, "location": "rivervale" }
+      }
+    },
+    "memories": [
+      {
+        "id": "mem-idol-quartet",
+        "time": { "day": 2, "hour": 22, "minute": 0 },
+        "location": "rivervale",
+        "scene": "河谷鎮・星屑三重奏的後台",
+        "participants": ["pc", "npc_stella", "npc_noir", "npc_pom"],
+        "summary": "星屑三重奏的史黛拉、諾瓦、波姆在河谷鎮演唱會之後，正式邀請你成為她們的專屬護衛兼經紀人，並向你開放了河岸舞台後的專屬後台休息室。",
+        "importance": 3
+      }
+    ],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": { "rank": "E", "merit": 40 },
+    "homes": {},
+    "options": { "defeatLoot": "half" },
+    "classRebalance": { "done": "skipped" },
+    "sexRecords": {
+      "pc": { "virgin": false, "partners": 3, "times": 3, "servicePartners": 0, "serviceTimes": 0, "recent": [] }
+    },
+    "areas": {},
+    "visitedTowns": ["rivervale"],
+    "position": { "area": "rivervale/bank", "x": 18, "y": 7 },
+    "trail": [
+      { "time": { "day": 3, "hour": 21, "minute": 0 }, "location": "rivervale", "spot": "河谷鎮・河岸區・星屑三重奏的後台" }
+    ]
+  },
+  "narrations": {},
+  "usage": {}
+}

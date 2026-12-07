@@ -1,0 +1,411 @@
+/* 全站樣式：HD-2D 風（深色皮革底、金色雕花框、羊皮紙對話框）。
+   元件都用下面這組變數；.parchment 底下把同一組變數換成淺色，對話框裡的元件就跟著變成羊皮紙配色。 */
+:root {
+  --bg: #120d09;
+  --panel: #221a13;
+  --panel-2: #2d231a;
+  --border: #4a3a28;
+  --text: #efe4cc;
+  --muted: #9a8768;
+  --accent: #d9a54a;
+  --accent-2: #8fb3a3;
+  --danger: #d8604e;
+  --good: #7cba6a;
+  --hp: #c8483a;
+  --mp: #4a83c9;
+  --radius: 4px;
+
+  --gold-hi: #f0d083;
+  --gold-lo: #6d5128;
+  --title: #f0d083;
+  --input-bg: #0d0a07;
+  --btn-bg: linear-gradient(180deg, #3b2c1e, #2a1f15);
+  --btn-text: var(--text);
+  --btn-border: var(--gold-lo);
+  --btn-hover: var(--gold-hi);
+  --primary-bg: linear-gradient(180deg, #e5b75a, #b2822f);
+  --primary-text: #22160b;
+  --primary-border: #f0d083;
+  --chip-bg: #0000004d;
+  --chip-border: #ffffff1f;
+  --tip-bg: linear-gradient(180deg, #ecdcb6, #dfc896);
+  --tip-text: #33231a;
+  --ink: #33231a;
+  --parchment: #ecdcb6;
+  --parchment-2: #dfc896;
+  --r-common: #c9c2b2;
+  --r-uncommon: #6fbf5c;
+  --r-rare: #4f93d8;
+  --r-epic: #a66bd6;
+  --r-legendary: #e39a3b;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.85rem;
+  --fs-md: 0.95rem;
+  --fs-lg: 1.1rem;
+  --fs-xl: 1.35rem;
+  --font-body: 'Noto Serif TC', 'Noto Serif SC', 'Noto Serif CJK TC', 'PMingLiU', 'Microsoft JhengHei', serif;
+  --font-story: 'LXGW WenKai TC', 'Noto Serif TC', 'Noto Serif SC', 'Noto Serif CJK TC', serif;
+
+  /* 金框的四個角（像素風的 L 形紋飾） */
+  --corner-tl: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%23c99a45' d='M0 0h10v2H2v8H0z'/><path fill='%23f0d083' d='M4 4h2v2H4z'/></svg>");
+  --corner-tr: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%23c99a45' d='M14 0H4v2h8v8h2z'/><path fill='%23f0d083' d='M8 4h2v2H8z'/></svg>");
+  --corner-bl: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%23c99a45' d='M0 14h10v-2H2V4H0z'/><path fill='%23f0d083' d='M4 8h2v2H4z'/></svg>");
+  --corner-br: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%23c99a45' d='M14 14H4v-2h8V4h2z'/><path fill='%23f0d083' d='M8 8h2v2H8z'/></svg>");
+  --frame-bg: linear-gradient(180deg, #2a2017f2, #1d1611f2);
+  --frame-shadow: inset 0 0 0 1px #00000080, inset 0 1px 0 #ffffff0d, 0 6px 18px #0008;
+  --noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.24  0 0 0 0 0.14  0 0 0 0.22 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --paper-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='4'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.32  0 0 0 0 0.16  0 0 0 0.20 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  color-scheme: dark;
+}
+/* 介面是簡體中文時，內文用簡體的字形（i18n/uiScript.ts 把 html 的 lang 設成 zh-Hans） */
+:root:lang(zh-Hans) {
+  --font-body: 'Noto Serif SC', 'Noto Serif TC', 'Noto Serif CJK SC', 'Microsoft YaHei', serif;
+  --font-story: 'LXGW WenKai TC', 'Noto Serif SC', 'Noto Serif TC', 'Noto Serif CJK SC', serif;
+}
+
+/* 羊皮紙：對話框、敘事正文、提示框。同一組變數換成淺色 */
+.parchment {
+  --bg: #f6ead0;
+  --panel: #fff8e440;
+  --panel-2: #7a5a2a14;
+  --border: #b8955a;
+  --text: #33231a;
+  --muted: #6b5038;
+  --accent: #8a4a1e;
+  --accent-2: #2e5a4a;
+  --danger: #a8452c;
+  --good: #2f7a1e;
+  --title: #4a2a12;
+  --gold-hi: #7a4a10;
+  --gold-lo: #b8955a;
+  --input-bg: #fffaf0;
+  --btn-bg: linear-gradient(180deg, #fff7e2, #ead5a6);
+  --btn-text: #3a2716;
+  --btn-border: #a88a5a;
+  --btn-hover: #8a4a1e;
+  --primary-bg: linear-gradient(180deg, #a8452c, #7a2e1a);
+  --primary-text: #fbe9c8;
+  --primary-border: #4a1a0e;
+  --chip-bg: #ffffff59;
+  --chip-border: #a88a5a;
+  --corner-tl: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%238a6a3a' d='M0 0h10v2H2v8H0z'/></svg>");
+  --corner-tr: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%238a6a3a' d='M14 0H4v2h8v8h2z'/></svg>");
+  --corner-bl: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%238a6a3a' d='M0 14h10v-2H2V4H0z'/></svg>");
+  --corner-br: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%238a6a3a' d='M14 14H4v-2h8V4h2z'/></svg>");
+  --frame-bg: #fff8e433;
+  --frame-shadow: inset 0 0 0 3px #fff6dd55, 0 2px 4px #6a4a2a33;
+  color: var(--text);
+  color-scheme: light;
+}
+.parchment.paper {
+  background:
+    radial-gradient(ellipse at center, transparent 60%, #7a5a2a55 100%),
+    var(--paper-noise),
+    linear-gradient(180deg, #f1e3c0, var(--parchment) 40%, var(--parchment-2));
+}
+
+* { box-sizing: border-box; }
+
+html {
+  min-height: 100%;
+  background-color: #0f0b08;
+}
+html, body {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-body);
+  line-height: 1.6;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  background-color: #0f0b08;
+  background-image:
+    radial-gradient(ellipse at 50% -10%, #4a331c55 0%, transparent 55%),
+    radial-gradient(ellipse at 50% 120%, #00000099 0%, transparent 60%),
+    var(--noise),
+    linear-gradient(180deg, #1a130d, #0f0b08);
+  background-repeat: no-repeat, no-repeat, repeat, no-repeat;
+  background-size: 100% 100%, 100% 100%, 240px 240px, 100% 100%;
+  background-attachment: fixed;
+  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+#app { max-width: 1720px; margin: 0 auto; padding: 14px 18px 24px; }
+html[data-tabletop='on'], html[data-tabletop='on'] body { overflow: hidden; height: 100%; background: #060811; }
+html[data-tabletop='on'] #app { max-width: none; padding: 0; margin: 0; }
+
+h1, h2, h3 { margin: 0 0 8px; font-weight: 700; }
+h2 { font-size: var(--fs-lg); color: var(--title); font-weight: 900; letter-spacing: 0.06em; }
+h3 { font-size: var(--fs-md); color: var(--title); letter-spacing: 0.04em; }
+.panel > h2, .panel > h3 { text-shadow: 0 1px 0 #000; }
+.parchment .panel > h2, .parchment .panel > h3 { text-shadow: none; }
+
+a { color: var(--accent); }
+
+button {
+  font: inherit;
+  color: var(--btn-text);
+  background: var(--btn-bg);
+  border: 1px solid var(--btn-border);
+  border-radius: 3px;
+  padding: 5px 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s, color 0.15s;
+}
+button:hover:not(:disabled) { border-color: var(--btn-hover); color: var(--btn-hover); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* 鍵盤操作時才顯示焦點框（金色），滑鼠點完不留框 */
+button:focus { outline: none; }
+button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--primary-bg); color: var(--primary-text); border-color: var(--primary-border); font-weight: 700; }
+button.primary:hover:not(:disabled) { color: var(--primary-text); filter: brightness(1.08); }
+button.danger { color: var(--danger); border-color: var(--danger); }
+button.small { padding: 2px 9px; font-size: var(--fs-sm); }
+/* 不要按鈕外觀的按鈕（圖示、連結） */
+button.ghost { background: none; box-shadow: none; border-color: transparent; color: var(--muted); }
+button.ghost:hover:not(:disabled) { border-color: var(--gold-lo); color: var(--btn-hover); }
+button.link { background: none; box-shadow: none; border: none; padding: 0; color: var(--accent-2); font-size: var(--fs-sm); }
+button.link:hover:not(:disabled) { color: var(--accent); }
+
+input, select, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 5px 8px;
+  box-shadow: inset 0 2px 4px #0000004d;
+  /* 選項很長（例如能力名稱）時不要把整個面板撐開：可以縮、不超過容器 */
+  min-width: 0;
+  max-width: 100%;
+}
+.parchment input, .parchment select, .parchment textarea { box-shadow: inset 0 1px 2px #6a4a2a33; }
+input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: var(--accent); box-shadow: none; }
+select { text-overflow: ellipsis; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+
+/* 有背景圖時面板變透明，透出背景；不透明度 --panel-alpha 由設定決定（components/fx/BackgroundLayer.vue） */
+html[data-bg] { --frame-bg: linear-gradient(180deg, rgb(42 32 23 / var(--panel-alpha, 0.8)), rgb(29 22 17 / var(--panel-alpha, 0.8))); }
+
+/* 面板：金色雕花細框；對話框裡（.parchment）變成淺色卡片 */
+.panel {
+  background: var(--corner-tl) top 3px left 3px / 14px no-repeat, var(--corner-tr) top 3px right 3px / 14px no-repeat,
+    var(--corner-bl) bottom 3px left 3px / 14px no-repeat, var(--corner-br) bottom 3px right 3px / 14px no-repeat, var(--frame-bg);
+  border: 1px solid var(--gold-lo);
+  border-radius: var(--radius);
+  box-shadow: var(--frame-shadow);
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.muted { color: var(--muted); }
+.small { font-size: var(--fs-sm); }
+.label { font-size: var(--fs-xs); color: var(--muted); letter-spacing: 0.12em; }
+/* 物品圖示的底框（行囊、商店）；r-<稀有度> 依稀有度上色 */
+.item-tile {
+  width: 34px; height: 34px; flex: none; display: inline-grid; place-items: center; border-radius: 2px;
+  background: #2a1e14; color: #e8d8b8; border: 1px solid #4b3420; box-shadow: inset 0 0 0 1px #c99a4540;
+}
+.item-tile.special { color: #f0d083; } /* 底框固定是深色：不用 --gold-hi（羊皮紙對話框裡會變成深棕色） */
+.item-tile.r-uncommon { color: var(--r-uncommon); box-shadow: inset 0 0 0 1px var(--r-uncommon); }
+.item-tile.r-rare { color: var(--r-rare); box-shadow: inset 0 0 0 1px var(--r-rare); }
+.item-tile.r-epic { color: var(--r-epic); box-shadow: inset 0 0 0 1px var(--r-epic); }
+.item-tile.r-legendary { color: var(--r-legendary); box-shadow: inset 0 0 0 1px var(--r-legendary); }
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--fs-xs);
+  line-height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--chip-border);
+  border-radius: 2px;
+  background: var(--chip-bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.error {
+  background: #3a1f1b;
+  border: 1px solid var(--danger);
+  color: #f2c4bc;
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.bar { position: relative; height: 9px; background: #0009; border: 1px solid #000; box-shadow: 0 0 0 1px #ffffff12; overflow: hidden; }
+.bar > span { display: block; height: 100%; transition: width 0.3s; position: relative; }
+.bar > span::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 7px, #0000002e 7px 8px); }
+.bar.hp > span { background: linear-gradient(180deg, #e6705f, var(--hp) 50%, #99332a); }
+.bar.stamina > span { background: linear-gradient(180deg, #83d498, #3f9b5c 50%, #216a3b); }
+.bar.mp > span { background: linear-gradient(180deg, #78a9e6, var(--mp) 50%, #2f5f99); }
+.bar.xp > span { background: linear-gradient(180deg, #b6d884, #7ea050); }
+.parchment .bar { background: #3a2a1a; border-color: #2a1a0e; box-shadow: none; }
+
+/* 選單列：建築的功能選單（BuildingMenu）與可以展開的區塊（FoldMenu）共用 —— 圖示、名稱與一行說明、右側的數字、箭頭 */
+button.menu-row {
+  position: relative; width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 14px; gap: 8px; align-items: center;
+  padding: 9px 8px; border: none; border-radius: 3px; text-align: left; color: var(--text); background: none; font: inherit; cursor: pointer;
+}
+button.menu-row:hover:not(:disabled) { background: linear-gradient(90deg, #c99a4522, transparent); color: var(--text); }
+button.menu-row:hover:not(:disabled)::before {
+  content: ''; position: absolute; left: -4px; top: 50%; border: 5px solid transparent; border-left-color: var(--gold-hi); transform: translateY(-50%);
+}
+.menu-row .ic { color: var(--accent); }
+.menu-row .text { display: grid; min-width: 0; }
+.menu-row .t { font-weight: 600; }
+.menu-row .d { font-size: var(--fs-xs); color: var(--muted); }
+.menu-row .chev { color: var(--muted); transition: transform 0.15s; }
+.menu-row .tag.gold { color: var(--gold-hi); border-color: var(--gold-lo); }
+.menu-row .tag.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
+.menu-row .tag.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+/* 選單列接在一起時中間一條細線 */
+.menu-list > * + * { border-top: 1px solid #ffffff0a; }
+.parchment .menu-list > * + * { border-top-color: #00000014; }
+
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain > li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+ul.plain > li:last-child { border-bottom: none; }
+
+.narration { line-height: 1.75; }
+.narration p { margin: 0 0 0.6em; white-space: pre-wrap; }
+.narration p:last-child { margin-bottom: 0; }
+
+/* 敘事正文：羊皮紙底、文楷字 */
+.story-paper {
+  color: var(--ink);
+  font-family: var(--font-story);
+  font-size: 1.02rem;
+  line-height: 2;
+  padding: 12px 18px;
+  border-radius: 2px;
+  background:
+    radial-gradient(ellipse at center, transparent 55%, #8a6a3a55 100%),
+    var(--paper-noise),
+    linear-gradient(180deg, var(--parchment), var(--parchment-2));
+  box-shadow: inset 0 0 0 1px #00000030, 0 2px 6px #0006;
+}
+
+/* 捲軸 */
+* { scrollbar-color: #4a3a28 transparent; }
+.parchment * { scrollbar-color: #b8955a transparent; }
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  body { background-attachment: scroll; }
+  #app {
+    padding:
+      calc(8px + env(safe-area-inset-top, 0px))
+      calc(10px + env(safe-area-inset-right, 0px))
+      calc(14px + env(safe-area-inset-bottom, 0px))
+      calc(10px + env(safe-area-inset-left, 0px));
+  }
+  .panel { padding: 11px 12px; margin-bottom: 10px; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .story-paper { padding: 10px 12px; font-size: 0.98rem; line-height: 1.85; }
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* 特效層（src/fx/fx.ts）：蓋住整個視窗、不吃滑鼠。字與粒子是像素硬邊，光暈與暗角是平滑的 */
+.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.fx-float {
+  position: fixed; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 800; font-size: 1.35rem; line-height: 1;
+  font-variant-numeric: tabular-nums; color: #f4ece0; letter-spacing: 0.02em;
+  /* 硬邊描黑（不模糊）＋一圈柔光 */
+  text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000, -2px -2px #000, 2px -2px #000, -2px 2px #000, 0 0 10px currentColor;
+}
+.fx-float.big { font-size: 1.8rem; }
+.fx-float.slide { font-size: 0.95rem; font-weight: 700; }
+.fx-pixel { position: fixed; display: block; image-rendering: pixelated; box-shadow: 1px 1px 0 #0008; }
+/* 慾望：像素愛心（飄字前面、粒子）、卡片上的粉色光暈、高潮時圍著卡片的呼吸燈 */
+.fx-float .fx-heart { display: inline-block; vertical-align: -0.1em; margin-right: 4px; filter: drop-shadow(2px 0 0 #000) drop-shadow(-2px 0 0 #000) drop-shadow(0 2px 0 #000) drop-shadow(0 -2px 0 #000) drop-shadow(0 0 6px #ff7ab8); }
+.fx-heart-particle { position: fixed; display: block; line-height: 0; }
+.fx-heart-particle .fx-heart { filter: drop-shadow(1px 1px 0 #0009) drop-shadow(0 0 4px #ff7ab8aa); }
+.fx-pink-glow { position: fixed; border-radius: 6px; background: radial-gradient(ellipse at center, #ff7ab877 0%, #ff4f9a33 55%, transparent 80%); mix-blend-mode: screen; }
+.fx-climax-ring { position: fixed; border-radius: 9px; border: 1px solid #ffb3d6; }
+.fx-vignette { position: fixed; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, #000a 100%); }
+.fx-vignette.boss { background: radial-gradient(ellipse at center, transparent 40%, #5a0c0699 85%, #000c 100%); }
+.fx-vignette.victory { background: radial-gradient(ellipse at center, #f0d08322 0%, transparent 45%, #0007 100%); }
+.fx-vignette.defeat { background: radial-gradient(ellipse at center, transparent 30%, #000d 100%); }
+/* 寬度照內容（left: 50% 的 fixed 元素預設只拿得到半個畫面寬，手機上會斷成兩行） */
+.fx-banner {
+  position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 10px 64px;
+  width: max-content; max-width: calc(100vw - 16px);
+  background: linear-gradient(90deg, transparent, #120d09ee 18%, #120d09ee 82%, transparent);
+  border-top: 2px solid var(--gold-hi); border-bottom: 2px solid var(--gold-hi);
+  box-shadow: 0 0 24px #f0d08355;
+}
+.fx-banner span {
+  display: block; font-size: 2rem; font-weight: 800; letter-spacing: 0.4em; padding-left: 0.4em; color: var(--gold-hi);
+  text-shadow: 3px 3px 0 #000, -1px -1px 0 #000, 0 0 16px #f0d083aa;
+}
+.fx-banner.boss { border-color: #ff5a4a; box-shadow: 0 0 28px #ff3a2a77; }
+.fx-banner.boss span { color: #ff7a66; text-shadow: 3px 3px 0 #000, -1px -1px 0 #000, 0 0 18px #ff3a2acc; }
+.fx-banner.victory { box-shadow: 0 0 40px #f0d08399; }
+.fx-banner.victory span { font-size: 2.4rem; }
+.fx-banner.defeat { border-color: var(--muted); box-shadow: none; }
+.fx-banner.defeat span { color: var(--muted); text-shadow: 3px 3px 0 #000; }
+/* 戰鬥中的回合提示：小一點，放在畫面偏上，不擋住隊伍卡 */
+.fx-banner.turn, .fx-banner.foe, .fx-banner.ally { top: 30%; padding: 6px 48px; box-shadow: none; }
+.fx-banner.turn span, .fx-banner.foe span, .fx-banner.ally span { font-size: 1.3rem; letter-spacing: 0.3em; padding-left: 0.3em; }
+.fx-banner.foe { border-color: #ff5a4a; }
+.fx-banner.foe span { color: #ff8a78; }
+.fx-banner.ally { border-color: #7fd3a8; }
+.fx-banner.ally span { color: #a8ecc6; }
+@media (max-width: 760px) {
+  .fx-banner { padding: 8px 32px; }
+  .fx-banner span { font-size: 1.6rem; letter-spacing: 0.3em; padding-left: 0.3em; }
+  .fx-banner.victory span { font-size: 1.9rem; }
+  .fx-banner.turn, .fx-banner.foe, .fx-banner.ally { padding: 5px 24px; }
+  .fx-banner.turn span, .fx-banner.foe span, .fx-banner.ally span { font-size: 1.1rem; letter-spacing: 0.2em; padding-left: 0.2em; }
+}
+.fx-pillar {
+  position: fixed; transform-origin: center bottom;
+  background: linear-gradient(0deg, #f0d08300, #f0d08399 35%, #fff3c4cc 60%, #f0d08300);
+  box-shadow: 0 0 24px #f0d083aa; mix-blend-mode: screen;
+}
+.fx-place {
+  position: fixed; left: 50%; top: 84px; display: grid; justify-items: center; gap: 2px; padding: 8px 40px;
+  background: linear-gradient(90deg, transparent, #120d09ee 20%, #120d09ee 80%, transparent);
+  border-top: 1px solid var(--gold-lo); border-bottom: 1px solid var(--gold-lo);
+}
+.fx-place b { font-size: 1.25rem; letter-spacing: 0.3em; padding-left: 0.3em; color: var(--gold-hi); text-shadow: 2px 2px 0 #000, 0 0 12px #f0d08366; }
+.fx-place small { color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.1em; }
+.fx-edge { position: fixed; inset: 0; }
+
+/* 特效關閉：介面上的動畫與轉場一律直接跳到結果（敘事串流的游標除外）；精簡：只關掉持續循環的裝飾動態（.fx-loop） */
+html[data-fx='off'] *:not(.cursor), html[data-fx='off'] *::before, html[data-fx='off'] *::after {
+  animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: 0s !important; transition-delay: 0s !important;
+}
+html[data-fx='lite'] .fx-loop, html[data-fx='lite'] .fx-loop::before, html[data-fx='lite'] .fx-loop::after { animation: none !important; }
+
+/* 清單展開：高度從 0 慢慢長到內容高度（瀏覽器不支援時直接展開） */
+:root { interpolate-size: allow-keywords; }
+.unfold { overflow: clip; transition: height 0.22s ease-out, opacity 0.22s ease-out; }
+@starting-style { .unfold { height: 0; opacity: 0; } }
+details:not(.menu)::details-content { transition: height 0.22s ease-out, content-visibility 0.22s allow-discrete; height: 0; overflow: clip; }
+details:not(.menu)[open]::details-content { height: auto; }
+
+/* v-marquee（src/components/marquee.ts）：一行字放不下時來回捲動 */
+.marquee { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marquee.run { text-overflow: clip; }
+/* 往右捲到最後停一下，直接跳回開頭停一下，再往右捲（不慢慢捲回去） */
+.marquee.run > span { display: inline-block; animation: marquee var(--marq-t, 4s) linear infinite; }
+@keyframes marquee { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--marq-d, 0)); } }
+@media (prefers-reduced-motion: reduce) {
+  .marquee.run { text-overflow: ellipsis; }
+  .marquee.run > span { display: inline; animation: none; }
+}

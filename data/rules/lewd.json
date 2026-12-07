@@ -1,0 +1,2242 @@
+{
+  "$comment": "慾望戰鬥的五項長期指標（docs/LEWD_STATS.md）。淫亂、敏感、忍耐、順從記在角色身上（0～100），曝露名聲依地區記在存檔。stats：名稱與分段（每 20 一段；順從在有奴隸契約時用 forced_bands）。defaults：主角與舊存檔沒有記錄時的值。npc_tags：生成的 NPC 依標籤擲的範圍（多個標籤取最後符合的），其他用 npc_random。combat：戰鬥的換算。gear：裝備的加值上限，以及底材的預設（outfit 的種類、束縛用的底材；個別底材在 gear.json 寫 exposure）；曝露度只算上身、下身與看得到的內衣。growth：事件造成的成長。daily：每天的變化。",
+  "version": 1,
+  "titles": {
+    "$comment": "慾望稱號（docs/LEWD_STATS.md 第 28 節）：依慾望指標、曝露名聲（所在地區）、身分標籤、所在地勢力的聲望，由上往下挑符合的，最多 max 個。目前只顯示在角色詳情，沒有效果。",
+    "max": 2,
+    "list": [
+      {
+        "id": "debauched_noble",
+        "name": "放蕩的貴族",
+        "desc": "出身高貴，夜裡的名聲卻傳得比家徽還遠。",
+        "requires": {
+          "pc_tags": [
+            "noble",
+            "royal"
+          ],
+          "stats": {
+            "lewdness": {
+              "min": 50
+            },
+            "exposure": {
+              "min": 40
+            }
+          }
+        }
+      },
+      {
+        "id": "fallen_cleric",
+        "name": "墮落的神職者",
+        "desc": "白天念經，晚上念的是別的東西。",
+        "requires": {
+          "pc_tags": [
+            "priest",
+            "bishop"
+          ],
+          "stats": {
+            "lewdness": {
+              "min": 50
+            }
+          }
+        }
+      },
+      {
+        "id": "two_faced_hero",
+        "name": "表裡不一的英雄",
+        "desc": "這一帶的人敬重你，也都聽過你的那些事。",
+        "requires": {
+          "reputation": {
+            "min": 10
+          },
+          "stats": {
+            "exposure": {
+              "min": 50
+            }
+          }
+        }
+      },
+      {
+        "id": "notorious",
+        "name": "惡名昭彰的蕩客",
+        "desc": "這一帶的人提起你，先皺眉，再壓低聲音。",
+        "requires": {
+          "reputation": {
+            "max": -5
+          },
+          "stats": {
+            "exposure": {
+              "min": 50
+            }
+          }
+        }
+      },
+      {
+        "id": "obedient_slave",
+        "name": "乖巧的奴隸",
+        "desc": "項圈戴久了，連站姿都變得溫順。",
+        "requires": {
+          "pc_tags": [
+            "slave"
+          ],
+          "stats": {
+            "submission": {
+              "min": 60
+            }
+          }
+        }
+      },
+      {
+        "id": "public_plaything",
+        "name": "人盡皆知的玩物",
+        "desc": "這一帶的人都知道你聽話，也都知道你去哪裡找得到。",
+        "requires": {
+          "stats": {
+            "submission": {
+              "min": 70
+            },
+            "exposure": {
+              "min": 60
+            }
+          }
+        }
+      },
+      {
+        "id": "street_legend",
+        "name": "街頭巷尾的傳說",
+        "desc": "酒館裡講的那些故事，主角都是你。",
+        "requires": {
+          "stats": {
+            "exposure": {
+              "min": 80
+            }
+          }
+        }
+      },
+      {
+        "id": "trained_body",
+        "name": "調教完成的身體",
+        "desc": "一句命令、一個碰觸，身體就先替你回答了。",
+        "requires": {
+          "stats": {
+            "submission": {
+              "min": 80
+            },
+            "sensitivity": {
+              "min": 70
+            }
+          }
+        }
+      },
+      {
+        "id": "tireless",
+        "name": "百戰不倦",
+        "desc": "越玩越有精神，對手先投降的總是別人。",
+        "requires": {
+          "stats": {
+            "lewdness": {
+              "min": 70
+            },
+            "endurance": {
+              "min": 70
+            }
+          }
+        }
+      },
+      {
+        "id": "hair_trigger",
+        "name": "一碰就軟",
+        "desc": "敏感得連風吹過都會顫一下。",
+        "requires": {
+          "stats": {
+            "sensitivity": {
+              "min": 80
+            }
+          }
+        }
+      },
+      {
+        "id": "iron_wall",
+        "name": "不為所動的鐵壁",
+        "desc": "再怎麼撩撥，臉色都不會變一下。",
+        "requires": {
+          "stats": {
+            "endurance": {
+              "min": 70
+            },
+            "lewdness": {
+              "max": 20
+            }
+          }
+        }
+      },
+      {
+        "id": "pleasure_seeker",
+        "name": "縱情享樂的人",
+        "desc": "快樂是拿來享受的，不是拿來忍的。",
+        "requires": {
+          "stats": {
+            "lewdness": {
+              "min": 80
+            }
+          }
+        }
+      },
+      {
+        "id": "docile",
+        "name": "溫順的寵物",
+        "desc": "被摸頭的時候，會不自覺地靠過去。",
+        "requires": {
+          "stats": {
+            "submission": {
+              "min": 70
+            }
+          }
+        }
+      },
+      {
+        "id": "untouchable_flower",
+        "name": "高嶺之花",
+        "desc": "高貴、潔淨、遙不可及——至少目前是。",
+        "requires": {
+          "pc_tags": [
+            "noble",
+            "royal"
+          ],
+          "stats": {
+            "lewdness": {
+              "max": 20
+            },
+            "exposure": {
+              "max": 10
+            }
+          }
+        }
+      },
+      {
+        "id": "chaste",
+        "name": "潔身自好",
+        "desc": "沒什麼可以讓人說嘴的。",
+        "requires": {
+          "stats": {
+            "lewdness": {
+              "max": 10
+            },
+            "exposure": {
+              "max": 5
+            }
+          }
+        }
+      },
+      {
+        "id": "monster_brood",
+        "name": "魔物的苗床",
+        "desc": "不只一次替魔物生下了牠們的後代。",
+        "requires": {
+          "brood_births": {
+            "min": 3
+          }
+        }
+      }
+    ]
+  },
+  "parasite_two_face": {
+    "$comment": "寄生類的雙面效應（docs/LEWD_STATS.md 第 14.1 節）：平常是寄生物各階段的檢定減值（parasites.json 的 stage_effects）；戰鬥中，修了任何流派的人，還沒馴服、沒有沉睡的寄生物依階段（潛伏、發作、共生、支配）給 parasites 裡的修正（命中、迴避、豁免、減傷……；lust_bonus 是造成的慾望 +N）。修了 fit_school 的人 × fit（四捨五入）。馴服之後沒有這個效果（改成馴服的物品、印記與技能）。",
+    "fit_school": "beast",
+    "fit": 1.5,
+    "parasites": {
+      "hungry_lingerie": [
+        {},
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1,
+          "evade": 1
+        },
+        {
+          "dr": 2,
+          "evade": 1
+        }
+      ],
+      "succubus_mark": [
+        {},
+        {
+          "lust_bonus": 1
+        },
+        {
+          "save": 1,
+          "lust_bonus": 1
+        },
+        {
+          "save": 1,
+          "hit": 1,
+          "lust_bonus": 2
+        }
+      ],
+      "parasite_seed": [
+        {},
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1,
+          "save": 1
+        },
+        {
+          "dr": 2,
+          "save": 1
+        }
+      ],
+      "brood_wasp_egg": [
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1,
+          "save": 1
+        },
+        {}
+      ],
+      "brood_spider_egg": [
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1,
+          "save": 1
+        },
+        {}
+      ],
+      "brood_snake_egg": [
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1
+        },
+        {
+          "dr": 1,
+          "save": 1
+        },
+        {}
+      ],
+      "brood_tentacle": [
+        {},
+        {
+          "save": 1
+        },
+        {
+          "save": 1,
+          "dr": 1
+        },
+        {
+          "save": 2,
+          "dr": 1
+        }
+      ],
+      "brood_slime": [
+        {},
+        {
+          "save": 1
+        },
+        {
+          "save": 1,
+          "dr": 1
+        },
+        {
+          "save": 2,
+          "dr": 1
+        }
+      ],
+      "brood_goblin": [
+        {},
+        {
+          "save": 1
+        },
+        {
+          "save": 1,
+          "dr": 1
+        },
+        {
+          "save": 2,
+          "dr": 1
+        }
+      ],
+      "brood_beast": [
+        {},
+        {
+          "save": 1
+        },
+        {
+          "save": 1,
+          "dr": 1
+        },
+        {
+          "save": 2,
+          "dr": 1
+        }
+      ],
+      "brood_slug": [
+        {},
+        {},
+        {
+          "save": 1
+        },
+        {}
+      ],
+      "brood_leech": [
+        {},
+        {},
+        {
+          "save": 1
+        },
+        {}
+      ],
+      "brood_spore": [
+        {},
+        {},
+        {
+          "save": 1
+        },
+        {}
+      ],
+      "brood_worm": [
+        {},
+        {},
+        {
+          "save": 1
+        },
+        {}
+      ]
+    }
+  },
+  "stats": {
+    "lewdness": {
+      "name": "淫亂",
+      "bands": [
+        "純情",
+        "好奇",
+        "開放",
+        "淫蕩",
+        "淫亂"
+      ]
+    },
+    "sensitivity": {
+      "name": "敏感",
+      "bands": [
+        "遲鈍",
+        "略鈍",
+        "正常",
+        "敏感",
+        "極敏"
+      ]
+    },
+    "endurance": {
+      "name": "忍耐",
+      "bands": [
+        "初萌",
+        "漸成",
+        "精熟",
+        "入微",
+        "隨心"
+      ]
+    },
+    "submission": {
+      "name": "順從",
+      "bands": [
+        "生疏",
+        "配合",
+        "習慣",
+        "忠誠",
+        "奉獻"
+      ],
+      "forced_bands": [
+        "恨與反抗",
+        "懲罰與絕望",
+        "麻木與認命",
+        "依賴與習慣",
+        "真心臣服"
+      ]
+    },
+    "exposure": {
+      "name": "曝露名聲",
+      "bands": [
+        "沒人知道",
+        "有些傳聞",
+        "小有名氣",
+        "遠近馳名",
+        "人盡皆知"
+      ]
+    }
+  },
+  "defaults": {
+    "lewdness": 10,
+    "sensitivity": 50,
+    "endurance": 10,
+    "submission": 10
+  },
+  "npc_tags": {
+    "prostitute": {
+      "lewdness": [
+        50,
+        80
+      ],
+      "sensitivity": [
+        45,
+        70
+      ],
+      "endurance": [
+        20,
+        45
+      ]
+    },
+    "slave": {
+      "submission": [
+        40,
+        80
+      ],
+      "endurance": [
+        30,
+        50
+      ]
+    },
+    "villain": {
+      "lewdness": [
+        40,
+        70
+      ]
+    },
+    "noble": {
+      "lewdness": [
+        0,
+        20
+      ]
+    },
+    "royal": {
+      "lewdness": [
+        0,
+        20
+      ]
+    },
+    "priest": {
+      "lewdness": [
+        0,
+        20
+      ]
+    },
+    "bishop": {
+      "lewdness": [
+        0,
+        15
+      ]
+    }
+  },
+  "npc_random": {
+    "lewdness": [
+      5,
+      40
+    ],
+    "sensitivity": [
+      30,
+      70
+    ],
+    "endurance": [
+      5,
+      30
+    ],
+    "submission": [
+      5,
+      30
+    ]
+  },
+  "experience": {
+    "$comment": "性經歷（docs/LEWD_STATS.md 第 29 節）。npc_random／npc_tags：NPC 的初始經歷依 id 固定地擲（標籤寫了的欄位蓋過 npc_random，多個標籤取最後符合的）：virgin 是還沒有經驗的機率；有經驗時 partners 是發生過關係的人數範圍、times_per 是每人平均幾次、service 是有性侍奉經驗的機率（人數約為 partners × service_share）。lewdness：NPC 初始的淫亂照經歷調整（固定 NPC 寫了淫亂時不調整）：還沒有經驗 × virgin_mult；有經驗依人數加上 partner_bonus（[至少幾人, 加幾點]，取符合的最後一段；標籤已經決定淫亂範圍的不加）。first_time：AI 記下初體驗時的成長（只對有角色資料的人）。recent：保留最近幾次；known_cap：記住幾個對象用來算人數；caps：AI 一次最多記幾次、幾個對象。 solo：自慰的次數範圍（初始值）。life：NPC 自己的日子（docs/NPC_SYSTEM.md 第 14 節）裡的成人向事件：每次擲骰（每 3 天算一份，最多三份）自慰的機率 = solo.base + 淫亂 / 100 × solo.per_lewd（最多 solo.max）；和別人發生關係的機率照 partner 算，還沒有經驗的 × virgin_mult；有對象時依 weights 挑一夜情（stranger）、性侍奉（service，順從高的權重 × (1 + 順從 / 50)）或和其他認識的 NPC（pair，兩人在人際關係裡都打開時）；pair_pick：只挑住在同一座城的人，互相寫了關係的 × related。client：娼妓每次擲骰接客的機率與人數。私生活要設定的總開關開著、這個人在人際關係裡打開了才會和別人發生關係（一夜情、性侍奉、接客、和其他 NPC），沒打開的只會自慰。lover_affinity：和主角親密度到這裡的人只會自慰（預設值；設定可以改成 -100～101，101 = 親密度滿了也會出軌）。 slave_price：奴隸的身價照性經歷調整（docs/LEWD_STATS.md 第 23 節），乘在指標與色情技能的倍率上：還沒有經驗 + virgin；有經驗的照發生過關係的人數扣 partners（[至少幾人, 扣多少]，取符合的最後一段）；性侍奉的次數加 service（同樣取最後一段）；合計夾在 min～max。",
+    "recent": 3,
+    "known_cap": 60,
+    "caps": {
+      "times": 20,
+      "partners": 8
+    },
+    "npc_random": {
+      "virgin": 0.45,
+      "partners": [
+        1,
+        6
+      ],
+      "times_per": [
+        2,
+        12
+      ],
+      "service": 0.6,
+      "service_share": 0.6,
+      "solo": [
+        0,
+        40
+      ]
+    },
+    "npc_tags": {
+      "prostitute": {
+        "virgin": 0,
+        "partners": [
+          40,
+          300
+        ],
+        "times_per": [
+          1,
+          3
+        ],
+        "service": 1,
+        "service_share": 1,
+        "solo": [
+          0,
+          20
+        ]
+      },
+      "slave": {
+        "virgin": 0.15,
+        "partners": [
+          2,
+          30
+        ],
+        "times_per": [
+          2,
+          10
+        ],
+        "service": 0.9,
+        "service_share": 0.8,
+        "solo": [
+          0,
+          20
+        ]
+      },
+      "villain": {
+        "virgin": 0.2,
+        "partners": [
+          3,
+          20
+        ],
+        "solo": [
+          5,
+          50
+        ]
+      },
+      "noble": {
+        "virgin": 0.6,
+        "partners": [
+          1,
+          4
+        ],
+        "solo": [
+          0,
+          30
+        ]
+      },
+      "royal": {
+        "virgin": 0.65,
+        "partners": [
+          1,
+          3
+        ],
+        "solo": [
+          0,
+          30
+        ]
+      },
+      "priest": {
+        "virgin": 0.8,
+        "partners": [
+          1,
+          3
+        ],
+        "service": 0.3,
+        "solo": [
+          0,
+          15
+        ]
+      },
+      "bishop": {
+        "virgin": 0.85,
+        "partners": [
+          1,
+          2
+        ],
+        "service": 0.3,
+        "solo": [
+          0,
+          10
+        ]
+      }
+    },
+    "lewdness": {
+      "virgin_mult": 0.6,
+      "partner_bonus": [
+        [
+          1,
+          5
+        ],
+        [
+          4,
+          10
+        ],
+        [
+          10,
+          15
+        ],
+        [
+          30,
+          20
+        ]
+      ]
+    },
+    "first_time": {
+      "lewdness": 3,
+      "sensitivity": 2
+    },
+    "life": {
+      "solo": {
+        "base": 0.08,
+        "per_lewd": 0.5,
+        "max": 0.85
+      },
+      "partner": {
+        "base": 0.02,
+        "per_lewd": 0.35,
+        "max": 0.7,
+        "virgin_mult": 0.3
+      },
+      "weights": {
+        "stranger": 3,
+        "service": 1,
+        "pair": 2
+      },
+      "pair_pick": {
+        "related": 4
+      },
+      "client": {
+        "chance": 0.9,
+        "count": [
+          2,
+          6
+        ]
+      },
+      "lover_affinity": 60
+    },
+    "slave_price": {
+      "virgin": 0.25,
+      "partners": [
+        [
+          10,
+          0.05
+        ],
+        [
+          30,
+          0.1
+        ],
+        [
+          100,
+          0.15
+        ]
+      ],
+      "service": [
+        [
+          20,
+          0.05
+        ],
+        [
+          100,
+          0.1
+        ]
+      ],
+      "min": 0.8,
+      "max": 1.3
+    }
+  },
+  "combat": {
+    "$comment": "慾望上限 + 忍耐 / endurance_max_div；受到的慾望 × (sensitivity_base + 敏感 / sensitivity_div)；淫亂每 lewd_start_per 點開戰帶上限 lewd_start_ratio 的慾望，消退 × (1 - 淫亂 / lewd_decay_div)；淫亂 self_gain_lewd 以上自己增加的慾望 × (1 + self_gain_bonus)；順從每 submission_per 點，傷害轉成慾望的比例 + submission_convert（有轉換的狀態時）；曝露名聲每 exposure_per 點，在那個地區造成的魅惑傷害 +1；信仰調整值每 1 點，魅惑抗性 faith_resist。分擔慾望（情熱傳染、獻身這類 lust_transfer）時，兩人之間的親密度（隊友對主角的；兩位隊友之間取比較低的）每 bond_step 點，傳過去的慾望少 bond_share（最多 bond_max），分得越多、對方承受越少。",
+    "endurance_max_div": 2,
+    "sensitivity_base": 0.75,
+    "sensitivity_div": 200,
+    "lewd_start_per": 20,
+    "lewd_start_ratio": 0.05,
+    "lewd_decay_div": 200,
+    "self_gain_lewd": 60,
+    "self_gain_bonus": 0.25,
+    "submission_per": 20,
+    "submission_convert": 0.05,
+    "exposure_per": 20,
+    "faith_resist": -0.05,
+    "bond_step": 25,
+    "bond_share": 0.1,
+    "bond_max": 0.4
+  },
+  "gear": {
+    "item_cap": 20,
+    "total_cap": 100,
+    "over_scale": 80,
+    "exposure_slots": [
+      "body",
+      "legs",
+      "underwear_top",
+      "underwear_bottom"
+    ],
+    "outfit": {
+      "adult": {
+        "exposure": 2,
+        "lewd": {
+          "lewdness": 5
+        }
+      }
+    },
+    "restraint": {
+      "lewd": {
+        "submission": 5,
+        "endurance": 3
+      }
+    },
+    "underwear_visible": 2,
+    "naked": 3
+  },
+  "schools": {
+    "$comment": "流派（docs/LEWD_STATS.md 第 6 節）：entry 入門特質、advanced 進階特質（perks.json，category lewd）。流派只是特質，不限制能學的色情技能。fit：雙面效應契合的拘束種類（×two_face.fit）。pitch：給玩家看的一句話玩法（角色視窗的流派）。host：獸蟲派的宿主加成（身上每有一隻活著、沒有沉睡的寄生物或苗床，戰鬥中 mods 再一份，每項最多 max，有進階特質時最多 advanced_max）。abilities：流派給的戰鬥技能（不佔攜帶上限；advanced 要有進階特質，level 要到那個等級）。"
+  },
+  "servitude": {
+    "$comment": "隸從派：沒有主人時，流派特質的慾望效果與戰鬥修正只有 no_master 倍（向下取整）",
+    "no_master": 0.5
+  },
+  "two_face": {
+    "$comment": "雙面效應：底材的 bind（1～3）與 bind_kind。平常（非戰鬥的檢定）受到 penalty[bind-1] 的減值，每 endurance_per 點忍耐減輕 1；符合任一個 checks 的檢定才算，同一件只扣一次。戰鬥中：修了任何流派、而且這件鎖上了，才有 combat[bind-1] 的增益（initiative 先攻；其他是戰鬥修正；immune 免疫的狀態，只在 bind 3），乘上鎖的倍率，流派契合再 × fit（隸從派有主人時 × servitude_master），每件無條件捨去；全身加總後的上限是存檔規則（bindCapStat、bindCapAp、bindCapInit；2026-11 以前沒有上限、每件四捨五入）。慾望戰鬥關閉時沒有增益，減值照算。",
+    "endurance_per": 40,
+    "fit": 1.2,
+    "servitude_master": 1.4,
+    "kinds": {
+      "legs": {
+        "name": "限制行走",
+        "checks": [
+          {
+            "attrs": [
+              "dex"
+            ]
+          },
+          {
+            "contexts": [
+              "travel",
+              "road",
+              "retreat",
+              "stealth"
+            ]
+          }
+        ],
+        "penalty": [
+          1,
+          2,
+          3
+        ],
+        "combat": [
+          {
+            "initiative": 2
+          },
+          {
+            "initiative": 4
+          },
+          {
+            "initiative": 5,
+            "ap_regen": 1
+          }
+        ]
+      },
+      "hands": {
+        "name": "束縛雙手",
+        "checks": [
+          {
+            "attrs": [
+              "str",
+              "dex"
+            ]
+          },
+          {
+            "contexts": [
+              "lock",
+              "trap"
+            ]
+          }
+        ],
+        "penalty": [
+          1,
+          2,
+          3
+        ],
+        "combat": [
+          {
+            "dr": 1
+          },
+          {
+            "dr": 2
+          },
+          {
+            "dr": 3
+          }
+        ],
+        "immune": [
+          "disarmed"
+        ]
+      },
+      "eyes": {
+        "name": "遮住視線",
+        "checks": [
+          {
+            "attrs": [
+              "int"
+            ]
+          },
+          {
+            "contexts": [
+              "trap",
+              "lock",
+              "stealth",
+              "travel",
+              "road"
+            ]
+          }
+        ],
+        "penalty": [
+          1,
+          2,
+          3
+        ],
+        "combat": [
+          {
+            "evade": 1
+          },
+          {
+            "evade": 2
+          },
+          {
+            "evade": 3
+          }
+        ],
+        "immune": [
+          "blinded"
+        ]
+      },
+      "mouth": {
+        "name": "封住嘴巴",
+        "checks": [
+          {
+            "attrs": [
+              "cha"
+            ]
+          },
+          {
+            "contexts": [
+              "negotiation"
+            ]
+          }
+        ],
+        "penalty": [
+          1,
+          2,
+          3
+        ],
+        "combat": [
+          {
+            "save": 1
+          },
+          {
+            "save": 1,
+            "dr": 1
+          },
+          {
+            "save": 2,
+            "dr": 1
+          }
+        ],
+        "immune": [
+          "taunted"
+        ]
+      },
+      "stim": {
+        "name": "持續刺激",
+        "checks": [
+          {
+            "attrs": [
+              "int",
+              "fai"
+            ]
+          },
+          {
+            "contexts": [
+              "negotiation"
+            ]
+          }
+        ],
+        "penalty": [
+          1,
+          2,
+          3
+        ],
+        "combat": [
+          {
+            "save": 1
+          },
+          {
+            "ap_regen": 1
+          },
+          {
+            "ap_regen": 1,
+            "save": 1
+          }
+        ]
+      },
+      "body": {
+        "name": "全身拘束",
+        "checks": [
+          {}
+        ],
+        "penalty": [
+          1,
+          1,
+          2
+        ],
+        "combat": [
+          {
+            "save": 1
+          },
+          {
+            "hit": 1,
+            "evade": 1,
+            "save": 1
+          },
+          {
+            "hit": 1,
+            "evade": 1,
+            "save": 1,
+            "dr": 1,
+            "damage": 1
+          }
+        ]
+      }
+    }
+  },
+  "locks": {
+    "$comment": "鎖（物品的 lock）：拘束具要鎖上，雙面效應的戰鬥增益才生效；鎖越好倍率越高。自己鎖的會拿到這把鎖專屬的鑰匙，鑰匙在行囊裡才打得開（打開時鑰匙用掉、鎖放回行囊）；主人強制戴上的依主人的身分（master_tags，沒有符合時 master_default）。",
+    "grades": {
+      "white": {
+        "name": "白鐵鎖",
+        "mult": 1
+      },
+      "blue": {
+        "name": "藍鋼鎖",
+        "mult": 1.1
+      },
+      "rune": {
+        "name": "符文鎖",
+        "mult": 1.2
+      },
+      "gold": {
+        "name": "黃金鎖",
+        "mult": 1.3
+      }
+    },
+    "master_default": "white",
+    "master_tags": {
+      "villain": "blue",
+      "noble": "rune",
+      "royal": "gold"
+    },
+    "key_custody": {
+      "$comment": "自己鎖的拘束具，鑰匙交給別人保管或丟掉時，這個人雙面效應全身上限（存檔規則 bindCapStat、bindCapInit、bindCapAp）提高的點數：只提高那件拘束具的拘束類型相關的項目（two_face.kinds 戰鬥表裡出現的），stat 是命中、迴避、豁免、傷害、減傷這幾項，init 先攻，ap 行動點回復。同一項只算最好的一件，不會疊加。companion 交給同伴、master 交給主人、discarded 丟掉；servitude_master 是修了隸從派、鑰匙在自己的主人手上時再加的。master_affinity：鑰匙在主人手上時，主人親密度要到這個數才肯還。",
+      "companion": {
+        "stat": 1,
+        "init": 1,
+        "ap": 0
+      },
+      "master": {
+        "stat": 1,
+        "init": 1,
+        "ap": 0
+      },
+      "servitude_master": {
+        "stat": 1,
+        "init": 0,
+        "ap": 0
+      },
+      "discarded": {
+        "stat": 2,
+        "init": 2,
+        "ap": 0
+      },
+      "master_affinity": 20
+    }
+  },
+  "master_tool": {
+    "$comment": "主角當奴隸時主人是工具人（計畫 7.2 節）：和主人的親密度 release_affinity 以上可以直接解約、換主人；新主人要認識、親密度 new_master_affinity 以上、在同一座聚落、不是奴隸也沒有敵意。submission_dc_per：順從每這麼多點，逃離與談判解約的 DC +1（親密度夠高直接解約時不看）。stance_per：主人事件的回應有 stance 時，順從每這麼多點，屈服（submit）的檢定 +1、抵抗（resist）-1。",
+    "release_affinity": 60,
+    "new_master_affinity": 40,
+    "hours": 1,
+    "submission_dc_per": 25,
+    "stance_per": 20
+  },
+  "training": {
+    "$comment": "調教（主角對自己的奴隸；docs/LEWD_STATS.md 第 9 節）：選課程，從 slavery.json 的 owner_events 抽一件同課程的事件，主角擲檢定。DC 另外減去奴隸的順從 / sub_div，親密度低於 low_affinity 時 +low_dc。成功時套用課程的 stats（指標）與 affinity，同一課程成功 progress 次保證學會這個課程事件掛的一個技能（事件寫了 progress 時用事件的）。失敗而且親密度低於 backlash_affinity 時反彈：親密度再 backlash_delta，記一段怨恨的記憶。",
+    "sub_div": 10,
+    "low_affinity": 0,
+    "low_dc": 2,
+    "progress": 3,
+    "backlash_affinity": -20,
+    "backlash_delta": -3,
+    "room_max": 3,
+    "resident_submission": 1,
+    "escape_chance": 0.3,
+    "courses": {
+      "serve": {
+        "name": "侍奉",
+        "attr": "cha",
+        "stats": {
+          "submission": 2
+        },
+        "desc": "伺候主人的規矩與心思"
+      },
+      "endure": {
+        "name": "忍耐",
+        "attr": "str",
+        "stats": {
+          "endurance": 2
+        },
+        "desc": "撐住刺激、不准自己先投降"
+      },
+      "pain": {
+        "name": "疼痛",
+        "attr": "str",
+        "stats": {
+          "submission": 1,
+          "endurance": 1
+        },
+        "affinity": -1,
+        "desc": "把痛楚當成獎賞"
+      },
+      "words": {
+        "name": "言語",
+        "attr": "int",
+        "stats": {
+          "lewdness": 1,
+          "sensitivity": 1
+        },
+        "desc": "說出口的話與聽進去的話"
+      },
+      "exposure": {
+        "name": "露出",
+        "attr": "cha",
+        "stats": {
+          "exposure": 2
+        },
+        "desc": "在別人的目光下抬起頭"
+      },
+      "bind": {
+        "name": "束縛",
+        "attr": "dex",
+        "stats": {
+          "endurance": 1,
+          "submission": 1
+        },
+        "desc": "被綁住時也能安分"
+      },
+      "charm": {
+        "name": "魅惑",
+        "attr": "cha",
+        "stats": {
+          "lewdness": 1,
+          "sensitivity": 1
+        },
+        "desc": "勾人的眼神與吻"
+      }
+    }
+  },
+  "brothel": {
+    "$comment": "娼館（docs/LEWD_STATS.md 第 10 節）。work_event：娼館打工結束時擲一次，機率 = base + 淫亂 × per_lewd（最多 max），從 brothel_events.work 抽（頭牌等級夠、掛的技能還沒全學過的事件）。ranks：頭牌等級，每個人在每座城的娼館各自累積（工作一次 +work、打工事件 +event）；娼館的時薪每級 +wage_per_rank。train：受訓的時數、學費 = price_base + price_per_unlock × 技能的解鎖等級，每級頭牌等級打 discount_per_rank 的折扣；全部學過時「複習」給 review 的效果。patron：光顧娼婦（親密度 affinity_min 以上）成功時有 chance 機會教主角一個技能；她的淫亂決定能教到幾級的技能（tiers）；沒有指定清單（固定 NPC 的 teaches）時用 default。propose：提議自由的夥伴去娼館接客：主角擲魅力，DC = dc − 對方淫亂 / lewd_div − 親密度 / affinity_div + 身分修正（tags），成功當天都可以派；工錢分 share 給主角。",
+    "work_event": {
+      "base": 0.15,
+      "per_lewd": 0.001,
+      "max": 0.3
+    },
+    "ranks": [
+      {
+        "min": 0,
+        "name": "見習"
+      },
+      {
+        "min": 5,
+        "name": "熟手"
+      },
+      {
+        "min": 15,
+        "name": "紅牌"
+      },
+      {
+        "min": 30,
+        "name": "頭牌"
+      },
+      {
+        "min": 60,
+        "name": "花魁"
+      }
+    ],
+    "rank_gain": {
+      "work": 1,
+      "event": 2
+    },
+    "wage_per_rank": 0.15,
+    "train": {
+      "price_base": 150,
+      "price_per_unlock": 40,
+      "discount_per_rank": 0.1,
+      "review": [
+        {
+          "type": "lewd",
+          "stat": "lewdness",
+          "delta": 2
+        },
+        {
+          "type": "money",
+          "amount": 20
+        }
+      ]
+    },
+    "patron": {
+      "affinity_min": 40,
+      "chance": 0.5,
+      "tiers": [
+        {
+          "lewd": 0,
+          "unlock": 1
+        },
+        {
+          "lewd": 40,
+          "unlock": 5
+        },
+        {
+          "lewd": 60,
+          "unlock": 9
+        },
+        {
+          "lewd": 80,
+          "unlock": 13
+        }
+      ],
+      "default": []
+    },
+    "propose": {
+      "attr": "cha",
+      "dc": 15,
+      "lewd_div": 10,
+      "affinity_div": 25,
+      "tags": {
+        "noble": 4,
+        "royal": 4,
+        "priest": 4,
+        "bishop": 4,
+        "prostitute": -4
+      },
+      "share": 0.5,
+      "fail_affinity": -2,
+      "fumble_affinity": -6
+    }
+  },
+  "growth": {
+    "adult_scene": {
+      "lewdness": 1
+    },
+    "climax": {
+      "lewdness": 1,
+      "sensitivity": 1
+    },
+    "climax_won": {
+      "endurance": 1
+    },
+    "brothel_work": {
+      "lewdness": 2,
+      "exposure": 2
+    },
+    "obedience": {
+      "submission": 1
+    },
+    "disrobe": {
+      "exposure": 1
+    }
+  },
+  "daily": {
+    "adult_outfit": {
+      "lewdness": 1
+    },
+    "restraint": {
+      "endurance": 1
+    },
+    "locked": {
+      "submission": 1
+    },
+    "vacuum": {
+      "lewdness": 1
+    },
+    "free_submission_every": 3,
+    "idle_days": 7,
+    "sensitivity_idle_days": 7,
+    "exposure_decay": 1,
+    "exposure_per_level": 2,
+    "settlements": [
+      "capital",
+      "city",
+      "town",
+      "village",
+      "port",
+      "outpost",
+      "fortress"
+    ]
+  },
+  "conquest": {
+    "$comment": "慾望勝利的「征服」掉落（docs/LEWD_STATS.md 第 13 節）：怪物在高潮中屈服（慾望勝利）時，有 chance 的機率依種類（kinds）多掉一件材料。不死與構裝不吃魅惑，人形不掉。",
+    "chance": 0.5,
+    "kinds": {
+      "beast": "淫獸的媚腺",
+      "demon": "魅魔的香精",
+      "fey": "妖精的花露",
+      "plant": "媚香花蜜",
+      "spirit": "夢魔的鱗粉",
+      "elemental": "媚液結晶"
+    }
+  },
+  "charm": {
+    "$comment": "魅氣濃度（docs/LEWD_STATS.md 第 12 節）：每個聚落 1～4，地區預設 regions，個別地點 locations 覆蓋。exposure_mult：在這裡穿著曝露的服裝時，曝露名聲每天累積的倍率（依濃度，第 0 個不用）；rut_mult：近郊與地下城的怪物擲到「發情」的權重倍率；spread：每個地區的曝露名聲讓相鄰地區（有路相連）慢慢追到它的 ratio，每天 +1；gate：濃度 min 以上的城門可以照規矩戴上拘束具進城（item 戴上、lock 的鎖鎖上，當天不用盤查）；ai：給 AI 的一句風氣（成人向的判定與敘事）。",
+    "names": [
+      "",
+      "清淨",
+      "尋常",
+      "放縱",
+      "淫靡"
+    ],
+    "regions": {
+      "central": 2,
+      "north": 2,
+      "south": 4,
+      "forest": 1,
+      "east_sea": 2,
+      "west": 2,
+      "yanhua_south": 2,
+      "yanhua_north": 2
+    },
+    "locations": {
+      "albena": 3,
+      "tidehaven": 3,
+      "coast_ferry": 3,
+      "ashport": 3,
+      "soriel": 1,
+      "quanzhou": 3,
+      "jinzhang": 2,
+      "yinghe": 3
+    },
+    "exposure_mult": [
+      0,
+      0.5,
+      1,
+      1.5,
+      2
+    ],
+    "rut_mult": [
+      0,
+      0.5,
+      1,
+      1.5,
+      2
+    ],
+    "spread": {
+      "ratio": 0.3
+    },
+    "gate": {
+      "min": 4,
+      "item": "腕鐐",
+      "lock": "white"
+    },
+    "ai": [
+      "",
+      "這一帶風氣保守：人們穿得嚴實，衣衫不整的人會招來側目與議論。",
+      "這一帶風氣尋常：大膽的打扮會引人注目，但不至於引起騷動。",
+      "這一帶風氣放縱：街上不乏衣著暴露的人，娼館與黑市的生意興隆，大膽的打扮只換來幾聲口哨。",
+      "這一帶淫靡成風：魅氣濃得化不開，衣不蔽體、戴著拘束具的人隨處可見，人們把情慾當成日常。"
+    ]
+  },
+  "unbind": {
+    "$comment": "脫縛（docs/LEWD_STATS.md 第 16 節）。嘗試脫縛：DC = base + 鎖的 lock_dc + 拘束程度 × bind_dc − 忍耐 / endurance_per；靈巧檢定（雙手被綁的減值照雙面效應算在檢定上）。只有別人鎖上的拘束具（主人強制戴上的、陷阱鎖住的）才需要；成功時鎖被弄壞、拘束具可以卸下。主人在身邊時，失敗輕度懲罰、大失敗嚴厲懲罰；大失敗順從 + fumble_submission。鑰匙（物品的 key）打開同等級以下的鎖，用一次就沒了，鎖歸自己。keys：擊敗人形的敵人（持有裝備的怪物、敵對冒險者）時 chance 的機率搜到一把，依敵人等級（levels：[最低等級, 鎖的等級]）。cut：陷阱鎖（事件的 restrain，第 27 節）可以在 shops 的店請人剪掉，依鎖的等級收 fee_cc；主人的鎖不能剪。combat：戰鬥中的拘束（狀態有 struggle）用掙脫（自己）或撕開（隊友）擺脫，花 ap 行動點；1d20 + 熟練 + 力量、靈巧較高的調整值，DC = base + 施加者等級 × per_level + 狀態的 struggle，自己雙手被綁 + hands。",
+    "attr": "dex",
+    "base": 10,
+    "lock_dc": {
+      "white": 0,
+      "blue": 2,
+      "rune": 4,
+      "gold": 6
+    },
+    "bind_dc": 1,
+    "endurance_per": 20,
+    "fumble_submission": 1,
+    "keys": {
+      "chance": 0.1,
+      "levels": [
+        [
+          1,
+          "white"
+        ],
+        [
+          6,
+          "blue"
+        ],
+        [
+          11,
+          "rune"
+        ],
+        [
+          16,
+          "gold"
+        ]
+      ]
+    },
+    "combat": {
+      "ap": 1,
+      "base": 10,
+      "per_level": 0.5,
+      "hands": 2
+    },
+    "cut": {
+      "shops": [
+        "smithy"
+      ],
+      "fee_cc": {
+        "white": 50,
+        "blue": 200,
+        "rune": 800,
+        "gold": 3000
+      }
+    },
+    "uncurse": {
+      "$comment": "神殿解咒（第 7.2 節）：詛咒具只能這樣拿下來，拿下來就碎了；價錢依詛咒具的鎖",
+      "shops": [
+        "temple"
+      ],
+      "fee_cc": {
+        "white": 300,
+        "blue": 800,
+        "rune": 2000,
+        "gold": 5000
+      }
+    }
+  },
+  "slave_room": {
+    "$comment": "驛站的奴房（docs/LEWD_STATS.md 第 20 節）：魅氣濃度 charm_min 以上的聚落，旅店多一個便宜的選項（玩家自己選；內容篩選關掉「主角非自願」時沒有）。全隊和住旅店一樣長休，房錢是旅店的 cost_ratio；主角順從 + submission，learn_chance 的機率學會 abilities 裡的一個色情技能，醒來時 condition。",
+    "charm_min": 3,
+    "cost_ratio": 0.3,
+    "submission": 1,
+    "learn_chance": 0,
+    "abilities": [],
+    "condition": "drained",
+    "scene": "主角住進驛站的奴房：一整晚被鎖在床頭，路過的客人都能推門進來"
+  },
+  "arena": {
+    "$comment": "淫鬥場（docs/LEWD_STATS.md 第 21 節）：站在地下街裡的淫鬥場地標（landmarks.json 的 arena，見 docs/SPECIAL_MAPS.md 第 9 節）上可以報名；慾望戰鬥關閉時沒有。報名費 fee；三種擂臺（rings），每贏 streak_per_tier 場往上一級對手（tiers 是各級的對手組合），輸了連勝歸零。獎金 = prize.base + prize.per_tier × 對手等級（0 起算）；勝場另外有 item_chance 拿到 items 裡的一樣，對手等級 book_tier 以上有 book_chance 拿到 books 裡的一本。賭注賽（wager）：報名費與獎金 × wager.mult，輸了曝露名聲、順從另外上升（wager.loss）。restraint：上場前選一件行囊裡的拘束具戴上、用白鐵鎖鎖上，打完拿掉。lust_only：性戰場——生命傷害關閉，非魅惑的傷害改成 lust_convert 比例的慾望；雙方都用我方的「三次」規則（高潮不扣生命，第三次倒下）。輸了不會損失錢、不會有戰敗事件。",
+    "fee": 30,
+    "streak_per_tier": 2,
+    "prize": {
+      "base": 60,
+      "per_tier": 50
+    },
+    "item_chance": 0.3,
+    "items": [
+      "媚香精油"
+    ],
+    "book_tier": 3,
+    "book_chance": 0.1,
+    "books": [],
+    "wager": {
+      "mult": 3,
+      "loss": {
+        "exposure": 3,
+        "submission": 1
+      }
+    },
+    "lust_convert": 0.5,
+    "rings": {
+      "beast": {
+        "name": "淫物場",
+        "desc": "和園區運來的淫獸、淫蟲打：考的是慾望攻擊與慾望勝利。",
+        "tiers": [
+          [
+            [
+              "lp_lewd_cat",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_lewd_cat",
+              2
+            ]
+          ],
+          [
+            [
+              "lp_lewd_monkey",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_lewd_hound",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_lewd_fox",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_rut_boar",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_nine_tail",
+              1
+            ]
+          ]
+        ]
+      },
+      "bound": {
+        "name": "拘束戰鬥場",
+        "desc": "上場前選一件拘束具戴上、鎖好，打完拿掉：考的是雙面效應。",
+        "restraint": true,
+        "tiers": [
+          [
+            [
+              "bandit",
+              2
+            ]
+          ],
+          [
+            [
+              "highway_robber",
+              1
+            ]
+          ],
+          [
+            [
+              "tea_road_bandit",
+              2
+            ]
+          ],
+          [
+            [
+              "slaver_thug",
+              1
+            ]
+          ],
+          [
+            [
+              "brand_raider",
+              2
+            ]
+          ],
+          [
+            [
+              "slaver_captain",
+              1
+            ]
+          ]
+        ],
+        "rare": {
+          "tier": 5,
+          "chance": 0.25,
+          "items": [
+            "女王的芭蕾靴"
+          ]
+        }
+      },
+      "lust": {
+        "name": "性戰場",
+        "desc": "生命傷害關閉，只算慾望；先讓對方高潮三次的贏。",
+        "tiers": [
+          [
+            [
+              "lp_succ_dancer",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_incubus",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_succ_diva",
+              1
+            ]
+          ],
+          [
+            [
+              "honor_succubus",
+              1
+            ]
+          ],
+          [
+            [
+              "lp_succ_lead",
+              1
+            ]
+          ],
+          [
+            [
+              "incubus_enforcer",
+              1
+            ]
+          ]
+        ],
+        "rare": {
+          "tier": 5,
+          "chance": 0.25,
+          "items": [
+            "黑薔薇的乳膠手套"
+          ]
+        }
+      }
+    }
+  },
+  "purify": {
+    "$comment": "神殿的淨身（docs/LEWD_STATS.md 第 4.1 節）：在神殿付錢、花時間把一位隊員的一項慾望指標（stats；曝露名聲是這一帶的）降 1～max_points 點。每點 per_point_cc；降到預設值（defaults）以下的部分每點 × below_default_mult。每人每天一次，花 hours 小時。",
+    "stats": [
+      "lewdness",
+      "sensitivity",
+      "endurance",
+      "submission",
+      "exposure"
+    ],
+    "per_point_cc": 40,
+    "below_default_mult": 2,
+    "max_points": 5,
+    "hours": 2
+  },
+  "fusion": {
+    "$comment": "淫器合煉（docs/LEWD_STATS.md 第 22 節）：在 shops 的店把一件武器和一件拘束具合成「淫器」，收 fee_cc；平常是拘束具（雙面效應照算，日常的檢定減值 × penalty_mult），戰鬥時展開成那件武器。最近 days 天裡穿了幾天決定武器傷害的倍率（tiers：[至少幾天, 倍率]，由高到低）；更少時展開不了（照原本的武器打）。可以在同一種店拆回原本的兩件，不收錢。",
+    "shops": [
+      "adult_shop"
+    ],
+    "fee_cc": 400,
+    "days": 10,
+    "tiers": [
+      [
+        9,
+        1.5
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        4,
+        0.5
+      ]
+    ],
+    "penalty_mult": 1.5
+  },
+  "slave_price": {
+    "$comment": "奴隸的身價（docs/LEWD_STATS.md 第 23 節）：指標超過 above 的部分每點 × per（四項各自的權重），加上會的色情技能每個 per_skill，合計最多 + max；乘在原本的身價上（市場上的奴隸、主角出售自己）。",
+    "above": 50,
+    "per": {
+      "submission": 0.006,
+      "lewdness": 0.004,
+      "sensitivity": 0.002,
+      "endurance": 0.003
+    },
+    "per_skill": 0.04,
+    "max": 0.6
+  },
+  "npc_schools": {
+    "$comment": "娼妓、奴隸 NPC 帶流派的入門特質（依 id 固定地擲，內容頁籤指定了特質的固定 NPC 不擲）：tags 的標籤有 chance 的機率帶 schools 裡的一個。",
+    "tags": {
+      "prostitute": {
+        "chance": 0.5,
+        "schools": [
+          "school_indulgence",
+          "school_exhibition",
+          "school_flesh"
+        ]
+      },
+      "slave": {
+        "chance": 0.4,
+        "schools": [
+          "school_servitude",
+          "school_bondage",
+          "school_punishment"
+        ]
+      }
+    }
+  },
+  "portrait": {
+    "$comment": "形象圖的慾望氣質（docs/PORTRAITS.md 第 2 節的 {allure}）：淫亂、曝露名聲（目前的地區）達到門檻時，用最高的那一句英文描述。",
+    "lewdness": [
+      [
+        40,
+        "a hint of allure in the eyes"
+      ],
+      [
+        60,
+        "seductive gaze, faintly flushed cheeks"
+      ],
+      [
+        80,
+        "openly sultry expression, flushed cheeks, inviting pose"
+      ]
+    ],
+    "exposure": [
+      [
+        60,
+        "confident, provocative pose, aware of being watched"
+      ],
+      [
+        80,
+        "notorious exhibitionist air, deliberately revealing pose"
+      ]
+    ]
+  },
+  "outfit_two_face": {
+    "$comment": "淫服的雙面效應（docs/LEWD_STATS.md 第 24 節）：身上的成人向服裝（底材的 outfit = adult）每件算一件，最多 max_pieces 件。平常：和 penalty_tags 的人打交道（penalty_kinds 的行動）每件 -penalty_per，最多 -penalty_max，每 endurance_per 點忍耐減輕 1。戰鬥中（慾望戰鬥開著）：修了 schools 裡的流派時每件給那一行的加成（lust_bonus 造成的魅惑傷害 +N、evade 迴避、save 豁免；禁慾派是負的）。",
+    "penalty_tags": [
+      "noble",
+      "royal",
+      "priest",
+      "bishop"
+    ],
+    "penalty_kinds": [
+      "chat",
+      "gift",
+      "flatter",
+      "hire",
+      "invite",
+      "haggle",
+      "bargain",
+      "negotiation"
+    ],
+    "penalty_per": 1,
+    "penalty_max": 2,
+    "endurance_per": 40,
+    "max_pieces": 3,
+    "schools": {
+      "indulgence": {
+        "lust_bonus": 1
+      },
+      "exhibition": {
+        "evade": 1
+      },
+      "abstinence": {
+        "save": -1
+      }
+    }
+  },
+  "outfit_commission": {
+    "$comment": "成人向服裝與拘束具的委託打造（docs/LEWD_STATS.md 第 25 節）：成人向服裝（底材的 outfit = adult）與拘束具（restraint，exclusive 的除外）只在 shop 這種店委託打造，DC、材料、價格都和一般的委託打造一樣；可以另外選一項慾望指標（stats），加成依材料等級（bonus_by_tier：第 1、2、3、4 級以上）。自己動手打造時加成 = (bonus_by_tier + self_extra_by_tier) × 做的人自己那一項的基本值 ÷ 100：指標 100 的人比委託多 1～2。",
+    "shop": "adult_shop",
+    "stats": [
+      "lewdness",
+      "sensitivity",
+      "endurance",
+      "submission"
+    ],
+    "bonus_by_tier": [
+      4,
+      6,
+      8,
+      10
+    ],
+    "self_extra_by_tier": [
+      1,
+      1,
+      2,
+      2
+    ]
+  },
+  "auction": {
+    "$comment": "拍賣會（docs/LEWD_STATS.md 第 26 節；地標的 auction）：每天上 lots 件拍品（從 pool 依權重抽，不重複），起標價 = 物品價格 × start_ratio，對手最高出價 = 物品價格 × rival_ratio（看不到）。每件每天出一次價：出價高於對手的最高價就得標，付對手的最高價 + 物品價格 × step（不超過你的出價）。寄賣：成人向的物品與色情技能書，以物品價格 × consign_ratio 賣出，扣 consign_fee 的手續費。得標後有 watch_chance 被盯上（城鎮事件「拍賣會上被盯上」）。",
+    "lots": 3,
+    "start_ratio": 0.6,
+    "rival_ratio": [
+      0.9,
+      1.8
+    ],
+    "step": 0.05,
+    "consign_ratio": [
+      0.8,
+      1.6
+    ],
+    "consign_fee": 0.1,
+    "watch_chance": 0.5,
+    "watch_flag": "auction_watched",
+    "pool": [
+      [
+        "緋夢夫人的舊項圈",
+        3
+      ],
+      [
+        "夢魔的薄紗睡衣",
+        3
+      ],
+      [
+        "鍍金的鈴鐺乳環",
+        3
+      ],
+      [
+        "交際花的黑蕾絲網襪",
+        3
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        2
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        "黃金鑰匙",
+        2
+      ],
+      [
+        "黃金鎖",
+        1
+      ],
+      [
+        "魅魔的香精",
+        2
+      ],
+      [
+        "夢魔的眼紗",
+        2
+      ],
+      [
+        "聖女的貞潔鎖",
+        2
+      ],
+      [
+        "緋夢夫人的晚禮服",
+        2
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ]
+  },
+  "park": {
+    "$comment": "魅魔的遊樂園（docs/LUST_PARK.md）。step_lust：在園區裡每走一格，全隊的魅氣（跨戰鬥保留的慾望，慾望上限的比例）增加多少，走路最多累積到 step_cap；trap_lust：沒察覺的陷阱是媚藥機關，觸發的人魅氣增加多少（取代陷阱的傷害）；mimic_chance：園區的寶箱是擬態寶箱的機率，mimics 依層（1 淺層、2 中層、3 深層）；chest_items：園區的寶箱另外擲的物品；defeats：各園區的專屬戰敗（scene 交給成人場景的寫手、summary 寫進戰報、effects 套用、hours 經過的時間）。（緋夢樂園底下的遺跡：mimics_at 是個別園區自己的擬態寶箱，unstamped 是不蓋集章卡的園區）",
+    "step_lust": 0.01,
+    "step_cap": 0.4,
+    "trap_lust": 0.2,
+    "mimic_chance": 0.25,
+    "mimics": {
+      "1": "lp_mimic_s",
+      "2": "lp_mimic_m",
+      "3": "lp_mimic_d"
+    },
+    "chest_items": [
+      [
+        "清心茶",
+        0.3
+      ],
+      [
+        "媚香精油",
+        0.3
+      ],
+      [
+        0.04
+      ],
+      [
+        0.02
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        0.012
+      ],
+      [
+        "牧場的乳牛裝",
+        0.03
+      ],
+      [
+        "溫室的花蜜網襪",
+        0.03
+      ],
+      [
+        "水族館的濕身緊身衣",
+        0.03
+      ],
+      [
+        "花園的藤蔓丁字褲",
+        0.03
+      ],
+      [
+        "劇場的舞孃薄紗",
+        0.03
+      ],
+      [
+        "夢魔的眼紗",
+        0.02
+      ],
+      [
+        "觸手束衣",
+        0.02
+      ],
+      [
+        "潮汐港的微比基尼",
+        0.02
+      ],
+      [
+        0.03
+      ],
+      [
+        0.03
+      ],
+      [
+        0.03
+      ],
+      [
+        0.03
+      ],
+      [
+        0.03
+      ],
+      [
+        0.03
+      ],
+      [
+        0.03
+      ],
+      [
+        0.03
+      ]
+    ],
+    "mimics_at": {
+      "forbidden_garden": {
+        "1": "fg_mimic",
+        "2": "fg_mimic",
+        "3": "fg_mimic"
+      },
+      "pleasure_palace": {
+        "1": "pp_mimic",
+        "2": "pp_mimic",
+        "3": "pp_mimic"
+      }
+    },
+    "unstamped": [
+      "forbidden_garden",
+      "pleasure_palace"
+    ],
+    "defeats": {
+      "park_beast": {
+        "scene": "主角在淫獸牧場倒下，被淫獸們拖進獸舍、關進圍欄當一晚的「展示動物」：牧場的淫獸輪流爬上來騎主角，魅魔們帶著遊客在圍欄外面看，一直到天亮",
+        "summary": "被淫獸們拖進獸舍，當了一整晚的展示動物，天亮才被魅魔們放回入口廣場。",
+        "effects": [
+          {
+            "type": "condition",
+            "target": "pc",
+            "condition": "aroused",
+            "add": true
+          },
+          {
+            "type": "lewd",
+            "stat": "lewdness",
+            "delta": 2
+          }
+        ],
+        "hours": 10
+      },
+      "park_insect": {
+        "scene": "主角在蟲之溫室倒下，被蟲子們搬到溫室深處當成苗床：黏液把主角固定在溫床上，寄生蜂與蛞蝓輪流在主角身上產卵、留下種子，媚液泡得主角一直在高潮",
+        "summary": "被當成溫室的苗床，身上被留下了寄生植物的種子；魅魔園丁把你從溫床上剝下來，丟回入口廣場。",
+        "effects": [
+          {
+            "type": "condition",
+            "target": "pc",
+            "condition": "aroused",
+            "add": true
+          },
+          {
+            "type": "parasite",
+            "op": "add",
+            "parasite": "parasite_seed"
+          }
+        ],
+        "hours": 6
+      },
+      "park_aquarium": {
+        "scene": "主角在觸手水族館倒下，被觸手們放進展示水槽給遊客觀賞：透明的水槽裡，觸手纏住主角的四肢、鑽進身體，玻璃外面擠滿了指指點點的遊客",
+        "summary": "被放進展示水槽給遊客看了一整個下午，閉館時才被撈出來送回入口廣場；來看的人可不少。",
+        "effects": [
+          {
+            "type": "condition",
+            "target": "pc",
+            "condition": "aroused",
+            "add": true
+          },
+          {
+            "type": "lewd",
+            "stat": "exposure",
+            "delta": 8
+          }
+        ],
+        "hours": 8
+      },
+      "park_garden": {
+        "scene": "主角在淫植花園倒下，被一朵巨大的花苞吞進去，困在裡面半天：花瓣與花蕊包住全身慢慢揉弄，花蜜灌滿了身體，最後帶著發情被吐出來",
+        "summary": "被花苞吞進去困了半天，渾身花蜜地被吐出來，自己走回了入口廣場。",
+        "effects": [
+          {
+            "type": "condition",
+            "target": "pc",
+            "condition": "aroused",
+            "add": true
+          },
+          {
+            "type": "lewd",
+            "stat": "sensitivity",
+            "delta": 2
+          }
+        ],
+        "hours": 12
+      },
+      "park_theater": {
+        "scene": "主角在夢魔劇場倒下，被拉上舞台當當晚表演的主角：魅魔與夢魔在滿座的觀眾面前一個接一個玩弄主角，主角在全場的歡呼聲裡被逼到一次又一次高潮",
+        "summary": "被拉上舞台當了當晚表演的主角，滿座的觀眾都看見了；謝幕之後才被送回入口廣場。",
+        "effects": [
+          {
+            "type": "condition",
+            "target": "pc",
+            "condition": "aroused",
+            "add": true
+          },
+          {
+            "type": "lewd",
+            "stat": "exposure",
+            "delta": 15
+          }
+        ],
+        "hours": 6
+      },
+      "forbidden_garden": {
+        "scene": "主角在禁果庭園倒下，被嘗過禁果的人們抬到果樹下，一口一口地餵禁果：果汁從嘴角流到胸口，每咬一口身體就更熱，庭園的住客們圍上來一起「分享」，一直到主角自己也笑著求他們再餵一顆",
+        "summary": "在禁果庭園被餵了一整晚的禁果，醒來時渾身果香，躺在入口廣場的鐵柵旁邊。",
+        "effects": [
+          {
+            "type": "condition",
+            "target": "pc",
+            "condition": "aroused",
+            "add": true
+          },
+          {
+            "type": "lewd",
+            "stat": "lewdness",
+            "delta": 3
+          },
+          {
+            "type": "lewd",
+            "stat": "sensitivity",
+            "delta": 2
+          }
+        ],
+        "hours": 12
+      },
+      "pleasure_palace": {
+        "scene": "主角在歡愉秘宮倒下，被最初的魅魔們抬進宴會廳的正中央，成了這場永不散場的宴會今晚的「主菜」：賓客、魅魔與夢魔輪流享用主角，鱗光在頭頂一閃一閃，主角在一次又一次的高潮裡忘了時間",
+        "summary": "成了秘宮宴會一整天的「主菜」，被送回入口廣場時已經是第二天的傍晚；身上還留著鱗光的痕跡。",
+        "effects": [
+          {
+            "type": "condition",
+            "target": "pc",
+            "condition": "aroused",
+            "add": true
+          },
+          {
+            "type": "lewd",
+            "stat": "lewdness",
+            "delta": 3
+          },
+          {
+            "type": "lewd",
+            "stat": "submission",
+            "delta": 3
+          }
+        ],
+        "hours": 20
+      }
+    }
+  }
+}

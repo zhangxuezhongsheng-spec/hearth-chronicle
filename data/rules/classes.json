@@ -1,0 +1,84 @@
+{
+  "$comment": "職業。priority 為建角時基礎陣列 [11,10,10,9,8] 的分配順序。caster：full = 全施法者（1-9 環）、half = 半施法者（以 ceil(等級/2) 查表，最高 5 環）、none = 不施法。casting 為施法屬性（法術命中與豁免 DC）。start 為初始能力，前 10 級升級時三選一基礎能力（清單見 abilities.json），高階能力由導師傳授。hit_die 為生命骰：短休時花費以回復生命值（依 D&D 5e）。resist 為職業本身的受傷倍率加減（和防具、特質一樣相乘，例如武僧的卸力 physical -0.25）。npc_weight 為隨機 NPC 抽到這個職業的權重（沒寫是 1）；region_mult 為地區職業倍率，在那個地區生成的 NPC 權重再乘上它（other＝沒列出的地區，都沒寫是 1）。",
+  "version": 1,
+  "classes": {
+    "fighter": {
+      "name": "戰士", "emoji": "⚔️", "hit_die": 10, "threat": { "start": 8, "mult": 1.3 }, "priority": ["str", "dex", "fai", "cha", "int"], "caster": "none",
+      "weapon": "longsword", "armor": "chain",
+      "start": ["power_strike", "second_wind", "battle_rhythm"],
+      "role": "穩定的前排輸出，靠行動點節奏與爆發技能壓制敵人"
+    },
+    "barbarian": {
+      "name": "野蠻人", "emoji": "🪓", "hit_die": 12, "threat": { "start": 8, "mult": 1.3 }, "priority": ["str", "fai", "dex", "cha", "int"], "caster": "none",
+      "weapon": "greataxe", "armor": "leather",
+      "start": ["rage", "reckless_blow"],
+      "role": "狂暴減傷、以生命換取高傷害"
+    },
+    "paladin": {
+      "name": "聖騎士", "emoji": "🛡️", "hit_die": 10, "threat": { "start": 6, "mult": 1.2 }, "priority": ["str", "fai", "cha", "dex", "int"], "caster": "half", "casting": "fai",
+      "weapon": "warhammer", "armor": "chain",
+      "start": ["lay_on_hands", "divine_smite", "bless"],
+      "role": "神聖傷害與守護，兼顧治療"
+    },
+    "ranger": {
+      "name": "遊俠", "emoji": "🏹", "hit_die": 10, "threat": { "start": 2, "mult": 0.9 }, "priority": ["dex", "fai", "str", "int", "cha"], "caster": "half", "casting": "fai",
+      "weapon": "longbow", "armor": "leather",
+      "start": ["double_shot", "hunters_mark", "thorn_whip"],
+      "role": "遠程穩定輸出、印記與控場"
+    },
+    "rogue": {
+      "name": "遊蕩者", "emoji": "🗡️", "hit_die": 8, "threat": { "start": 1, "mult": 0.7 }, "priority": ["dex", "cha", "int", "str", "fai"], "caster": "none",
+      "weapon": "rapier", "armor": "leather",
+      "start": ["sneak_attack", "cunning_action"],
+      "role": "高迴避、高幸運一擊率的單體爆發"
+    },
+    "monk": {
+      "name": "武僧", "emoji": "👊", "hit_die": 8, "threat": { "start": 4, "mult": 1.0 }, "priority": ["dex", "fai", "str", "cha", "int"], "caster": "none",
+      "weapon": "monk_fists", "armor": "monk_robe",
+      "start": ["flurry", "centering"],
+      "resist": { "physical": -0.25 },
+      "role": "自行產生行動點的多段攻擊與控制；卸力：受到的物理傷害 ×0.75"
+    },
+    "bard": {
+      "name": "吟遊詩人", "emoji": "🪕", "hit_die": 8, "threat": { "start": 2, "mult": 0.9 }, "priority": ["cha", "dex", "int", "fai", "str"], "caster": "full", "casting": "cha",
+      "weapon": "rapier", "armor": "leather",
+      "start": ["vicious_mockery", "bardic_inspiration", "healing_word", "dissonant_whispers"],
+      "role": "幸運骰支援、心靈傷害與控場"
+    },
+    "cleric": {
+      "name": "牧師", "emoji": "🙏", "hit_die": 8, "threat": { "start": 3, "mult": 1.0 }, "priority": ["fai", "str", "cha", "int", "dex"], "caster": "full", "casting": "fai",
+      "weapon": "mace", "armor": "chain",
+      "start": ["sacred_flame", "guidance", "cure_wounds", "guiding_bolt"],
+      "role": "治療與神聖傷害，對不死生物特別有效"
+    },
+    "druid": {
+      "name": "德魯伊", "emoji": "🌿", "hit_die": 8, "threat": { "start": 3, "mult": 1.0 }, "priority": ["fai", "int", "dex", "cha", "str"], "caster": "full", "casting": "fai",
+      "weapon": "quarterstaff", "armor": "leather",
+      "start": ["thorn_whip", "produce_flame", "cure_wounds", "entangle"],
+      "role": "自然元素傷害、持續傷害與束縛"
+    },
+    "wizard": {
+      "name": "法師", "emoji": "🔮", "hit_die": 6, "threat": { "start": 1, "mult": 0.9 }, "priority": ["int", "dex", "fai", "cha", "str"], "caster": "full", "casting": "int",
+      "weapon": "quarterstaff", "armor": "cloth",
+      "start": ["fire_bolt", "ray_of_frost", "magic_missile", "burning_hands", "arcane_recovery"],
+      "role": "最強的範圍傷害與屬性克制，但生命值最低"
+    },
+    "wufu": {
+      "name": "武夫", "emoji": "🥋", "hit_die": 10, "threat": { "start": 6, "mult": 1.2 }, "priority": ["str", "dex", "fai", "cha", "int"], "caster": "none",
+      "weapon": "podao", "armor": "leather", "region_mult": { "yanhua_south": 3, "yanhua_north": 3, "other": 0.3 },
+      "start": ["heavy_chop", "breath_cycle", "chain_kicks"],
+      "role": "刀槍與拳腳並用的近戰：外功壓制、吐納回行動點，兼顧控制與自保"
+    },
+    "xianshi": {
+      "name": "仙術師", "emoji": "☯️", "hit_die": 6, "threat": { "start": 1, "mult": 0.9 }, "priority": ["int", "fai", "dex", "cha", "str"], "caster": "full", "casting": "int",
+      "weapon": "quarterstaff", "armor": "cloth", "region_mult": { "yanhua_south": 3, "yanhua_north": 3, "other": 0.3 },
+      "start": ["fire_talisman", "sword_qi", "five_thunder_talisman", "golden_light_spell", "gather_qi"],
+      "role": "符籙、五行與御劍：五行的範圍傷害、飛劍的持續輸出，兼有一點治療與護身"
+    },
+    "noncombatant": {
+      "name": "無法戰鬥", "emoji": "🧺", "hit_die": 6, "threat": { "start": 0, "mult": 0.5 }, "priority": ["cha", "fai", "int", "dex", "str"], "caster": "none",
+      "weapon": "unarmed", "armor": "cloth", "start": [], "noncombat": true,
+      "role": "普通人：可以同行（佔隊伍名額），但不參與戰鬥、不分經驗、不學能力。戰敗時依親密度救助或逃跑（見 companions.json 的 noncombatant）"
+    }
+  }
+}

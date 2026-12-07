@@ -1,0 +1,709 @@
+{
+  "$comment": "戰鬥規則數值。公式說明見 docs/COMBAT_SYSTEM.md。mod(x) = floor((x - 10) / 2)。",
+  "version": 3,
+  "proficiency": {
+    "base": 2,
+    "every_levels": 4,
+    "late_start": 21,
+    "late_every_levels": 5,
+    "cap": 7
+  },
+  "xp_to_next_level_per_level": 150,
+  "party_max": 4,
+  "party_max_following": 6,
+  "hp": {
+    "$comment": "最大生命值 = base + 等級 × max(min_per_level, per_level + floor((mod(力量) + mod(信仰) + 1) / 2))；1 級約 20 HP、5 級約 40 HP，兼具脆皮高風險手感與清晰可預測的血線。",
+    "base": 16,
+    "per_level": 4,
+    "min_per_level": 3
+  },
+  "ap": {
+    "$comment": "行動點上限 = base + floor(等級 / every_levels) + trunc((mod(靈巧) + mod(魅力)) / 2)，至少 min。每回合開始回復 regen + floor(等級 / regen_every_levels)，剩餘的行動點可累積到下回合（不超過上限）。戰鬥開始時行動點全滿。",
+    "base": 3,
+    "every_levels": 5,
+    "min": 3,
+    "regen": 2,
+    "regen_every_levels": 6
+  },
+  "action_costs": {
+    "weapon_attack": 2,
+    "defend": 1,
+    "flee": 2,
+    "item": 1,
+    "spell_by_circle": [
+      2,
+      2,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      5
+    ]
+  },
+  "defend": {
+    "evade": 3
+  },
+  "flee_dc": 10,
+  "boss": {
+    "$comment": "地下城的層主：不逃跑；控制（暈眩、困惑、嘲諷、沉默這類有 control 的減益）在層主身上最多 control_turns 回合，被控制之後再 immune_turns 回合免疫控制（不能連續控制），期間的控制直接無效。",
+    "control_turns": 1,
+    "immune_turns": 1
+  },
+  "difficulty": {
+    "$comment": "難度（存檔規則，開新遊戲時選，之後可以在設定裡改）：怪物的生命與輸出各乘一個係數，普通 = 1（和沒有這個設定時完全一樣）。hp 乘在怪物的最大生命上（特徵的倍率另外算），damage 乘在怪物造成的傷害上（戰報寫成「難度 ×x」）。hp、damage 是頭目的（地下城的層主、有低血大招的特殊任務頭目）；minions 是小怪的，依小怪最淺出現的區域分開（wild 城郊、outskirts 地下城周邊、shallow 淺層、deep 中層以下與只在特殊任務出現的），沒寫的區域用頭目的係數。只影響之後開打的戰鬥。lust 乘在怪物的慾望上限上（慾望戰鬥，沒寫是 1）：小怪和生命係數一樣——魅惑把敵人堆到高潮扣的是最大生命的百分比，上限不跟著放大的話難度越高魅惑相對越強；頭目不寫（頭目的慾望上限本來就照含難度的生命放大）。自訂難度（custom）不在這裡，係數存在存檔的 options.customDifficulty。經驗值與戰利品不隨難度變動（要調的話用存檔規則的經驗值倍率與報酬倍率）。曲線的來由見 worldgen/balance/monsters.md 第 3 節。",
+    "default": "normal",
+    "levels": [
+      {
+        "id": "story",
+        "name": "故事",
+        "hp": 0.6,
+        "damage": 0.6,
+        "minions": {
+          "wild": {
+            "hp": 0.6,
+            "damage": 0.55
+          },
+          "outskirts": {
+            "hp": 0.6,
+            "damage": 0.55
+          },
+          "shallow": {
+            "hp": 0.6,
+            "damage": 0.55
+          },
+          "deep": {
+            "hp": 0.6,
+            "damage": 0.55
+          }
+        },
+        "desc": "看故事用的：怪物又脆又不痛，同級的層主幾乎不會輸。"
+      },
+      {
+        "id": "easy",
+        "name": "簡單",
+        "hp": 0.85,
+        "damage": 0.91,
+        "minions": {
+          "wild": {
+            "hp": 0.85,
+            "damage": 0.85
+          },
+          "outskirts": {
+            "hp": 0.85,
+            "damage": 0.85
+          },
+          "shallow": {
+            "hp": 0.85,
+            "damage": 0.85
+          },
+          "deep": {
+            "hp": 0.85,
+            "damage": 0.85
+          }
+        },
+        "desc": "留點餘裕：同級的層主九成以上能過。"
+      },
+      {
+        "id": "normal",
+        "name": "普通",
+        "hp": 1,
+        "damage": 1,
+        "desc": "設計的基準：同級的層主大約八成能過。"
+      },
+      {
+        "id": "hard",
+        "name": "困難",
+        "hp": 1.15,
+        "damage": 0.88,
+        "minions": {
+          "wild": {
+            "hp": 1.15,
+            "damage": 1.01
+          },
+          "outskirts": {
+            "hp": 1.15,
+            "damage": 1.05
+          },
+          "shallow": {
+            "hp": 1.15,
+            "damage": 1.33
+          },
+          "deep": {
+            "hp": 1.15,
+            "damage": 1.87
+          }
+        },
+        "desc": "怪物更耐打：同級的層主大約四場輸一場，小怪也開始有機會翻車。"
+      },
+      {
+        "id": "epic",
+        "name": "史詩",
+        "hp": 1.3,
+        "damage": 0.85,
+        "minions": {
+          "wild": {
+            "hp": 1.3,
+            "damage": 1.02
+          },
+          "outskirts": {
+            "hp": 1.3,
+            "damage": 1.11
+          },
+          "shallow": {
+            "hp": 1.3,
+            "damage": 1.76
+          },
+          "deep": {
+            "hp": 1.3,
+            "damage": 3
+          }
+        },
+        "desc": "每一場都可能翻車：任何一種小怪都可能讓隊伍全倒，同級的層主大約六成能過。"
+      }
+    ]
+  },
+  "hit": {
+    "$comment": "命中骰 = 1d20 + 熟練加值 + mod(能力屬性) + 修正。迴避骰 = 1d20（下限 = 1 + max(0, mod(靈巧))）+ floor(mod(靈巧) / 2) + 防具迴避 + 修正。命中骰 ≥ 迴避骰即命中；自然骰 1 必定失手。",
+    "evade_floor_base": 1
+  },
+  "glass_cannon": {
+    "$comment": "純粹桌遊所見即所得數值基準：預設全體全局傷害倍率為 1.0×、全局命中加值為 +0，高風險快節奏手感完全由真實血量與武器傷害骰承載（不再疊加隱藏全局倍率）。保留瀕死與負數 HP 機制：瀕死時保留負數 HP，需隊友治療至 ≥ 1 HP 才可恢復行動，瀕死檢定失敗或再次被命中則倒地並在下次長休前附帶重傷。",
+    "party_damage_mult": 1,
+    "party_hit_bonus": 0,
+    "enemy_damage_mult": 1,
+    "enemy_hit_bonus": 0,
+    "elite_damage_mult": 1,
+    "elite_hit_bonus": 0,
+    "boss_damage_mult": 1,
+    "boss_hit_bonus": 0,
+    "dying_save_dc": 9,
+    "dying_save_attr": "str"
+  },
+  "lucky": {
+    "$comment": "幸運一擊：命中骰的自然骰 ≥ 閾值時必定命中，且傷害骰數加倍。閾值 = 20 - floor((mod(靈巧) + mod(魅力)) / 3) - 修正，屬性造成的下限為 attr_floor，加上 BUFF 後的下限為 floor。",
+    "base": 20,
+    "attr_floor": 16,
+    "floor": 12
+  },
+  "save": {
+    "$comment": "豁免 DC = 8 + 熟練加值 + mod(施法或技能屬性)。豁免骰 = 1d20 + mod(豁免屬性) + 修正，≥ DC 成功。",
+    "dc_base": 8
+  },
+  "concentration": {
+    "$comment": "維持專注的法術一次只能有一個；施法者受到傷害時進行信仰豁免，DC = max(min_dc, floor(傷害 / 2))，失敗則專注中斷。",
+    "attr": "fai",
+    "min_dc": 10
+  },
+  "spell_slots": {
+    "$comment": "全施法者各等級的法術環數量（索引 0 = 1 環）。環數解鎖等級對齊世界書：1-2 環 Lv1-4、3-4 環 Lv5-9、5-6 環 Lv10-14、7-8 環 Lv15-19、9 環 Lv20。半施法者以 ceil(等級 / 2) 查表，最高 5 環。額外法術環：S = mod(智力) + mod(信仰)，對 1-4 環中已擁有的每一環 c，若 S ≥ 2c 則該環 +1。",
+    "full": {
+      "1": [
+        2
+      ],
+      "2": [
+        3
+      ],
+      "3": [
+        4,
+        2
+      ],
+      "4": [
+        4,
+        3
+      ],
+      "5": [
+        4,
+        3,
+        2
+      ],
+      "6": [
+        4,
+        3,
+        3
+      ],
+      "7": [
+        4,
+        3,
+        3,
+        1
+      ],
+      "8": [
+        4,
+        3,
+        3,
+        2
+      ],
+      "9": [
+        4,
+        3,
+        3,
+        3
+      ],
+      "10": [
+        4,
+        3,
+        3,
+        3,
+        1
+      ],
+      "11": [
+        4,
+        3,
+        3,
+        3,
+        2
+      ],
+      "12": [
+        4,
+        3,
+        3,
+        3,
+        2,
+        1
+      ],
+      "13": [
+        4,
+        3,
+        3,
+        3,
+        2,
+        1
+      ],
+      "14": [
+        4,
+        3,
+        3,
+        3,
+        2,
+        1
+      ],
+      "15": [
+        4,
+        3,
+        3,
+        3,
+        2,
+        1,
+        1
+      ],
+      "16": [
+        4,
+        3,
+        3,
+        3,
+        2,
+        1,
+        1
+      ],
+      "17": [
+        4,
+        3,
+        3,
+        3,
+        2,
+        1,
+        1,
+        1
+      ],
+      "18": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        1,
+        1,
+        1
+      ],
+      "19": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        2,
+        1,
+        1
+      ],
+      "20": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2,
+        1,
+        1
+      ],
+      "21": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2,
+        2,
+        1
+      ],
+      "22": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2,
+        2,
+        1
+      ],
+      "23": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2,
+        1
+      ],
+      "24": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2,
+        1
+      ],
+      "25": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2,
+        2
+      ],
+      "26": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2,
+        2
+      ],
+      "27": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2
+      ],
+      "28": [
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2
+      ],
+      "29": [
+        4,
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2
+      ],
+      "30": [
+        4,
+        4,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        2
+      ]
+    },
+    "half_max_circle": 5,
+    "bonus_max_circle": 4
+  },
+  "cantrip": {
+    "$comment": "戲法不花行動點，但每回合只能施放一次。傷害骰數在 scale_levels 的每個門檻 +1 倍（5、11、17、24 級）。可學會的戲法數量 = known_base + floor(等級 / known_every_levels)。",
+    "scale_levels": [
+      5,
+      11,
+      17,
+      24
+    ],
+    "known_base": 2,
+    "known_every_levels": 4
+  },
+  "threat": {
+    "$comment": "仇恨值：影響敵人選誰當目標的機率，不是絕對的。敵人選目標時，每個人的權重 = floor + 仇恨值（嘲諷狀態例外，只打嘲諷者）。行動累積仇恨：對敵人造成的傷害 × damage、治療隊友的量 × heal、施加狀態每個 × status、防禦 defend、沒命中 miss、使用道具 item；能力可以另外寫 threat（例如堅守）。累積量再乘上倍率 = 職業 threat.mult × (1 + 防具 threat + 武器 threat + 天賦與狀態的 mods.threat)。開戰時的仇恨 = 職業 threat.start × 倍率；每回合結束乘上 decay。",
+    "floor": 5,
+    "decay": 0.85,
+    "gains": {
+      "damage": 1,
+      "heal": 0.6,
+      "status": 3,
+      "defend": 4,
+      "miss": 1,
+      "item": 1
+    }
+  },
+  "quality_by_level": [
+    {
+      "levels": [
+        1,
+        4
+      ],
+      "quality": "common"
+    },
+    {
+      "levels": [
+        5,
+        8
+      ],
+      "quality": "uncommon"
+    },
+    {
+      "levels": [
+        9,
+        12
+      ],
+      "quality": "rare"
+    },
+    {
+      "levels": [
+        13,
+        16
+      ],
+      "quality": "epic"
+    },
+    {
+      "levels": [
+        17,
+        20
+      ],
+      "quality": "legendary"
+    },
+    {
+      "levels": [
+        21,
+        30
+      ],
+      "quality": "mythic"
+    }
+  ],
+  "quality_by_circle": [
+    "common",
+    "common",
+    "uncommon",
+    "uncommon",
+    "rare",
+    "rare",
+    "epic",
+    "epic",
+    "legendary"
+  ],
+  "defeat_event": {
+    "$comment": "成人向的戰敗事件（設定關閉成人向時不會發生）。戰敗而且沒有人搬來救兵時，還站著的敵人裡有符合條件的（NPC 有 npc_tags 的標籤，或怪物擲到 monster_traits 的特徵；有 exclude_traits 的怪物不算），擲 1d20 + check 屬性的調整值，達到 DC 就觸發（魅力越高越容易引起敵人的興趣）。戰報的敘事停在對方準備動手的前一刻，等玩家回應：options 三選一或自己輸入（主動行動 defeat_event，參考 DC 為 free_dc）。結果依成功程度：再損失 money_loss 比例的錢、shaken_on 的程度加上「驚魂未定」、lewd 的指標加減，敵人的類型（villains）另外加上結果；這場戰鬥我方每高潮一次，起意的 DC − climax_dc（最多 climax_max）；之後和一般戰敗一樣（地下城回到入口、近郊回到城門）。",
+    "npc_tags": [
+      "villain"
+    ],
+    "monster_traits": [
+      "rut"
+    ],
+    "exclude_traits": [
+      "young"
+    ],
+    "check": {
+      "attr": "cha",
+      "dc": 12
+    },
+    "options": [
+      {
+        "label": "虛與委蛇，找機會脫身",
+        "attr": "cha",
+        "dc": 13
+      },
+      {
+        "label": "拚盡最後的力氣掙扎",
+        "attr": "str",
+        "dc": 15
+      },
+      {
+        "label": "咬緊牙關，撐過去",
+        "attr": "fai",
+        "dc": 11
+      }
+    ],
+    "free_dc": 13,
+    "money_loss": {
+      "critical": 0,
+      "success": 0,
+      "partial": 0.05,
+      "fail": 0.1,
+      "fumble": 0.15
+    },
+    "climax_dc": 0,
+    "climax_max": 0,
+    "lewd": {
+      "$comment": "回應的結果對主角五項指標的加減（docs/LEWD_STATS.md 第 18 節）",
+      "critical": {
+        "endurance": 1
+      },
+      "success": {
+        "endurance": 1
+      },
+      "partial": {
+        "sensitivity": 1
+      },
+      "fail": {
+        "lewdness": 1,
+        "submission": 1
+      },
+      "fumble": {
+        "lewdness": 2,
+        "submission": 2
+      }
+    },
+    "villains": {
+      "$comment": "敵人的類型決定戰敗事件的走向（第一位起意的 NPC；依標籤或職業，都不符合時是 default 的那一種；怪物沒有類型）：hint 交給 AI 寫後續，effects 是沒能脫身（fail / fumble）時另外的結果，money 是再搜走的錢的比例",
+      "knowledge": {
+        "name": "知識型",
+        "classes": [
+          "wizard",
+          "bard",
+          "xianshi"
+        ],
+        "hint": "用契約的陷阱、握在手上的把柄與咒術要脅主角，讓主角自己開口答應",
+        "effects": {
+          "fail": [
+            {
+              "type": "lewd",
+              "stat": "exposure",
+              "delta": 3
+            }
+          ],
+          "fumble": [
+            {
+              "type": "lewd",
+              "stat": "exposure",
+              "delta": 5
+            },
+            {
+              "type": "lewd",
+              "stat": "submission",
+              "delta": 1
+            }
+          ]
+        }
+      },
+      "martial": {
+        "name": "武鬥型",
+        "default": true,
+        "hint": "用繩索、拘束具與刑罰讓主角屈服，享受主角掙扎的樣子",
+        "effects": {
+          "fail": [
+            {
+              "type": "condition",
+              "target": "pc",
+              "condition": "drained",
+              "add": true
+            }
+          ],
+          "fumble": [
+            {
+              "type": "condition",
+              "target": "pc",
+              "condition": "drained",
+              "add": true
+            },
+            {
+              "type": "lewd",
+              "stat": "sensitivity",
+              "delta": 1
+            }
+          ]
+        }
+      },
+      "merchant": {
+        "name": "商賈型",
+        "tags": [
+          "merchant",
+          "noble"
+        ],
+        "hint": "打量主角的身價，盤算把主角賣掉，或逼主角簽下還不完的債",
+        "money": {
+          "fail": 0.1,
+          "fumble": 0.2
+        }
+      },
+      "religious": {
+        "name": "宗教型",
+        "tags": [
+          "priest",
+          "bishop"
+        ],
+        "classes": [
+          "cleric",
+          "paladin"
+        ],
+        "hint": "以淨化、贖罪為名，說這是在洗去主角身上的污穢",
+        "effects": {
+          "fail": [
+            {
+              "type": "condition",
+              "target": "pc",
+              "condition": "dazed",
+              "add": true
+            }
+          ],
+          "fumble": [
+            {
+              "type": "condition",
+              "target": "pc",
+              "condition": "dazed",
+              "add": true
+            },
+            {
+              "type": "lewd",
+              "stat": "submission",
+              "delta": 1
+            }
+          ]
+        }
+      }
+    },
+    "shaken_on": [
+      "fail",
+      "fumble"
+    ]
+  }
+}

@@ -1,0 +1,1266 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 303,
+    "rngState": 1575801328,
+    "time": {
+      "day": 1,
+      "hour": 8,
+      "minute": 0
+    },
+    "location": "albena",
+    "money_cc": 500,
+    "party": [
+      {
+        "id": "pc",
+        "name": "赤岩大規模三層混戰",
+        "race": "human",
+        "class": "fighter",
+        "level": 12,
+        "xp": 0,
+        "attrs": {
+          "str": 12,
+          "dex": 10,
+          "int": 8,
+          "fai": 10,
+          "cha": 10
+        },
+        "attrPoints": 0,
+        "hp": 320,
+        "maxHp": 320,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm"
+        ],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "鐵長劍",
+            "spec": {
+              "base": "longsword",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻汗衫",
+            "spec": {
+              "base": "undershirt",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻貼身短褲",
+            "spec": {
+              "base": "briefs",
+              "material": "linen"
+            }
+          }
+        },
+        "birthplace": "soriel",
+        "faction": "holy_ring",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "stamina": 96
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 5
+      }
+    ],
+    "quests": [],
+    "recruited": [],
+    "reputation": {},
+    "flags": {},
+    "reports": [],
+    "nextReportNo": 1,
+    "relationships": {},
+    "memories": [],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": {
+      "rank": "F",
+      "merit": 0
+    },
+    "homes": {},
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "combat": {
+      "id": "c-1",
+      "location": "albena",
+      "startTime": {
+        "day": 1,
+        "hour": 8,
+        "minute": 0
+      },
+      "round": 1,
+      "order": [
+        "pc",
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5",
+        "e6",
+        "e7",
+        "e8",
+        "e9",
+        "e10"
+      ],
+      "turn": 0,
+      "combatants": [
+        {
+          "threat": 12,
+          "threatMult": 1.4950000000000003,
+          "id": "pc",
+          "name": "赤岩大規模三層混戰",
+          "side": "party",
+          "classId": "fighter",
+          "level": 12,
+          "attrs": {
+            "str": 12,
+            "dex": 10,
+            "int": 8,
+            "fai": 10,
+            "cha": 10
+          },
+          "prof": 4,
+          "hp": 320,
+          "maxHp": 320,
+          "staminaMod": 1,
+          "tempHp": 0,
+          "ap": 5,
+          "apMax": 5,
+          "apRegen": 4,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "power_strike",
+            "second_wind",
+            "battle_rhythm"
+          ],
+          "weapon": {
+            "name": "長劍",
+            "dice": "1d8",
+            "type": "slashing",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 3,
+          "resist": {
+            "slashing": -0.25
+          },
+          "offense": {},
+          "baseMods": {
+            "hit": 3,
+            "save": 1
+          },
+          "castingAttr": "str",
+          "statuses": [],
+          "initiative": 20,
+          "saveBonus": {
+            "str": 0,
+            "dex": 0,
+            "int": 0,
+            "fai": 0,
+            "cha": 0
+          },
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "dmgMult": 1.8,
+          "baseInitiative": 20,
+          "pos": {
+            "x": 1,
+            "y": 4
+          },
+          "facing": "E",
+          "moveMax": 6,
+          "moveLeft": 6
+        },
+        {
+          "id": "e1",
+          "name": "哥布林 A",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 19,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 19,
+          "pos": {
+            "x": 10,
+            "y": 1
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        },
+        {
+          "id": "e2",
+          "name": "哥布林 B",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 13,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 13,
+          "pos": {
+            "x": 10,
+            "y": 7
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        },
+        {
+          "id": "e3",
+          "name": "哥布林 C",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 16,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 16,
+          "pos": {
+            "x": 13,
+            "y": 4
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        },
+        {
+          "id": "e4",
+          "name": "暴怒的哥布林 D",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 3,
+            "damage": 3,
+            "evade": -2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 10,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "xpMult": 1.3,
+          "ai": {
+            "focus": 2,
+            "never_flee": true
+          },
+          "traits": [
+            "enraged"
+          ],
+          "baseInitiative": 10,
+          "pos": {
+            "x": 13,
+            "y": 3
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        },
+        {
+          "id": "e5",
+          "name": "哥布林 E",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 12,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 12,
+          "pos": {
+            "x": 13,
+            "y": 5
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        },
+        {
+          "id": "e6",
+          "name": "怯懦・發情的哥布林 F",
+          "side": "enemy",
+          "level": 1,
+          "attrs": {
+            "str": 8,
+            "dex": 14,
+            "int": 10,
+            "fai": 8,
+            "cha": 8
+          },
+          "prof": 2,
+          "hp": 21,
+          "maxHp": 21,
+          "tempHp": 0,
+          "ap": 3,
+          "apMax": 3,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "dirty_trick"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "1d6",
+            "type": "slashing",
+            "attr": "dex",
+            "range": 1
+          },
+          "armorEvade": 1,
+          "armorDr": 0,
+          "resist": {},
+          "offense": {
+            "all": 0.05
+          },
+          "baseMods": {
+            "hit": 2,
+            "damage": 0,
+            "save": -1
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 12,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "goblin",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "xpMult": 0.9900000000000001,
+          "ai": {
+            "flee_below": 0.4,
+            "focus": 0.5
+          },
+          "traits": [
+            "timid",
+            "rut"
+          ],
+          "baseInitiative": 12,
+          "pos": {
+            "x": 13,
+            "y": 2
+          },
+          "facing": "W",
+          "moveMax": 5,
+          "moveLeft": 5
+        },
+        {
+          "id": "e7",
+          "name": "工會的試煉魔像 A",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 87,
+          "maxHp": 87,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 11,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 11,
+          "pos": {
+            "x": 13,
+            "y": 6
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e8",
+          "name": "工會的試煉魔像 B",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 87,
+          "maxHp": 87,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 7,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 7,
+          "pos": {
+            "x": 13,
+            "y": 1
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e9",
+          "name": "工會的試煉魔像 C",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 87,
+          "maxHp": 87,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 8,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 8,
+          "pos": {
+            "x": 13,
+            "y": 0
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e10",
+          "name": "年老的工會的試煉魔像 D",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 70,
+          "maxHp": 70,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 1,
+            "save": 1
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 5,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "xpMult": 0.9,
+          "ai": {},
+          "traits": [
+            "old"
+          ],
+          "baseInitiative": 5,
+          "pos": {
+            "x": 12,
+            "y": 4
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        }
+      ],
+      "timeline": [],
+      "status": "ongoing",
+      "grid": {
+        "width": 14,
+        "height": 8,
+        "theme": "desert",
+        "tiles": [
+          "ground",
+          "ground",
+          "ground",
+          "obstacle",
+          "void",
+          "void",
+          "void",
+          "void",
+          "void",
+          "cover",
+          "ground",
+          "ramp",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ramp",
+          "ground",
+          "ground",
+          "void",
+          "void",
+          "void",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "obstacle",
+          "cover",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "obstacle",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "difficult",
+          "ground",
+          "ramp",
+          "ground",
+          "ground",
+          "ramp",
+          "difficult",
+          "ground",
+          "ramp",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ramp",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ramp",
+          "difficult",
+          "ground",
+          "difficult",
+          "ground",
+          "ground",
+          "ground",
+          "void",
+          "ground",
+          "ground",
+          "ground",
+          "obstacle",
+          "ground",
+          "ground",
+          "ground",
+          "cover",
+          "obstacle",
+          "ground",
+          "ramp",
+          "ground",
+          "void"
+        ],
+        "deployCols": 3,
+        "elevations": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          1,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          -0.5,
+          -1,
+          -1,
+          -0.5,
+          -1,
+          -1,
+          -0.5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          1,
+          1,
+          1,
+          1,
+          0.5,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0.5,
+          0,
+          0
+        ],
+        "rampDirs": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null,
+          null,
+          null,
+          "E",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "S",
+          null,
+          null,
+          "S",
+          null,
+          null,
+          "S",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "E",
+          null,
+          null,
+          null,
+          null,
+          "S",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "W",
+          null,
+          null
+        ],
+        "layoutName": "斷崖灣口・雙翼高臺峽谷"
+      },
+      "phase": "active",
+      "startHp": {
+        "pc": 320,
+        "e1": 21,
+        "e2": 21,
+        "e3": 21,
+        "e4": 21,
+        "e5": 21,
+        "e6": 21,
+        "e7": 87,
+        "e8": 87,
+        "e9": 87,
+        "e10": 70
+      },
+      "startStamina": {
+        "pc": 101
+      },
+      "staminaChanges": [
+        {
+          "actor": "pc",
+          "before": 101,
+          "after": 96,
+          "max": 101,
+          "reason": "戰鬥開始"
+        }
+      ],
+      "affinity": {},
+      "scene": "赤岩大規模三層混戰"
+    }
+  },
+  "narrations": {},
+  "usage": {}
+}

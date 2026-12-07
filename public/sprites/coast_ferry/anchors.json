@@ -1,0 +1,134 @@
+{
+  "bldg_cf_lighthouse": {
+    "doorAnchorX": 0.62,
+    "doorAnchorY": 0.94,
+    "width": 360,
+    "height": 410
+  },
+  "ship_cf_rowboat_r": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.85,
+    "width": 146,
+    "height": 77
+  },
+  "ship_cf_rowboat_l": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.85,
+    "width": 146,
+    "height": 77
+  },
+  "ship_cf_sloop_r": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.88,
+    "width": 340,
+    "height": 319
+  },
+  "ship_cf_sloop_l": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.88,
+    "width": 340,
+    "height": 319
+  },
+  "ship_cf_ferry_boat": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 420,
+    "height": 329
+  },
+  "bldg_cf_tavern": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9176,
+    "width": 312,
+    "height": 170
+  },
+  "bldg_cf_inn": {
+    "doorAnchorX": 0.4885,
+    "doorAnchorY": 0.9404,
+    "width": 305,
+    "height": 235
+  },
+  "bldg_cf_guild": {
+    "doorAnchorX": 0.5156,
+    "doorAnchorY": 0.9404,
+    "width": 289,
+    "height": 235
+  },
+  "bldg_cf_smithy": {
+    "doorAnchorX": 0.4855,
+    "doorAnchorY": 0.9176,
+    "width": 241,
+    "height": 170
+  },
+  "bldg_cf_shop": {
+    "doorAnchorX": 0.4979,
+    "doorAnchorY": 0.9136,
+    "width": 235,
+    "height": 162
+  },
+  "bldg_cf_tailor": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9136,
+    "width": 213,
+    "height": 162
+  },
+  "bldg_cf_tattoo": {
+    "doorAnchorX": 0.5368,
+    "doorAnchorY": 0.9136,
+    "width": 231,
+    "height": 162
+  },
+  "bldg_cf_chapel": {
+    "doorAnchorX": 0.4964,
+    "doorAnchorY": 0.9383,
+    "width": 278,
+    "height": 227
+  },
+  "bldg_cf_brothel": {
+    "doorAnchorX": 0.4964,
+    "doorAnchorY": 0.9404,
+    "width": 278,
+    "height": 235
+  },
+  "bldg_cf_informant": {
+    "doorAnchorX": 0.5124,
+    "doorAnchorY": 0.9136,
+    "width": 242,
+    "height": 162
+  },
+  "bldg_cf_house_moss_2": {
+    "doorAnchorX": 0.5476,
+    "doorAnchorY": 0.9176,
+    "width": 168,
+    "height": 170
+  },
+  "bldg_cf_house_slate_2": {
+    "doorAnchorX": 0.4625,
+    "doorAnchorY": 0.9136,
+    "width": 160,
+    "height": 162
+  },
+  "bldg_cf_house_rust_2": {
+    "doorAnchorX": 0.4933,
+    "doorAnchorY": 0.9176,
+    "width": 150,
+    "height": 170
+  },
+  "bldg_cf_house_moss_3": {
+    "doorAnchorX": 0.5124,
+    "doorAnchorY": 0.9176,
+    "width": 242,
+    "height": 170
+  },
+  "bldg_cf_house_slate_3": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9176,
+    "width": 213,
+    "height": 170
+  },
+  "bldg_cf_lot_house": {
+    "doorAnchorX": 0.5368,
+    "doorAnchorY": 0.9404,
+    "width": 231,
+    "height": 235
+  }
+}

@@ -1,0 +1,764 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 202609,
+    "rngState": 1448121240,
+    "time": {
+      "day": 1,
+      "hour": 8,
+      "minute": 0
+    },
+    "location": "dawnlight",
+    "money_cc": 50000,
+    "party": [
+      {
+        "id": "pc",
+        "name": "武聖・雷歐",
+        "race": "human",
+        "class": "fighter",
+        "level": 20,
+        "xp": 0,
+        "attrs": {
+          "str": 20,
+          "dex": 20,
+          "int": 14,
+          "fai": 14,
+          "cha": 16
+        },
+        "attrPoints": 0,
+        "hp": 600,
+        "maxHp": 600,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "fighter_charge",
+          "heroic_leap",
+          "shadow_step",
+          "vault_shot",
+          "step_of_wind",
+          "fancy_footwork",
+          "radiant_charge",
+          "shield_bash",
+          "crushing_fist",
+          "whirlwind",
+          "titan_strike",
+          "armor_piercer",
+          "blade_flurry",
+          "assassinate",
+          "earthshaker",
+          "sword_river",
+          "double_shot",
+          "aimed_shot",
+          "storm_of_arrows",
+          "war_cry",
+          "rage"
+        ],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "鐵長劍",
+            "spec": {
+              "base": "longsword",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻汗衫",
+            "spec": {
+              "base": "undershirt",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻貼身短褲",
+            "spec": {
+              "base": "briefs",
+              "material": "linen"
+            }
+          }
+        },
+        "birthplace": "soriel",
+        "faction": "holy_ring",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "stamina": 120
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 5
+      }
+    ],
+    "quests": [],
+    "recruited": [],
+    "reputation": {},
+    "flags": {},
+    "reports": [],
+    "nextReportNo": 1,
+    "relationships": {},
+    "memories": [],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": {
+      "rank": "F",
+      "merit": 0
+    },
+    "homes": {},
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "combat": {
+      "id": "c-1",
+      "location": "dawnlight",
+      "startTime": {
+        "day": 1,
+        "hour": 8,
+        "minute": 0
+      },
+      "round": 1,
+      "order": [
+        "pc",
+        "e1",
+        "e2",
+        "e3",
+        "e4",
+        "e5"
+      ],
+      "turn": 0,
+      "combatants": [
+        {
+          "threat": 12,
+          "threatMult": 1.4950000000000003,
+          "id": "pc",
+          "name": "武聖・雷歐",
+          "side": "party",
+          "classId": "fighter",
+          "level": 20,
+          "attrs": {
+            "str": 20,
+            "dex": 20,
+            "int": 14,
+            "fai": 14,
+            "cha": 16
+          },
+          "prof": 6,
+          "hp": 600,
+          "maxHp": 600,
+          "staminaMod": 1,
+          "tempHp": 0,
+          "ap": 12,
+          "apMax": 12,
+          "apRegen": 5,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "fighter_charge",
+            "heroic_leap",
+            "shadow_step",
+            "vault_shot",
+            "step_of_wind",
+            "fancy_footwork",
+            "radiant_charge",
+            "shield_bash",
+            "crushing_fist",
+            "whirlwind",
+            "titan_strike",
+            "armor_piercer",
+            "blade_flurry",
+            "assassinate",
+            "earthshaker",
+            "sword_river",
+            "double_shot",
+            "aimed_shot",
+            "storm_of_arrows",
+            "war_cry",
+            "rage"
+          ],
+          "weapon": {
+            "name": "長劍",
+            "dice": "1d8",
+            "type": "slashing",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 3,
+          "resist": {
+            "slashing": -0.25
+          },
+          "offense": {},
+          "baseMods": {
+            "hit": 3,
+            "save": 1
+          },
+          "castingAttr": "str",
+          "statuses": [],
+          "initiative": 14,
+          "saveBonus": {
+            "str": 0,
+            "dex": 0,
+            "int": 0,
+            "fai": 0,
+            "cha": 0
+          },
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "dmgMult": 1.8,
+          "baseInitiative": 14,
+          "pos": {
+            "x": 2,
+            "y": 3
+          },
+          "facing": "E",
+          "moveMax": 7,
+          "moveLeft": 7,
+          "passiveState": {
+            "triumphGainedTurn": 0,
+            "hunterMarkTargetsTurn": [],
+            "critProcTurn": 0,
+            "flowStacks": 0,
+            "qiPursuitUsedTurn": false,
+            "graceUsedTurn": false,
+            "spreadDetonatedTurn": [],
+            "poiseUsedTurn": false,
+            "swordIntentUsedTurn": false
+          },
+          "perkMasteryGain": {
+            "nimble": 10,
+            "thick_skin": 18
+          },
+          "dashed": false,
+          "disengaged": false,
+          "reactionUsed": false,
+          "slotsUsed": [],
+          "usesPerRest": {}
+        },
+        {
+          "id": "e1",
+          "name": "演武木人・近衛",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 800,
+          "maxHp": 800,
+          "tempHp": 0,
+          "ap": 1,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 1
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 19,
+          "usedTurn": {},
+          "usedCombat": {
+            "harden": 1
+          },
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 82,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "xpMult": 0.8,
+          "ai": {
+            "flee_below": 0.3
+          },
+          "traits": [
+            "wounded"
+          ],
+          "baseInitiative": 19,
+          "pos": {
+            "x": 3,
+            "y": 3
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2,
+          "dashed": false,
+          "disengaged": false,
+          "reactionUsed": false
+        },
+        {
+          "id": "e2",
+          "name": "演武木人・側衛",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 800,
+          "maxHp": 800,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 9,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 9,
+          "pos": {
+            "x": 3,
+            "y": 2
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e3",
+          "name": "演武魔像・衝鋒靶",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 800,
+          "maxHp": 800,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 8,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 8,
+          "pos": {
+            "x": 6,
+            "y": 3
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e4",
+          "name": "演武魔像・箭雨左",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 800,
+          "maxHp": 800,
+          "tempHp": 0,
+          "ap": 6,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 11,
+          "usedTurn": {},
+          "usedCombat": {},
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 0,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "baseInitiative": 11,
+          "pos": {
+            "x": 7,
+            "y": 2
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 2
+        },
+        {
+          "id": "e5",
+          "name": "演武魔像・箭雨右",
+          "side": "enemy",
+          "level": 11,
+          "attrs": {
+            "str": 20,
+            "dex": 8,
+            "int": 10,
+            "fai": 10,
+            "cha": 6
+          },
+          "prof": 4,
+          "hp": 800,
+          "maxHp": 800,
+          "tempHp": 0,
+          "ap": 1,
+          "apMax": 6,
+          "apRegen": 2,
+          "slots": [],
+          "slotMax": [],
+          "abilities": [
+            "harden",
+            "rune_blast"
+          ],
+          "weapon": {
+            "name": "攻擊",
+            "dice": "2d12",
+            "type": "bludgeoning",
+            "attr": "str",
+            "range": 1
+          },
+          "armorEvade": -1,
+          "armorDr": 5,
+          "resist": {
+            "poison": -1,
+            "psychic": -0.5,
+            "lightning": 0.5
+          },
+          "offense": {
+            "all": 2.83
+          },
+          "baseMods": {
+            "hit": 2,
+            "damage": -2
+          },
+          "castingAttr": "fai",
+          "statuses": [],
+          "initiative": 18,
+          "usedTurn": {},
+          "usedCombat": {
+            "harden": 1
+          },
+          "usedRest": {},
+          "defId": "guild_golem",
+          "threat": 140,
+          "threatMult": 1,
+          "dmgMult": 1.18,
+          "xpMult": 0.54,
+          "ai": {
+            "flee_below": 0.4
+          },
+          "traits": [
+            "timid",
+            "young"
+          ],
+          "baseInitiative": 18,
+          "pos": {
+            "x": 7,
+            "y": 4
+          },
+          "facing": "W",
+          "moveMax": 2,
+          "moveLeft": 0,
+          "dashed": false,
+          "disengaged": false,
+          "reactionUsed": false
+        }
+      ],
+      "timeline": [],
+      "status": "ongoing",
+      "grid": {
+        "width": 12,
+        "height": 7,
+        "theme": "town",
+        "tiles": [
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "ground",
+          "ground",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "ground",
+          "ground",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "ground",
+          "ground",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "ground",
+          "ground",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground",
+          "ground"
+        ],
+        "deployCols": 3
+      },
+      "phase": "active",
+      "startHp": {
+        "pc": 600,
+        "e1": 52,
+        "e2": 87,
+        "e3": 87,
+        "e4": 87,
+        "e5": 52
+      },
+      "startStamina": {
+        "pc": 125
+      },
+      "staminaChanges": [
+        {
+          "actor": "pc",
+          "before": 125,
+          "after": 120,
+          "max": 125,
+          "reason": "戰鬥開始"
+        }
+      ],
+      "affinity": {},
+      "actedThisRound": []
+    }
+  },
+  "narrations": {},
+  "usage": {}
+}

@@ -1,0 +1,99 @@
+{
+  "$comment": "Phase 2：12 職業核心機制被動（Trigger Hooks）與主/副職業骨架 A 規則。主職業天生啟動本命核心被動，裝備 1 個已解鎖副職業時同時啟動該副職業核心被動；副職業可學技能品質最高為 epic，禁止學習 legendary / mythic。",
+  "version": 1,
+  "subclass_rules": {
+    "min_level": 3,
+    "unlock_cost_cc": 300,
+    "max_skill_quality": "epic",
+    "forbidden_qualities": ["legendary", "mythic"],
+    "mastery_per_victory": 15,
+    "mastery_per_defeat": 5,
+    "mastery_max": 100
+  },
+  "passives": {
+    "fighter": {
+      "id": "passive_fighter",
+      "name": "戰意",
+      "short": "擊敗敵人疊「乘勝」（下次命中 +2、傷害 +20%，每回合限 2 次）",
+      "desc": "擊敗敵人後，獲得 1 層「乘勝」（下次攻擊命中 +2、傷害 +20%，每回合最多觸發 2 次）。",
+      "hooks": ["onKill", "onBeforeAttack", "onTurnStart"]
+    },
+    "barbarian": {
+      "id": "passive_barbarian",
+      "name": "血怒沸騰",
+      "short": "血量 < 60% 獲血怒，每少 10% 疊 1 層（最多 5 層，每層增傷 +10%、減傷 +8%）",
+      "desc": "生命值低於 60% 時獲得「血怒」，此後每少 10% 生命再疊加 1 層（上限 5 層；每層獲得 +10% 增傷與 +8% 減傷）。",
+      "hooks": ["onCombatStart", "onTurnStart", "onTakeDamage", "onHeal"]
+    },
+    "paladin": {
+      "id": "passive_paladin",
+      "name": "聖誓懲戒",
+      "short": "治療轉 35% 臨時護盾；持護盾攻擊附帶 1d6 神聖傷",
+      "desc": "戰鬥開始時獲得「誓言」：對自己或友方造成任何治療（含藥水、技能、法術）時，額外賦予治療量 35% 的臨時生命護盾；自身帶有臨時護盾時，攻擊命中額外附帶 1d6 神聖傷害。",
+      "hooks": ["onCombatStart", "onHeal", "onHit"]
+    },
+    "ranger": {
+      "id": "passive_ranger",
+      "name": "獵物弱點",
+      "short": "命中帶負面的敵人 50% 掛「獵人標記」（易傷 +15%）",
+      "desc": "戰鬥開始時獲得「弱點探知」：攻擊並命中帶有負面狀態（Debuff）的敵人時，有 50% 機率自動對目標附加「獵人標記」（全屬性易傷 +15%，每目標每回合限 1 次）。",
+      "hooks": ["onCombatStart", "onHit", "onTurnStart"]
+    },
+    "rogue": {
+      "id": "passive_rogue",
+      "name": "致命破綻",
+      "short": "幸運一擊閾值 -1（打受控/劣勢/夾擊/未行動再 -2）；暴擊回 1 AP 並掛流血",
+      "desc": "幸運一擊（暴擊）閾值永久降低 1 點；攻擊受控、處於劣勢、被夾擊或本輪尚未行動的目標時閾值再降 2 點；每次觸發幸運一擊立刻回復 1 AP 並施加 2 回合「流血」（每回合限 2 次）。",
+      "hooks": ["onModifyCritThreshold", "onCrit", "onTurnStart"]
+    },
+    "monk": {
+      "id": "passive_monk",
+      "name": "行雲流水",
+      "short": "同回合每次命中疊流勢，滿 3 層免費無視物理 DR 勁氣追擊",
+      "desc": "同回合每次命中疊加 1 層「流勢」（上限 5 層，回合結束清零）；達到 3 層時免費追加 1 次無視物理減傷（DR）的「勁氣追擊」（1d6 + 靈巧／信念較高者修正鈍擊傷害，每回合限 1 次）。",
+      "hooks": ["onHit", "onTurnStart", "onTurnEnd"]
+    },
+    "wizard": {
+      "id": "passive_wizard",
+      "name": "奧術回響",
+      "short": "耗環法術疊充能，3/6 層免費激發同環數奧術飛彈，9 層化為必暴「奧術爆發」",
+      "desc": "施放消耗法術環位的法術時獲得 1 層「奧術充能」（上限 9 層）；累積達 3、6 層時立即免費激發 1 次與本次施放法術相等環數的「奧術飛彈」；達到 9 層時移除全部充能並獲得「奧術爆發」，下次施放消耗環位的法術必定觸發幸運一擊。",
+      "hooks": ["onCastSpell", "onBeforeAttack"]
+    },
+    "cleric": {
+      "id": "passive_cleric",
+      "name": "神恩傳導",
+      "short": "治療或上正面 Buff 時，連鎖回復另一名最低血隊友 30% 或淨化 1 負面",
+      "desc": "為隊友治療或施加正面狀態時，自動為場上另一名血量比例最低的隊友同步恢復 30% 治療量（若非治療動作則隨機淨化其 1 個負面狀態，每回合限 1 次）。",
+      "hooks": ["onHeal", "onApplyStatus", "onTurnStart"]
+    },
+    "druid": {
+      "id": "passive_druid",
+      "name": "自然蔓延",
+      "short": "對已有 ≥2 種負面的敵人再掛負面時，提前引爆全部 DoT 且不扣回合",
+      "desc": "對敵人施加負面狀態時，若目標身上已存在 2 種或以上負面狀態，立刻提前引爆其身上全部持續傷害（中毒、燃燒、流血等）結算 1 次且不消耗持續回合（每目標每回合限 1 次）。",
+      "hooks": ["onApplyStatus", "onTurnStart"]
+    },
+    "bard": {
+      "id": "passive_bard",
+      "name": "命運協奏",
+      "short": "開戰與暴擊/掛控攢音符，隊友低骰 (2–6) 失敗補 +1d6 翻盤回 1 AP",
+      "desc": "開戰及每次觸發幸運一擊、施加控制或心靈減益時積攢 1 枚「命運音符」（上限 3 枚）；隊友主動回合擲出低骰（d20 原始骰 2–6，大失敗 1 無效）導致未命中或豁免失敗時，消耗 1 枚音符追加 +1d6 命運補正，翻盤成功則回復 1 AP（每回合限 1 次）。",
+      "hooks": ["onCombatStart", "onCrit", "onApplyStatus", "onRollFailed", "onTurnStart"]
+    },
+    "wufu": {
+      "id": "passive_wufu",
+      "name": "剛柔破勢",
+      "short": "普攻與戰技交替（或先用非攻擊動作）進入破勢：無視物理 DR 並掛震盪／暴擊倒地",
+      "desc": "普通攻擊與戰技交替出招（或先使用防禦、吐納、位移等非攻擊動作再出招）時進入「破勢」：本次攻擊無視目標 100% 物理減傷（DR），命中附加 1 回合「震盪」（命中 -2），若觸發幸運一擊改為「倒地」1 回合（每回合限 1 次）。",
+      "hooks": ["onBeforeAttack", "onHit", "onActionComplete", "onTurnStart"]
+    },
+    "xianshi": {
+      "id": "passive_xianshi",
+      "name": "五行相生",
+      "short": "切換傷害屬性觸發相生 +20% 傷害並凝「御劍劍意」（上限 3）",
+      "desc": "本次造成傷害的屬性與上一次不同時觸發「五行相生」：本次傷害 +20%，並凝聚 1 道「御劍劍意」（上限 3 道；每道劍意於攻擊命中時額外飛出 1d4 奧術劍氣追傷，每回合限觸發 1 次）。",
+      "hooks": ["onHit", "onTurnStart"]
+    }
+  }
+}

@@ -1,0 +1,1087 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import GameIcon from '@/components/ui/GameIcon.vue'
+import { useGame } from '@/stores/game'
+import { useSettings } from '@/stores/settings'
+import {
+  askLeiaAfterDefeat,
+  evaluateLeiaPersuasion,
+  LEIA_CAPTIVE_CG_URL,
+  LEIA_DEFEAT_OPENING,
+  LEIA_MOOD_LABEL,
+  LEIA_PRESET_OUTCOMES,
+  leiaPortraitUrl,
+  RECRUIT_LEIA_BASE_DC,
+  type LeiaChatTurn,
+  type LeiaDecision,
+  type LeiaMood,
+} from '@/engine/leiaDefeatChat'
+
+const emit = defineEmits<{ done: [] }>()
+
+const game = useGame()
+const settings = useSettings()
+
+const currentMood = ref<LeiaMood>(LEIA_DEFEAT_OPENING.mood)
+const showCg = ref(false)
+const decision = ref<LeiaDecision | null>(null)
+const messages = ref<LeiaChatTurn[]>([
+  { role: 'leia', text: LEIA_DEFEAT_OPENING.text, mood: LEIA_DEFEAT_OPENING.mood, source: 'preset' },
+])
+const inputText = ref('')
+const sending = ref(false)
+const statusNote = ref('')
+
+// 說服加入隊伍（基礎 DC 18，可由主角寫下說服方式交由 AI 調整 DC）
+const recruitOpen = ref(false)
+const recruitApproach = ref('')
+const recruitTried = ref(false)
+const recruiting = ref(false)
+
+const logEl = ref<HTMLDivElement | null>(null)
+const inputEl = ref<HTMLInputElement | null>(null)
+let abortCtrl: AbortController | null = null
+
+const pc = computed(() => game.state?.party.find((m) => m.isPlayer) ?? game.state?.party[0])
+const playerName = computed(() => pc.value?.name || '無名者')
+const aiReady = computed(() => settings.ready('narration'))
+const judgeReady = computed(() => settings.ready('judge') || settings.ready('narration'))
+const portraitSrc = computed(() => leiaPortraitUrl(currentMood.value))
+const busy = computed(() => sending.value || recruiting.value)
+
+const QUICK_QUESTIONS = [
+  '問她灰石堡與黑龍的事',
+  '問她為何死守這扇地牢門',
+] as const
+
+const RECRUIT_HINTS = [
+  '黑龍已毀了灰石堡、霍克隊長也陣亡了，死守空門毫無意義——跟我們一起活下去查明真相！',
+  '我敬重妳的劍術與騎士骨氣，與其替逃跑的領主白白送命，不如並肩殺出這條生路。',
+] as const
+
+function scrollLogToBottom() {
+  void nextTick(() => {
+    const el = logEl.value
+    if (el) el.scrollTop = el.scrollHeight
+  })
+}
+
+function chooseDecision(kind: 'abduct' | 'release') {
+  if (busy.value || decision.value) return
+  statusNote.value = ''
+  recruitOpen.value = false
+  const preset = LEIA_PRESET_OUTCOMES[kind]
+
+  // 實際執行遊戲引擎結算（綁架為隨隊俘虜並附帶 CG 至冒險日誌，或放走提升好感）
+  const isStillCaptive = !!game.state?.captives?.npcs.includes('npc_leia')
+  if (isStillCaptive) {
+    if (kind === 'abduct') {
+      game.resolveCaptive('npc_leia', 'abduct', '在地牢出口擊敗並五花大綁帶走女百夫長蕾婭')
+    } else {
+      game.resolveCaptive('npc_leia', 'release', '在地牢出口饒過戰敗的蕾婭，讓她讓開去路')
+    }
+    if (game.error) {
+      statusNote.value = `無法執行：${game.error}`
+      return
+    }
+  }
+
+  decision.value = kind
+  messages.value.push({ role: 'player', text: preset.playerLine, source: 'preset' })
+  for (const beat of preset.beats) {
+    messages.value.push({
+      role: beat.role,
+      text: beat.text,
+      mood: beat.mood,
+      source: 'preset',
+    })
+    currentMood.value = beat.mood
+  }
+  if (kind === 'abduct') {
+    showCg.value = true
+  }
+  scrollLogToBottom()
+}
+
+async function submitRecruitPersuasion() {
+  if (busy.value || decision.value || recruitTried.value) return
+  statusNote.value = ''
+  const approach = recruitApproach.value.trim()
+  recruiting.value = true
+
+  messages.value.push({
+    role: 'player',
+    text: approach ? `「${approach}」` : '「放下劍，跟我們一起走吧——這座城堡已經完了，我需要妳的劍。」',
+    source: 'preset',
+  })
+  currentMood.value = 'surprised'
+  scrollLogToBottom()
+
+  abortCtrl?.abort()
+  abortCtrl = new AbortController()
+  const useJudge = settings.ready('judge')
+  const src = settings.sourceFor(useJudge ? 'judge' : 'narration')
+
+  try {
+    statusNote.value = approach && judgeReady.value
+      ? 'AI 正在依據你的說服方式調整 DC 難度…'
+      : '正在依規則計算說服難度並擲出魅力檢定…'
+
+    const evalRes = await evaluateLeiaPersuasion({
+      playerName: playerName.value,
+      history: messages.value,
+      approach,
+      language: settings.language,
+      ai: {
+        ready: judgeReady.value,
+        provider: src.provider,
+        config: src.config,
+      },
+      signal: abortCtrl.signal,
+    })
+
+    const res = game.recruitDefeatedCaptive('npc_leia', {
+      text: approach,
+      dcDelta: evalRes.dcDelta,
+      rationale: evalRes.rationale,
+    })
+
+    if (!res || game.error) {
+      statusNote.value = `無法執行說服檢定：${game.error ?? '隊伍空間不足或狀態異常'}`
+      return
+    }
+
+    recruitTried.value = true
+    recruitOpen.value = false
+    statusNote.value = ''
+
+    messages.value.push({
+      role: 'check',
+      text: res.success ? '說服加入隊伍・魅力檢定成功！' : '說服加入隊伍・魅力檢定失敗',
+      source: evalRes.source,
+      checkMeta: {
+        baseDc: res.baseDc,
+        dc: res.dc,
+        dcDelta: res.dcDelta,
+        rationale: evalRes.rationale,
+        natural: res.natural,
+        modifier: res.modifier,
+        total: res.total,
+        success: res.success,
+      },
+    })
+
+    if (res.success) {
+      currentMood.value = evalRes.successMood
+      messages.value.push({
+        role: 'leia',
+        text: evalRes.successReply,
+        mood: evalRes.successMood,
+        source: evalRes.source,
+      })
+      messages.value.push({
+        role: 'narrator',
+        mood: 'smile',
+        text: '女百夫長蕾婭被你的誠意與遠見打動，已以「自願參戰隊友」身分正式加入隊伍！',
+      })
+      decision.value = 'recruit'
+    } else {
+      currentMood.value = evalRes.failMood
+      messages.value.push({
+        role: 'leia',
+        text: evalRes.failReply,
+        mood: evalRes.failMood,
+        source: evalRes.source,
+      })
+      messages.value.push({
+        role: 'narrator',
+        mood: evalRes.failMood,
+        text: '蕾婭拒絕了你的招攬——現在你仍可在下方選擇「綁架她」或「放她走」。',
+      })
+    }
+    scrollLogToBottom()
+  } catch {
+    // 取消時靜默結束
+  } finally {
+    recruiting.value = false
+    abortCtrl = null
+  }
+}
+
+async function sendCustomMessage(overrideText?: string) {
+  const raw = (overrideText ?? inputText.value).trim()
+  if (!raw || busy.value) return
+
+  if (!overrideText) inputText.value = ''
+  statusNote.value = ''
+  const historySnapshot = [...messages.value]
+  messages.value.push({ role: 'player', text: `「${raw}」` })
+  const replyIndex = messages.value.length
+  messages.value.push({
+    role: 'leia',
+    text: '……',
+    mood: currentMood.value,
+    source: aiReady.value ? 'ai' : 'fallback',
+  })
+  sending.value = true
+  // 玩家開口提問時若正在看 CG，切回立繪以便欣賞表情差分（仍可手動切回 CG）
+  if (showCg.value) showCg.value = false
+  scrollLogToBottom()
+
+  abortCtrl?.abort()
+  abortCtrl = new AbortController()
+  const src = settings.sourceFor('narration')
+  try {
+    const res = await askLeiaAfterDefeat({
+      playerName: playerName.value,
+      history: historySnapshot,
+      message: raw,
+      decision: decision.value,
+      language: settings.language,
+      ai: {
+        ready: aiReady.value,
+        provider: src.provider,
+        config: src.config,
+      },
+      signal: abortCtrl.signal,
+      onChunk: (mood, acc) => {
+        currentMood.value = mood
+        const entry = messages.value[replyIndex]
+        if (entry) {
+          entry.text = acc
+          entry.mood = mood
+        }
+        scrollLogToBottom()
+      },
+    })
+    currentMood.value = res.mood
+    const entry = messages.value[replyIndex]
+    if (entry) {
+      entry.text = res.text
+      entry.mood = res.mood
+      entry.source = res.source
+    }
+    if (res.note) statusNote.value = res.note
+    scrollLogToBottom()
+  } catch {
+    // 取消或退出過場時靜默結束
+  } finally {
+    sending.value = false
+    abortCtrl = null
+  }
+}
+
+function exitCutscene() {
+  abortCtrl?.abort()
+  sending.value = false
+  emit('done')
+}
+
+onBeforeUnmount(() => {
+  abortCtrl?.abort()
+})
+</script>
+
+<template>
+  <div class="leia-cutscene" role="dialog" aria-modal="true" aria-label="地牢出口・擊敗女百夫長蕾婭">
+    <!-- 頂部場景標籤與退出按鈕（比照馬車過場風格） -->
+    <div class="cut-topbar">
+      <div class="top-left">
+        <span class="cut-badge">
+          <GameIcon name="sparkles" :size="13" />
+          灰石堡地下地牢出口・女百夫長蕾婭
+        </span>
+        <span class="mood-badge">
+          當前神情：{{ LEIA_MOOD_LABEL[currentMood] }}
+        </span>
+        <button
+          v-if="decision === 'abduct'"
+          type="button"
+          class="cg-toggle-btn"
+          :class="{ active: showCg }"
+          @click="showCg = !showCg"
+        >
+          {{ showCg ? '切回半身立繪' : '查看被俘 CG' }}
+        </button>
+      </div>
+      <button v-if="decision" type="button" class="skip-btn ready" @click="exitCutscene">
+        結束對話・離開過場 →
+      </button>
+      <span v-else class="pending-hint">
+        請在下方完成對蕾婭的處置
+      </span>
+    </div>
+
+    <!-- 上半部：Galgame 視覺舞台（地牢火把與月光背景 + 蕾婭上半身高清立繪差分／被俘 CG） -->
+    <div class="gal-stage">
+      <!-- 地牢出口光影背景 -->
+      <div class="dungeon-bg" aria-hidden="true">
+        <div class="stone-arch" />
+        <div class="torch-glow" />
+        <div class="moon-bars" />
+        <div class="stage-vignette" />
+      </div>
+
+      <!-- 劇情 CG 模式（綁架後自動揭曉，並已同步寫入冒險日誌） -->
+      <Transition name="stage-fade" mode="out-in">
+        <div v-if="showCg" key="cg" class="cg-showcase">
+          <img :src="LEIA_CAPTIVE_CG_URL" alt="女百夫長蕾婭被俘捆綁 CG" class="cg-img" />
+          <div class="cg-caption">✨ 劇情 CG「地牢受縛的百夫長」已收錄至冒險日誌</div>
+        </div>
+
+        <!-- Galgame 上半身立繪舞台（底緣緊貼對話框上緣，隨情緒平滑切換差分） -->
+        <div v-else key="sprite" class="sprite-stage">
+          <Transition name="leia-pose" mode="out-in">
+            <img
+              :key="currentMood"
+              :src="portraitSrc"
+              :alt="`蕾婭（${LEIA_MOOD_LABEL[currentMood]}）`"
+              class="leia-bust"
+              draggable="false"
+            />
+          </Transition>
+        </div>
+      </Transition>
+    </div>
+
+    <!-- 下半部：Galgame 互動對話框（預設「綁架她／放她走」+ 玩家主動提問給 AI + 結束退出） -->
+    <div class="gal-panel">
+      <div ref="logEl" class="chat-log">
+        <div
+          v-for="(m, idx) in messages"
+          :key="idx"
+          class="chat-row"
+          :class="m.role"
+        >
+          <template v-if="m.role === 'check' && m.checkMeta">
+            <div class="check-card" :class="m.checkMeta.success ? 'ok' : 'fail'">
+              <div class="check-head">
+                <span class="check-title">🎲 {{ m.text }}</span>
+                <span class="check-dc">
+                  基礎 DC {{ m.checkMeta.baseDc }}
+                  <template v-if="m.checkMeta.dcDelta !== 0">
+                    → {{ m.source === 'ai' ? 'AI 調整' : '說服調整' }} {{ m.checkMeta.dcDelta > 0 ? `+${m.checkMeta.dcDelta}` : m.checkMeta.dcDelta }} →
+                  </template>
+                  <b>最終 DC {{ m.checkMeta.dc }}</b>
+                </span>
+              </div>
+              <div class="check-roll">
+                魅力檢定：d20(<b>{{ m.checkMeta.natural }}</b>) {{ m.checkMeta.modifier >= 0 ? '+' : '' }}{{ m.checkMeta.modifier }} ＝ <b>{{ m.checkMeta.total }}</b> vs DC {{ m.checkMeta.dc }}
+                <strong class="check-verdict">{{ m.checkMeta.success ? '【成功】' : '【失敗】' }}</strong>
+              </div>
+              <div v-if="m.checkMeta.rationale" class="check-reason">
+                判定理由：{{ m.checkMeta.rationale }}
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <div v-if="m.role !== 'narrator'" class="chat-meta">
+              <span class="chat-speaker">{{ m.role === 'leia' ? '蕾婭' : playerName }}</span>
+              <span v-if="m.role === 'leia' && m.mood" class="mood-tag">{{ LEIA_MOOD_LABEL[m.mood] }}</span>
+              <span v-if="m.role === 'leia' && m.source === 'ai'" class="src-tag ai">AI 回應</span>
+              <span v-else-if="m.role === 'leia' && m.source === 'fallback'" class="src-tag fallback">備援劇本</span>
+            </div>
+            <p class="chat-bubble" :class="{ narrator: m.role === 'narrator' }">
+              {{ m.text }}<span v-if="sending && idx === messages.length - 1" class="caret" />
+            </p>
+          </template>
+        </div>
+      </div>
+
+      <p v-if="statusNote" class="status-note">{{ statusNote }}</p>
+
+      <!-- 主動說服蕾婭加入隊伍的專屬表單（基礎 DC 18，AI 依說服方式動態調整 DC） -->
+      <form v-if="recruitOpen && !decision && !recruitTried" class="recruit-drawer" @submit.prevent="submitRecruitPersuasion">
+        <div class="recruit-head">
+          <span>✨ 說服蕾婭加入隊伍（基礎魅力檢定 <b>DC {{ RECRUIT_LEIA_BASE_DC }}</b>・寫下說服方式，AI 將據此調整 DC 難度 -6 ～ +6）</span>
+          <button type="button" class="recruit-close" :disabled="busy" @click="recruitOpen = false">收起</button>
+        </div>
+        <div class="recruit-hints">
+          <button
+            v-for="h in RECRUIT_HINTS"
+            :key="h"
+            type="button"
+            class="hint-chip"
+            :disabled="busy"
+            @click="recruitApproach = h"
+          >
+            {{ h }}
+          </button>
+        </div>
+        <div class="recruit-input-row">
+          <input
+            v-model="recruitApproach"
+            type="text"
+            class="chat-input"
+            maxlength="240"
+            :disabled="busy"
+            placeholder="寫下你說服蕾婭的方式、承諾或切入點…（留空則按標準 DC 18 直接檢定）"
+          />
+          <button type="submit" class="recruit-go-btn" :disabled="busy">
+            {{ recruiting ? 'AI 評估難度並擲骰中…' : (recruitApproach.trim() ? '提交說服（AI 調 DC 並擲骰）' : '按 DC 18 直接擲骰') }}
+          </button>
+        </div>
+      </form>
+
+      <div class="chat-controls">
+        <!-- 選項列：未決斷時彈「說服加入隊伍 (DC 18)」「綁架她」「放她走」與快捷提問；決斷後顯示退出按鈕 -->
+        <div class="preset-row">
+          <template v-if="!decision">
+            <button
+              type="button"
+              class="preset-btn recruit"
+              :class="{ active: recruitOpen }"
+              :disabled="busy || recruitTried"
+              @click="recruitOpen = !recruitOpen"
+            >
+              {{ recruitTried ? '「說服加入隊伍」（已失敗）' : `「說服她加入隊伍」（DC ${RECRUIT_LEIA_BASE_DC}・可寫方式調難度）` }}
+            </button>
+            <button
+              type="button"
+              class="preset-btn abduct"
+              :disabled="busy"
+              @click="chooseDecision('abduct')"
+            >
+              「綁架她」（五花大綁帶走・收錄 CG）
+            </button>
+            <button
+              type="button"
+              class="preset-btn release"
+              :disabled="busy"
+              @click="chooseDecision('release')"
+            >
+              「放她走」（饒她一命・讓開去路）
+            </button>
+            <button
+              v-for="q in QUICK_QUESTIONS"
+              :key="q"
+              type="button"
+              class="preset-btn ask"
+              :disabled="busy"
+              @click="sendCustomMessage(q)"
+            >
+              {{ q }}
+            </button>
+          </template>
+
+          <template v-else>
+            <span class="decision-done">
+              {{
+                decision === 'recruit'
+                  ? '✓ 蕾婭已被說服並以自願參戰隊友身分加入隊伍！'
+                  : decision === 'abduct'
+                    ? '✓ 已將蕾婭綁走隨行（CG 已存入冒險日誌）'
+                    : '✓ 已放蕾婭離開（地牢出口已暢通）'
+              }}
+            </span>
+            <button
+              type="button"
+              class="proceed-btn"
+              :disabled="busy"
+              @click="exitCutscene"
+            >
+              結束對話・退出過場 →
+            </button>
+          </template>
+        </div>
+
+        <!-- 玩家主動行動／提問輸入列（交給 AI，即時切換立繪表情） -->
+        <form class="input-row" @submit.prevent="sendCustomMessage()">
+          <input
+            ref="inputEl"
+            v-model="inputText"
+            type="text"
+            class="chat-input"
+            maxlength="200"
+            :disabled="busy"
+            :placeholder="aiReady ? '輸入你的主動行動或想問蕾婭的問題…（交給 AI 回應並切換立繪差分）' : '輸入你的主動行動或想問蕾婭的問題…（未配 API Key 時將自動走備援回應）'"
+          />
+          <button type="submit" class="send-btn" :disabled="busy || !inputText.trim()">
+            {{ sending ? '蕾婭回應中…' : '主動行動（發給 AI）' }}
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.leia-cutscene {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  background: #0c0d12;
+  color: #efe6d5;
+  font-family: var(--font-body, "Noto Serif TC", "Microsoft JhengHei", serif);
+  overflow: hidden;
+}
+
+.cut-topbar {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  right: 16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+.cut-topbar > * { pointer-events: auto; }
+.top-left { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+.cut-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(16, 18, 24, 0.82);
+  border: 1px solid rgba(226, 188, 118, 0.5);
+  color: #f3d79e;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(6px);
+}
+.mood-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(34, 24, 22, 0.78);
+  border: 1px solid rgba(214, 152, 118, 0.4);
+  color: #f0ccb2;
+  font-size: 11.5px;
+}
+.cg-toggle-btn {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 198, 114, 0.65);
+  background: rgba(92, 54, 28, 0.82);
+  color: #ffe8ba;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.cg-toggle-btn.active,
+.cg-toggle-btn:hover {
+  background: rgba(146, 86, 36, 0.94);
+  color: #fff8e8;
+}
+
+.skip-btn {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(235, 224, 200, 0.34);
+  background: rgba(18, 18, 22, 0.78);
+  color: #dcd1bc;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.skip-btn:hover {
+  background: rgba(58, 46, 30, 0.9);
+  color: #fff6e2;
+  border-color: rgba(238, 198, 122, 0.72);
+}
+
+/* 上半部 Galgame 舞台 */
+.gal-stage {
+  position: relative;
+  flex: 1 1 58%;
+  min-height: 260px;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.dungeon-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 56% 72% at 50% 42%, rgba(72, 56, 46, 0.52) 0%, rgba(20, 20, 26, 0.92) 72%, #0c0d12 100%),
+    linear-gradient(180deg, #161a24 0%, #1d1917 58%, #13100e 100%);
+}
+.stone-arch {
+  position: absolute;
+  inset: 0;
+  opacity: 0.22;
+  background-image:
+    repeating-linear-gradient(0deg, transparent 0 46px, rgba(0, 0, 0, 0.55) 46px 48px),
+    repeating-linear-gradient(90deg, transparent 0 92px, rgba(0, 0, 0, 0.45) 92px 94px);
+}
+.torch-glow {
+  position: absolute;
+  left: -6%;
+  top: 8%;
+  width: 50%;
+  height: 85%;
+  background: radial-gradient(circle at 26% 38%, rgba(255, 160, 74, 0.24) 0%, rgba(210, 96, 36, 0.1) 36%, transparent 72%);
+  animation: torch-flicker 3.6s ease-in-out infinite;
+}
+.moon-bars {
+  position: absolute;
+  right: 4%;
+  top: -10%;
+  width: 44%;
+  height: 115%;
+  transform: skewX(-18deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(190, 212, 244, 0.085) 0 36px, transparent 36px 56px),
+    radial-gradient(ellipse at 65% 25%, rgba(164, 194, 238, 0.16) 0%, transparent 68%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.1) 92%);
+}
+.stage-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 80% at 50% 48%, transparent 45%, rgba(6, 6, 9, 0.72) 100%),
+    linear-gradient(180deg, rgba(8, 9, 13, 0.45) 0%, transparent 18%, transparent 82%, rgba(14, 11, 9, 0.75) 100%);
+}
+@keyframes torch-flicker {
+  0%, 100% { opacity: 0.86; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+.sprite-stage {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-top: 38px;
+}
+
+.leia-bust {
+  height: min(98%, 590px);
+  max-height: calc(100% - 8px);
+  max-width: 92vw;
+  width: auto;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 18px rgba(255, 190, 120, 0.14));
+  user-select: none;
+  animation: leia-breathe 4.4s ease-in-out infinite;
+}
+@keyframes leia-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.leia-pose-enter-active,
+.leia-pose-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.leia-pose-enter-from {
+  opacity: 0;
+  transform: translateY(6px) scale(0.99);
+}
+.leia-pose-leave-to {
+  opacity: 0;
+}
+
+.cg-showcase {
+  position: relative;
+  z-index: 3;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 52px 24px 16px;
+}
+.cg-img {
+  max-height: 100%;
+  max-width: min(920px, 92vw);
+  border-radius: 12px;
+  border: 2px solid rgba(226, 184, 108, 0.62);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.82);
+  object-fit: contain;
+}
+.cg-caption {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(16, 12, 10, 0.84);
+  border: 1px solid rgba(235, 194, 114, 0.55);
+  color: #f6ddb0;
+  font-size: 12px;
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+}
+
+.stage-fade-enter-active,
+.stage-fade-leave-active { transition: opacity 0.28s ease; }
+.stage-fade-enter-from,
+.stage-fade-leave-to { opacity: 0; }
+
+/* 下半部 Galgame 對話與選項面板（與馬車過場風格完全統一） */
+.gal-panel {
+  flex: 0 0 auto;
+  height: clamp(248px, 41vh, 370px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px max(16px, calc((100vw - 980px) / 2)) 14px;
+  background: linear-gradient(180deg, rgba(22, 18, 14, 0.97) 0%, rgba(13, 11, 9, 0.99) 100%);
+  border-top: 1px solid rgba(218, 178, 104, 0.46);
+  box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.65);
+  position: relative;
+  z-index: 4;
+}
+
+.chat-log {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.chat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 94%;
+}
+.chat-row.player { align-self: flex-end; align-items: flex-end; }
+.chat-row.leia { align-self: flex-start; align-items: flex-start; }
+.chat-row.narrator { align-self: center; max-width: 96%; }
+
+.chat-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #bda988;
+}
+.chat-speaker { font-weight: 700; color: #f2c882; }
+.chat-row.player .chat-speaker { color: #a8d2f4; }
+
+.mood-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(152, 64, 72, 0.28);
+  border: 1px solid rgba(224, 134, 142, 0.45);
+  color: #f4c2c8;
+}
+.src-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.src-tag.ai {
+  background: rgba(48, 128, 92, 0.26);
+  border-color: rgba(102, 214, 162, 0.45);
+  color: #9ce8c2;
+}
+.src-tag.fallback {
+  background: rgba(146, 106, 46, 0.24);
+  border-color: rgba(228, 186, 108, 0.4);
+  color: #e4c488;
+}
+
+.chat-bubble {
+  margin: 0;
+  padding: 8px 13px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.62;
+  background: rgba(42, 33, 25, 0.88);
+  border: 1px solid rgba(214, 178, 114, 0.28);
+  color: #f4ebd8;
+  white-space: pre-wrap;
+}
+.chat-row.player .chat-bubble {
+  background: rgba(30, 48, 66, 0.8);
+  border-color: rgba(128, 178, 224, 0.36);
+  color: #e2f0fc;
+}
+.chat-bubble.narrator {
+  background: rgba(88, 66, 36, 0.26);
+  border-color: rgba(226, 186, 106, 0.42);
+  color: #f3dba4;
+  font-size: 12.5px;
+  padding: 6px 12px;
+}
+
+.caret {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: #f0cc82;
+  animation: blink 0.8s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.status-note {
+  margin: 0;
+  font-size: 11px;
+  color: #e2be82;
+}
+
+.chat-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.preset-btn {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(224, 188, 118, 0.5);
+  background: rgba(54, 41, 26, 0.9);
+  color: #f6e4bc;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.preset-btn.abduct {
+  border-color: rgba(224, 118, 118, 0.65);
+  background: linear-gradient(135deg, rgba(114, 34, 42, 0.92), rgba(76, 22, 30, 0.94));
+  color: #ffe2e2;
+  font-weight: 700;
+}
+.preset-btn.release {
+  border-color: rgba(232, 194, 112, 0.68);
+  background: linear-gradient(135deg, rgba(84, 62, 28, 0.92), rgba(58, 42, 18, 0.94));
+  color: #fff0cb;
+  font-weight: 700;
+}
+.preset-btn.ask {
+  font-size: 12px;
+  padding: 5px 11px;
+  background: rgba(34, 32, 28, 0.86);
+  border-color: rgba(194, 168, 122, 0.38);
+  color: #ddd0b6;
+}
+.preset-btn:hover:not(:disabled) {
+  filter: brightness(1.14);
+  transform: translateY(-1px);
+}
+.preset-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.decision-done {
+  font-size: 12.5px;
+  color: #f2d494;
+  font-weight: 600;
+}
+
+.proceed-btn {
+  margin-left: auto;
+  padding: 7px 18px;
+  border-radius: 8px;
+  border: 1px solid #f0c975;
+  background: linear-gradient(135deg, #b87e2d, #8d581a);
+  color: #fff7e6;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(184, 126, 45, 0.35);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.proceed-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+.proceed-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.input-row { display: flex; gap: 8px; }
+.chat-input {
+  flex: 1 1 auto;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(208, 180, 130, 0.38);
+  background: rgba(24, 21, 18, 0.95);
+  color: #f5ebd8;
+  font-size: 13.5px;
+  outline: none;
+}
+.chat-input:focus {
+  border-color: #eab968;
+  box-shadow: 0 0 0 2px rgba(234, 185, 104, 0.2);
+}
+.send-btn {
+  flex: 0 0 auto;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(114, 198, 162, 0.55);
+  background: rgba(30, 74, 58, 0.9);
+  color: #d6f7e7;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.send-btn:hover:not(:disabled) { background: rgba(42, 102, 80, 0.96); }
+.send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.pending-hint {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 194, 114, 0.35);
+  background: rgba(18, 16, 14, 0.78);
+  color: #e6cfa0;
+  font-size: 11.5px;
+}
+.skip-btn.ready {
+  border-color: rgba(242, 204, 122, 0.75);
+  background: linear-gradient(135deg, rgba(164, 108, 36, 0.92), rgba(118, 72, 22, 0.95));
+  color: #fff8e6;
+  font-weight: 700;
+}
+
+.preset-btn.recruit {
+  border-color: rgba(114, 214, 162, 0.72);
+  background: linear-gradient(135deg, rgba(28, 92, 68, 0.94), rgba(18, 62, 46, 0.96));
+  color: #dcffec;
+  font-weight: 700;
+}
+.preset-btn.recruit.active {
+  box-shadow: 0 0 0 2px rgba(114, 214, 162, 0.35);
+}
+
+.check-card {
+  padding: 9px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(224, 188, 116, 0.45);
+  background: rgba(26, 22, 18, 0.92);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.check-card.ok {
+  border-color: rgba(102, 218, 156, 0.65);
+  background: rgba(20, 44, 34, 0.88);
+}
+.check-card.fail {
+  border-color: rgba(226, 118, 112, 0.62);
+  background: rgba(52, 22, 24, 0.88);
+}
+.check-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.check-title {
+  font-weight: 700;
+  color: #f6e4bc;
+}
+.check-dc {
+  font-size: 12px;
+  color: #e6cfa0;
+}
+.check-roll {
+  color: #f4ebd8;
+  font-size: 13px;
+}
+.check-card.ok .check-verdict { color: #7ef2b4; margin-left: 6px; }
+.check-card.fail .check-verdict { color: #ff9a92; margin-left: 6px; }
+.check-reason {
+  font-size: 11.5px;
+  color: #d6c8ae;
+}
+
+.recruit-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(114, 214, 162, 0.48);
+  background: rgba(16, 30, 26, 0.92);
+}
+.recruit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #c9f2dc;
+}
+.recruit-close {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: #c7d9ce;
+  font-size: 11px;
+  cursor: pointer;
+}
+.recruit-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hint-chip {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(124, 206, 166, 0.34);
+  background: rgba(28, 52, 44, 0.8);
+  color: #d6f0e3;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.hint-chip:hover:not(:disabled) {
+  background: rgba(38, 72, 60, 0.92);
+}
+.recruit-input-row {
+  display: flex;
+  gap: 8px;
+}
+.recruit-go-btn {
+  flex: 0 0 auto;
+  padding: 8px 15px;
+  border-radius: 8px;
+  border: 1px solid rgba(122, 230, 174, 0.72);
+  background: linear-gradient(135deg, #27885e, #1b6043);
+  color: #ecfff5;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.recruit-go-btn:hover:not(:disabled) { filter: brightness(1.1); }
+.recruit-go-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .cut-topbar {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    gap: 6px;
+  }
+  .cut-badge, .mood-badge, .cg-toggle-btn, .skip-btn { font-size: 11px; padding: 4px 9px; }
+  .gal-stage { flex: 1 1 44%; min-height: 150px; }
+  .recruit-drawer { max-height: 40dvh; overflow-y: auto; }
+  .recruit-input-row { flex-wrap: wrap; }
+  .recruit-go-btn { min-height: 40px; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .gal-stage { flex: 1 1 38%; min-height: 110px; }
+}
+</style>

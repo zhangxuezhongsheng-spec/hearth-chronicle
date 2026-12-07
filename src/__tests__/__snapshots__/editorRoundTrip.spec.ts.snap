@@ -1,0 +1,367 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`world editor round trip > abilities: opening and saving without changes keeps the data 1`] = `
+{
+  "aid": "d81ebcc5112d",
+  "ancestral_protectors": "8a7eb31beda3",
+  "arcane_recovery": "2cdaf458464d",
+  "assassinate": "03613bda5a45",
+  "bone_chill": "9e5797e31481",
+  "burst_flame": "35003c00494b",
+  "champion_challenge": "9b8beb0f4e2c",
+  "disarming_attack": "7b864eb22c7e",
+  "fire_talisman": "f9cdbd82bd92",
+  "flurry_of_mercy": "1b2b9e65c312",
+  "heal": "03c8c435c541",
+  "heavens_wrath": "dcac2fb91002",
+  "ice_storm": "7c5cecc0afa5",
+  "lp_slime_engulf": "1630d3c1c29a",
+  "lust_aura": "2a2819a036c6",
+  "lust_back_scrub": "ad18ae84d931",
+  "lust_dragon_seed": "7f069212c4d0",
+  "magic_missile": "5507aa41395c",
+  "panache": "bf0d02c4edc0",
+  "para_lingerie_bind": "fd6424abe97a",
+  "planar_warrior": "7bfaf709933c",
+  "poison_gas": "a9201bb0d882",
+  "power_strike": "090ba7278284",
+  "power_word_kill": "5b561bc8956b",
+  "purify_talisman": "e966efd09757",
+  "quivering_palm": "adf29c4f0373",
+  "redirect_force": "11f8c293c137",
+  "regenerate": "c4178567d51a",
+  "shield_of_faith": "3c2ad1024a64",
+  "war_cry": "ae5e3d65e9f3",
+}
+`;
+
+exports[`world editor round trip > bases: opening and saving without changes keeps the data 1`] = `
+{
+  "amulet_iron": "bb63af1cde96",
+  "bell_bra": "2ee1400be798",
+  "cat_ears": "7a22d13f45e0",
+  "cocoon_gloves": "4196cec00626",
+  "cow_horse_cloth": "d0a069f4be9a",
+  "crossbow": "03cb030effc9",
+  "crotchless": "9b4662673536",
+  "crotchless_bodysuit": "94789431f6fb",
+  "garter_briefs": "356304231f1a",
+  "horse_barding": "9e681003bf36",
+  "labia_clamps": "86b28268c7b5",
+  "magnet_anklets": "cd70f40b96b0",
+  "quarterstaff": "c5766272e2a9",
+  "rope_harness": "7707648f56c7",
+  "slave_collar": "1d0f832fb8d4",
+  "slit_skirt": "2581688ea73a",
+  "spider_gag": "6b0938ea8845",
+  "stockings": "0c344bd81adf",
+  "trousers": "8d6065ba782c",
+  "waist_chain": "9004a3f1b825",
+}
+`;
+
+exports[`world editor round trip > bindRules: opening and saving without changes keeps the data 1`] = `
+{
+  "bindRules": "615ebd973fa1",
+}
+`;
+
+exports[`world editor round trip > classes: opening and saving without changes keeps the data 1`] = `
+{
+  "barbarian": "41cad463a0a1",
+  "bard": "41cad463a0a1",
+  "cleric": "41cad463a0a1",
+  "druid": "41cad463a0a1",
+  "fighter": "41cad463a0a1",
+  "monk": "41cad463a0a1",
+  "paladin": "41cad463a0a1",
+  "ranger": "41cad463a0a1",
+  "rogue": "41cad463a0a1",
+  "wizard": "41cad463a0a1",
+  "wufu": "41cad463a0a1",
+  "xianshi": "41cad463a0a1",
+}
+`;
+
+exports[`world editor round trip > conditions: opening and saving without changes keeps the data 1`] = `
+{
+  "afterglow": "06c801a1bd82",
+  "aroused": "06c801a1bd82",
+  "backache": "06c801a1bd82",
+  "contraceptive": "06c801a1bd82",
+  "drained": "06c801a1bd82",
+  "fed_legend": "06c801a1bd82",
+  "fed_well": "06c801a1bd82",
+  "home_warmth": "06c801a1bd82",
+  "punished": "06c801a1bd82",
+  "set_east": "06c801a1bd82",
+  "set_scholar": "06c801a1bd82",
+  "shaken": "06c801a1bd82",
+  "slave_mark": "06c801a1bd82",
+  "tipsy": "06c801a1bd82",
+  "well_rested": "06c801a1bd82",
+}
+`;
+
+exports[`world editor round trip > enemies: opening and saving without changes keeps the data 1`] = `
+{
+  "blackmail_thug": "7393d39e8ef5",
+  "bloodsworn_guard": "a0d171ade312",
+  "canal_ghost": "4b843660b144",
+  "centurion_ghost_rider": "7b3b46928fb7",
+  "crossbow_trap": "415df51b39ba",
+  "cursed_seal": "0fc9496c17de",
+  "dock_enforcer": "47c902a1ca2c",
+  "dwarf_seal_keeper": "3baabd4e1752",
+  "ember_titan": "94413620d5ad",
+  "fallen_demon_lord": "392c428073b4",
+  "fg_fruit_eater": "37972db5987e",
+  "first_star_heir": "3b354fe13bd6",
+  "giant_rat": "0efb0c04971a",
+  "iron_cross_fanatic": "09d107b622fb",
+  "kraken_of_skull_isle": "38faebfc4c15",
+  "lp_boss_tank_octopus": "e23a1ad1e1e8",
+  "lp_lewd_cat": "b1736eda41be",
+  "lp_mimic_d": "8e29bd5e97f5",
+  "musk_stag": "606daca82f5b",
+  "oathbreaker_guard": "d6a716aa7286",
+  "reef_serpent": "62919426f293",
+  "ruin_scavenger": "e73ba88c149a",
+  "sand_scorpion": "55bf873b10d5",
+  "spring_sprite": "edb888038e83",
+  "thornguard_ranger": "e7f83a285d91",
+  "thunder_rhino": "7a48a05490d4",
+  "tide_siren": "2c3563e9808f",
+  "tomb_warden": "9884ed17c512",
+  "totem_beast": "da1b29544b68",
+  "yh_palace_guard": "53a73c5f1fc5",
+}
+`;
+
+exports[`world editor round trip > family: opening and saving without changes keeps the data 1`] = `
+{
+  "family": "d99b275b3b55",
+}
+`;
+
+exports[`world editor round trip > homes: opening and saving without changes keeps the data 1`] = `
+{
+  "homes": "b26e5b738a04",
+}
+`;
+
+exports[`world editor round trip > items: opening and saving without changes keeps the data 1`] = `
+{
+  "《斟酒的媚態》": "c3c6efd2a435",
+  "乾糧": "772954edce24",
+  "亞麻吊襪腰帶": "55aa031b0c9b",
+  "亞麻裸體圍裙": "6425e2d6ad86",
+  "亞麻逆兔女郎裝": "ffe6c3915218",
+  "亞麻魔法少女服": "242aceb45ebc",
+  "古王的血誓王冠": "56cb197243f8",
+  "史詩最後一句": "2cad30feafbb",
+  "合成獸的縫合核": "d3134693d3d9",
+  "回響獸皮蹄靴": "e7e0d24114be",
+  "女王的黃金背殼": "3bb11944a252",
+  "星位紙條": "54db10616aad",
+  "星輝織長褲": "dc66469c482f",
+  "時晶幸運之戒": "c989c9062599",
+  "時隙鋼朴刀": "6f680ad5dbe3",
+  "月影絲短裙": "ed828933a4a1",
+  "歡愉的鱗光": "bb59442dd736",
+  "殘影織布鞋": "1a4d7b2bfeb1",
+  "沙丘豺皮": "b3b1a88b611f",
+  "活力藥劑": "e83e7776c103",
+  "潮汐祭的貝殼腰鍊": "b688cd41fa28",
+  "火鼠毛": "1e6740ac0bd6",
+  "登頂者": "1d3a01b18e39",
+  "白鹿角": "f181d9465b52",
+  "神木弩": "5f1f2a70254d",
+  "禁果紗汗衫": "17dffd130afe",
+  "秘銀匕首": "be04847237a0",
+  "秘銀戰鎚": "4a4c9817a3e8",
+  "精金鍊甲": "4a2111070245",
+  "絲綢觸角髮箍": "7e7bbc804ed9",
+  "薄翼紗褻褲": "e4db05c87de4",
+  "金製牛鈴項圈": "2e738fffb7fe",
+  "金錠": "5088ad22a7d5",
+  "鐵皮櫃": "1f0277fca1ec",
+  "霧銀耳墜": "31216f083b36",
+  "魔導震動假陽具": "338ad41be32e",
+  "魔獸皮魅魔胸衣": "151f58f6e5ff",
+  "龍皮小圓盾": "9d1533ea99ec",
+  "龍瞳石抗雷項鍊": "fa1888660a6b",
+  "龍瞳石炎紋臍環": "186b5c1154dd",
+}
+`;
+
+exports[`world editor round trip > markRules: opening and saving without changes keeps the data 1`] = `
+{
+  "markRules": "a5b8a4070403",
+}
+`;
+
+exports[`world editor round trip > marks: opening and saving without changes keeps the data 1`] = `
+{
+  "arcane": "253601e80196",
+  "brothel": "e6e5dc789ec1",
+  "combat": "e4021181a963",
+  "labor": "8b4f30f9f7ae",
+}
+`;
+
+exports[`world editor round trip > materials: opening and saving without changes keeps the data 1`] = `
+{
+  "adamantine": "c75363ff5466",
+  "afterglow_weave": "0d99e61957fb",
+  "chronicle_hide": "c3ca85d81712",
+  "chronicle_steel": "6ceda2753a09",
+  "copper": "86d686bf1ea8",
+  "dragon_eye": "a9e34b882ec0",
+  "dragonhide": "c2d37695b308",
+  "iron": "c8bdff485cff",
+  "leather": "2c45ca83bba5",
+  "linen": "76362a9f922f",
+  "mithril_jewel": "2f6d8141032d",
+  "oak": "93a81c7ea1d6",
+  "spellweave": "6d114c3a8eb7",
+  "stilltime_wood": "3aa880071ae2",
+  "worldtree": "bdeb145b5d7b",
+}
+`;
+
+exports[`world editor round trip > npcTags: opening and saving without changes keeps the data 1`] = `
+{
+  "alchemist": "57d2d9197655",
+  "bishop": "57d2d9197655",
+  "blacksmith": "57d2d9197655",
+  "carpenter": "57d2d9197655",
+  "commoner": "57d2d9197655",
+  "cook": "57d2d9197655",
+  "farmer": "57d2d9197655",
+  "fisher": "57d2d9197655",
+  "good": "57d2d9197655",
+  "hunter": "57d2d9197655",
+  "jeweler": "57d2d9197655",
+  "leatherworker": "57d2d9197655",
+  "mercenary": "57d2d9197655",
+  "merchant": "57d2d9197655",
+  "noble": "57d2d9197655",
+  "performer": "57d2d9197655",
+  "priest": "57d2d9197655",
+  "prostitute": "57d2d9197655",
+  "royal": "57d2d9197655",
+  "sailor": "57d2d9197655",
+  "scholar": "57d2d9197655",
+  "slave": "57d2d9197655",
+  "smuggler": "57d2d9197655",
+  "thief": "57d2d9197655",
+  "traveler": "57d2d9197655",
+  "villain": "57d2d9197655",
+}
+`;
+
+exports[`world editor round trip > parasites: opening and saving without changes keeps the data 1`] = `
+{
+  "brood_beast": "06c801a1bd82",
+  "brood_goblin": "06c801a1bd82",
+  "brood_leech": "06c801a1bd82",
+  "brood_slime": "06c801a1bd82",
+  "brood_slug": "06c801a1bd82",
+  "brood_snake_egg": "06c801a1bd82",
+  "brood_spider_egg": "06c801a1bd82",
+  "brood_spore": "06c801a1bd82",
+  "brood_tentacle": "06c801a1bd82",
+  "brood_wasp_egg": "06c801a1bd82",
+  "brood_worm": "06c801a1bd82",
+  "hungry_lingerie": "06c801a1bd82",
+  "parasite_seed": "06c801a1bd82",
+  "succubus_mark": "06c801a1bd82",
+}
+`;
+
+exports[`world editor round trip > perks: opening and saving without changes keeps the data 1`] = `
+{
+  "born_leader": "5baa175d52da",
+  "brawler": "b5f6313cbb56",
+  "diplomat": "7b94a315de6b",
+  "escape_artist": "c5991fbc1584",
+  "flaw_acrophobia": "e0f81a648d2c",
+  "flaw_coward": "5b20cb47f1f0",
+  "flaw_hydrophobic": "c189d78caca4",
+  "flaw_old_wound": "cce5a95debf7",
+  "flaw_shy": "b3dc5bc88ffb",
+  "hive_bond": "b6a416ed1d5b",
+  "iron_will": "c07ca68319f7",
+  "keen_eye": "aaff186c9573",
+  "lucky": "b85758e2f509",
+  "menacing": "974005ee2d07",
+  "poison_tolerance": "206416438846",
+  "race_demon": "5a0da77c10c3",
+  "race_hualong": "40d556c74563",
+  "race_human": "c8184c5c2255",
+  "race_linghu": "01f7195a5464",
+  "rope_strength": "518bc282bd01",
+  "scholar": "9e471103c5d1",
+  "school_beast": "bcb8f178b683",
+  "school_bondage": "b93853eb27a0",
+  "school_exhibition": "ef0e94c3a016",
+  "shadow": "e9022ba2de82",
+  "silver_tongue": "848047262980",
+  "streetwise": "b5eb2b1bd8b0",
+  "survivor": "84983a108a03",
+  "symbiote_slug": "415702980a17",
+  "symbiote_worm": "a6364c43f25b",
+}
+`;
+
+exports[`world editor round trip > rules: opening and saving without changes keeps the data 1`] = `
+{
+  "eventRules": "9945a5dfa6e8",
+}
+`;
+
+exports[`world editor round trip > statuses: opening and saving without changes keeps the data 1`] = `
+{
+  "aphrodisiac": "b964dba03985",
+  "astral_self": "a73f2cf8e24a",
+  "battle_trance": "c291195a0694",
+  "bind_stance": "55422e092f2b",
+  "bleeding": "c7243a27626b",
+  "charm_veil": "789b89930d38",
+  "confused": "89d96bf67c71",
+  "defending": "bdded0e4c620",
+  "deflecting": "4f361228e7ca",
+  "diamond": "4033eb873af4",
+  "enduring": "a0ba3971b4a0",
+  "giant_might": "8ab18b1121a4",
+  "glued": "962de1cf8ca2",
+  "insect_plague": "f699e477692f",
+  "inspired_greater": "282bed0bb3aa",
+  "invisible": "234d4c11ff25",
+  "mind_sliver": "e90f65576731",
+  "outlined": "2220a1de7034",
+  "potion_ironskin": "68987ed436d3",
+  "sacrifice_sigil": "15941b2ef987",
+  "shocked": "fff505ace373",
+  "spiritual_weapon": "f8dba505a05f",
+  "steadfast": "6230da9ad868",
+  "stoneskin": "8294035ae42c",
+  "sword_array": "661d2da54afb",
+}
+`;
+
+exports[`world editor round trip > tattoos: opening and saving without changes keeps the data 1`] = `
+{
+  "anchor_wave": "4b592179fbeb",
+  "heart_name": "d56d604a0776",
+  "lewd_womb": "6285073f4eff",
+  "lotus": "68c139205877",
+  "moon_phases": "12ee4aa5bdff",
+  "oath_ascetic": "fbfdce6cf716",
+  "oath_charm": "3ea0b960f37c",
+  "oath_shadow": "c5083a3547a3",
+  "thorn_vine": "4fb94692fd7c",
+  "twin_fish": "e42b22cb0fd7",
+}
+`;

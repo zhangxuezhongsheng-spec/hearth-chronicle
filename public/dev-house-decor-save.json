@@ -1,0 +1,1538 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 20261205,
+    "rngState": -107621189,
+    "time": {
+      "day": 1,
+      "hour": 9,
+      "minute": 0
+    },
+    "location": "dawnlight",
+    "money_cc": 50000,
+    "party": [
+      {
+        "id": "pc",
+        "name": "艾琳",
+        "race": "human",
+        "class": "fighter",
+        "level": 1,
+        "xp": 0,
+        "attrs": {
+          "str": 12,
+          "dex": 10,
+          "int": 8,
+          "fai": 10,
+          "cha": 10
+        },
+        "attrPoints": 0,
+        "hp": 18,
+        "maxHp": 18,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm"
+        ],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "鐵長劍",
+            "spec": {
+              "base": "longsword",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻裹胸",
+            "spec": {
+              "base": "breast_band",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻綁帶內褲",
+            "spec": {
+              "base": "panties",
+              "material": "linen"
+            }
+          }
+        },
+        "birthplace": "dawnlight",
+        "faction": "dawn_kingdom",
+        "gender": "女",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        }
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 15
+      },
+      {
+        "name": "治療藥水",
+        "qty": 4
+      },
+      {
+        "name": "四柱大床",
+        "qty": 1
+      },
+      {
+        "name": "羽毛床",
+        "qty": 1
+      },
+      {
+        "name": "木板床",
+        "qty": 1
+      },
+      {
+        "name": "壁爐",
+        "qty": 1
+      },
+      {
+        "name": "書架",
+        "qty": 1
+      },
+      {
+        "name": "書桌",
+        "qty": 1
+      },
+      {
+        "name": "羊毛地毯",
+        "qty": 1
+      },
+      {
+        "name": "織錦掛毯",
+        "qty": 1
+      },
+      {
+        "name": "盆栽",
+        "qty": 1
+      },
+      {
+        "name": "屏風",
+        "qty": 1
+      },
+      {
+        "name": "茶几",
+        "qty": 1
+      },
+      {
+        "name": "石燈籠",
+        "qty": 1
+      },
+      {
+        "name": "噴水池",
+        "qty": 1
+      },
+      {
+        "name": "煉金實驗室",
+        "qty": 1
+      },
+      {
+        "name": "珠寶工作台",
+        "qty": 1
+      },
+      {
+        "name": "橡木桶",
+        "qty": 1
+      },
+      {
+        "name": "保險箱",
+        "qty": 1
+      },
+      {
+        "name": "傳送陣",
+        "qty": 1
+      },
+      {
+        "name": "傳送石",
+        "qty": 10
+      }
+    ],
+    "quests": [],
+    "recruited": [],
+    "reputation": {},
+    "flags": {},
+    "reports": [
+      {
+        "schema_version": "0.1",
+        "report_id": "r-000001",
+        "kind": "trade",
+        "time": {
+          "start": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          },
+          "end": {
+            "day": 1,
+            "hour": 9,
+            "minute": 0
+          }
+        },
+        "location": {
+          "at": "dawnlight",
+          "region": "central",
+          "scene": "晨光城"
+        },
+        "party": [
+          {
+            "id": "pc",
+            "name": "艾琳",
+            "race": "human",
+            "class": "fighter",
+            "level": 1,
+            "rank": "F",
+            "hp": [
+              18,
+              18,
+              18
+            ],
+            "stamina": [
+              101,
+              101,
+              101
+            ],
+            "status": [],
+            "equipment": [
+              "鐵長劍",
+              "鐵盾",
+              "鐵鍊甲",
+              "亞麻裹胸",
+              "亞麻綁帶內褲"
+            ],
+            "gender": "女性"
+          }
+        ],
+        "outcome": {
+          "result": "success",
+          "summary": "買下晨光城的宅邸「晨光星輝莊園」（地上 2 層、地下室、院子（深 2 格）），付了 17,250 白鸛。",
+          "tags": [
+            "買房"
+          ]
+        },
+        "changes": {
+          "money_cc": -17250
+        },
+        "narration": {
+          "pov": "second_person",
+          "length": "short"
+        },
+        "lore_keys": [
+          "晨光城"
+        ]
+      }
+    ],
+    "nextReportNo": 2,
+    "relationships": {},
+    "memories": [],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": {
+      "rank": "F",
+      "merit": 0
+    },
+    "homes": {
+      "h1-dawnlight": {
+        "id": "h1-dawnlight",
+        "name": "晨光星輝莊園",
+        "location": "dawnlight",
+        "district": "house",
+        "lot": {
+          "area": "dawnlight/gate",
+          "x": 18,
+          "y": 5,
+          "street": {
+            "x": 18,
+            "y": 6
+          }
+        },
+        "bought": {
+          "day": 1,
+          "hour": 8,
+          "minute": 0
+        },
+        "price_cc": 17250,
+        "floors": [
+          "home/h1-dawnlight/B1",
+          "home/h1-dawnlight/F1",
+          "home/h1-dawnlight/F2"
+        ],
+        "areas": {
+          "home/h1-dawnlight/B1": {
+            "key": "home/h1-dawnlight/B1",
+            "location": "dawnlight",
+            "name": "晨光星輝莊園・地下室",
+            "kind": "home",
+            "homeFloor": "basement",
+            "width": 11,
+            "height": 8,
+            "cells": [
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "菇床",
+                "crop": {
+                  "seed": "菇菌孢子",
+                  "planted": {
+                    "day": 1,
+                    "hour": 9,
+                    "minute": 0
+                  }
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "地窖貨架"
+              },
+              {
+                "kind": "floor",
+                "furniture": "橡木桶",
+                "aging": {
+                  "item": "陳年果酒",
+                  "started": {
+                    "day": -30,
+                    "hour": 8,
+                    "minute": 0
+                  },
+                  "hours": 126
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "燻製架",
+                "aging": {
+                  "item": "燻肉",
+                  "started": {
+                    "day": 1,
+                    "hour": 9,
+                    "minute": 0
+                  },
+                  "hours": 54
+                }
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 6,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "菇床",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "醃缸"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "橡木桶",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "地窖貨架",
+                "furnitureDir": "left"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "木箱",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "link",
+                "dir": "up",
+                "link": {
+                  "area": "home/h1-dawnlight/F1",
+                  "x": 9,
+                  "y": 6
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              }
+            ],
+            "lighting": "lit"
+          },
+          "home/h1-dawnlight/F1": {
+            "key": "home/h1-dawnlight/F1",
+            "location": "dawnlight",
+            "name": "晨光星輝莊園・一樓",
+            "kind": "home",
+            "homeFloor": "ground",
+            "width": 11,
+            "height": 11,
+            "cells": [
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "織錦掛毯"
+              },
+              {
+                "kind": "floor",
+                "furniture": "壁爐"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "四柱大床"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 5,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "floor",
+                "furniture": "書架"
+              },
+              {
+                "kind": "floor",
+                "furniture": "竹簾"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 5,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 5,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "floor",
+                "furniture": "羊毛地毯"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 7,
+                  "y": 2
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "link",
+                "dir": "up",
+                "link": {
+                  "area": "home/h1-dawnlight/F2",
+                  "x": 1,
+                  "y": 3
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "保險箱",
+                "furnitureDir": "left",
+                "storage": {
+                  "items": [],
+                  "money_cc": 12000
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "羽毛床",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 5,
+                  "y": 3
+                }
+              },
+              {
+                "kind": "floor",
+                "furniture": "傳送陣"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "屏風",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 3,
+                  "y": 4
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "石砌大灶"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 5,
+                  "y": 5
+                }
+              },
+              {
+                "kind": "floor",
+                "furniture": "書桌"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 7,
+                  "y": 5
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "盆栽"
+              },
+              {
+                "kind": "floor",
+                "furniture": "木箱",
+                "furnitureDir": "left"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "衣櫃",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor",
+                "furniture": "茶几"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 6,
+                  "y": 6
+                }
+              },
+              {
+                "kind": "floor",
+                "furniture": "地球儀"
+              },
+              {
+                "kind": "link",
+                "dir": "down",
+                "link": {
+                  "area": "home/h1-dawnlight/B1",
+                  "x": 9,
+                  "y": 6
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "yard",
+                "furniture": "噴水池"
+              },
+              {
+                "kind": "yard",
+                "furnitureAnchor": {
+                  "x": 1,
+                  "y": 8
+                }
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard",
+                "furniture": "菜圃",
+                "crop": {
+                  "seed": "變異種子",
+                  "planted": {
+                    "day": -10,
+                    "hour": 8,
+                    "minute": 0
+                  }
+                }
+              },
+              {
+                "kind": "yard",
+                "furniture": "石燈籠"
+              },
+              {
+                "kind": "yard",
+                "furniture": "菜圃",
+                "furnitureDir": "right",
+                "crop": {
+                  "seed": "藥草種子",
+                  "planted": {
+                    "day": 1,
+                    "hour": 9,
+                    "minute": 0
+                  }
+                }
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard",
+                "furniture": "石雕像",
+                "furnitureDir": "left"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "yard",
+                "furnitureAnchor": {
+                  "x": 1,
+                  "y": 8
+                }
+              },
+              {
+                "kind": "yard",
+                "furnitureAnchor": {
+                  "x": 1,
+                  "y": 8
+                }
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard"
+              },
+              {
+                "kind": "yard",
+                "furniture": "鍛造爐"
+              },
+              {
+                "kind": "yard",
+                "furnitureAnchor": {
+                  "x": 8,
+                  "y": 9
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "link",
+                "dir": "out",
+                "link": {
+                  "area": "dawnlight/gate",
+                  "x": 18,
+                  "y": 6
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              }
+            ],
+            "lighting": "lit"
+          },
+          "home/h1-dawnlight/F2": {
+            "key": "home/h1-dawnlight/F2",
+            "location": "dawnlight",
+            "name": "晨光星輝莊園・二樓",
+            "kind": "home",
+            "homeFloor": "upper",
+            "width": 11,
+            "height": 8,
+            "cells": [
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "盆栽"
+              },
+              {
+                "kind": "floor",
+                "furniture": "衣櫃"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "四柱大床"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 4,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "floor",
+                "furniture": "搖籃"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "織錦掛毯"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 4,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 4,
+                  "y": 1
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "鐵皮櫃",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "link",
+                "dir": "down",
+                "link": {
+                  "area": "home/h1-dawnlight/F1",
+                  "x": 1,
+                  "y": 3
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor",
+                "furniture": "羊毛地毯",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor",
+                "furniture": "大型織布機",
+                "furnitureDir": "left"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "煉金實驗室"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 8,
+                  "y": 3
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "書架",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 5,
+                  "y": 3
+                }
+              },
+              {
+                "kind": "floor",
+                "furniture": "木工坊",
+                "furnitureDir": "left"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furniture": "珠寶工作台",
+                "furnitureDir": "right"
+              },
+              {
+                "kind": "floor",
+                "furniture": "羽毛床",
+                "furnitureDir": "up"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 6,
+                  "y": 4
+                }
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 4,
+                  "y": 5
+                }
+              },
+              {
+                "kind": "floor",
+                "furnitureAnchor": {
+                  "x": 5,
+                  "y": 5
+                }
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "floor"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              },
+              {
+                "kind": "wall"
+              }
+            ],
+            "lighting": "lit"
+          }
+        }
+      }
+    },
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "position": {
+      "area": "home/h1-dawnlight/F1",
+      "x": 7,
+      "y": 4
+    },
+    "trail": [
+      {
+        "time": {
+          "day": 1,
+          "hour": 8,
+          "minute": 0
+        },
+        "location": "dawnlight",
+        "spot": "晨光城・待售的房子"
+      },
+      {
+        "time": {
+          "day": 1,
+          "hour": 9,
+          "minute": 0
+        },
+        "location": "dawnlight",
+        "spot": "晨光星輝莊園・一樓"
+      },
+      {
+        "time": {
+          "day": 1,
+          "hour": 9,
+          "minute": 0
+        },
+        "location": "dawnlight",
+        "spot": "晨光星輝莊園・二樓"
+      },
+      {
+        "time": {
+          "day": 1,
+          "hour": 9,
+          "minute": 0
+        },
+        "location": "dawnlight",
+        "spot": "晨光星輝莊園・地下室"
+      },
+      {
+        "time": {
+          "day": 1,
+          "hour": 9,
+          "minute": 0
+        },
+        "location": "dawnlight",
+        "spot": "晨光星輝莊園・一樓"
+      }
+    ]
+  },
+  "narrations": {},
+  "usage": {}
+}

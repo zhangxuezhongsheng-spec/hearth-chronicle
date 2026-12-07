@@ -1,0 +1,182 @@
+{
+  "bldg_windoath_tower": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.96,
+    "width": 240,
+    "height": 505
+  },
+  "bldg_golden_dice": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.95,
+    "width": 279,
+    "height": 480
+  },
+  "bldg_atelier": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.93,
+    "width": 380,
+    "height": 414
+  },
+  "bldg_winery_exchange": {
+    "doorAnchorX": 0.49,
+    "doorAnchorY": 0.95,
+    "width": 380,
+    "height": 400
+  },
+  "bldg_al_guild": {
+    "doorAnchorX": 0.5154,
+    "doorAnchorY": 0.9356,
+    "width": 357,
+    "height": 233
+  },
+  "bldg_al_inn": {
+    "doorAnchorX": 0.5081,
+    "doorAnchorY": 0.9356,
+    "width": 309,
+    "height": 233
+  },
+  "bldg_al_tavern": {
+    "doorAnchorX": 0.5148,
+    "doorAnchorY": 0.9074,
+    "width": 305,
+    "height": 162
+  },
+  "bldg_al_smithy": {
+    "doorAnchorX": 0.4898,
+    "doorAnchorY": 0.9074,
+    "width": 245,
+    "height": 162
+  },
+  "bldg_al_tailor": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9074,
+    "width": 217,
+    "height": 162
+  },
+  "bldg_al_carver": {
+    "doorAnchorX": 0.524,
+    "doorAnchorY": 0.9074,
+    "width": 229,
+    "height": 162
+  },
+  "bldg_al_shop": {
+    "doorAnchorX": 0.4919,
+    "doorAnchorY": 0.9356,
+    "width": 309,
+    "height": 233
+  },
+  "bldg_al_brothel": {
+    "doorAnchorX": 0.4982,
+    "doorAnchorY": 0.9356,
+    "width": 281,
+    "height": 233
+  },
+  "bldg_al_magic": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9356,
+    "width": 217,
+    "height": 233
+  },
+  "bldg_al_jeweler": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9356,
+    "width": 217,
+    "height": 233
+  },
+  "bldg_al_tattoo": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9074,
+    "width": 217,
+    "height": 162
+  },
+  "bldg_al_informant": {
+    "doorAnchorX": 0.5342,
+    "doorAnchorY": 0.9074,
+    "width": 234,
+    "height": 162
+  },
+  "bldg_al_temple": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9356,
+    "width": 380,
+    "height": 233
+  },
+  "bldg_al_row_patina_1": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9074,
+    "width": 153,
+    "height": 162
+  },
+  "bldg_al_row_terra_1": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9074,
+    "width": 153,
+    "height": 162
+  },
+  "bldg_al_row_cobalt_1": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9074,
+    "width": 153,
+    "height": 162
+  },
+  "bldg_al_row_amber_1": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9074,
+    "width": 153,
+    "height": 162
+  },
+  "bldg_al_row_patina_2": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9356,
+    "width": 153,
+    "height": 233
+  },
+  "bldg_al_row_terra_2": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9356,
+    "width": 153,
+    "height": 233
+  },
+  "bldg_al_house_patina": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9074,
+    "width": 217,
+    "height": 162
+  },
+  "bldg_al_house_terra": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9074,
+    "width": 217,
+    "height": 162
+  },
+  "bldg_al_house_winery": {
+    "doorAnchorX": 0.5187,
+    "doorAnchorY": 0.9356,
+    "width": 241,
+    "height": 233
+  },
+  "bldg_al_house_cobalt": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9356,
+    "width": 217,
+    "height": 233
+  },
+  "bldg_al_villa_patina": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9356,
+    "width": 316,
+    "height": 233
+  },
+  "bldg_al_villa_terra": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9356,
+    "width": 316,
+    "height": 233
+  },
+  "bldg_al_lot_house": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9356,
+    "width": 217,
+    "height": 233
+  }
+}

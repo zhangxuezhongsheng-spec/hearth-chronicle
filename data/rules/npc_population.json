@@ -1,0 +1,70 @@
+{
+  "$comment": "各地點的 NPC 名單：第一次進入地點時建立，之後相對固定（變動規則在第二階段加入）。roster = 名單人數（冒險者與普通人約 1:1，不含店主、公會職員等職員）；roster_by_location = 個別地點的名單人數（取代地點類型的人數）；local_occupations = 個別地點的普通人職業（chance 的機率取代標籤的職業描述）。具名 NPC 佔他所屬地點的名額，不受雇用的不佔。adventurer_level = 冒險者的等級範圍（抽兩次取較低者，低等級比較常見）。說明見 docs/NPC_SYSTEM.md 第 6 節。",
+  "version": 1,
+  "roster": {
+    "capital": { "adventurer": 40, "commoner": 45 },
+    "city": { "adventurer": 32, "commoner": 38 },
+    "town": { "adventurer": 22, "commoner": 28 },
+    "port": { "adventurer": 24, "commoner": 28 },
+    "village": { "adventurer": 10, "commoner": 14 },
+    "outpost": { "adventurer": 12, "commoner": 8 },
+    "fortress": { "adventurer": 26, "commoner": 18 }
+  },
+  "roster_by_location": {
+    "longan": { "adventurer": 55, "commoner": 65 },
+    "soriel": { "adventurer": 80, "commoner": 110 },
+    "silvermoon": { "adventurer": 70, "commoner": 90 },
+    "albena": { "adventurer": 65, "commoner": 85 },
+    "tidehaven": { "adventurer": 75, "commoner": 95 },
+    "dawnlight": { "adventurer": 52, "commoner": 58 },
+    "pingjiang": { "adventurer": 35, "commoner": 40 },
+    "quanzhou": { "adventurer": 28, "commoner": 32 },
+    "rivervale": { "adventurer": 30, "commoner": 36 },
+    "coast_ferry": { "adventurer": 36, "commoner": 48 },
+    "coral_bay": { "adventurer": 38, "commoner": 50 }
+  },
+  "local_occupations": {
+    "soriel": { "chance": 0.5, "list": ["朝聖者", "聖殿衛兵", "白石工匠", "修院抄經生", "聖歌樂師", "商隊行商", "聖河船夫", "花販", "馬車夫", "吟遊詩人", "藥草商", "麵包師"] },
+    "silvermoon": { "chance": 0.55, "list": ["精靈詠唱者", "林地巡林客", "月露採藥師", "星術學徒", "秘銀弓箭匠", "花藤織工", "古樹守衛", "月泉祭司", "豎琴樂師", "林冠園丁", "靈草商販"] },
+    "albena": { "chance": 0.55, "list": ["白鸛幣行商", "葡萄釀酒師", "自由集市掮客", "七議席抄書吏", "荷官學徒", "河畔畫師", "契約公證人", "石階搬運工", "絲錦商賈", "魔導估價師", "聯邦衛兵"] },
+    "dawnlight": { "chance": 0.5, "list": ["城門衛兵", "草藥學徒", "麵包師", "花販", "吟遊樂手", "河岸漁夫", "馬車夫", "抄書匠", "鐘錶匠", "酒商夥計", "街頭巡邏兵"] },
+    "coast_ferry": { "chance": 0.6, "list": ["水手", "船工", "漁夫", "碼頭工人", "補網婦", "領航員", "船上的廚子", "鹹魚攤販", "曬網漁民", "燈塔雜役"] },
+    "coral_bay": { "chance": 0.6, "list": ["採珠女", "珊瑚雕匠", "漁網織工", "海靈祠香客", "白沙果販", "淺灣船伕", "貝殼商販", "遠海補給員", "補船木匠", "趕海少年"] },
+    "rivervale": { "chance": 0.4, "list": ["渡口船夫", "傭兵仲介", "旅店夥計", "商隊車夫", "跑腿的信差"] },
+    "tidehaven": { "chance": 0.55, "list": ["遠洋水手", "船塢木匠", "珍珠潛夫", "碼頭裝卸工", "七潮稅吏", "航海測繪師", "香料海商", "燈塔看守", "走私線人", "補網漁娘", "大副"] },
+    "longan": { "chance": 0.35, "list": ["說書人", "轎夫", "太學生", "茶博士", "更夫", "賣花的"] },
+    "pingjiang": { "chance": 0.4, "list": ["織工", "船娘", "窯工", "畫師", "繡娘", "撐船的"] },
+    "quanzhou": { "chance": 0.4, "list": ["水手", "蕃商", "船匠", "火藥工", "牙人", "碼頭工人"] },
+    "qingqiu": { "chance": 0.5, "list": ["獵戶", "採參人", "跳大神的", "趕大車的", "木把"] },
+    "jinzhang": { "chance": 0.5, "list": ["牧民", "馬倌", "摔跤手", "馬頭琴手", "驛卒", "通譯"] },
+    "yinghe": { "chance": 0.5, "list": ["牧民", "馬倌", "鷹奴", "皮匠", "通譯", "茶商"] }
+  },
+  "adventurer_level": {
+    "capital": [1, 8],
+    "city": [1, 7],
+    "town": [1, 5],
+    "port": [1, 6],
+    "village": [1, 4],
+    "outpost": [1, 5],
+    "fortress": [1, 6]
+  },
+  "brothel_workers": 3,
+  "turnover": {
+    "$comment": "名單變動：每 period_days 天，每份名單有 chance 的機率發生一件事（未滿額時有人搬來；否則冒險者搬到他的另一個活躍地點，或旅人離開這一帶）。",
+    "period_days": 3,
+    "chance": 0.25
+  },
+  "visitors": {
+    "$comment": "野外與地下城遇到的人：進入近郊（每天一次）或地下城的一層時擲 chance。reunion_chance = 改成遇到認識的人（活躍地點包含這裡）的機率；party_chance = 地下城遇到的是一支隊伍（party_size 人）；villain_chance = 帶有「惡人」標籤；adventurer = 近郊遇到的是冒險者的機率（其餘是普通人）。",
+    "outskirts": { "chance": 0.5, "adventurer": 0.5, "reunion_chance": 0.3 },
+    "dungeon": { "chance": 0.45, "party_chance": 0.5, "party_size": [2, 3], "villain_chance": 0.3, "reunion_chance": 0.25 }
+  },
+  "hostility": {
+    "$comment": "在野外與地下城，帶「惡人」標籤、已經敵對、或對主角的親密度 ≤ affinity 的冒險者視為敵對；距離 sight 格以內（1 = 相鄰，和主動行動的對象距離一樣）就會發生對峙（主角先擲潛行，見 docs/NPC_SYSTEM.md 第 8.1 節）。toll_per_level = 對方開價（每個等級，白鸛）；xp_per_level、money_per_level = 擊敗冒險者的經驗與戰利品。",
+    "affinity": -20,
+    "sight": 1,
+    "toll_per_level": 30,
+    "xp_per_level": 25,
+    "money_per_level": [5, 20]
+  }
+}

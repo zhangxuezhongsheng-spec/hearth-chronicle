@@ -1,0 +1,797 @@
+<script setup lang="ts">
+import FoldMenu from './ui/FoldMenu.vue'
+import { deadlineText, questDeadlineDays } from '@/engine/deadlines'
+import HomePanel from './HomePanel.vue'
+import { computed, ref, watch } from 'vue'
+import { attrOf, mod } from '@/engine/character'
+import { COSTUME_SHOPS, attrName, attributeRules, isCustomShopId, landmarkDef, locationById, parkPlaza, shopRules, specialMapOfKey, specialMaps, type ShopType } from '@/engine/data'
+import { canTravelHere, CELL_ICON, CELL_NAME, cellName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, nearbyInteractables, position, linkEntryBlock, linkTargetName, LOCK_METHODS, lockPicker, questRunnableHere, type CellKind, type LockMethod } from '@/engine/grid'
+import { isWorldBossQuest } from '@/engine/worldBoss'
+import { formatMoney } from '@/engine/money'
+import { marketsHere } from '@/engine/companions'
+import { canNegotiate } from '@/engine/negotiation'
+import { canAcceptRank, guildQuests, questSpot, questTemplate, templeCost } from '@/engine/town'
+import { examOffer, examQuest, examsFirst, isExam, promotionStatus } from '@/engine/guild'
+import { canTurnIn, deliverable, isCollectQuest, isMaterialQuest, layerName, questProgressText, rewardFor } from '@/engine/materialQuests'
+import { arrangeBoard, BOARD_SORT_NAME, parseBoardView, QUEST_GROUP_NAME, rankTooLow, type BoardSort, type BoardView, type QuestGroup } from '@/engine/questBoard'
+import { bestTool } from '@/engine/tools'
+import type { Quest } from '@/engine/types'
+import { reachable } from '@/engine/world'
+import { openFor } from '@/engine/storyFlags'
+import { useGame } from '@/stores/game'
+import { sideNodesOpen, storyDef } from '@/engine/story'
+import { useContent } from '@/stores/content'
+import BrothelPanel from './BrothelPanel.vue'
+import UncursePanel from './UncursePanel.vue'
+import PurifyPanel from './PurifyPanel.vue'
+import { respecMembers } from '@/engine/respec'
+import RespecPanel from './RespecPanel.vue'
+import SubClassPanel from './SubClassPanel.vue'
+import MentorSkillPanel from './MentorSkillPanel.vue'
+import { cursedGearOf } from '@/engine/restraints'
+import AdultShopMenu from './adult/AdultShopMenu.vue'
+import GuardStatus from './GuardStatus.vue'
+import { isWanted, palacePersuadeDc } from '@/engine/security'
+import MarketPanel from './MarketPanel.vue'
+import NegotiationPanel from './NegotiationPanel.vue'
+import StoryPanel from './StoryPanel.vue'
+import ShopPanel from './ShopPanel.vue'
+import LandmarkPanel from './LandmarkPanel.vue'
+import { closedHere, sceneSpots } from '@/engine/landmarks'
+import TattooPanel from './TattooPanel.vue'
+import TattooShop from './place/TattooShop.vue'
+import NurseryPanel from './NurseryPanel.vue'
+import WeddingPanel from './WeddingPanel.vue'
+import { carriedChildren, childrenAtTemple, templeDebt } from '@/engine/children'
+import { marriageCandidates, spousesOf, TEMPLE_WEDDING_FEE_CC } from '@/engine/marriage'
+import { tagsAllowed } from '@/engine/content'
+import { CHECKUP_CC } from '@/engine/pregnancy'
+import { extractOffers } from '@/engine/brood'
+import TavernPanel from './TavernPanel.vue'
+import WorkPanel from './WorkPanel.vue'
+import TrainPanel from './TrainPanel.vue'
+import { checkBonus } from '@/engine/perks'
+import { isDungeonCampfire } from '@/engine/rest'
+import CraftPanel from './CraftPanel.vue'
+import GameIcon from './ui/GameIcon.vue'
+import Hint from './ui/Hint.vue'
+import type { IconName } from './ui/iconPaths'
+import AppDialog from './AppDialog.vue'
+import TravelDialog from './TravelDialog.vue'
+import SceneBanner from './place/SceneBanner.vue'
+import BuildingMenu, { type MenuItem } from './place/BuildingMenu.vue'
+import { shopKindName, shopTitle, type NamedShop } from '@/engine/shopNames'
+import { shopPlace, shopTypeForCell } from '@/engine/trade'
+import { CELL_GAME_ICON } from './ui/cellIcons'
+import { isMobile } from './mobile/mobile'
+
+const game = useGame()
+
+/** 離開臨時地圖：特殊任務帶進來、任務點還沒完成時，離開等於放棄 */
+function leaveSide() {
+  const id = s.value.side?.story
+  if (id && sideNodesOpen(s.value, id) && !confirm(`離開這裡就是放棄特殊任務「${storyDef(id)?.title ?? id}」（放棄後不能再接）。確定離開？`)) return
+  game.leaveSide()
+}
+const content = useContent()
+// 手機版把面板拆成兩半：設施面板只畫這一格（place），「這裡」面板畫進行中的事（ongoing）；電腦版整個畫（all）
+const props = withDefaults(defineProps<{ part?: 'all' | 'place' | 'ongoing' }>(), { part: 'all' })
+const showPlace = computed(() => props.part !== 'ongoing')
+const showOngoing = computed(() => props.part !== 'place')
+const s = computed(() => game.state!)
+const here = computed(() => locationById(s.value.location))
+const area = computed(() => game.area)
+const cell = computed(() => game.cell)
+// 安全的室內（地標的內部）：空地叫「室內」，不叫道路
+const insideRoom = computed(() => !!area.value.indoor || (area.value.kind === 'special' && !!specialMaps[area.value.special ?? '']?.peaceful))
+// 地標內部有場景的格子（例如咖啡廳的小房間）
+const sceneSpot = computed(() => {
+  const p = position(s.value)
+  return sceneSpots(s.value).get(`${p.x},${p.y}`)
+})
+// 特殊地圖：地圖的描述、通道通往哪裡
+const specialDef = computed(() => (area.value.kind === 'special' ? specialMapOfKey(area.value.key) : undefined))
+const linkName = computed(() => linkTargetName(s.value) ?? '別處')
+const linkBlock = computed(() => (cell.value.kind === 'link' ? linkEntryBlock(s.value) : null))
+// 王城的衛兵：聲望不夠、今天還沒被拒絕時可以說服
+const canPersuade = computed(() => linkBlock.value?.zone === 'palace' && !isWanted(s.value, here.value.faction) && s.value.palaceBlock?.[s.value.location] !== s.value.time.day)
+// 說服衛兵的說詞（選填；設定了 AI 判定時依說詞調整 DC）
+const persuadeText = ref('')
+function persuade() {
+  void game.perform({ kind: 'palace_gate', text: persuadeText.value })
+  persuadeText.value = ''
+}
+const lockTool = computed(() => bestTool(s.value, 'lockpick'))
+const LOCK_ICON: Record<LockMethod, IconName> = { dex: 'unlock', str: 'hand', int: 'lightbulb' }
+function lockBonus(k: LockMethod): number {
+  const picker = lockPicker(s.value, k)
+  return mod(attrOf(picker, k)) + (k === 'dex' ? lockTool.value?.bonus ?? 0 : 0) + checkBonus(picker, { context: 'lock', attr: k })
+}
+const signed = (n: number) => (n >= 0 ? `+${n}` : String(n))
+const intent = computed({ get: () => game.intent, set: (v: string) => (game.intent = v) })
+
+const AREA_NAME: Record<Quest['area'], string> = { town: '城內', outskirts: '近郊', dungeon: '冒險區域' }
+
+// 該格代表的實質設施種類（站在建築正門上時，同步解鎖該建築的快捷辦事面板，同時保留一鍵推門進入室內探索）
+const activeKind = computed<CellKind>(() => effectiveKind(cell.value))
+const isBuildingDoor = computed(() => cell.value.kind === 'link' && !!cell.value.doorKind)
+
+// ---- 公會委託（走進公會或站在公會正門時產生） ----
+const quests = ref<Quest[]>([])
+// 比較字串（值），不是每次都是新的陣列：動作失敗時 state 會還原成新的物件，
+// 用陣列的話 watch 會重新觸發、再跑一次 visitGuild，把剛顯示的錯誤訊息清掉
+watch(
+  () => `${activeKind.value}|${area.value.key}`,
+  (now, before) => {
+    if (activeKind.value !== 'guild') return
+    // 走進公會：產生委託板（一個動作）；同一格只是 state 換了（回退、讀檔、動作失敗）：只重新讀清單
+    if (now !== before) quests.value = examsFirst(game.visitGuild())
+    else refreshQuests()
+  },
+  { immediate: true },
+)
+// 同一格、state 換成新的物件（回退、動作失敗還原）：清單重新讀，不清掉錯誤訊息
+watch(s, () => {
+  if (activeKind.value === 'guild') refreshQuests()
+})
+function refreshQuests() {
+  quests.value = examsFirst(guildQuests(s.value))
+}
+
+const promo = computed(() => promotionStatus(s.value))
+const exam = computed(() => examQuest(s.value))
+/** 已經接了別的晉升考核：這個考核不能接（同時只能接一個） */
+const examTaken = (q: Quest) => isExam(q) && !!exam.value && exam.value.id !== q.id
+// 這座城的公會發的、還沒接的晉升考核（各城鎮的公會各有一個）
+const offer = computed(() => {
+  void quests.value
+  return examOffer(s.value)
+})
+const activeQuests = computed(() => examsFirst(s.value.quests.filter((q) => q.status === 'accepted' || q.status === 'ready')))
+// 材料委託可以過量交付：選要交幾份（預設全部）
+const turnInQty = ref<Record<string, number>>({})
+function turnIn(q: Quest) {
+  game.turnInQuest(q.id, isMaterialQuest(q) ? turnInQty.value[q.id] ?? deliverable(s.value, q) : undefined)
+  refreshQuests()
+}
+const runnableHere = computed(() =>
+  activeQuests.value.filter((q) => q.status === 'accepted' && q.area !== 'dungeon' && questRunnableHere(s.value, { ...q, spot: questSpot(q) })),
+)
+
+function questWhere(q: Quest): string {
+  if (canTurnIn(s.value, q)) return `可以交付了！${isExam(q) ? '到任何一座城鎮的冒險者公會' : `回到${locationById(q.giver).name}的冒險者公會`}${isMaterialQuest(q) ? '（可以多交，報酬依數量增加）' : ''}`
+  if (q.area === 'dungeon') return `目標：${locationById(q.target).name}${q.layer ? `・${layerName(q.layer)}` : ''}`
+  if (isMaterialQuest(q)) return `地點：${locationById(q.target).name}近郊（${isCollectQuest(q) && q.monster ? '打倒牠們' : '採集點'}）`
+  if (q.area === 'outskirts') return `地點：${locationById(q.target).name}近郊（地圖上的 ❗）`
+  return `地點：${locationById(q.target).name}的${cellName(questSpot(q) as CellKind) || questSpot(q)}`
+}
+
+/** 按鈕上的耗時：驅除、討伐直接開打，時間照戰鬥回合算，不是範本上的小時數 */
+function questTime(q: Quest): string {
+  const tpl = questTemplate(q)
+  if (tpl?.kind === 'pest' || tpl?.kind === 'hunt') return '直接進入戰鬥'
+  return `約 ${tpl?.hours ?? 1} 小時`
+}
+
+function runQuest(id: string) {
+  game.doTownQuest(id, intent.value || undefined)
+  intent.value = ''
+}
+
+// ---- 市場 ----
+const publicMarket = computed(() => marketsHere(s.value).some((m) => m.kind === 'public'))
+const rations = computed(() => s.value.inventory.find((i) => i.name === '乾糧')?.qty ?? 0)
+
+// ---- 旅行：目的地在對話框裡（TravelDialog） ----
+const showTravel = ref(false)
+const travelMenu = computed<MenuItem[]>(() => {
+  const list = reachable(s.value.location, openFor(s.value))
+  const near = list.filter((d) => locationById(d.id).region === here.value.region).length
+  return [{ id: 'travel', icon: 'compass', label: '啟程旅行', detail: `這個地區 ${near} 個・其他地區 ${list.length - near} 個`, badge: list.length }]
+})
+
+const ICON = computed<Partial<Record<string, string>>>(() => {
+  void content.version
+  return { ...CELL_ICON, floor: '🧭' }
+})
+
+// 魔法物品店：取出卵生、寄生的苗床（brood.ts）
+const broodExtracts = computed(() => extractOffers(s.value))
+// 魔法物品店選單的其他項目：取出苗床（身上有卵生、寄生的苗床時）
+const shopMenu = computed<MenuItem[]>(() => (broodExtracts.value.length
+  ? [{ id: 'brood', icon: 'potion', label: '取出苗床', detail: '請鍊金師取出卵生、寄生的苗床', badge: broodExtracts.value.length, tone: 'bad' }]
+  : []))
+// 鐵匠鋪、裁縫店、珠寶店、魔法物品店、情報商、拘束具店（地下街）：各自的交易清單
+const SHOPS = ['smithy', 'tailor', 'jeweler', 'magic', 'informant', 'adult_shop', ...COSTUME_SHOPS] as const
+// 自建的商店（內容編輯器擺的）：格子的種類就是商店的 id
+const shopHere = computed<ShopType | null>(() => {
+  void content.version
+  const k = activeKind.value
+  if ((SHOPS as readonly string[]).includes(k)) return k as (typeof SHOPS)[number]
+  return isCustomShopId(k) && shopRules.types[k] ? k : null
+})
+// 店名、描述與招呼語（旅店也有）：見 engine/shopNames.ts
+const named = computed<NamedShop | null>(() => {
+  void content.version
+  return activeKind.value === 'inn' ? 'inn' : shopTypeForCell(activeKind.value)
+})
+const title = computed(() => {
+  return named.value ? shopTitle(shopPlace(s.value).id, named.value) : null
+})
+// 有場景橫幅的建築：有店名的店、旅店、公會
+const banner = computed(() => {
+  if (title.value && named.value) return { kind: named.value, name: title.value.name, tag: title.value.name !== shopKindName(named.value) ? shopKindName(named.value) : '' }
+  if (activeKind.value === 'guild') return { kind: 'guild', name: cellName('guild'), tag: '' }
+  return null
+})
+// 周邊可翻找小物件與可開啟寶箱（距離 ≤ 1）
+const nearbyProps = computed(() => (s.value.combat ? [] : nearbyInteractables(s.value)))
+// 神殿、雜貨店選單的其他項目（交易與折扣以外）
+const extraOpen = ref<'respec' | 'wash' | 'market' | 'nursery' | 'wedding' | 'brood' | 'uncurse' | 'purify' | null>(null)
+// 換區／出城／進城／啟程旅行時，把場所內二級彈窗一併收起，避免殘留
+watch(() => (game.state ? `${area.value.key}|${game.state.location}|${game.state.road ? 'road' : ''}` : ''), () => {
+  showTravel.value = false
+  extraOpen.value = null
+  if (game.guildDialog) game.guildDialog = null
+})
+const templeMenu = computed<MenuItem[]>(() => [
+  {
+    id: 'heal', icon: 'heart', label: '神殿治療', detail: '受傷的隊員 HP 回滿（不回復法術環）',
+    badge: templeCost(s.value) ? formatMoney(templeCost(s.value)) : '不需要', disabled: templeCost(s.value) === 0 || s.value.money_cc < templeCost(s.value),
+  },
+  { id: 'wash', icon: 'feather', label: '洗刺青', detail: '要有聲望；奴隸印記要解除契約才能去掉' },
+  // 淨身（docs/LEWD_STATS.md 第 4.1 節）：降一項慾望指標
+  { id: 'purify', icon: 'sparkles', label: '淨身', detail: '付錢靜坐、聽神官誦經，把淫亂、敏感、順從、曝露名聲這類慾望指標降幾點' },
+  // 洗點（respec.ts）：主角與夥伴的屬性退回基本值，點數重新分配
+  {
+    id: 'respec', icon: 'refresh', label: '重新分配屬性點',
+    detail: `主角${respecMembers(s.value).length > 1 ? '或夥伴' : ''}的屬性退回職業與種族的基本值，點數變回未分配的屬性點，再自己重新分配（每級 ${attributeRules.respec.cost_per_level} 白鸛）`,
+  },
+  // 詛咒具（docs/LEWD_STATS.md 第 7.2 節）：隊上有人戴著時才顯示
+  ...(cursedGearOf(s.value).length ? [{
+    id: 'uncurse', icon: 'unlock', label: '解開詛咒具', detail: '請神官解開隊上的詛咒具（解開後詛咒具會碎掉）',
+    badge: `${cursedGearOf(s.value).length} 件`, tone: 'bad',
+  } as MenuItem] : []),
+  // 神殿婚禮（marriage.ts）：與戀人結為配偶
+  {
+    id: 'wedding', icon: 'heart', label: '神殿婚禮',
+    detail: `在神官見證下與戀人（親密度 ≥ 85）結為配偶（${formatMoney(TEMPLE_WEDDING_FEE_CC)}），雙方獲得新婚祝福`,
+    badge: marriageCandidates(s.value).length
+      ? `${marriageCandidates(s.value).length} 位可完婚`
+      : spousesOf(s.value).length
+        ? `配偶 ${spousesOf(s.value).length}`
+        : undefined,
+    tone: marriageCandidates(s.value).length ? 'gold' : undefined,
+  },
+  // 懷孕與嬰兒（docs/FAMILY.md）：內容篩選打開「懷孕」、有孩子寄在這裡、或隊伍正懷抱寶寶隨行時顯示
+  ...(tagsAllowed(['pregnancy']) || Object.keys(s.value.pregnancies ?? {}).length ? [{
+    id: 'checkup', icon: 'search', label: '診察', detail: '請修女看看隊伍裡有沒有人懷孕（包括還沒察覺的）',
+    badge: formatMoney(CHECKUP_CC), disabled: s.value.money_cc < CHECKUP_CC,
+  } as MenuItem] : []),
+  ...(tagsAllowed(['pregnancy']) || childrenAtTemple(s.value, s.value.location).length || carriedChildren(s.value).length ? [{
+    id: 'nursery', icon: 'heart', label: '育幼院', detail: '寄養的孩子、寄養費、探望、帶在身邊或安置隨行寶寶',
+    badge: templeDebt(s.value) ? `欠 ${formatMoney(templeDebt(s.value))}` : (childrenAtTemple(s.value, s.value.location).length + carriedChildren(s.value).length) || undefined, tone: templeDebt(s.value) ? 'gold' : undefined,
+  } as MenuItem] : []),
+])
+const marketName = computed(() => marketsHere(s.value).find((m) => m.kind === 'public')?.def.name ?? '市場')
+const generalMenu = computed<MenuItem[]>(() => (publicMarket.value ? [{ id: 'market', icon: 'users', label: marketName.value, detail: '公開的奴隸買賣' }] : []))
+function onExtra(id: string) {
+  if (id === 'heal') game.templeHeal()
+  else if (id === 'checkup') game.templeCheckup()
+  else if (id === 'wash' || id === 'respec' || id === 'market' || id === 'nursery' || id === 'wedding' || id === 'brood' || id === 'uncurse' || id === 'purify') extraOpen.value = id
+}
+// 公會的選單：委託板與公會櫃檯統一走 game.guildDialog，支援點公告欄、點接待員或站在公會格上隨時打開
+const showBoard = computed({
+  get: () => game.guildDialog === 'board',
+  set: (v: boolean) => { game.guildDialog = v ? 'board' : null },
+})
+const showGuildDesk = computed({
+  get: () => game.guildDialog === 'desk',
+  set: (v: boolean) => { game.guildDialog = v ? 'desk' : null },
+})
+// 委託板的篩選與排序（questBoard.ts）：上次選的記在瀏覽器裡
+const BOARD_VIEW_KEY = 'elondia.questBoard'
+function recallBoardView(): BoardView {
+  try {
+    return parseBoardView(JSON.parse(localStorage.getItem(BOARD_VIEW_KEY) ?? '{}'))
+  } catch {
+    return parseBoardView({})
+  }
+}
+const boardView = ref<BoardView>(recallBoardView())
+watch(boardView, (v) => {
+  try {
+    localStorage.setItem(BOARD_VIEW_KEY, JSON.stringify(v))
+  } catch {
+    // 瀏覽器不給存：只是下次不記得
+  }
+}, { deep: true })
+const BOARD_AREAS = Object.entries(AREA_NAME) as [Quest['area'], string][]
+const BOARD_GROUPS = Object.entries(QUEST_GROUP_NAME) as [QuestGroup, string][]
+const BOARD_SORTS = Object.entries(BOARD_SORT_NAME) as [BoardSort, string][]
+const board = computed(() => arrangeBoard(s.value, quests.value, boardView.value))
+// 收起來的階級不足委託：點了才展開（每次打開委託板都先收起）
+const showLowRank = ref(false)
+watch(showBoard, (open) => { if (open) { showLowRank.value = false; refreshQuests() } })
+watch(showGuildDesk, (open) => { if (open) refreshQuests() })
+type BoardRow = { q: Quest; low?: boolean } | { toggle: number }
+const boardRows = computed<BoardRow[]>(() => [
+  ...board.value.shown.map((q) => ({ q })),
+  ...(board.value.hidden.length ? [{ toggle: board.value.hidden.length }] : []),
+  ...(showLowRank.value ? board.value.hidden.map((q) => ({ q, low: true })) : []),
+])
+const filtered = computed(() => !!boardView.value.area || !!boardView.value.group)
+const showSubClass = ref(false)
+const showMentor = ref(false)
+const guildMenu = computed<MenuItem[]>(() => [
+  {
+    id: 'board', icon: 'scroll', label: '委託板',
+    detail: `${quests.value.filter((q) => q.status === 'available' && !rankTooLow(s.value, q)).length} 件可以接取${activeQuests.value.length ? `・進行中 ${activeQuests.value.length} 件` : ''}`,
+    badge: quests.value.filter((q) => canTurnIn(s.value, q)).length ? `${quests.value.filter((q) => canTurnIn(s.value, q)).length} 件可交付` : quests.value.length,
+    tone: quests.value.some((q) => canTurnIn(s.value, q)) ? 'gold' : undefined,
+  },
+  {
+    id: 'mentor', icon: 'sparkles', label: '導師高階傳授',
+    detail: '向戰技教頭、奧術導師與聖殿導師求學中高階技能與高環法術（副職最高限史詩）',
+  },
+  {
+    id: 'subclass', icon: 'book', label: '副職業導師拜師',
+    detail: '解鎖副職業、習得基礎技能並啟用第二核心機制被動（非戰鬥可隨時切換）',
+    badge: s.value.party[0]?.unlockedSubClasses?.length ? `已解鎖 ${s.value.party[0].unlockedSubClasses.length}` : undefined,
+  },
+])
+function pickGuildMenu(id: string) {
+  if (id === 'subclass') {
+    showGuildDesk.value = false
+    showSubClass.value = true
+  } else if (id === 'mentor') {
+    showGuildDesk.value = false
+    showMentor.value = true
+  } else {
+    refreshQuests()
+    showBoard.value = true
+  }
+}
+// 商店的說明（shops.json 的 desc，內容頁籤可以改）：店名有自己的描述時收進「?」
+const shopDesc = computed(() => {
+  void content.version
+  return Object.values(shopRules.types).find((t) => t.cell === activeKind.value)?.desc ?? landmarkDef(activeKind.value)?.desc ?? ''
+})
+</script>
+
+<template>
+    <div class="place">
+      <!-- 房子裡站在大門或樓梯上：前往的按鈕（房子裡不顯示下面的格子區塊，以前只能按 E，手機出不去） -->
+      <section v-if="showPlace && area.kind === 'home' && cell.kind === 'link'" class="panel">
+        <p class="muted small">通往{{ linkName }}的{{ cell.dir === 'out' ? '大門' : cell.dir === 'up' ? '樓梯（往上）' : cell.dir === 'down' ? '樓梯（往下）' : '出入口' }}。</p>
+        <button class="primary" @click="game.crossLink()"><GameIcon name="right" :size="14" /> 前往{{ linkName }}<span class="key">E</span></button>
+      </section>
+      <!-- 待售的空地、自己的房子 -->
+      <HomePanel v-if="showPlace" />
+      <!-- 目前所在格子（房子裡由上面的房屋區塊顯示） -->
+      <section v-if="showPlace && area.kind !== 'road' && area.kind !== 'home'" class="panel">
+        <!-- 特殊任務的任務點和地圖上一樣是 ⭐，不要顯示成委託地點 -->
+        <h3 v-if="cell.storyNode" class="place-title"><GameIcon name="star" :size="18" />特殊任務的任務點</h3>
+        <SceneBanner v-else-if="banner" :kind="banner.kind" :name="banner.name" :tag="banner.tag" :icon="CELL_GAME_ICON[activeKind]">
+          <Hint v-if="shopDesc && title?.desc" :text="shopDesc" />
+        </SceneBanner>
+        <h3 v-else class="place-title">
+          <GameIcon v-if="CELL_GAME_ICON[activeKind]" :name="CELL_GAME_ICON[activeKind]!" :size="18" />
+          <span v-else-if="ICON[activeKind]">{{ ICON[activeKind] }}</span>
+          <GameIcon v-else name="pin" :size="18" />
+          {{ title ? title.name : sceneSpot ?? (cell.doorKind ? (cell.name ?? cellName(cell.doorKind)) : cell.kind === 'wall' ? '道路' : cell.kind === 'boss' && cell.name ? cell.name : insideRoom && cell.kind === 'floor' ? '室內空間' : cellName(cell.kind)) }}
+          <span v-if="title && named && title.name !== shopKindName(named)" class="tag">{{ shopKindName(named) }}</span>
+          <Hint v-if="title && shopDesc && title.desc" :text="shopDesc" />
+        </h3>
+        <template v-if="title && title.desc">
+          <p class="shop-desc">{{ title.desc }}</p>
+          <p v-if="title.greeting" class="greeting small">「{{ title.greeting }}」</p>
+        </template>
+        <p v-else-if="shopDesc" class="muted small">{{ shopDesc }}</p>
+        <p v-if="specialDef" class="muted small">{{ specialDef.name }}：{{ specialDef.desc }}</p>
+
+        <!-- 站在建築正門上：頂部提供「進入室內探索」，下方直接展開該建築的快捷辦事面板 -->
+        <div v-if="isBuildingDoor" class="door-entry small">
+          <div class="door-entry-row">
+            <span class="muted">可直接在下方快捷辦理業務，或推門進入室內探索與翻找物件。</span>
+            <button class="small primary" :disabled="!!linkBlock" @click="game.crossLink()">
+              <GameIcon name="door" :size="13" /> 進入{{ cell.name ?? linkName }}<span class="key">E</span>
+            </button>
+          </div>
+          <p v-if="linkBlock" class="warn small"><GameIcon name="siren" :size="13" /> {{ linkBlock.reason }}</p>
+        </div>
+
+        <template v-if="activeKind === 'inn'">
+          <p class="muted small">可以在這裡長休（見下方「休息」）。</p>
+        </template>
+
+        <template v-else-if="activeKind === 'bed'">
+          <p class="muted small">獨立客房裡柔軟整潔的木床，可以在下方「休息」付房費長休到隔天早上，回復全部生命與法術環。</p>
+        </template>
+
+        <template v-else-if="activeKind === 'stall'">
+          <p class="muted small">露天市集攤位：擺滿麵包、鮮果、布匹與香料，叫賣聲此起彼落。（城市機能框架・預留後續攤販交易與議價擴充）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'stable'">
+          <p class="muted small">城市馬廄：木欄裡拴著幾匹膘肥體壯的挽馬與乘馬，空氣裡混著乾草與馬鞍皮革味。（城市機能框架・預留後續租馬、坐騎寄養與馬具交易）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'cobbler'">
+          <p class="muted small">鞋匠鋪：案頭排著剛上油的旅人長靴與皮底修補工具。（城市機能框架・預留後續靴履修補與移速強化）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'bakery'">
+          <p class="muted small">麵包房：磚窯裡飄出熱騰騰的麥香與奶油甜味，窗台擺著剛出爐的圓麵包。（城市機能框架・預留後續熱食與旅途乾糧烘焙）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'butcher'">
+          <p class="muted small">肉鋪：案板整齊掛著燻肉、香腸與新鮮肉排，生意紅火。（城市機能框架・預留後續食材採購與獵物收購）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'apothecary'">
+          <p class="muted small">草藥藥劑鋪：木架上整齊碼著乾燥草藥與玻璃藥瓶，瀰漫著清苦藥香。（城市機能框架・預留後續草藥配藥與解毒療傷）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'bathhouse'">
+          <p class="muted small">公共澡堂：木門裡透出暖呼呼的蒸氣與香草浴水味，旅人常在此洗去風塵。（城市機能框架・預留後續沐浴恢復、洗衣與情報打聽）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'bank'">
+          <p class="muted small">晨光鑄幣所與錢莊：戒備森嚴的石造拱門，負責王國貨幣鑄造、寄存與大額匯兌。（城市機能框架・預留後續金庫寄存與借貸）</p>
+        </template>
+
+        <template v-else-if="activeKind === 'temple'">
+          <ShopPanel :key="`temple-${s.location}-${s.time.day}`" type="temple" :extra="templeMenu" @extra="onExtra" />
+          <AppDialog :open="extraOpen === 'wash'" title="洗刺青" icon="feather" width="760px" @close="extraOpen = null">
+            <TattooPanel shop="temple" />
+          </AppDialog>
+          <AppDialog :open="extraOpen === 'nursery'" title="育幼院" icon="heart" width="680px" @close="extraOpen = null">
+            <NurseryPanel />
+          </AppDialog>
+          <AppDialog :open="extraOpen === 'wedding'" title="神殿婚禮" icon="heart" width="640px" @close="extraOpen = null">
+            <WeddingPanel venue="temple" />
+          </AppDialog>
+          <AppDialog :open="extraOpen === 'uncurse'" title="解開詛咒具" icon="unlock" width="560px" @close="extraOpen = null">
+            <UncursePanel />
+          </AppDialog>
+          <AppDialog :open="extraOpen === 'respec'" title="重新分配屬性點" icon="refresh" width="560px" @close="extraOpen = null">
+            <RespecPanel @done="extraOpen = null" />
+          </AppDialog>
+          <AppDialog :open="extraOpen === 'purify'" title="淨身" icon="sparkles" width="520px" @close="extraOpen = null">
+            <PurifyPanel />
+          </AppDialog>
+        </template>
+
+        <template v-else-if="activeKind === 'tattoo'">
+          <p class="muted small">刺普通刺青（只是外觀），也替人洗掉普通刺青。</p>
+          <TattooShop shop="parlor" />
+        </template>
+
+        <template v-else-if="activeKind === 'carver'">
+          <p class="muted small">刻誓約印記，也洗刺青 <Hint text="誓約印記讓屬性有加有減；這裡也洗普通刺青與誓約印記。身上有奴隸印記時，可以付高價請刻印師燒掉（見主動行動的解除印記）。" /></p>
+          <TattooShop shop="carver" />
+        </template>
+
+        <template v-else-if="activeKind === 'shop'">
+          <ShopPanel :key="`general-${s.location}-${s.time.day}`" type="general" :note="`乾糧持有 ${rations} 份`" :extra="generalMenu" @extra="onExtra" />
+          <AppDialog :open="extraOpen === 'market'" :title="marketName" icon="users" width="980px" @close="extraOpen = null">
+            <MarketPanel kind="public" />
+          </AppDialog>
+        </template>
+
+        <template v-else-if="shopHere">
+          <ShopPanel :key="`${shopHere}-${s.location}-${s.time.day}`" :type="shopHere" :extra="shopMenu" @extra="onExtra" />
+          <AppDialog :open="extraOpen === 'brood'" title="取出苗床" icon="potion" width="560px" @close="extraOpen = null">
+            <div class="brood small">
+              <p class="muted">鍊金師可以把卵生、寄生的苗床取出來（胎生的只能到神殿或刻印師解咒）。先付錢再擲智力，失敗錢不退、侵蝕度 +5。</p>
+              <p v-if="!broodExtracts.length" class="muted">身上沒有這裡能取出的苗床。</p>
+              <div v-for="o in broodExtracts" :key="o.id" class="row">
+                {{ o.name }}（智力・DC {{ o.dc }}）
+                <button class="small" :disabled="s.money_cc < o.price" @click="game.extractBrood(o.id)">取出（{{ formatMoney(o.price) }}）</button>
+              </div>
+            </div>
+          </AppDialog>
+          <AdultShopMenu />
+        </template>
+
+        <template v-else-if="activeKind === 'tavern'">
+          <TavernPanel :key="`${s.location}-${s.time.day}`" />
+        </template>
+
+        <template v-else-if="activeKind === 'guild'">
+          <div class="guild-rank small">
+            <div>
+              <GameIcon name="trophy" :size="14" /> 你是 <strong>{{ promo.rank }} 級</strong>冒險者・功績 {{ promo.merit }}<template v-if="promo.next">・升 {{ promo.next }} 級需要功績 {{ promo.needMerit }}、等級 {{ promo.needLevel }}</template>
+            </div>
+            <div v-if="exam" class="hot"><GameIcon name="scroll" :size="14" /> 晉升考核：{{ exam.title }}（<template v-if="exam.giver !== s.location">在{{ locationById(exam.giver).name }}接的・</template>{{ exam.status === 'ready' ? '完成了，在任何一座公會都可以交付' : '進行中' }}）</div>
+            <div v-else-if="offer" class="hot"><GameIcon name="scroll" :size="14" /> 這裡的公會發了晉升考核：{{ offer.title }}（在委託板上）<Hint text="冒險者的階級各地通用：每座城鎮的公會各發一個考核，目標在各自附近，挑方便的一個接（同時只能接一個）；在任何一座公會都可以交付。" /></div>
+            <div v-else-if="promo.next" class="muted">功績與等級都夠了，各城鎮的公會都會發晉升考核（目標在各自附近，挑一個接）；通過才升階。交付委託（依委託階級）、打倒地下城層主、完成特殊任務都有功績。</div>
+          </div>
+          <BuildingMenu :items="guildMenu" @pick="pickGuildMenu" />
+        </template>
+
+        <template v-else-if="cell.kind === 'gate'">
+          <p class="muted small">出城到近郊的荒野，或從這裡啟程前往其他地點。</p>
+          <GuardStatus can-pay />
+          <button @click="game.goOutskirts()">前往{{ here.name }}近郊</button>
+        </template>
+
+        <template v-else-if="cell.kind === 'exit' && area.kind === 'wild'">
+          <GuardStatus can-pay />
+          <button @click="game.returnToTown()">返回{{ here.name }}</button>
+        </template>
+
+        <template v-else-if="cell.kind === 'merchant'">
+          <p class="muted small">照著情報找到的流浪商人：賣城裡少見的材料、藥劑、卷軸與幾件優良裝備。</p>
+          <ShopPanel :key="`wanderer-${s.location}-${s.time.day}`" type="wanderer" />
+        </template>
+
+        <template v-else-if="cell.kind === 'exit' && parkPlaza(area.location) && area.kind === 'dungeon'">
+          <p class="muted small">{{ area.name }}的出口，通往{{ specialMaps[parkPlaza(area.location)!]?.name }}。</p>
+          <button @click="game.leavePark()">回到{{ specialMaps[parkPlaza(area.location)!]?.name }}</button>
+        </template>
+
+        <template v-else-if="cell.kind === 'exit' && area.kind === 'special'">
+          <p class="muted small">{{ area.name }}的出口。</p>
+          <button @click="game.leaveSpecial()">離開，回到{{ s.special?.back ? '進來前的地方' : here.name }}</button>
+        </template>
+
+        <template v-else-if="cell.kind === 'link' && !cell.doorKind">
+          <p class="muted small">{{ cell.dir === 'up' ? `沿著實木樓梯往上即可前往${linkName}。` : cell.dir === 'down' ? `沿著實木樓梯往下即可返回${linkName}。` : cell.dir === 'out' ? `走出大門即可返回${linkName}。` : `通往${linkName}的${area.kind === 'special' ? '通道' : '路口'}。` }}</p>
+          <p v-if="linkBlock" class="warn small"><GameIcon name="siren" :size="13" /> {{ linkBlock.reason }}</p>
+          <template v-if="canPersuade">
+            <textarea v-model="persuadeText" class="persuade-text" rows="2" maxlength="400" placeholder="你怎麼說服衛兵（選填）：例如亮出公會的推薦信，說是來替伯爵送急件的" />
+            <button class="primary" :disabled="game.judging" @click="persuade">說服衛兵（魅力 DC {{ palacePersuadeDc(s) }}）</button>
+          </template>
+          <button :class="{ primary: !linkBlock }" :disabled="!!linkBlock" @click="game.crossLink()"><GameIcon :name="cell.dir === 'up' ? 'arrowUp' : cell.dir === 'down' ? 'arrowDown' : cell.dir === 'out' ? 'door' : 'right'" :size="14" /> {{ cell.dir === 'up' ? `上樓前往${linkName}` : cell.dir === 'down' ? `下樓返回${linkName}` : cell.dir === 'out' ? `走出大門，返回${linkName}` : `前往${linkName}` }}<span class="key">E</span></button>
+        </template>
+
+        <template v-else-if="cell.kind === 'exit' && area.kind === 'side'">
+          <p class="muted small">{{ area.name }}的出口。</p>
+          <button @click="leaveSide">離開，回到{{ s.road ? '旅途' : '原本的地方' }}</button>
+        </template>
+
+        <template v-else-if="cell.kind === 'exit' && area.kind === 'dungeon'">
+          <p class="muted small">{{ here.name }}的入口。可以從這裡離開，前往其他地點。</p>
+        </template>
+
+        <template v-else-if="cell.kind === 'stairs_down'">
+          <p class="muted small">通往{{ DUNGEON_LAYERS[(area.layer ?? 0) + 1]?.name }}。越往下越危險。</p>
+          <button class="primary" @click="game.descend()">往下一層</button>
+        </template>
+
+        <template v-else-if="cell.kind === 'stairs_up'">
+          <button @click="game.ascend()">回到{{ DUNGEON_LAYERS[(area.layer ?? 1) - 1]?.name }}</button>
+        </template>
+
+        <template v-else-if="activeKind === 'brothel'">
+          <BrothelPanel />
+        </template>
+
+        <template v-else-if="cell.kind === 'safe'">
+          <p v-if="isDungeonCampfire(s)" class="muted small">地下城篝火：魔物不會靠近，這裡只能安心短休（不會被襲擊），無法長休（見下方「休息」）。</p>
+          <p v-else class="muted small">安全房：魔物不會靠近，可以安心短休或長休（見下方「休息」）。</p>
+        </template>
+
+        <template v-else-if="cell.kind === 'chest' && !cell.done && cell.lock">
+          <p class="muted small"><GameIcon name="lock" :size="13" /> 上鎖的寶箱（DC {{ cell.lock }}）<template v-if="lockTool">・開鎖時用{{ lockTool.name }}（+{{ lockTool.bonus }}）</template>
+            <Hint :text="`選一種方式試著打開，由隊伍中那項屬性最高的人來做；失敗可以再試或換一種，每次 10 分鐘。${lockTool ? '' : '靈巧開鎖時，帶著開鎖類的工具會容易一點。'}`" />
+          </p>
+          <div class="row lock-methods">
+            <button v-for="(m, k) in LOCK_METHODS" :key="k" class="small" @click="game.pickLock(k)">
+              <GameIcon :name="LOCK_ICON[k]" :size="13" /> {{ m.name }} <span class="muted">（{{ attrName(k) }}・{{ lockPicker(s, k).name }} {{ signed(lockBonus(k)) }}）</span>
+            </button>
+          </div>
+        </template>
+
+        <LandmarkPanel v-else-if="landmarkDef(cell.kind) || sceneSpot" :key="`lm-${area.key}-${cell.kind}`" />
+
+        <p v-else-if="!cell.storyNode" class="muted small">{{ cell.done ? '這裡已經清理乾淨了。' : area.indoor && cell.kind === 'floor' ? '你在室內自由走動，走近吧台、櫃檯或客人身邊就能直接對話與交易。' : '四下無事。' }}</p>
+
+        <WorkPanel :key="`${area.key}-${activeKind}`" />
+        <TrainPanel v-if="!closedHere(s)" :key="`train-${area.key}-${activeKind}`" />
+        <CraftPanel :key="`craft-${area.key}-${activeKind}`" />
+
+        <div v-if="nearbyProps.length" class="nearby-props small">
+          <div class="nearby-title muted">周邊物件與寶箱</div>
+          <div class="nearby-list">
+            <template v-for="item in nearbyProps" :key="`${item.action}:${item.x},${item.y}`">
+              <button
+                v-if="item.action === 'board'"
+                class="small primary chest-btn"
+                @click="refreshQuests(); game.guildDialog = 'board'"
+              >
+                📋 查看{{ item.name }}
+              </button>
+              <button
+                v-else-if="item.action === 'chest'"
+                class="small primary chest-btn"
+                @click="game.openNearbyChest(item.x, item.y)"
+              >
+                🎁 開啟{{ item.name }}
+              </button>
+              <button
+                v-else
+                class="small ghost prop-btn"
+                :disabled="item.done"
+                @click="game.searchProp(item.x, item.y)"
+              >
+                {{ item.done ? `已翻找：${item.name}` : `🔍 翻找${item.name}` }}
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <div v-for="q in runnableHere" :key="q.id" class="quest-here">
+          <div class="small"><span class="tag">{{ q.rank }}</span> {{ q.title }}</div>
+          <button class="small primary" @click="runQuest(q.id)">執行委託（{{ questTime(q) }}）</button>
+        </div>
+      </section>
+
+      <!-- 公會接待員櫃檯與獨立委託公告欄對話框（點擊公告欄、公會接待員或站在公會格上皆可隨時開啟） -->
+      <AppDialog v-if="showPlace" :open="showGuildDesk" title="冒險者公會櫃檯" icon="trophy" width="640px" @close="showGuildDesk = false">
+        <div class="guild-rank small">
+          <div>
+            <GameIcon name="trophy" :size="14" /> 你是 <strong>{{ promo.rank }} 級</strong>冒險者・功績 {{ promo.merit }}<template v-if="promo.next">・升 {{ promo.next }} 級需要功績 {{ promo.needMerit }}、等級 {{ promo.needLevel }}</template>
+          </div>
+          <div v-if="exam" class="hot"><GameIcon name="scroll" :size="14" /> 晉升考核：{{ exam.title }}（<template v-if="exam.giver !== s.location">在{{ locationById(exam.giver).name }}接的・</template>{{ exam.status === 'ready' ? '完成了，在任何一座公會都可以交付' : '進行中' }}）</div>
+          <div v-else-if="offer" class="hot"><GameIcon name="scroll" :size="14" /> 這裡的公會發了晉升考核：{{ offer.title }}（在委託板上）<Hint text="冒險者的階級各地通用：每座城鎮的公會各發一個考核，目標在各自附近，挑方便的一個接（同時只能接一個）；在任何一座公會都可以交付。" /></div>
+          <div v-else-if="promo.next" class="muted">功績與等級都夠了，各城鎮的公會都會發晉升考核（目標在各自附近，挑一個接）；通過才升階。交付委託（依委託階級）、打倒地下城層主、完成特殊任務都有功績。</div>
+        </div>
+        <BuildingMenu :items="guildMenu" @pick="pickGuildMenu" />
+      </AppDialog>
+
+      <AppDialog v-if="showPlace" :open="showSubClass" title="副職業導師拜師" icon="book" width="760px" @close="showSubClass = false">
+        <SubClassPanel />
+      </AppDialog>
+
+      <AppDialog v-if="showPlace" :open="showMentor" title="導師高階技能傳授" icon="sparkles" width="780px" @close="showMentor = false">
+        <MentorSkillPanel spot="guild" />
+      </AppDialog>
+
+      <AppDialog v-if="showPlace" :open="showBoard" title="委託公告欄" icon="scroll" width="900px" @close="showBoard = false">
+        <template #head><Hint text="委託板每天更新，沒人接的委託會撤下換新（談過報酬的會保留）。" /></template>
+        <div class="board-filter small">
+          <select v-model="boardView.onlyOpen" aria-label="顯示哪些委託">
+            <option :value="true">可以接的</option>
+            <option :value="false">全部</option>
+          </select>
+          <select v-model="boardView.area" aria-label="地點">
+            <option value="">所有地點</option>
+            <option v-for="[id, name] in BOARD_AREAS" :key="id" :value="id">{{ name }}</option>
+          </select>
+          <select v-model="boardView.group" aria-label="類型">
+            <option value="">所有類型</option>
+            <option v-for="[id, name] in BOARD_GROUPS" :key="id" :value="id">{{ name }}</option>
+          </select>
+          <select v-model="boardView.sort" aria-label="排序">
+            <option v-for="[id, name] in BOARD_SORTS" :key="id" :value="id">{{ name }}</option>
+          </select>
+          <button v-if="filtered" class="small ghost" @click="boardView.area = ''; boardView.group = ''">清除篩選</button>
+          <Hint text="已接下、可以交付的委託固定排在最上面。「可以接的」會把階級不足的委託收到最下面，點一下才展開；選擇會記在這個瀏覽器裡。" />
+        </div>
+        <ul class="plain board">
+          <li v-if="quests.length === 0" class="muted small">目前沒有委託。</li>
+          <li v-else-if="boardRows.length === 0" class="muted small">
+            沒有符合的委託。<button v-if="filtered" class="small" @click="boardView.area = ''; boardView.group = ''">清除篩選</button>
+          </li>
+          <template v-for="row in boardRows" :key="'toggle' in row ? 'low-rank' : row.q.id">
+          <li v-if="'toggle' in row" class="low-toggle">
+            <button class="small ghost" :aria-expanded="showLowRank" @click="showLowRank = !showLowRank">
+              <GameIcon :name="showLowRank ? 'down' : 'right'" :size="12" />{{ showLowRank ? '收起' : '還有' }} {{ row.toggle }} 個階級不足的委託
+            </button>
+          </li>
+          <li v-else :class="{ low: row.low }">
+          <template v-for="q in [row.q]" :key="q.id">
+            <div>
+              <span v-if="isWorldBossQuest(q)" class="tag wb-tag">世界 Boss</span>
+              <span class="tag" :class="{ hot: isExam(q) || isWorldBossQuest(q) }">{{ isExam(q) ? `晉升 ${q.rank}` : q.rank }}</span>
+              <span class="tag">{{ AREA_NAME[q.area] }}</span>
+              {{ q.title }}
+              <span v-if="isExam(q) && q.giver !== s.location" class="small muted">（{{ locationById(q.giver).name }}公會）</span>
+            </div>
+            <div class="small muted">
+              報酬 {{ formatMoney(q.reward_cc) }}<template v-if="isWorldBossQuest(q)">・憑信物「{{ q.item }}」交付（提前討伐亦可直接領賞）</template><template v-else-if="isMaterialQuest(q) && (q.max ?? q.goal) > q.goal">（可以過量交付到 {{ q.max }}{{ isCollectQuest(q) ? ' 份' : ' 次' }}，報酬依比例增加）</template>
+              <span v-if="q.status === 'available' && questDeadlineDays(q, s) !== undefined">・期限 {{ questDeadlineDays(q, s) }} 天</span>
+              <span v-if="q.status !== 'available'">・{{ questProgressText(s, q) }}</span>
+              <span v-if="q.status === 'accepted' && q.deadline">・<GameIcon name="hourglass" :size="12" /> {{ deadlineText(s, q.deadline) }}</span>
+            </div>
+            <button
+              v-if="q.status === 'available'"
+              class="small"
+              :disabled="!canAcceptRank(s, q.rank, q) || examTaken(q)"
+              :title="examTaken(q) ? `同時只能接一個晉升考核；要改接這個，先放棄「${exam!.title}」` : ''"
+              @click="game.acceptQuest(q.id); refreshQuests()"
+            >{{ examTaken(q) ? '已接了別處的考核' : canAcceptRank(s, q.rank, q) ? '接取' : '階級不足' }}</button>
+            <template v-else-if="canTurnIn(s, q)">
+              <input
+                v-if="isMaterialQuest(q) && deliverable(s, q) > q.goal"
+                v-model.number="turnInQty[q.id]" type="number" class="qty" :min="q.goal" :max="deliverable(s, q)"
+                :placeholder="String(deliverable(s, q))"
+              />
+              <button class="small primary" @click="turnIn(q)">
+                交付<template v-if="isMaterialQuest(q)">（{{ formatMoney(rewardFor(q, turnInQty[q.id] ?? deliverable(s, q))) }}）</template>
+              </button>
+            </template>
+            <span v-else class="small muted">進行中</span>
+            <button
+              v-if="!canNegotiate(s, 'quest_reward', { quest: q.id })"
+              class="small"
+              @click="game.startNegotiation('quest_reward', { quest: q.id })"
+            >談判報酬</button>
+            <span v-else-if="q.flags?.negotiated" class="small muted">（已談過報酬）</span>
+          </template>
+          </li>
+          </template>
+        </ul>
+      </AppDialog>
+
+      <!-- 進行中的事（談判、委託）：手機版放在「這裡」面板，走在街上也看得到。
+           特殊任務（這裡可以接的、這裡的任務點）跟著位置走：設施面板與「這裡」面板都有 -->
+      <NegotiationPanel v-if="showOngoing" :mode="isMobile ? 'list' : 'all'" />
+      <StoryPanel />
+      <template v-if="showOngoing">
+
+        <section v-if="activeQuests.length" class="panel">
+          <FoldMenu id="quests.active" icon="scroll" label="進行中的委託" :detail="activeQuests.some((q) => canTurnIn(s, q)) ? `${activeQuests.filter((q) => canTurnIn(s, q)).length} 件可以交付` : '委託的進度與地點'" :badge="activeQuests.length" :tone="activeQuests.some((q) => canTurnIn(s, q)) ? 'gold' : undefined">
+          <ul class="plain small">
+            <li v-for="q in activeQuests" :key="q.id">
+              <span class="tag">{{ q.rank }}</span> {{ q.title }}（{{ questProgressText(s, q) }}）
+              <span v-if="q.flags?.lead" class="tag">有線索 +5</span>
+              <div class="muted">{{ questWhere(q) }}</div>
+            </li>
+          </ul>
+          </FoldMenu>
+        </section>
+      </template>
+
+      <section v-if="showPlace && canTravelHere(s)" class="panel travel">
+        <BuildingMenu :items="travelMenu" @pick="showTravel = true" />
+        <AppDialog :open="showTravel" title="啟程旅行" icon="compass" width="860px" @close="showTravel = false">
+          <TravelDialog @close="showTravel = false" />
+        </AppDialog>
+      </section>
+    </div>
+</template>
+
+<style scoped>
+/* 鍵盤快捷鍵的小方塊（前往相連區域：E） */
+.key { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; font-size: 11px; line-height: 1.4; opacity: 0.75; }
+.persuade-text { width: 100%; box-sizing: border-box; resize: vertical; margin-bottom: 4px; }
+.guild-rank { display: grid; gap: 2px; padding: 6px 8px; border: 1px dashed var(--accent); border-radius: var(--radius); margin-bottom: 6px; }
+.guild-rank .hot { color: var(--accent); }
+.wb-tag { border-color: #f0b44c; color: #ffe08a; background: linear-gradient(90deg, rgba(190, 58, 34, 0.35), rgba(201, 154, 69, 0.25)); font-weight: 700; }
+.board > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 4px; }
+.board > li > div { flex-basis: 100%; }
+.board > li.low { opacity: 0.7; }
+.board > li.low-toggle { padding: 6px 4px; }
+.board-filter { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.board-filter select { flex: 0 1 auto; min-width: 0; }
+/* 手機版：四個下拉選單擠在同一行，選項文字放不下時截斷 */
+@media (max-width: 600px) {
+  .board-filter { gap: 4px; }
+  .board-filter select { flex: 1 1 0; padding-left: 4px; padding-right: 2px; font-size: var(--fs-xs); text-overflow: ellipsis; }
+}
+.tag.hot { border-color: var(--accent); color: var(--accent); }
+.lock-methods { display: flex; flex-wrap: wrap; gap: 4px; }
+.qty { width: 56px; }
+.warn { color: var(--accent); margin: 2px 0; }
+.travel :deep(.menu) { margin: 0; }
+.brood { display: grid; gap: 6px; }
+.brood p { margin: 0; }
+.quest-here { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); display: grid; gap: 4px; }
+.nearby-props { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); display: grid; gap: 6px; }
+.door-entry { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--gold-lo, var(--border)); border-radius: var(--radius); background: rgba(212, 163, 55, 0.08); display: grid; gap: 4px; }
+.door-entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.nearby-title { font-size: var(--fs-xs); letter-spacing: 0.04em; }
+.nearby-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.chest-btn { border-color: var(--gold-lo); }
+.prop-btn { border: 1px solid var(--border); }
+.prop-btn:disabled { opacity: 0.55; }
+.place-title { display: flex; align-items: center; gap: 6px; }
+.place-title :deep(.game-icon) { color: var(--accent); }
+.place-title .tag { font-weight: normal; letter-spacing: 0; }
+.shop-desc { margin: 0 0 4px; font-family: var(--font-story); color: var(--text); opacity: 0.9; font-size: var(--fs-sm); line-height: 1.8; }
+.greeting { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--gold-lo); color: var(--muted); font-family: var(--font-story); }
+</style>

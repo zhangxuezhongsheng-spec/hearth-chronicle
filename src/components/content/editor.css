@@ -1,0 +1,42 @@
+/* 內容編輯器共用的樣式 */
+.editor { display: grid; gap: 10px; }
+.head { gap: 6px; align-items: center; }
+.head h3 { margin: 0; }
+/* 表頭（EditorHeader：名稱、儲存、放棄修改、恢復預設）捲動時留在畫面上 */
+.editor > .head {
+  position: sticky; top: 0; z-index: 4; margin: -6px -8px 0; padding: 6px 8px;
+  background: var(--panel); border-bottom: 1px solid var(--border); box-shadow: 0 6px 10px -8px #000c;
+}
+.spacer { flex: 1; }
+fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 6px; min-width: 0; }
+legend { color: var(--accent); padding: 0 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 10px; }
+.grid label, label.block { display: grid; gap: 2px; font-size: 0.9rem; }
+.grid input, .grid select, label.block textarea, label.block input { width: 100%; }
+textarea { font-family: inherit; line-height: 1.5; }
+.pair { display: flex; gap: 4px; align-items: center; }
+.pair input { width: 70px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.checks { gap: 4px 12px; }
+label.check { display: inline-flex; gap: 4px; align-items: center; }
+/* 表格裡的勾選框不要撐滿整格（不然文字會被擠成一字一行） */
+.grid label.check { display: flex; align-self: end; padding-bottom: 6px; }
+.grid label.check input { width: auto; }
+.grow { flex: 1; min-width: 140px; }
+.num { width: 84px; min-width: 84px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; gap: 4px; align-items: center; }
+.x { padding: 0 4px; line-height: 1.2; }
+.warn { color: var(--danger); border-color: var(--danger); }
+.warn-text { color: var(--danger); }
+.summary { background: var(--panel-2); border-radius: var(--radius); padding: 4px 8px; }
+.pair.dice input { width: auto; flex: 1 1 0; min-width: 44px; }
+/* 攻擊骰（三格數字）佔兩欄，不會蓋到旁邊的欄位 */
+.grid label.dice-field { grid-column: span 2; }
+.qty { width: 64px; }
+.chip .gate { display: inline-flex; gap: 2px; align-items: center; opacity: 0.8; }
+.chip .gate input { width: 3.2em; padding: 0 2px; }
+/* 圖示欄位（物品、底材） */
+.icon-row { display: grid; gap: 2px; font-size: 0.9rem; }
+/* 選項與回應的卡片（任務點的選項、事件的選項、主人事件的回應） */
+.option { border: 1px dashed var(--border); border-radius: var(--radius); padding: 6px; display: grid; gap: 4px; margin-bottom: 6px; }

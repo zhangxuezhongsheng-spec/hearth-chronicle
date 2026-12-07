@@ -1,0 +1,184 @@
+{
+  "$comment": "NPC 標籤：決定活躍地點、生成機率，並給 AI 當作身分參考。kinds = 適用的 NPC 類型（commoner 普通人、adventurer 冒險者）。commoner_weight = 普通人的主要標籤權重（每位普通人抽一個主要標籤）；adventurer_chance = 冒險者帶這個標籤的機率（各自獨立）；extra_chance = 已有其他標籤時再加上這個標籤的機率（例如商人＋旅人 = 行商）。location_types = 只在這些類型的地點生成（沒寫為全部）。zone_weights 覆寫該 NPC 在各地區的權重（town 一般、noble 貴族區、palace 王城、temple 神殿、outskirts 近郊、dungeon 地下城）；地點沒有的地區會併入 town。haunt_extra = 除了所屬地點，再加入幾個相鄰的地點（沿道路，權重 haunt_extra_weight）。occupations 是普通人的職業描述；wealth 是財富等級（1 平民～4 皇族，送禮與偷竊用）。exclusive = 互斥的標籤（不會同時擁有）；dc_mods = 和帶這個標籤的人互動時的參考 DC 修正（chat、gift、flatter、hire、invite）；never_hostile = 不會因關係差而在野外動手；crime_reputation = 對他犯罪被發現時額外的聲望變化。class_mult = 冒險者依職業調整 adventurer_chance 的倍率（沒寫的職業是 1；例如聖騎士很少是惡人、常是好人）。主角也可以帶標籤（建角時最多 3 個，見 engine/pcTags.ts）：player = false 的標籤主角不能選（奴隸、娼妓由各自的系統決定）；pc_effects = 主角帶著這個標籤時的效果（見 docs/NPC_SYSTEM.md 4.1 節）：bypass_reputation 所有要聲望的場所都不看聲望；checks 檢定的加減（check 是篩選，和特質同格式，vs_tags 是對方的標籤）；buy_mult / sell_mult 商店的買價、賣價倍率；service_mult 神殿服務的收費倍率；exposure_mult 曝露名聲累積的倍率；slave_price_mult 主角被賣時的身價倍率；lust_resist 戰鬥中的慾望抗性（負數是受到的慾望變少）；hint 給 AI 的身分說明。說明見 docs/NPC_SYSTEM.md 第 4 節。",
+  "version": 1,
+  "kinds": {
+    "commoner": {
+      "name": "普通人",
+      "zone_weights": { "town": 1, "outskirts": 0.3 },
+      "level": [1, 3]
+    },
+    "adventurer": {
+      "name": "冒險者",
+      "zone_weights": { "town": 1, "outskirts": 0.6, "dungeon": 0.5 },
+      "dungeon_haunts": [1, 2]
+    }
+  },
+  "neighbor_weight": 0.1,
+  "$gendered_occupations": "有性別的職業稱呼：生成 NPC 時、歡愉的惡作劇改性別時依性別換成對應的稱呼（女性、TS、扶她用 female；男性、偽娘用 male；未知用 neutral），清單裡寫哪一個都可以。職業的結尾是清單裡的稱呼時也換（例如主人家的「某某的妻子」換成「某某的丈夫」、「見習女僕」換成「見習男僕」），比對最長的那個。主人家的伴侶、子女稱謂與僕人職業也在這裡。",
+  "gendered_occupations": [
+    { "female": "公主", "male": "王子", "neutral": "王室的子嗣" },
+    { "female": "王妹", "male": "王弟", "neutral": "國王的手足" },
+    { "female": "女王的姪女", "male": "女王的姪子", "neutral": "女王的姪輩" },
+    { "female": "男爵家的千金", "male": "男爵家的少爺", "neutral": "男爵家的孩子" },
+    { "female": "伯爵夫人", "male": "伯爵", "neutral": "伯爵家的人" },
+    { "female": "沒落的騎士家長女", "male": "沒落的騎士家長子", "neutral": "沒落的騎士家後裔" },
+    { "female": "貴族家的次女", "male": "貴族家的次子", "neutral": "貴族家的老二" },
+    { "female": "修女", "male": "修士", "neutral": "修道者" },
+    { "female": "洗衣婦", "male": "洗衣工", "neutral": "洗衣工" },
+    { "female": "酒館女侍", "male": "酒館夥計", "neutral": "酒館夥計" },
+    { "female": "補網婦", "male": "補網工", "neutral": "補網工" },
+    { "female": "妻子", "male": "丈夫", "neutral": "伴侶" },
+    { "female": "女兒", "male": "兒子", "neutral": "孩子" },
+    { "female": "女僕", "male": "男僕", "neutral": "僕人" },
+    { "female": "廚娘", "male": "廚子", "neutral": "廚子" }
+  ],
+  "tags": {
+    "traveler": {
+      "group": "identity",
+      "name": "旅人", "emoji": "🧳", "kinds": ["commoner", "adventurer"],
+      "pc_effects": {"checks": [{"check": {"skills": ["survival"]}, "bonus": 2}], "hint": "走過很多地方的旅人，熟悉路上的門道"},
+      "commoner_weight": 0, "adventurer_chance": 0.35, "extra_chance": 0.15,
+      "haunt_extra": [2, 4], "haunt_extra_weight": [0.5, 0.9],
+      "wealth": 1,
+      "ai_hint": "四處移動的旅人，熟悉各地的道路與傳聞"
+    },
+    "merchant": {
+      "group": "identity",
+      "name": "商人", "emoji": "💰", "kinds": ["commoner"],
+      "pc_effects": {"checks": [{"check": {"skills": ["trade"]}, "bonus": 2}, {"check": {"contexts": ["negotiation"]}, "bonus": 1}], "buy_mult": 0.95, "sell_mult": 1.1, "hint": "做生意的人，懂行情、會殺價"},
+      "commoner_weight": 22,
+      "zone_weights": { "town": 1.2, "outskirts": 0.1 },
+      "wealth": 2,
+      "occupations": ["布商", "香料商", "古董商", "酒商", "藥草商", "皮貨商", "珠寶商", "糧商"],
+      "ai_hint": "做買賣的商人，精打細算，重視信用與利益"
+    },
+    "commoner": {
+      "group": "identity",
+      "name": "平民", "emoji": "🧺", "kinds": ["commoner"],
+      "pc_effects": {"checks": [{"check": {"contexts": ["gate", "stealth"]}, "bonus": 1}], "exposure_mult": 0.75, "hint": "不起眼的平民，混在人群裡沒人多看一眼"},
+      "commoner_weight": 52,
+      "zone_weights": { "town": 1, "outskirts": 0.5 },
+      "wealth": 1,
+      "occupations": ["麵包師", "洗衣婦", "碼頭工人", "農夫", "鐵匠學徒", "馬夫", "城門守衛", "裁縫", "獵戶", "牧羊人", "酒館女侍", "賣花的小販", "說書人", "漁夫"],
+      "ai_hint": "一般的平民百姓，過著自己的日子"
+    },
+    "child": {
+      "group": "identity",
+      "name": "孩童", "emoji": "🧒", "kinds": ["commoner"], "player": false,
+      "commoner_weight": 12,
+      "zone_weights": { "town": 1.2 },
+      "wealth": 0,
+      "never_hostile": true,
+      "exclusive": ["merchant", "noble", "royal", "priest", "bishop", "prostitute", "villain"],
+      "occupations": ["鎮上的孩子", "在廣場玩耍的孩子", "幫家裡跑腿的孩子", "在河岸看水的孩子"],
+      "ai_hint": "城鎮裡活潑單純的小孩，只能是普通居民，不具備商人或冒險者職能"
+    },
+    "slave": {
+      "group": "identity",
+      "name": "奴隸", "emoji": "⛓️", "kinds": ["commoner", "adventurer"], "player": false,
+      "commoner_weight": 3, "adventurer_chance": 0.02,
+      "wealth": 0,
+      "occupations": ["家僕", "雜役", "礦工", "搬運工"],
+      "ai_hint": "身分是奴隸，受主人或契約約束"
+    },
+    "noble": {
+      "group": "identity",
+      "name": "貴族", "emoji": "🎩", "kinds": ["commoner", "adventurer"],
+      "pc_effects": {"checks": [{"check": {"skills": ["persuade", "charm"], "vs_tags": ["noble", "royal"]}, "bonus": 2}, {"check": {"skills": ["intimidate", "deceive"], "vs_tags": ["commoner", "merchant", "traveler"]}, "bonus": 1}, {"check": {"contexts": ["gate"]}, "bonus": 1}], "buy_mult": 1.1, "exposure_mult": 1.5, "slave_price_mult": 1.5, "hint": "出身貴族，談吐與排場都看得出來；醜聞傳得特別快"},
+      "commoner_weight": 8, "adventurer_chance": 0.05,
+      "location_types": ["capital", "city", "port"],
+      "zone_weights": { "town": 0.5, "noble": 1.5 },
+      "haunt_extra": [0, 1], "haunt_extra_weight": [0.2, 0.4],
+      "wealth": 3,
+      "occupations": ["子爵", "男爵家的千金", "沒落的騎士家長子", "議員", "伯爵夫人", "貴族家的次子"],
+      "ai_hint": "貴族出身，重視身分、禮節與家族名聲"
+    },
+    "royal": {
+      "group": "identity",
+      "name": "皇族", "emoji": "👑", "kinds": ["commoner"],
+      "pc_effects": {"bypass_reputation": true, "checks": [{"check": {"skills": ["persuade", "charm"], "vs_tags": ["noble", "royal"]}, "bonus": 3}, {"check": {"skills": ["intimidate"]}, "bonus": 2}, {"check": {"contexts": ["gate"]}, "bonus": 2}], "buy_mult": 1.15, "exposure_mult": 2, "slave_price_mult": 2, "hint": "王族成員，地位崇高；王族的風流事一夜之間就傳遍全國"},
+      "commoner_weight": 0.6,
+      "location_types": ["capital"],
+      "zone_weights": { "town": 0.1, "noble": 1, "palace": 2 },
+      "wealth": 4,
+      "occupations": ["王子", "公主", "王弟", "女王的姪女", "王室的遠親"],
+      "ai_hint": "王族成員，地位崇高，身邊通常有侍從或護衛"
+    },
+    "priest": {
+      "group": "identity",
+      "name": "神官", "emoji": "🙏", "kinds": ["commoner", "adventurer"],
+      "pc_effects": {"checks": [{"check": {"skills": ["persuade", "charm"], "vs_tags": ["priest", "bishop", "good"]}, "bonus": 2}, {"check": {"kinds": ["seduce"]}, "bonus": -2}], "service_mult": 0.8, "lust_resist": -0.1, "slave_price_mult": 1.3, "hint": "神職人員，受人敬重；神官的身分讓人不敢輕佻"},
+      "commoner_weight": 8, "adventurer_chance": 0.08,
+      "class_mult": { "cleric": 4, "paladin": 2.5, "monk": 1.5, "rogue": 0.3, "barbarian": 0.3, "xianshi": 1.5 },
+      "zone_weights": { "town": 0.6, "noble": 0.4, "temple": 1.2 },
+      "wealth": 2,
+      "occupations": ["修女", "見習神官", "神殿書記", "治療師", "祭司"],
+      "ai_hint": "侍奉神祇的神職人員，言行受教義約束"
+    },
+    "bishop": {
+      "group": "identity",
+      "name": "主教", "emoji": "✝️", "kinds": ["commoner"],
+      "pc_effects": {"checks": [{"check": {"skills": ["persuade", "charm"], "vs_tags": ["priest", "bishop", "good"]}, "bonus": 3}, {"check": {"kinds": ["seduce"]}, "bonus": -3}, {"check": {"contexts": ["gate"]}, "bonus": 1}], "service_mult": 0.6, "lust_resist": -0.2, "slave_price_mult": 1.6, "hint": "教會的主教，地位崇高、受人敬畏"},
+      "commoner_weight": 1,
+      "location_types": ["capital", "city"],
+      "zone_weights": { "town": 0.1, "noble": 0.6, "temple": 1.5 },
+      "wealth": 3,
+      "occupations": ["主教", "大主教", "樞機"],
+      "ai_hint": "教會的高階神職者，握有宗教與政治影響力"
+    },
+    "good": {
+      "group": "moral",
+      "$comment": "好人：心地善良、樂於助人。和惡人互斥（exclusive）。dc_mods：和他互動的參考 DC 修正（聊天、送禮、獻媚、雇傭、邀請入隊都比較容易）；never_hostile：不會因為關係差就在野外動手（被攻擊過才會）；crime_reputation：偷他的東西被發現、當著人偷襲他時，聲望再多扣這麼多。當主人時的效果見 slavery.json（master_tags、master_home、master_events 的 tags）。",
+      "name": "好人", "emoji": "🕊️", "kinds": ["commoner", "adventurer"],
+      "pc_effects": {"checks": [{"check": {"skills": ["persuade", "charm"], "vs_tags": ["good"]}, "bonus": 2}, {"check": {"skills": ["deceive"]}, "bonus": -1}], "hint": "出了名的好人，善良正直，不擅長說謊"},
+      "commoner_weight": 6, "adventurer_chance": 0.12,
+      "class_mult": { "paladin": 3, "cleric": 2, "monk": 1.5, "druid": 1.3, "rogue": 0.5, "barbarian": 0.8, "wufu": 1.2, "xianshi": 1.3 },
+      "exclusive": ["villain"],
+      "wealth": 1,
+      "dc_mods": { "chat": -2, "gift": -1, "flatter": -1, "hire": -2, "invite": -2 },
+      "never_hostile": true,
+      "crime_reputation": -1,
+      "ai_hint": "心地善良、樂於助人的好人：待人寬厚、願意幫助弱者（包括奴隸與落難的人），討厭欺凌與不義；但不是傻子，被騙或被傷害也會生氣"
+    },
+    "villain": {
+      "group": "moral",
+      "name": "惡人", "emoji": "🗡️", "kinds": ["adventurer"],
+      "pc_effects": {"checks": [{"check": {"skills": ["intimidate"]}, "bonus": 2}, {"check": {"skills": ["persuade"], "vs_tags": ["villain"]}, "bonus": 2}, {"check": {"skills": ["persuade", "charm"], "vs_tags": ["good"]}, "bonus": -2}], "hint": "惡名在外的人，道上的人敬三分，正派人士避之唯恐不及"},
+      "adventurer_chance": 0.1,
+      "class_mult": { "paladin": 0.1, "cleric": 0.3, "monk": 0.5, "druid": 0.6, "bard": 0.8, "rogue": 2, "barbarian": 1.4, "wufu": 1.2, "xianshi": 0.6 },
+      "zone_weights": { "town": 0.6, "outskirts": 0.8, "dungeon": 0.9 },
+      "haunt_extra": [0, 2], "haunt_extra_weight": [0.3, 0.6],
+      "wealth": 1,
+      "ai_hint": "品行惡劣的冒險者：搶劫、勒索、背叛同伴都做得出來；在城裡會收斂，在野外與地下城可能動手"
+    },
+    "prostitute": {
+      "group": "identity",
+      "$comment": "娼妓（關閉成人向時顯示為技師）。只出現在有娼館的城鎮（requires_zone），平常待在娼館格子；娼館的店主是帶這個標籤的老鴇。",
+      "name": "娼妓",
+      "emoji": "🌹",
+      "player": false,
+      "kinds": ["commoner"],
+      "commoner_weight": 6,
+      "requires_zone": "brothel",
+      "zone_weights": { "brothel": 2.5, "town": 0.4 },
+      "wealth": 1,
+      "occupations": ["娼妓", "陪酒", "舞者"],
+      "ai_hint": "在娼館工作的人，多半是奴隸身分，收入大多要上繳給老鴇或主人"
+    },
+    "hunter": {"group": "profession", "name": "獵人", "emoji": "🏹", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["獵戶", "陷阱獵人"], "ai_hint": "靠打獵維生，熟悉山林與野獸的習性", "pc_effects": {"checks": [{"check": {"skills": ["survival"]}, "bonus": 1}, {"check": {"skills": ["perception"]}, "bonus": 1}], "start_items": [{"name": "風乾肉", "qty": 3}]}},
+    "farmer": {"group": "profession", "name": "農民", "emoji": "🌾", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["佃農", "果農", "牧羊人"], "ai_hint": "種田的人，吃苦耐勞，看得懂天時", "pc_effects": {"checks": [{"check": {"skills": ["labor"]}, "bonus": 2}], "start_items": [{"name": "乾糧", "qty": 3}]}},
+    "fisher": {"group": "profession", "name": "漁夫", "emoji": "🎣", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["漁夫", "漁婦"], "ai_hint": "靠捕魚維生，熟悉水性與天氣", "pc_effects": {"checks": [{"check": {"skills": ["survival"]}, "bonus": 1}, {"check": {"skills": ["labor"]}, "bonus": 1}]}},
+    "sailor": {"group": "profession", "name": "水手", "emoji": "⚓", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["水手", "舵手"], "ai_hint": "在船上討生活的人，見過大風大浪，認識不少船長", "pc_effects": {"checks": [{"check": {"skills": ["survival"]}, "bonus": 1}, {"check": {"skills": ["intimidate"]}, "bonus": 1}], "fare_mult": 0.8}},
+    "mercenary": {"group": "profession", "name": "傭兵", "emoji": "⚔️", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["傭兵", "護衛"], "ai_hint": "拿錢辦事的戰士，懂得替自己的劍開價", "pc_effects": {"checks": [{"check": {"skills": ["intimidate"]}, "bonus": 1}, {"check": {"skills": ["trade"]}, "bonus": 1}], "start_items": [{"name": "磨刀石", "qty": 1}]}},
+    "scholar": {"group": "profession", "name": "學者", "emoji": "📚", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["書生", "學徒法師", "抄寫員"], "ai_hint": "讀過很多書的人，見識廣博", "pc_effects": {"checks": [{"check": {"attrs": ["int"]}, "bonus": 1}], "start_items": [{"name": "偏遠地區簡易地圖", "qty": 1}]}},
+    "performer": {"group": "profession", "name": "藝人", "emoji": "🎭", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["吟遊詩人", "雜耍藝人", "舞者"], "ai_hint": "走江湖賣藝的人，懂得取悅觀眾", "pc_effects": {"checks": [{"check": {"skills": ["charm"]}, "bonus": 1}, {"check": {"skills": ["persuade"]}, "bonus": 1}]}},
+    "blacksmith": {"group": "craft", "craft": "smithing", "name": "鐵匠", "emoji": "⚒️", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["鐵匠", "鎧甲匠"], "ai_hint": "打鐵的工匠，手臂粗壯，聞得出火候", "pc_effects": {"checks": [{"check": {"skills": ["craft"]}, "bonus": 1}], "start_items": [{"name": "隨身鍛造工具", "qty": 1}]}},
+    "carpenter": {"group": "craft", "craft": "woodworking", "name": "木匠", "emoji": "🪚", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["木匠", "弓匠"], "ai_hint": "做木工的工匠，修房子、造弓都在行", "pc_effects": {"checks": [{"check": {"skills": ["craft"]}, "bonus": 1}], "start_items": [{"name": "木工工具組", "qty": 1}]}},
+    "leatherworker": {"group": "craft", "craft": "leatherwork", "also_crafts": ["tailoring"], "name": "皮匠", "emoji": "🧵", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["皮匠", "裁縫"], "ai_hint": "鞣皮、縫製皮衣與布衣的工匠", "pc_effects": {"checks": [{"check": {"skills": ["craft"]}, "bonus": 1}], "start_items": [{"name": "製革工具組", "qty": 1}, {"name": "裁縫工具組", "qty": 1}]}},
+    "jeweler": {"group": "craft", "craft": "jewelcraft", "name": "珠寶匠", "emoji": "💍", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["珠寶匠", "銀匠"], "ai_hint": "鑲嵌寶石、打造飾品的工匠，眼光精準", "pc_effects": {"checks": [{"check": {"skills": ["craft"]}, "bonus": 1}], "start_items": [{"name": "珠寶工具組", "qty": 1}]}},
+    "alchemist": {"group": "craft", "craft": "alchemy", "name": "煉金術士", "emoji": "⚗️", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["藥劑師", "煉金術士"], "ai_hint": "調配藥劑的人，身上常帶著草藥味", "pc_effects": {"checks": [{"check": {"skills": ["craft"]}, "bonus": 1}], "start_items": [{"name": "煉金工具組", "qty": 1}]}},
+    "cook": {"group": "craft", "craft": "cooking", "name": "廚師", "emoji": "🍳", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["廚師", "廚娘"], "ai_hint": "掌廚的人，懂得用手邊的材料做出一頓好飯", "pc_effects": {"checks": [{"check": {"skills": ["craft"]}, "bonus": 1}], "start_items": [{"name": "炊具組", "qty": 1}]}},
+    "thief": {"group": "underworld", "name": "盜賊", "emoji": "🗝️", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["扒手", "飛賊"], "ai_hint": "在陰影裡討生活的人，手腳俐落", "pc_effects": {"checks": [{"check": {"skills": ["sleight"]}, "bonus": 1}, {"check": {"skills": ["stealth"]}, "bonus": 1}], "start_items": [{"name": "撬鎖工具組", "qty": 1}]}},
+    "smuggler": {"group": "underworld", "name": "走私客", "emoji": "📦", "kinds": ["commoner"], "commoner_weight": 0, "wealth": 1, "occupations": ["走私客", "私梟"], "ai_hint": "躲著官府運貨的人，懂得怎麼混過關卡", "pc_effects": {"checks": [{"check": {"skills": ["deceive"]}, "bonus": 1}, {"check": {"skills": ["trade"]}, "bonus": 1}]}}
+  }
+}

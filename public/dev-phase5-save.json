@@ -1,0 +1,1315 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 202605,
+    "rngState": 202605,
+    "time": {
+      "day": 1,
+      "hour": 8,
+      "minute": 0
+    },
+    "location": "soriel",
+    "money_cc": 60000,
+    "party": [
+      {
+        "id": "pc",
+        "name": "亞瑟・神域試煉者",
+        "race": "human",
+        "class": "fighter",
+        "level": 26,
+        "xp": 0,
+        "attrs": {
+          "str": 20,
+          "dex": 16,
+          "int": 12,
+          "fai": 16,
+          "cha": 14
+        },
+        "attrPoints": 0,
+        "hp": 428,
+        "maxHp": 428,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm",
+          "lay_on_hands",
+          "divine_smite",
+          "bless",
+          "mythic_blade_dominion"
+        ],
+        "weapon": "greatsword",
+        "armor": "plate",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "日蝕焚世巨劍⁣​​​​​​​‌⁠⁠⁤‌",
+            "spec": {
+              "base": "greatsword",
+              "material": "chronicle_steel",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "hit": 3,
+                  "damage": 5,
+                  "crit": 2
+                },
+                "offense": {
+                  "fire": 0.35,
+                  "radiant": 0.25
+                }
+              },
+              "attrs": {
+                "str": 3,
+                "fai": 1
+              },
+              "triggers": [
+                "hit_radiant_smite",
+                "kill_frenzy"
+              ],
+              "setId": "set_ashen_crown"
+            }
+          },
+          "off_hand": {
+            "name": "精金盾",
+            "spec": {
+              "base": "shield",
+              "material": "adamantine"
+            }
+          },
+          "body": {
+            "name": "灰燼王座日輪胸鎧⁣⁠‌‌​⁠⁠⁤⁤⁠⁤⁤⁤",
+            "spec": {
+              "base": "plate",
+              "material": "chronicle_steel",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "dr": 4,
+                  "save": 2
+                },
+                "resist": {
+                  "fire": -0.5,
+                  "radiant": -0.4
+                }
+              },
+              "attrs": {
+                "str": 2,
+                "fai": 2
+              },
+              "triggers": [
+                "low_hp_bastion"
+              ],
+              "setId": "set_ashen_crown"
+            }
+          },
+          "head": {
+            "name": "精金頭盔",
+            "spec": {
+              "base": "helm",
+              "material": "adamantine"
+            }
+          },
+          "legs": {
+            "name": "精金腿甲",
+            "spec": {
+              "base": "greaves",
+              "material": "adamantine"
+            }
+          },
+          "wrists": {
+            "name": "精金護臂",
+            "spec": {
+              "base": "vambraces",
+              "material": "adamantine"
+            }
+          },
+          "feet": {
+            "name": "精金戰靴",
+            "spec": {
+              "base": "sabatons",
+              "material": "adamantine"
+            }
+          },
+          "belt": {
+            "name": "精金護腰",
+            "spec": {
+              "base": "girdle",
+              "material": "adamantine"
+            }
+          },
+          "accessory": {
+            "name": "秘銀抗火項鍊",
+            "spec": {
+              "base": "pendant_fire",
+              "material": "mithril_jewel"
+            }
+          },
+          "ring_1": {
+            "name": "秘銀幸運之戒",
+            "spec": {
+              "base": "ring_fortune",
+              "material": "mithril_jewel"
+            }
+          },
+          "piercing_1": {
+            "name": "秘銀炎紋臍環",
+            "spec": {
+              "base": "navel_ember",
+              "material": "mithril_jewel"
+            }
+          },
+          "leg_accessory": {
+            "name": "秘銀鐵縛腿環",
+            "spec": {
+              "base": "thigh_band",
+              "material": "mithril_jewel"
+            }
+          },
+          "extra_1": {
+            "name": "秘銀幸運之戒",
+            "spec": {
+              "base": "ring_fortune",
+              "material": "mithril_jewel"
+            }
+          }
+        },
+        "birthplace": "soriel",
+        "faction": "holy_ring",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "unlockedSubClasses": [
+          "paladin"
+        ],
+        "subClassMastery": {
+          "paladin": 0
+        },
+        "activeSubClass": "paladin"
+      },
+      {
+        "id": "c_rogue",
+        "name": "影刃・莉亞",
+        "race": "human",
+        "class": "rogue",
+        "level": 26,
+        "xp": 0,
+        "attrs": {
+          "str": 10,
+          "dex": 23,
+          "int": 10,
+          "fai": 8,
+          "cha": 11
+        },
+        "attrPoints": 0,
+        "hp": 116,
+        "maxHp": 116,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "sneak_attack",
+          "cunning_action",
+          "master_of_tactics",
+          "uncanny_dodge",
+          "blinding_dust",
+          "skirmisher",
+          "blade_flurry",
+          "psychic_blades",
+          "wails_from_the_grave",
+          "assassinate",
+          "opportunist",
+          "shadow_step",
+          "deadly_rhythm",
+          "misdirection",
+          "death_mark",
+          "master_duelist",
+          "soul_harvest",
+          "mythic_phantom_execution",
+          "psychic_veil"
+        ],
+        "weapon": "rapier",
+        "armor": "cloth",
+        "status": [],
+        "personality": "沉穩果決",
+        "affinity": 0,
+        "gear": {
+          "main_hand": {
+            "name": "永夜血月細劍⁣⁠⁤​⁤​⁤⁠‌‌⁠‌‌",
+            "spec": {
+              "base": "rapier",
+              "material": "chronicle_steel",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "hit": 4,
+                  "damage": 5,
+                  "crit": 3
+                },
+                "offense": {
+                  "necrotic": 0.35,
+                  "piercing": 0.2
+                }
+              },
+              "attrs": {
+                "dex": 3,
+                "cha": 2
+              },
+              "triggers": [
+                "crit_lifesteal",
+                "crit_ap_surge"
+              ],
+              "setId": "set_crimson_eclipse"
+            }
+          },
+          "off_hand": {
+            "name": "編年鱗皮小圓盾",
+            "spec": {
+              "base": "buckler",
+              "material": "chronicle_hide"
+            }
+          },
+          "body": {
+            "name": "猩紅月蝕夜禮披風⁣‌​⁠⁠⁤⁠‌⁤‌⁠​⁤",
+            "spec": {
+              "base": "robe",
+              "material": "afterglow_weave",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "evade": 4,
+                  "crit": 2,
+                  "save": 2
+                },
+                "resist": {
+                  "necrotic": -0.5,
+                  "psychic": -0.35
+                }
+              },
+              "attrs": {
+                "dex": 2,
+                "cha": 2
+              },
+              "triggers": [
+                "hit_sunder"
+              ],
+              "setId": "set_crimson_eclipse"
+            }
+          },
+          "head": {
+            "name": "龍皮帽",
+            "spec": {
+              "base": "leather_cap",
+              "material": "dragonhide"
+            }
+          },
+          "legs": {
+            "name": "龍皮褲",
+            "spec": {
+              "base": "leather_leggings",
+              "material": "dragonhide"
+            }
+          },
+          "wrists": {
+            "name": "龍皮護腕",
+            "spec": {
+              "base": "bracers",
+              "material": "dragonhide"
+            }
+          },
+          "feet": {
+            "name": "龍皮靴",
+            "spec": {
+              "base": "boots",
+              "material": "dragonhide"
+            }
+          },
+          "belt": {
+            "name": "龍皮腰帶",
+            "spec": {
+              "base": "belt",
+              "material": "dragonhide"
+            }
+          },
+          "accessory": {
+            "name": "秘銀抗雷項鍊",
+            "spec": {
+              "base": "pendant_lightning",
+              "material": "mithril_jewel"
+            }
+          },
+          "ring_2": {
+            "name": "秘銀精準之戒",
+            "spec": {
+              "base": "ring_precision",
+              "material": "mithril_jewel"
+            }
+          },
+          "piercing_1": {
+            "name": "秘銀鷹眼耳環",
+            "spec": {
+              "base": "earring_hawk",
+              "material": "mithril_jewel"
+            }
+          },
+          "piercing_2": {
+            "name": "秘銀炎紋臍環",
+            "spec": {
+              "base": "navel_ember",
+              "material": "mithril_jewel"
+            }
+          },
+          "leg_accessory": {
+            "name": "秘銀鈴音腳鍊",
+            "spec": {
+              "base": "anklet_bell",
+              "material": "mithril_jewel"
+            }
+          },
+          "extra_1": {
+            "name": "秘銀靜心耳墜",
+            "spec": {
+              "base": "earring_calm",
+              "material": "mithril_jewel"
+            }
+          }
+        },
+        "lewd": {
+          "lewdness": 20,
+          "sensitivity": 34,
+          "endurance": 30,
+          "submission": 28
+        },
+        "subClasses": [
+          {
+            "classId": "ranger",
+            "xp": 8000,
+            "unlocked": true
+          }
+        ],
+        "activeSubClass": "ranger"
+      },
+      {
+        "id": "c_wizard",
+        "name": "星語・梅林",
+        "race": "human",
+        "class": "wizard",
+        "level": 26,
+        "xp": 0,
+        "attrs": {
+          "str": 9,
+          "dex": 10,
+          "int": 23,
+          "fai": 10,
+          "cha": 10
+        },
+        "attrPoints": 0,
+        "hp": 142,
+        "maxHp": 142,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "fire_bolt",
+          "ray_of_frost",
+          "magic_missile",
+          "burning_hands",
+          "arcane_recovery",
+          "gust_push",
+          "hold_person",
+          "shatter",
+          "fireball",
+          "haste",
+          "ice_storm",
+          "confusion",
+          "stoneskin",
+          "cone_of_cold",
+          "synaptic_static",
+          "disintegrate",
+          "delayed_blast_fireball",
+          "power_word_stun",
+          "feeblemind",
+          "meteor_swarm",
+          "mythic_astral_cataclysm",
+          "time_stop"
+        ],
+        "weapon": "quarterstaff",
+        "armor": "cloth",
+        "status": [],
+        "personality": "沉穩果決",
+        "affinity": 0,
+        "gear": {
+          "main_hand": {
+            "name": "編年星盤秘法杖⁣‌‌⁤⁠​‌⁤⁠​⁠⁤‌",
+            "spec": {
+              "base": "spellstaff",
+              "material": "stilltime_wood",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "hit": 3,
+                  "damage": 4,
+                  "save": 3
+                },
+                "offense": {
+                  "force": 0.35,
+                  "psychic": 0.25
+                }
+              },
+              "attrs": {
+                "int": 3,
+                "fai": 2
+              },
+              "triggers": [
+                "cast_arcane_shield",
+                "crit_ap_surge"
+              ],
+              "setId": "set_chronos_echo"
+            }
+          },
+          "body": {
+            "name": "魔織布長袍",
+            "spec": {
+              "base": "robe",
+              "material": "spellweave"
+            }
+          },
+          "head": {
+            "name": "魔織布兜帽",
+            "spec": {
+              "base": "hood",
+              "material": "spellweave"
+            }
+          },
+          "legs": {
+            "name": "魔織布長褲",
+            "spec": {
+              "base": "trousers",
+              "material": "spellweave"
+            }
+          },
+          "wrists": {
+            "name": "魔織布纏腕布",
+            "spec": {
+              "base": "wraps",
+              "material": "spellweave"
+            }
+          },
+          "feet": {
+            "name": "魔織布布鞋",
+            "spec": {
+              "base": "shoes",
+              "material": "spellweave"
+            }
+          },
+          "belt": {
+            "name": "魔織布腰帶",
+            "spec": {
+              "base": "sash",
+              "material": "spellweave"
+            }
+          },
+          "accessory": {
+            "name": "秘銀守護護符",
+            "spec": {
+              "base": "amulet_ward",
+              "material": "mithril_jewel"
+            }
+          },
+          "ring_1": {
+            "name": "時之沙漏星輪戒⁣​​​⁠‌⁤‌‌⁤​⁤⁤",
+            "spec": {
+              "base": "ring_swift",
+              "material": "dragon_eye",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "ap_regen": 1,
+                  "evade": 2,
+                  "save": 2
+                },
+                "resist": {
+                  "force": -0.4,
+                  "psychic": -0.4
+                }
+              },
+              "attrs": {
+                "int": 2,
+                "dex": 2
+              },
+              "triggers": [
+                "turn_regen_shield"
+              ],
+              "setId": "set_chronos_echo"
+            }
+          },
+          "ring_2": {
+            "name": "秘銀守護之戒",
+            "spec": {
+              "base": "ring_guard",
+              "material": "mithril_jewel"
+            }
+          },
+          "piercing_2": {
+            "name": "秘銀炎紋臍環",
+            "spec": {
+              "base": "navel_ember",
+              "material": "mithril_jewel"
+            }
+          },
+          "leg_accessory": {
+            "name": "秘銀鐵縛腿環",
+            "spec": {
+              "base": "thigh_band",
+              "material": "mithril_jewel"
+            }
+          }
+        },
+        "lewd": {
+          "lewdness": 49,
+          "sensitivity": 60,
+          "endurance": 25,
+          "submission": 9
+        },
+        "subClasses": [
+          {
+            "classId": "xianshi",
+            "xp": 8000,
+            "unlocked": true
+          }
+        ],
+        "activeSubClass": "xianshi"
+      },
+      {
+        "id": "c_cleric",
+        "name": "聖輝・艾琳",
+        "race": "human",
+        "class": "cleric",
+        "level": 26,
+        "xp": 0,
+        "attrs": {
+          "str": 11,
+          "dex": 8,
+          "int": 9,
+          "fai": 23,
+          "cha": 11
+        },
+        "attrPoints": 0,
+        "hp": 376,
+        "maxHp": 376,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "sacred_flame",
+          "guidance",
+          "cure_wounds",
+          "guiding_bolt",
+          "turn_undead",
+          "aid",
+          "hold_person",
+          "divine_strike",
+          "preserve_life",
+          "guardian_of_faith",
+          "death_ward",
+          "spirit_guardians",
+          "insect_plague",
+          "mass_cure_wounds",
+          "blade_barrier",
+          "fire_storm",
+          "holy_aura",
+          "sunburst",
+          "mass_heal",
+          "mythic_heavenly_resurrection",
+          "heal"
+        ],
+        "weapon": "mace",
+        "armor": "cloth",
+        "status": [],
+        "personality": "沉穩果決",
+        "affinity": 0,
+        "gear": {
+          "main_hand": {
+            "name": "精金鎚矛",
+            "spec": {
+              "base": "mace",
+              "material": "adamantine"
+            }
+          },
+          "off_hand": {
+            "name": "精金盾",
+            "spec": {
+              "base": "shield",
+              "material": "adamantine"
+            }
+          },
+          "body": {
+            "name": "穹頂織夢星辰法袍⁣⁤⁠​⁠‌⁤⁤​⁠⁠​​",
+            "spec": {
+              "base": "robe",
+              "material": "afterglow_weave",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "dr": 4,
+                  "evade": 3,
+                  "save": 3
+                },
+                "resist": {
+                  "force": -0.45,
+                  "radiant": -0.45,
+                  "necrotic": -0.35
+                }
+              },
+              "attrs": {
+                "str": 2,
+                "dex": 2,
+                "cha": 2
+              },
+              "triggers": [
+                "cast_arcane_shield",
+                "low_hp_bastion"
+              ],
+              "setId": "set_astral_architect"
+            }
+          },
+          "head": {
+            "name": "編年鋼頭盔",
+            "spec": {
+              "base": "helm",
+              "material": "chronicle_steel"
+            }
+          },
+          "legs": {
+            "name": "精金腿甲",
+            "spec": {
+              "base": "greaves",
+              "material": "adamantine"
+            }
+          },
+          "wrists": {
+            "name": "精金護臂",
+            "spec": {
+              "base": "vambraces",
+              "material": "adamantine"
+            }
+          },
+          "feet": {
+            "name": "精金戰靴",
+            "spec": {
+              "base": "sabatons",
+              "material": "adamantine"
+            }
+          },
+          "belt": {
+            "name": "精金護腰",
+            "spec": {
+              "base": "girdle",
+              "material": "adamantine"
+            }
+          },
+          "accessory": {
+            "name": "萬象星穹聖典護符⁣⁠⁤⁤‌⁠‌‌‌⁤⁤​​",
+            "spec": {
+              "base": "amulet_ward",
+              "material": "dragon_eye",
+              "rarity": "legendary",
+              "enchants": {
+                "mods": {
+                  "hit": 3,
+                  "damage": 4,
+                  "save": 3,
+                  "crit": 2
+                },
+                "offense": {
+                  "force": 0.3,
+                  "radiant": 0.25
+                }
+              },
+              "attrs": {
+                "int": 3,
+                "fai": 3
+              },
+              "triggers": [
+                "turn_regen_shield",
+                "heal_cleanse_ward"
+              ],
+              "setId": "set_astral_architect"
+            }
+          },
+          "ring_1": {
+            "name": "秘銀精準之戒",
+            "spec": {
+              "base": "ring_precision",
+              "material": "mithril_jewel"
+            }
+          },
+          "piercing_2": {
+            "name": "秘銀鷹眼耳環",
+            "spec": {
+              "base": "earring_hawk",
+              "material": "mithril_jewel"
+            }
+          },
+          "leg_accessory": {
+            "name": "秘銀鐵縛腿環",
+            "spec": {
+              "base": "thigh_band",
+              "material": "mithril_jewel"
+            }
+          },
+          "extra_1": {
+            "name": "秘銀驅暗項鍊",
+            "spec": {
+              "base": "pendant_shadow",
+              "material": "mithril_jewel"
+            }
+          }
+        },
+        "perks": [
+          "pathfinder"
+        ],
+        "lewd": {
+          "lewdness": 3,
+          "sensitivity": 43,
+          "endurance": 7,
+          "submission": 11
+        },
+        "subClasses": [
+          {
+            "classId": "bard",
+            "xp": 8000,
+            "unlocked": true
+          }
+        ],
+        "activeSubClass": "bard"
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 5
+      },
+      {
+        "name": "日蝕灰燼王冠殘片",
+        "qty": 1
+      },
+      {
+        "name": "太陽王座餘燼核",
+        "qty": 3
+      },
+      {
+        "name": "歸墟利維坦逆鱗",
+        "qty": 1
+      },
+      {
+        "name": "萬年玄冰淵核",
+        "qty": 3
+      },
+      {
+        "name": "蝕時古龍星盤心核",
+        "qty": 1
+      },
+      {
+        "name": "凝時龍鱗碎片",
+        "qty": 3
+      },
+      {
+        "name": "血后永夜月蝕冠",
+        "qty": 1
+      },
+      {
+        "name": "猩紅不朽真血",
+        "qty": 3
+      },
+      {
+        "name": "星界織夢神諭冕",
+        "qty": 1
+      },
+      {
+        "name": "穹頂星海奇點晶",
+        "qty": 4
+      },
+      {
+        "name": "淵冰雷霆三叉戟⁣⁤‌⁠⁤​​​‌⁤⁠‌⁠",
+        "qty": 1
+      },
+      {
+        "name": "歸墟逆鱗護心甲⁣‌‌⁠⁠‌‌​⁠‌⁤⁤‌",
+        "qty": 1
+      }
+    ],
+    "quests": [],
+    "recruited": [],
+    "reputation": {},
+    "flags": {},
+    "reports": [
+      {
+        "schema_version": "0.1",
+        "report_id": "r-000001",
+        "kind": "action",
+        "time": {
+          "start": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          },
+          "end": {
+            "day": 1,
+            "hour": 8,
+            "minute": 0
+          }
+        },
+        "location": {
+          "at": "soriel",
+          "region": "central",
+          "scene": "索里耶爾"
+        },
+        "party": [
+          {
+            "id": "pc",
+            "name": "亞瑟・神域試煉者",
+            "race": "human",
+            "class": "fighter",
+            "level": 26,
+            "rank": "F",
+            "hp": [
+              350,
+              350,
+              350
+            ],
+            "stamina": [
+              125,
+              125,
+              125
+            ],
+            "status": [],
+            "equipment": [
+              "精金彎刀",
+              "精金盾",
+              "精金板甲",
+              "精金頭盔",
+              "精金腿甲",
+              "精金護臂",
+              "精金戰靴",
+              "精金護腰",
+              "秘銀抗火項鍊",
+              "秘銀幸運之戒",
+              "秘銀炎紋臍環",
+              "秘銀鐵縛腿環",
+              "秘銀幸運之戒"
+            ]
+          }
+        ],
+        "outcome": {
+          "result": "success",
+          "summary": "亞瑟・神域試煉者在導師指導下解鎖副職業【聖騎士】，開啟核心機制被動【聖誓懲戒】，並習得基礎能力：【聖療術】、【至聖斬】、【祝福術】，已設為當前生效副職。"
+        },
+        "changes": {
+          "skills_gained": [
+            {
+              "actor": "pc",
+              "skill": "聖療術",
+              "quality": "common",
+              "source": "study"
+            },
+            {
+              "actor": "pc",
+              "skill": "至聖斬",
+              "quality": "common",
+              "source": "study"
+            },
+            {
+              "actor": "pc",
+              "skill": "祝福術",
+              "quality": "common",
+              "source": "study"
+            }
+          ]
+        },
+        "narration": {
+          "length": "short"
+        },
+        "lore_keys": [
+          "索里耶爾",
+          "中央平原與丘陵地帶"
+        ]
+      }
+    ],
+    "nextReportNo": 2,
+    "relationships": {},
+    "memories": [],
+    "memoryRules": 2,
+    "schema": 18,
+    "guild": {
+      "rank": "F",
+      "merit": 0
+    },
+    "homes": {},
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "guildRank": "S",
+    "guildMerit": 320,
+    "areas": {},
+    "visitedTowns": [
+      "soriel"
+    ],
+    "position": {
+      "area": "soriel/pilgrim",
+      "x": 12,
+      "y": 17
+    },
+    "trail": [
+      {
+        "time": {
+          "day": 1,
+          "hour": 8,
+          "minute": 0
+        },
+        "location": "soriel",
+        "spot": "外環・朝聖者區・城門"
+      }
+    ],
+    "customItems": {
+      "日蝕焚世巨劍⁣​​​​​​​‌⁠⁠⁤‌": {
+        "category": "equipment",
+        "price_cc": 10800000,
+        "gear": {
+          "base": "greatsword",
+          "material": "chronicle_steel",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "hit": 3,
+              "damage": 5,
+              "crit": 2
+            },
+            "offense": {
+              "fire": 0.35,
+              "radiant": 0.25
+            }
+          },
+          "attrs": {
+            "str": 3,
+            "fai": 1
+          },
+          "triggers": [
+            "hit_radiant_smite",
+            "kill_frenzy"
+          ],
+          "setId": "set_ashen_crown"
+        },
+        "desc": "討伐 Lv.22 神話首領「灰燼皇冠・索拉里斯」所獲的神話聖遺物巨劍，刃鋒纏繞不熄的黑金日蝕聖焰。"
+      },
+      "灰燼王座日輪胸鎧⁣⁠‌‌​⁠⁠⁤⁤⁠⁤⁤⁤": {
+        "category": "equipment",
+        "price_cc": 104400000,
+        "gear": {
+          "base": "plate",
+          "material": "chronicle_steel",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "dr": 4,
+              "save": 2
+            },
+            "resist": {
+              "fire": -0.5,
+              "radiant": -0.4
+            }
+          },
+          "attrs": {
+            "str": 2,
+            "fai": 2
+          },
+          "triggers": [
+            "low_hp_bastion"
+          ],
+          "setId": "set_ashen_crown"
+        },
+        "desc": "由太陽王座黑曜金甲重鑄的神話重鎧，賦予穿戴者極高火聖抗性與絕境護壁。"
+      },
+      "永夜血月細劍⁣⁠⁤​⁤​⁤⁠‌‌⁠‌‌": {
+        "category": "equipment",
+        "price_cc": 6318000,
+        "gear": {
+          "base": "rapier",
+          "material": "chronicle_steel",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "hit": 4,
+              "damage": 5,
+              "crit": 3
+            },
+            "offense": {
+              "necrotic": 0.35,
+              "piercing": 0.2
+            }
+          },
+          "attrs": {
+            "dex": 3,
+            "cha": 2
+          },
+          "triggers": [
+            "crit_lifesteal",
+            "crit_ap_surge"
+          ],
+          "setId": "set_crimson_eclipse"
+        },
+        "desc": "永夜血后隨身佩劍，每一道暴擊都伴隨著貪婪的鮮血收割與破綻撕裂。"
+      },
+      "猩紅月蝕夜禮披風⁣‌​⁠⁠⁤⁠‌⁤‌⁠​⁤": {
+        "category": "equipment",
+        "price_cc": 1206000,
+        "gear": {
+          "base": "robe",
+          "material": "afterglow_weave",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "evade": 4,
+              "crit": 2,
+              "save": 2
+            },
+            "resist": {
+              "necrotic": -0.5,
+              "psychic": -0.35
+            }
+          },
+          "attrs": {
+            "dex": 2,
+            "cha": 2
+          },
+          "triggers": [
+            "hit_sunder"
+          ],
+          "setId": "set_crimson_eclipse"
+        },
+        "desc": "以殘光織與血鑽綴飾的神話披風，使穿戴者於影霧中如鬼魅般難以鎖定。"
+      },
+      "編年星盤秘法杖⁣‌‌⁤⁠​‌⁤⁠​⁠⁤‌": {
+        "category": "equipment",
+        "price_cc": 2592000,
+        "gear": {
+          "base": "spellstaff",
+          "material": "stilltime_wood",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "hit": 3,
+              "damage": 4,
+              "save": 3
+            },
+            "offense": {
+              "force": 0.35,
+              "psychic": 0.25
+            }
+          },
+          "attrs": {
+            "int": 3,
+            "fai": 2
+          },
+          "triggers": [
+            "cast_arcane_shield",
+            "crit_ap_surge"
+          ],
+          "setId": "set_chronos_echo"
+        },
+        "desc": "鑲嵌蝕時古龍凝時核心的神話法杖，施法可構築奧術壁壘並觸發時序回溯。"
+      },
+      "時之沙漏星輪戒⁣​​​⁠‌⁤‌‌⁤​⁤⁤": {
+        "category": "equipment",
+        "price_cc": 4480000,
+        "gear": {
+          "base": "ring_swift",
+          "material": "dragon_eye",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "ap_regen": 1,
+              "evade": 2,
+              "save": 2
+            },
+            "resist": {
+              "force": -0.4,
+              "psychic": -0.4
+            }
+          },
+          "attrs": {
+            "int": 2,
+            "dex": 2
+          },
+          "triggers": [
+            "turn_regen_shield"
+          ],
+          "setId": "set_chronos_echo"
+        },
+        "desc": "流轉著微縮黃金沙漏的龍瞳石神話戒指，大幅加速行動節奏。"
+      },
+      "萬象星穹聖典護符⁣⁠⁤⁤‌⁠‌‌‌⁤⁤​​": {
+        "category": "equipment",
+        "price_cc": 3240000,
+        "gear": {
+          "base": "amulet_ward",
+          "material": "dragon_eye",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "hit": 3,
+              "damage": 4,
+              "save": 3,
+              "crit": 2
+            },
+            "offense": {
+              "force": 0.3,
+              "radiant": 0.25
+            }
+          },
+          "attrs": {
+            "int": 3,
+            "fai": 3
+          },
+          "triggers": [
+            "turn_regen_shield",
+            "heal_cleanse_ward"
+          ],
+          "setId": "set_astral_architect"
+        },
+        "desc": "討伐 Lv.30 至高神話首領「星界織夢者・阿斯特瑞亞」所獲的終極聖遺物，蘊含重寫星軌的無上神輝。"
+      },
+      "穹頂織夢星辰法袍⁣⁤⁠​⁠‌⁤⁤​⁠⁠​​": {
+        "category": "equipment",
+        "price_cc": 1530000,
+        "gear": {
+          "base": "robe",
+          "material": "afterglow_weave",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "dr": 4,
+              "evade": 3,
+              "save": 3
+            },
+            "resist": {
+              "force": -0.45,
+              "radiant": -0.45,
+              "necrotic": -0.35
+            }
+          },
+          "attrs": {
+            "str": 2,
+            "dex": 2,
+            "cha": 2
+          },
+          "triggers": [
+            "cast_arcane_shield",
+            "low_hp_bastion"
+          ],
+          "setId": "set_astral_architect"
+        },
+        "desc": "以純粹星海微光編織的終局神話聖袍，提供全方位抗性與開戰巨額星界護盾。"
+      },
+      "淵冰雷霆三叉戟⁣⁤‌⁠⁤​​​‌⁤⁠‌⁠": {
+        "category": "equipment",
+        "price_cc": 4422000,
+        "gear": {
+          "base": "halberd",
+          "material": "chronicle_steel",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "hit": 3,
+              "damage": 5,
+              "crit": 1
+            },
+            "offense": {
+              "cold": 0.35,
+              "lightning": 0.25
+            }
+          },
+          "attrs": {
+            "str": 3,
+            "dex": 1
+          },
+          "triggers": [
+            "hit_frost_nova",
+            "crit_lightning"
+          ],
+          "setId": "set_abyssal_tide"
+        },
+        "desc": "以利維坦脊骨與龍瞳石鍛造的神話戰戟，每一次刺擊皆伴隨海淵霜潮與暴雷。"
+      },
+      "歸墟逆鱗護心甲⁣‌‌⁠⁠‌‌​⁠‌⁤⁤‌": {
+        "category": "equipment",
+        "price_cc": 83520000,
+        "gear": {
+          "base": "scale_mail",
+          "material": "chronicle_steel",
+          "rarity": "legendary",
+          "enchants": {
+            "mods": {
+              "dr": 4,
+              "evade": 2
+            },
+            "resist": {
+              "cold": -0.5,
+              "lightning": -0.4
+            }
+          },
+          "attrs": {
+            "str": 2,
+            "fai": 2
+          },
+          "triggers": [
+            "damaged_thorns"
+          ],
+          "setId": "set_abyssal_tide"
+        },
+        "desc": "覆滿藍輝逆鱗的神話龍鱗甲，受擊時反震刺骨海淵霜潮。"
+      }
+    }
+  },
+  "narrations": {},
+  "usage": {}
+}

@@ -1,0 +1,56 @@
+{
+  "$comment": "經濟資料。所有金額以白鸛幣（整數）儲存。來源：世界書「價格參考-*」條目。此處只收錄遊戲核心迴圈會用到的部分，其餘商品價格請直接查世界書。",
+  "version": 1,
+  "currency": {
+    "$comment": "全大陸統一使用阿爾貝納（奧德聯邦，大陸的金融與貿易樞紐）發行的白鸛幣，只有這一種貨幣。程式裡的 *_cc 欄位就是白鸛幣的數量。世界書的價格寫的是舊幣制，換算：1 銅幣 = 1、1 銀幣 = 10、1 金幣 = 100、1 白金幣 = 1000 白鸛幣。",
+    "id": "stork",
+    "name": "白鸛幣",
+    "short": "白鸛",
+    "issuer": "albena",
+    "legacy": { "銅幣": 1, "銀幣": 10, "金幣": 100, "白金幣": 1000 }
+  },
+  "commoner_living_cc_per_day": 15,
+  "quest_rewards_cc": {
+    "$comment": "委託報酬（白鸛幣）。solo 是單人任務；team 是團隊任務的合計：團隊以 team_size 人計，平分後約是同階單人任務的 team_mult 倍（team ≈ solo × team_mult × team_size）。leader 是 S 級「單人主導、帶領麾下勢力」的任務（另可選爵位、領地）。程式依 use 決定公會發的委託用哪一種：F～C 用單人版，B、A 用團隊合計，S 用 leader。耗時為世界書所述。",
+    "team_size": 3,
+    "team_mult": 1.5,
+    "F": { "solo": [30, 50], "use": "solo", "duration_days": [0, 1] },
+    "E": { "solo": [50, 90], "use": "solo", "duration_days": [0, 1] },
+    "D": { "solo": [80, 160], "team": [360, 720], "use": "solo", "duration_days": [0, 1] },
+    "C": { "solo": [150, 300], "team": [680, 1350], "use": "solo", "duration_days": [2, 4] },
+    "B": { "solo": [300, 600], "team": [1350, 2700], "use": "team", "duration_days": [7, 14] },
+    "A": { "solo": [600, 1200], "team": [2700, 5400], "use": "team", "duration_days": [30, 30] },
+    "S": { "solo": [1200, 2400], "leader": [5400, 10800], "use": "leader", "duration_days": [90, 180], "alt_reward": "爵位、領地" }
+  },
+  "lodging_cc_per_night": {
+    "dormitory": [3, 4],
+    "single_room": [10, 20],
+    "single_room_hot_water": [10, 30],
+    "suite": [60, 100],
+    "noble_suite": [100, 300]
+  },
+  "meals_cc": {
+    "black_bread": 1,
+    "ale": 3,
+    "stew_soup": 4,
+    "tavern_stew_set": 10,
+    "restaurant": [20, 30],
+    "noble_restaurant": [60, 80]
+  },
+  "travel_cc": {
+    "carriage_neighbor_city": [100, 200],
+    "carriage_cross_kingdom": [500, 800],
+    "flying_mount_short": [100, 200],
+    "teleport_circle": [500, 800]
+  },
+  "services_cc": {
+    "doctor": 20,
+    "weapon_sharpen": 10,
+    "armor_patch": 15,
+    "enchanted_weapon_care": 20,
+    "identify_common": 30,
+    "identify_magic": 100,
+    "tavern_rumor": [50, 200],
+    "mercenary_tier2_per_day": [60, 100]
+  }
+}

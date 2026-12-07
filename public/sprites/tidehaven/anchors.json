@@ -1,0 +1,212 @@
+{
+  "ship_galleon_r": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 420,
+    "height": 363
+  },
+  "ship_galleon_l": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 420,
+    "height": 363
+  },
+  "ship_brig_l": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 420,
+    "height": 329
+  },
+  "ship_brig_r": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 420,
+    "height": 329
+  },
+  "ship_caravel_s": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 204,
+    "height": 462
+  },
+  "ship_sloop_l": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 340,
+    "height": 319
+  },
+  "ship_sloop_r": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9,
+    "width": 340,
+    "height": 319
+  },
+  "bldg_th_lighthouse": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.95,
+    "width": 202,
+    "height": 485
+  },
+  "bldg_th_council_hall": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.95,
+    "width": 440,
+    "height": 408
+  },
+  "bldg_th_pearl_bath": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.94,
+    "width": 380,
+    "height": 374
+  },
+  "bldg_th_tavern": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9091,
+    "width": 314,
+    "height": 165
+  },
+  "bldg_th_inn": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9351,
+    "width": 324,
+    "height": 231
+  },
+  "bldg_th_shop": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9091,
+    "width": 302,
+    "height": 165
+  },
+  "bldg_th_smithy": {
+    "doorAnchorX": 0.4877,
+    "doorAnchorY": 0.9091,
+    "width": 244,
+    "height": 165
+  },
+  "bldg_th_carver": {
+    "doorAnchorX": 0.5219,
+    "doorAnchorY": 0.9091,
+    "width": 228,
+    "height": 165
+  },
+  "bldg_th_guild": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9351,
+    "width": 388,
+    "height": 231
+  },
+  "bldg_th_temple": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9351,
+    "width": 388,
+    "height": 231
+  },
+  "bldg_th_magic": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9351,
+    "width": 217,
+    "height": 231
+  },
+  "bldg_th_jeweler": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9351,
+    "width": 217,
+    "height": 231
+  },
+  "bldg_th_tailor": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9091,
+    "width": 217,
+    "height": 165
+  },
+  "bldg_th_tattoo": {
+    "doorAnchorX": 0.5342,
+    "doorAnchorY": 0.9091,
+    "width": 234,
+    "height": 165
+  },
+  "bldg_th_informant": {
+    "doorAnchorX": 0.5123,
+    "doorAnchorY": 0.9091,
+    "width": 244,
+    "height": 165
+  },
+  "bldg_th_brothel": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9351,
+    "width": 324,
+    "height": 231
+  },
+  "bldg_th_warehouse": {
+    "doorAnchorX": 0.4903,
+    "doorAnchorY": 0.9351,
+    "width": 308,
+    "height": 231
+  },
+  "bldg_th_palace_wing": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9351,
+    "width": 324,
+    "height": 231
+  },
+  "bldg_th_row_blue": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9091,
+    "width": 153,
+    "height": 165
+  },
+  "bldg_th_row_coral": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9091,
+    "width": 153,
+    "height": 165
+  },
+  "bldg_th_row_teal": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9091,
+    "width": 153,
+    "height": 165
+  },
+  "bldg_th_row_gold": {
+    "doorAnchorX": 0.4967,
+    "doorAnchorY": 0.9091,
+    "width": 153,
+    "height": 165
+  },
+  "bldg_th_house_sailor": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9091,
+    "width": 217,
+    "height": 165
+  },
+  "bldg_th_house_coral": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9091,
+    "width": 217,
+    "height": 165
+  },
+  "bldg_th_house_2f_blue": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9351,
+    "width": 217,
+    "height": 231
+  },
+  "bldg_th_lot_cottage": {
+    "doorAnchorX": 0.4977,
+    "doorAnchorY": 0.9351,
+    "width": 217,
+    "height": 231
+  },
+  "bldg_th_villa_sea": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9351,
+    "width": 324,
+    "height": 231
+  },
+  "bldg_th_villa_coral": {
+    "doorAnchorX": 0.5,
+    "doorAnchorY": 0.9351,
+    "width": 324,
+    "height": 231
+  }
+}

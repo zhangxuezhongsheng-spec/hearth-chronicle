@@ -1,0 +1,720 @@
+{
+  "state": {
+    "version": 1,
+    "seed": 202612,
+    "rngState": 202612,
+    "time": {
+      "day": 4,
+      "hour": 21,
+      "minute": 30
+    },
+    "location": "dawnlight",
+    "money_cc": 2500,
+    "party": [
+      {
+        "id": "pc",
+        "name": "林恩",
+        "race": "human",
+        "class": "fighter",
+        "level": 1,
+        "xp": 0,
+        "attrs": {
+          "str": 12,
+          "dex": 10,
+          "int": 8,
+          "fai": 10,
+          "cha": 10
+        },
+        "attrPoints": 0,
+        "hp": 21,
+        "maxHp": 21,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "power_strike",
+          "second_wind",
+          "battle_rhythm"
+        ],
+        "weapon": "longsword",
+        "armor": "chain",
+        "status": [],
+        "isPlayer": true,
+        "gear": {
+          "main_hand": {
+            "name": "鐵長劍",
+            "spec": {
+              "base": "longsword",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻汗衫",
+            "spec": {
+              "base": "undershirt",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻貼身短褲",
+            "spec": {
+              "base": "briefs",
+              "material": "linen"
+            }
+          }
+        },
+        "birthplace": "dawnlight",
+        "faction": "dawn_kingdom",
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        }
+      },
+      {
+        "id": "npc_amber",
+        "name": "琥珀",
+        "race": "elf",
+        "class": "rogue",
+        "level": 7,
+        "xp": 0,
+        "attrs": {
+          "str": 9,
+          "dex": 15,
+          "int": 11,
+          "fai": 8,
+          "cha": 10
+        },
+        "attrPoints": 0,
+        "hp": 37,
+        "maxHp": 37,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "sneak_attack",
+          "cunning_action",
+          "hamstring",
+          "uncanny_dodge",
+          "blinding_dust",
+          "skirmisher",
+          "blade_flurry",
+          "psychic_blades"
+        ],
+        "weapon": "dagger",
+        "armor": "leather",
+        "status": [],
+        "personality": "見風使舵、伶牙俐齒、愛錢如命，嘴巴停不下來，說出口的話十句有八句欠揍；表面吊兒郎當，其實自卑又敏感，最怕被人當成「可以賣的精靈」，被戳中痛處時會用更多廢話把話題岔開。",
+        "gender": "female",
+        "affinity": 80,
+        "gear": {
+          "main_hand": {
+            "name": "鋼匕首",
+            "spec": {
+              "base": "dagger",
+              "material": "steel"
+            }
+          },
+          "body": {
+            "name": "硬皮甲",
+            "spec": {
+              "base": "leather_armor",
+              "material": "hard_leather"
+            }
+          },
+          "feet": {
+            "name": "皮靴",
+            "spec": {
+              "base": "boots",
+              "material": "leather"
+            }
+          },
+          "head": {
+            "name": "亞麻緞帶髮飾",
+            "spec": {
+              "base": "hair_ribbon",
+              "material": "linen"
+            }
+          },
+          "leg_accessory": {
+            "name": "亞麻過膝襪",
+            "spec": {
+              "base": "thigh_highs",
+              "material": "linen"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻裹胸",
+            "spec": {
+              "base": "breast_band",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻綁帶內褲",
+            "spec": {
+              "base": "panties",
+              "material": "linen"
+            }
+          }
+        },
+        "appearance": "身高 155 公分，嬌小靈動的精靈，看起來二十出頭；黑色短髮剪得參差不齊，尖耳上掛著好幾個來路不明的小耳環。一雙翠綠色的眼睛總是滴溜溜地打量別人的錢袋，白皙的臉上常沾著灰，嘴角掛著欠揍的笑。胸前平坦（A 罩杯），身形纖細輕盈。穿著袖口磨破的深色短斗篷、貼身短上衣、方便翻牆的短褲與軟皮靴，腰間掛滿暗袋，靴筒裡插著一把小刀。",
+        "background": "看起來二十出頭，實際上已經三十多歲（在精靈裡算剛成年）。不知道父母是誰，從小在索里耶爾外環的貧民窟長大；精靈在人類的黑市裡值錢，從會走路起就有人想把她抓去賣，於是練就一身翻牆、鑽巷、甩掉追兵的本事。現在當個看錢辦事的遊蕩者，自稱「全城跑最快的精靈」，聽到哪裡有賞金就往哪裡湊。",
+        "perks": [
+          "light_fingers",
+          "liar"
+        ],
+        "lewd": {
+          "lewdness": 22,
+          "sensitivity": 53,
+          "endurance": 20,
+          "submission": 8
+        },
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "bond": "voluntary",
+        "joined": {
+          "day": 4,
+          "hour": 21,
+          "minute": 30
+        }
+      },
+      {
+        "id": "npc_lina",
+        "name": "莉娜",
+        "race": "catfolk",
+        "class": "ranger",
+        "level": 2,
+        "xp": 0,
+        "attrs": {
+          "str": 10,
+          "dex": 12,
+          "int": 9,
+          "fai": 10,
+          "cha": 9
+        },
+        "attrPoints": 0,
+        "hp": 24,
+        "maxHp": 24,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "double_shot",
+          "hunters_mark",
+          "thorn_whip",
+          "vault_shot"
+        ],
+        "weapon": "longbow",
+        "armor": "leather",
+        "status": [],
+        "personality": "沙痕部落出身的嚮導，嘴硬心軟，怕水，喜歡甜食。",
+        "faction": "wild_tribes",
+        "gender": "female",
+        "affinity": 44,
+        "gear": {
+          "main_hand": {
+            "name": "橡木長弓",
+            "spec": {
+              "base": "longbow",
+              "material": "oak"
+            }
+          },
+          "body": {
+            "name": "皮甲",
+            "spec": {
+              "base": "leather_armor",
+              "material": "leather"
+            }
+          },
+          "head": {
+            "name": "亞麻貓耳髮箍",
+            "spec": {
+              "base": "cat_ears",
+              "material": "linen"
+            }
+          },
+          "leg_accessory": {
+            "name": "亞麻褲襪",
+            "spec": {
+              "base": "silk_stockings",
+              "material": "linen"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻裹胸",
+            "spec": {
+              "base": "breast_band",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻綁帶內褲",
+            "spec": {
+              "base": "panties",
+              "material": "linen"
+            }
+          }
+        },
+        "appearance": "身高 160 公分的貓魅族遊俠，看起來二十出頭；淺沙黃色的貓耳與長尾，尾梢有一撮深褐色的部族之印。沙黃色短髮被風沙吹得蓬亂，琥珀色的貓眼銳利有神，曬成蜜色的肌膚上有幾道細小擦傷。身形精瘦結實，總穿著磨舊的皮甲與防風斗篷，腰間掛著水壺與一小袋糖果，背著比自己還高的長弓。常抱著手臂、嘴上逞強，尾巴不耐煩地甩來甩去。",
+        "perks": [
+          "flaw_hydrophobic"
+        ],
+        "lewd": {
+          "lewdness": 11,
+          "sensitivity": 35,
+          "endurance": 5,
+          "submission": 8
+        },
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "bond": "hired",
+        "joined": {
+          "day": 4,
+          "hour": 21,
+          "minute": 30
+        }
+      },
+      {
+        "id": "npc_selene",
+        "name": "瑟琳",
+        "race": "human",
+        "class": "cleric",
+        "level": 2,
+        "xp": 0,
+        "attrs": {
+          "str": 11,
+          "dex": 8,
+          "int": 9,
+          "fai": 11,
+          "cha": 11
+        },
+        "attrPoints": 0,
+        "hp": 24,
+        "maxHp": 24,
+        "slotsUsed": [],
+        "usesPerRest": {},
+        "abilities": [
+          "sacred_flame",
+          "guidance",
+          "cure_wounds",
+          "guiding_bolt",
+          "turn_undead"
+        ],
+        "weapon": "mace",
+        "armor": "chain",
+        "status": [],
+        "personality": "聖環教廷的見習修女，認真到有點死板，對異端話題特別敏感。",
+        "faction": "holy_ring",
+        "gender": "female",
+        "affinity": 80,
+        "gear": {
+          "main_hand": {
+            "name": "鐵鎚矛",
+            "spec": {
+              "base": "mace",
+              "material": "iron"
+            }
+          },
+          "off_hand": {
+            "name": "鐵盾",
+            "spec": {
+              "base": "shield",
+              "material": "iron"
+            }
+          },
+          "body": {
+            "name": "鐵鍊甲",
+            "spec": {
+              "base": "chain",
+              "material": "iron"
+            }
+          },
+          "head": {
+            "name": "鐵頭盔",
+            "spec": {
+              "base": "helm",
+              "material": "iron"
+            }
+          },
+          "wrists": {
+            "name": "鐵護臂",
+            "spec": {
+              "base": "vambraces",
+              "material": "iron"
+            }
+          },
+          "feet": {
+            "name": "鐵戰靴",
+            "spec": {
+              "base": "sabatons",
+              "material": "iron"
+            }
+          },
+          "accessory": {
+            "name": "銅製抗毒項鍊",
+            "spec": {
+              "base": "pendant_poison",
+              "material": "copper"
+            }
+          },
+          "piercing_2": {
+            "name": "銅製活力臍釘",
+            "spec": {
+              "base": "navel_vigor",
+              "material": "copper"
+            }
+          },
+          "extra_1": {
+            "name": "銅製疾風腳鍊",
+            "spec": {
+              "base": "anklet_wind",
+              "material": "copper"
+            }
+          },
+          "underwear_top": {
+            "name": "亞麻裹胸",
+            "spec": {
+              "base": "breast_band",
+              "material": "linen"
+            }
+          },
+          "underwear_bottom": {
+            "name": "亞麻綁帶內褲",
+            "spec": {
+              "base": "panties",
+              "material": "linen"
+            }
+          }
+        },
+        "appearance": "身高 162 公分，二十歲上下的見習修女，身形纖瘦、站姿筆直；淡金色長髮一絲不苟地束起，收在白色頭紗下，連一根碎髮都不許跑出來。淺藍色的眼睛總是嚴肅地盯著人，膚色白皙，眉頭習慣性微蹙。白色修女袍熨得平整，胸前別著白金環徽章，腰間繫著念珠；隨身帶著一本翻到起毛的聖典，聽到異端話題就把它抱得更緊。",
+        "lewd": {
+          "lewdness": 3,
+          "sensitivity": 47,
+          "endurance": 13,
+          "submission": 22
+        },
+        "crafts": {
+          "smithing": {
+            "level": 0,
+            "xp": 0
+          },
+          "woodworking": {
+            "level": 0,
+            "xp": 0
+          },
+          "leatherwork": {
+            "level": 0,
+            "xp": 0
+          },
+          "tailoring": {
+            "level": 0,
+            "xp": 0
+          },
+          "jewelcraft": {
+            "level": 0,
+            "xp": 0
+          },
+          "alchemy": {
+            "level": 0,
+            "xp": 0
+          },
+          "cooking": {
+            "level": 0,
+            "xp": 0
+          }
+        },
+        "bond": "voluntary",
+        "joined": {
+          "day": 4,
+          "hour": 21,
+          "minute": 30
+        }
+      }
+    ],
+    "inventory": [
+      {
+        "name": "乾糧",
+        "qty": 5
+      },
+      {
+        "name": "乾糧",
+        "qty": 12
+      }
+    ],
+    "quests": [],
+    "recruited": [
+      "npc_amber",
+      "npc_lina",
+      "npc_selene"
+    ],
+    "reputation": {},
+    "flags": {},
+    "reports": [],
+    "nextReportNo": 1,
+    "relationships": {
+      "npc_amber": {
+        "id": "npc_amber",
+        "name": "琥珀",
+        "affinity": 80,
+        "appearance": "身高 155 公分，嬌小靈動的精靈，看起來二十出頭；黑色短髮剪得參差不齊，尖耳上掛著好幾個來路不明的小耳環。一雙翠綠色的眼睛總是滴溜溜地打量別人的錢袋，白皙的臉上常沾著灰，嘴角掛著欠揍的笑。胸前平坦（A 罩杯），身形纖細輕盈。穿著袖口磨破的深色短斗篷、貼身短上衣、方便翻牆的短褲與軟皮靴，腰間掛滿暗袋，靴筒裡插著一把小刀。",
+        "toPlayer": "自願加入隊伍的同伴。",
+        "toOthers": {},
+        "personality": "見風使舵、伶牙俐齒、愛錢如命，嘴巴停不下來，說出口的話十句有八句欠揍；表面吊兒郎當，其實自卑又敏感，最怕被人當成「可以賣的精靈」，被戳中痛處時會用更多廢話把話題岔開。",
+        "firstMet": {
+          "time": {
+            "day": 4,
+            "hour": 21,
+            "minute": 30
+          },
+          "location": "dawnlight"
+        },
+        "lastSeen": {
+          "time": {
+            "day": 4,
+            "hour": 21,
+            "minute": 30
+          },
+          "location": "dawnlight"
+        }
+      },
+      "npc_lina": {
+        "id": "npc_lina",
+        "name": "莉娜",
+        "affinity": 44,
+        "appearance": "身高 160 公分的貓魅族遊俠，看起來二十出頭；淺沙黃色的貓耳與長尾，尾梢有一撮深褐色的部族之印。沙黃色短髮被風沙吹得蓬亂，琥珀色的貓眼銳利有神，曬成蜜色的肌膚上有幾道細小擦傷。身形精瘦結實，總穿著磨舊的皮甲與防風斗篷，腰間掛著水壺與一小袋糖果，背著比自己還高的長弓。常抱著手臂、嘴上逞強，尾巴不耐煩地甩來甩去。",
+        "toPlayer": "在酒館受雇加入隊伍的冒險夥伴。",
+        "toOthers": {
+          "npc_selene": "在索里耶爾的酒館常拌嘴，嘴上嫌她死板，其實會偷偷分她甜點。"
+        },
+        "personality": "沙痕部落出身的嚮導，嘴硬心軟，怕水，喜歡甜食。",
+        "faction": "wild_tribes",
+        "firstMet": {
+          "time": {
+            "day": 4,
+            "hour": 21,
+            "minute": 30
+          },
+          "location": "dawnlight"
+        },
+        "lastSeen": {
+          "time": {
+            "day": 4,
+            "hour": 21,
+            "minute": 30
+          },
+          "location": "dawnlight"
+        }
+      },
+      "npc_selene": {
+        "id": "npc_selene",
+        "name": "瑟琳",
+        "affinity": 80,
+        "appearance": "身高 162 公分，二十歲上下的見習修女，身形纖瘦、站姿筆直；淡金色長髮一絲不苟地束起，收在白色頭紗下，連一根碎髮都不許跑出來。淺藍色的眼睛總是嚴肅地盯著人，膚色白皙，眉頭習慣性微蹙。白色修女袍熨得平整，胸前別著白金環徽章，腰間繫著念珠；隨身帶著一本翻到起毛的聖典，聽到異端話題就把它抱得更緊。",
+        "toPlayer": "自願加入隊伍的同伴。",
+        "toOthers": {
+          "npc_lina": "覺得莉娜不夠莊重，卻總在她受傷時第一個衝過去治療。"
+        },
+        "personality": "聖環教廷的見習修女，認真到有點死板，對異端話題特別敏感。",
+        "faction": "holy_ring",
+        "firstMet": {
+          "time": {
+            "day": 4,
+            "hour": 21,
+            "minute": 30
+          },
+          "location": "dawnlight"
+        },
+        "lastSeen": {
+          "time": {
+            "day": 4,
+            "hour": 21,
+            "minute": 30
+          },
+          "location": "dawnlight"
+        }
+      }
+    },
+    "memories": [],
+    "memoryRules": 2,
+    "schema": 19,
+    "guild": {
+      "rank": "F",
+      "merit": 0
+    },
+    "homes": {},
+    "options": {
+      "defeatLoot": "half"
+    },
+    "classRebalance": {
+      "done": "skipped"
+    },
+    "sexRecords": {
+      "pc": {
+        "virgin": true,
+        "partners": 0,
+        "times": 0,
+        "servicePartners": 0,
+        "serviceTimes": 0,
+        "recent": []
+      }
+    },
+    "areas": {},
+    "visitedTowns": [
+      "dawnlight"
+    ],
+    "position": {
+      "area": "dawnlight/gate",
+      "x": 15,
+      "y": 30
+    },
+    "trail": [
+      {
+        "time": {
+          "day": 4,
+          "hour": 21,
+          "minute": 30
+        },
+        "location": "dawnlight",
+        "spot": "晨光城・城門"
+      }
+    ],
+    "campLog": [
+      {
+        "id": "camp_boss_victory_npc_selene_d4_1",
+        "kind": "boss_victory",
+        "priority": 70,
+        "day": 4,
+        "location": "dawnlight",
+        "npcId": "npc_selene",
+        "npcName": "瑟琳",
+        "title": "聯手討伐溪蛇魔母後的慶功之夜",
+        "summary": "今天小隊在地下城深處合力擊倒了強敵「溪蛇魔母」，瑟琳在危急關頭替你擋下了致命一擊。",
+        "expiresDay": 7
+      },
+      {
+        "id": "camp_hired_to_partner_npc_lina_d4_2",
+        "kind": "hired_to_partner",
+        "priority": 86,
+        "day": 4,
+        "location": "dawnlight",
+        "npcId": "npc_lina",
+        "npcName": "莉娜",
+        "title": "莉娜想成為你的正式夥伴",
+        "summary": "原以雇傭身分同行的莉娜與你的親密度已達 44，今晚打算主動找你談心，提出不再計較雇傭費用、正式以夥伴身分與你並肩同行。",
+        "meta": {
+          "affinity": 44,
+          "prevBond": "hired"
+        }
+      },
+      {
+        "id": "camp_confession_npc_selene_d4_3",
+        "kind": "confession",
+        "priority": 100,
+        "day": 4,
+        "location": "dawnlight",
+        "npcId": "npc_selene",
+        "npcName": "瑟琳",
+        "title": "瑟琳鼓起勇氣向你表白",
+        "summary": "隊友瑟琳對你的親密度已達 80，累積的信任與眷戀藏不住了，今晚打算在夜色下獨自找你表明心意，希望能與你成為情侶。",
+        "meta": {
+          "affinity": 80,
+          "bond": "voluntary"
+        }
+      }
+    ]
+  },
+  "narrations": {}
+}

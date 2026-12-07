@@ -1,0 +1,773 @@
+// 戰鬥觸發器引擎（Phase 2：Trigger Hooks）
+// 統一驅動全部 12 職業的核心機制被動（主職業本命被動 + 生效副職業核心被動同時生效）。
+// 所有動態層數與每回合觸發上限皆存於 Combatant.passiveState，天然支援存檔序列化，並嚴格防遞迴死循環。
+
+import { mod } from './character'
+import { classPassiveDef, statusDef, type AbilityDef } from './data'
+import {
+  gearSetDef, runGearCombatStart, runGearOnCast, runGearOnDamaged, runGearOnHeal, runGearOnHit, runGearOnKill,
+  runGearTurnStart,
+} from './gearTriggers'
+import type { Rng } from './rng'
+import type { Effect } from './types'
+import type { Combatant, CombatState, FlankKind, StatusInstance } from './combat'
+
+export type WufuActionKind = 'attack' | 'skill' | 'non_attack'
+
+export interface CombatPassiveState {
+  /** 戰士【戰意】：當前「乘勝」層數（下次攻擊命中 +2、傷害 +20%） */
+  triumphStacks?: number
+  /** 戰士【戰意】：本回合已觸發獲得乘勝次數（上限 2） */
+  triumphGainedTurn?: number
+  /** 野蠻人【血怒沸騰】：當前血怒層數（0–5，每層攻擊力 +10%、全傷 +8%） */
+  bloodRageStacks?: number
+  /** 聖騎士【聖誓懲戒】：戰鬥開始獲得「誓言」 */
+  oathActive?: boolean
+  /** 遊俠【獵物弱點】：戰鬥開始獲得「弱點探知」 */
+  weaknessSenseActive?: boolean
+  /** 遊俠【獵物弱點】：本回合已觸發標記判定的目標 id */
+  hunterMarkTargetsTurn?: string[]
+  /** 遊蕩者【致命破綻】：本回合暴擊回 AP＋流血已觸發次數（上限 2） */
+  critProcTurn?: number
+  /** 武僧【行雲流水】：本回合命中疊加的「流勢」層數（0–5，回合結束清零） */
+  flowStacks?: number
+  /** 武僧【行雲流水】：本回合是否已觸發「勁氣追擊」 */
+  qiPursuitUsedTurn?: boolean
+  /** 法師【奧術回響】：「奧術充能」層數（0–9） */
+  arcaneCharges?: number
+  /** 法師【奧術回響】：下個法術額外釋放一次（達 3、6 層觸發） */
+  arcaneEchoReady?: boolean
+  /** 法師【奧術回響】：「奧術爆發」——下次耗環法術必定幸運一擊（達 9 層觸發） */
+  arcaneBurstReady?: boolean
+  /** 牧師【神恩傳導】：本回合是否已觸發連鎖治療／淨化 */
+  graceUsedTurn?: boolean
+  /** 德魯伊【自然蔓延】：本回合已引爆過 DoT 的目標 id */
+  spreadDetonatedTurn?: string[]
+  /** 吟遊詩人【命運協奏】：「命運音符」枚數（0–3） */
+  fateNotes?: number
+  /** 吟遊詩人【命運協奏】：本回合是否已觸發過音符翻盤 */
+  fateUsedTurn?: boolean
+  /** 武夫【剛柔破勢】：上一次行動類型 */
+  lastActionKind?: WufuActionKind
+  /** 武夫【剛柔破勢】：本回合是否已觸發過破勢 */
+  poiseUsedTurn?: boolean
+  /** 仙術師【五行相生】：上一次主動造成的傷害屬性 */
+  lastDamageType?: string
+  /** 仙術師【五行相生】：當前凝聚的「御劍劍意」道數（0–3） */
+  swordIntent?: number
+  /** 仙術師【五行相生】：本回合是否已觸發劍氣追傷 */
+  swordIntentUsedTurn?: boolean
+  /** Phase 5：裝備觸發詞條與套裝的本回合觸發次數 */
+  gearProcsTurn?: Record<string, number>
+  /** Phase 5：裝備觸發詞條與套裝的本場戰鬥觸發次數 */
+  gearProcsCombat?: Record<string, number>
+}
+
+export interface PassiveBadge {
+  key: string
+  label: string
+  title: string
+  tone: 'buff' | 'ready' | 'charge'
+}
+
+export interface TriggerDamageRoll {
+  amount: number
+  type: string
+  weapon: boolean
+  pierce?: boolean
+}
+
+export interface TriggerHost {
+  isActive: (c: Combatant) => boolean
+  isDying: (c: Combatant) => boolean
+  controls: (c: Combatant) => Set<string>
+  rollDice: (rng: Rng, dice: string, mult?: number) => number
+  /** 命中時附帶的額外屬性傷害骰（納入同批 3D 白色附加屬性骰齊投，未提供時退回 rollDice） */
+  rollBonusDamageDice?: (rng: Rng, dice: string, mult: number, meta: { element: string; label: string }) => number
+  inflict: (
+    target: Combatant,
+    inst: StatusInstance,
+    effects: Effect[],
+    ctx?: { combat: CombatState; rng: Rng; source: Combatant | null; skipTriggers?: boolean },
+  ) => boolean
+  dealDamage: (
+    combat: CombatState,
+    rng: Rng,
+    attacker: Combatant | null,
+    target: Combatant,
+    rolls: TriggerDamageRoll[],
+    effects: Effect[],
+    opts?: { mult?: number; half?: boolean; dot?: boolean; crit?: boolean; aoe?: boolean; noFlank?: boolean; ignorePhysicalDr?: boolean; skipTriggers?: boolean },
+  ) => number
+  heal: (
+    combat: CombatState,
+    rng: Rng,
+    healer: Combatant | null,
+    target: Combatant,
+    amount: number,
+    effects: Effect[],
+    opts?: { isTriggered?: boolean },
+  ) => number
+  pushLog: (combat: CombatState, actorId: string, action: string, effects: Effect[], targetId?: string) => void
+}
+
+function psOf(c: Combatant): CombatPassiveState {
+  return (c.passiveState ??= {})
+}
+
+/** 判斷戰鬥單位是否啟用了指定職業的核心機制被動（主職業或生效副職業皆算） */
+export function hasClassPassive(c: Pick<Combatant, 'classId' | 'subClass'> | null | undefined, classId: string): boolean {
+  if (!c) return false
+  return c.classId === classId || c.subClass === classId
+}
+
+/** 列出戰鬥單位當前啟動的所有職業核心被動 id */
+export function activeCombatPassives(c: Pick<Combatant, 'classId' | 'subClass'>): string[] {
+  const out: string[] = []
+  if (c.classId && classPassiveDef(c.classId)) out.push(c.classId)
+  if (c.subClass && c.subClass !== c.classId && classPassiveDef(c.subClass)) out.push(c.subClass)
+  return out
+}
+
+// ---- 野蠻人【血怒沸騰】 ----
+
+/** 生命低於 60% 獲 1 層，此後每少 10% 再疊 1 層（上限 5 層） */
+export function calcBloodRageStacks(hp: number, maxHp: number): number {
+  if (maxHp <= 0 || hp <= 0) return 0
+  const ratio = hp / maxHp
+  if (ratio >= 0.6) return 0
+  return Math.min(5, 1 + Math.floor((0.6 - ratio) / 0.1 + 1e-9))
+}
+
+export function syncBloodRage(c: Combatant, effects?: Effect[]): number {
+  if (!hasClassPassive(c, 'barbarian')) return 0
+  const ps = psOf(c)
+  const prev = ps.bloodRageStacks ?? 0
+  const next = calcBloodRageStacks(c.hp, c.maxHp)
+  ps.bloodRageStacks = next
+  if (effects && next !== prev) {
+    if (next > 0) {
+      effects.push({ type: 'note', target: c.id, text: `【血怒沸騰】血怒 ${next} 層（增傷 +${next * 10}%、減傷 +${next * 8}%）` })
+    } else if (prev > 0) {
+      effects.push({ type: 'note', target: c.id, text: '【血怒沸騰】生命回升至 60% 以上，血怒平息' })
+    }
+  }
+  return next
+}
+
+/** 野蠻人血怒帶來的全增傷加成（每層 +10%，併入 offenseMult） */
+export function bloodRageOffenseBonus(c: Combatant | null | undefined): number {
+  if (!c || !hasClassPassive(c, 'barbarian')) return 0
+  const stacks = c.passiveState?.bloodRageStacks ?? calcBloodRageStacks(c.hp, c.maxHp)
+  return stacks * 0.1
+}
+
+/** 野蠻人血怒帶來的全減傷比例（每層 +8%，併入 defenseMult，上限 40%） */
+export function bloodRageDamageReduction(c: Combatant | null | undefined): number {
+  if (!c || !hasClassPassive(c, 'barbarian')) return 0
+  const stacks = c.passiveState?.bloodRageStacks ?? calcBloodRageStacks(c.hp, c.maxHp)
+  return stacks * 0.08
+}
+
+// ---- 開戰與回合生命週期 ----
+
+export function triggerCombatStart(combat: CombatState, host: TriggerHost) {
+  for (const c of combat.combatants) {
+    const hasPassives = activeCombatPassives(c).length > 0
+    const hasGearSets = (c.gearSets?.length ?? 0) > 0
+    if (!hasPassives && !hasGearSets) continue
+    const ps = psOf(c)
+    const effects: Effect[] = []
+    if (hasClassPassive(c, 'paladin')) {
+      ps.oathActive = true
+      effects.push({ type: 'note', target: c.id, text: '【聖誓懲戒】獲得「誓言」（治療附帶 35% 臨時護盾，持盾命中附帶 1d6 神聖傷）' })
+    }
+    if (hasClassPassive(c, 'ranger')) {
+      ps.weaknessSenseActive = true
+      effects.push({ type: 'note', target: c.id, text: '【獵物弱點】獲得「弱點探知」（命中帶負面目標 50% 掛獵人標記）' })
+    }
+    if (hasClassPassive(c, 'bard')) {
+      ps.fateNotes = Math.min(3, (ps.fateNotes ?? 0) + 1)
+      effects.push({ type: 'note', target: c.id, text: `【命運協奏】獲得 1 枚「命運音符」（目前 ${ps.fateNotes}/3）` })
+    }
+    if (hasClassPassive(c, 'barbarian')) {
+      syncBloodRage(c, effects)
+    }
+    if (hasGearSets) {
+      runGearCombatStart(combat, c, effects)
+    }
+    if (effects.length) {
+      host.pushLog(combat, c.id, hasPassives ? '職業核心機制啟動' : '套裝共鳴啟動', effects)
+    }
+  }
+}
+
+export function triggerTurnStart(
+  combat: CombatState,
+  actor: Combatant,
+  rng?: Rng,
+  effects?: Effect[],
+  host?: TriggerHost,
+) {
+  // 全隊吟遊詩人的「每回合限 1 次」在任何己方回合開始時刷新，確保每位隊友主動回合都有機會獲救
+  if (actor.side === 'party') {
+    for (const u of combat.combatants) {
+      if (u.side === 'party' && hasClassPassive(u, 'bard') && u.passiveState) {
+        u.passiveState.fateUsedTurn = false
+      }
+    }
+  }
+  if (rng && effects && host) {
+    runGearTurnStart(combat, actor, rng, effects, host)
+  } else if (actor.passiveState?.gearProcsTurn) {
+    actor.passiveState.gearProcsTurn = {}
+  }
+  if (!activeCombatPassives(actor).length) return
+  const ps = psOf(actor)
+  ps.triumphGainedTurn = 0
+  ps.hunterMarkTargetsTurn = []
+  ps.critProcTurn = 0
+  ps.flowStacks = 0
+  ps.qiPursuitUsedTurn = false
+  ps.graceUsedTurn = false
+  ps.spreadDetonatedTurn = []
+  ps.poiseUsedTurn = false
+  ps.swordIntentUsedTurn = false
+  if (hasClassPassive(actor, 'barbarian')) {
+    syncBloodRage(actor)
+  }
+}
+
+export function triggerTurnEnd(actor: Combatant) {
+  if (!actor.passiveState) return
+  if (hasClassPassive(actor, 'monk')) {
+    actor.passiveState.flowStacks = 0
+    actor.passiveState.qiPursuitUsedTurn = false
+  }
+}
+
+// ---- 攻擊前與暴擊閾值修正 ----
+
+/** 遊蕩者【致命破綻】暴擊閾值額外降低值（永久 -1；受控／劣勢／夾擊／本輪未行動再 -2） */
+export function rogueCritBonus(
+  combat: CombatState | undefined,
+  actor: Combatant,
+  target: Combatant,
+  flank: FlankKind,
+  targetControls: Set<string>,
+): { bonus: number; situational: boolean } {
+  if (!hasClassPassive(actor, 'rogue')) return { bonus: 0, situational: false }
+  const hasControl = targetControls.size > 0 || target.statuses.some((s) => s.id === 'prone' || s.id === 'rooted' || s.id === 'entangled')
+  const hasDisadv = target.statuses.some((s) => {
+    const d = statusDef(s.id)
+    return !!d.disadvantage?.length || !!d.attacked_advantage
+  })
+  const isFlanked = flank === 'side' || flank === 'back'
+  const notActedYet = !!combat && !(combat.actedThisRound ?? []).includes(target.id)
+  const situational = hasControl || hasDisadv || isFlanked || notActedYet
+  return { bonus: 1 + (situational ? 2 : 0), situational }
+}
+
+/** 戰士【戰意】：消耗 1 層「乘勝」（命中 +2、傷害 +20%） */
+export function consumeTriumph(actor: Combatant): { hitBonus: number; dmgMult: number } | null {
+  if (!hasClassPassive(actor, 'fighter')) return null
+  const ps = actor.passiveState
+  if (!ps || (ps.triumphStacks ?? 0) <= 0) return null
+  ps.triumphStacks = (ps.triumphStacks ?? 1) - 1
+  return { hitBonus: 2, dmgMult: 1.2 }
+}
+
+/** 查詢戰士是否有可用乘勝（預判顯示用，不消耗） */
+export function hasTriumphReady(actor: Combatant): boolean {
+  return hasClassPassive(actor, 'fighter') && (actor.passiveState?.triumphStacks ?? 0) > 0
+}
+
+/** 武夫【剛柔破勢】：判斷本次普攻或戰技是否進入「破勢」（無視 100% 物理 DR） */
+export function isWufuPoiseTriggered(actor: Combatant, curKind: 'attack' | 'skill'): boolean {
+  if (!hasClassPassive(actor, 'wufu')) return false
+  const ps = actor.passiveState
+  if (!ps || ps.poiseUsedTurn) return false
+  const prev = ps.lastActionKind
+  if (!prev) return false
+  return prev === 'non_attack' || (curKind === 'attack' && prev === 'skill') || (curKind === 'skill' && prev === 'attack')
+}
+
+export function recordWufuAction(actor: Combatant, kind: WufuActionKind) {
+  if (!hasClassPassive(actor, 'wufu')) return
+  psOf(actor).lastActionKind = kind
+}
+
+// ---- 法師【奧術回響】 ----
+
+/** 判斷本次耗環法術是否觸發「奧術爆發」（必定幸運一擊） */
+export function consumeArcaneBurst(actor: Combatant, a: AbilityDef, isEcho: boolean): boolean {
+  if (isEcho || a.type !== 'spell' || !hasClassPassive(actor, 'wizard')) return false
+  const ps = actor.passiveState
+  if (!ps?.arcaneBurstReady) return false
+  ps.arcaneBurstReady = false
+  return true
+}
+
+/**
+ * 施放消耗環位法術時處理【奧術回響】：
+ * - 累積 1 層奧術充能（上限 9）：
+ *   - 達 3、6 層時回傳 missileCircle，立即免費激發 1 次與本次施放法術相等環數的「奧術飛彈」；
+ *   - 達 9 層時清零並啟動 arcaneBurstReady（下次耗環法術必定幸運一擊）。
+ */
+export function triggerOnCastSpell(
+  actor: Combatant,
+  a: AbilityDef,
+  castCircle: number,
+  effects: Effect[],
+  isEcho: boolean,
+  rng?: Rng,
+): { missileCircle?: number } {
+  if (isEcho) return {}
+  if (a.type === 'spell' && rng) {
+    runGearOnCast(actor, rng, effects)
+  }
+  if (a.type !== 'spell' || !hasClassPassive(actor, 'wizard')) {
+    return {}
+  }
+  const ps = psOf(actor)
+  const next = (ps.arcaneCharges ?? 0) + 1
+  if (next >= 9) {
+    ps.arcaneCharges = 0
+    ps.arcaneBurstReady = true
+    effects.push({ type: 'note', target: actor.id, text: '【奧術回響】奧術充能達 9 層！充能歸零，獲得「奧術爆發」（下次耗環法術必定幸運一擊）' })
+    return {}
+  }
+  ps.arcaneCharges = next
+  if (next === 3 || next === 6) {
+    const circle = Math.max(1, castCircle)
+    effects.push({ type: 'note', target: actor.id, text: `【奧術回響】奧術充能達 ${next} 層！免費激發 1 次 ${circle} 環「奧術飛彈」` })
+    return { missileCircle: circle }
+  }
+  return {}
+}
+
+// ---- 吟遊詩人【命運協奏】 ----
+
+export interface FateRescueResult {
+  triggered: boolean
+  rescued: boolean
+  bonus: number
+  bardId?: string
+  bardName?: string
+}
+
+/**
+ * 隊友主動回合擲出低骰（d20 原始骰 2–6；大失敗 1 無效）導致空刀或豁免失敗時，
+ * 消耗己方詩人 1 枚「命運音符」追加 +1d6 命運補正；翻盤成功回復 1 AP（每回合限 1 次）。
+ */
+export function tryBardFateRescue(
+  combat: CombatState | undefined,
+  rng: Rng,
+  roller: Combatant,
+  natural: number,
+  total: number,
+  dc: number,
+  host: TriggerHost,
+): FateRescueResult {
+  if (!combat || roller.side !== 'party') return { triggered: false, rescued: false, bonus: 0 }
+  // 僅己方主動回合生效，且大失敗（natural === 1）無效，僅 2 <= natural <= 6 觸發
+  const activeId = combat.order[combat.turn]
+  const activeUnit = combat.combatants.find((c) => c.id === activeId)
+  if (!activeUnit || activeUnit.side !== 'party') return { triggered: false, rescued: false, bonus: 0 }
+  if (natural <= 1 || natural > 6 || total >= dc) return { triggered: false, rescued: false, bonus: 0 }
+
+  // 優先尋找場上存活且有命運音符、本回合未觸發的己方詩人（優先行動者本人）
+  const candidates = combat.combatants.filter(
+    (u) => u.side === 'party' && host.isActive(u) && hasClassPassive(u, 'bard') && (u.passiveState?.fateNotes ?? 0) > 0 && !u.passiveState?.fateUsedTurn,
+  )
+  if (!candidates.length) return { triggered: false, rescued: false, bonus: 0 }
+  const bard = candidates.find((u) => u.id === roller.id) ?? candidates[0]!
+  const ps = psOf(bard)
+  ps.fateNotes = Math.max(0, (ps.fateNotes ?? 1) - 1)
+  ps.fateUsedTurn = true
+  const bonus = host.rollDice(rng, '1d6', 1)
+  const rescued = total + bonus >= dc
+  if (rescued) {
+    bard.ap = Math.min(bard.apMax, bard.ap + 1)
+  }
+  return { triggered: true, rescued, bonus, bardId: bard.id, bardName: bard.name }
+}
+
+// ---- 仙術師【五行相生】 ----
+
+/** 主傷害結算前檢查【五行相生】：傷害屬性異於上次時 +20% 傷害並凝 1 道「御劍劍意」（上限 3） */
+export function applyXianshiShift(
+  attacker: Combatant | null,
+  primaryType: string,
+  effects: Effect[],
+): number {
+  if (!attacker || !hasClassPassive(attacker, 'xianshi')) return 1
+  const ps = psOf(attacker)
+  const prev = ps.lastDamageType
+  ps.lastDamageType = primaryType
+  if (prev && prev !== primaryType) {
+    ps.swordIntent = Math.min(3, (ps.swordIntent ?? 0) + 1)
+    effects.push({
+      type: 'note',
+      target: attacker.id,
+      text: `【五行相生】屬性流轉傷害 +20%，凝聚 1 道御劍劍意（${ps.swordIntent}/3）`,
+    })
+    return 1.2
+  }
+  return 1
+}
+
+// ---- 命中後統一觸發器 onHit & onCrit ----
+
+export function triggerOnHit(
+  combat: CombatState,
+  rng: Rng,
+  actor: Combatant,
+  target: Combatant,
+  ctx: { crit: boolean; poiseActive: boolean; dealtDamage?: number; effects: Effect[] },
+  host: TriggerHost,
+) {
+  if (target.side === actor.side) return
+  const { crit, poiseActive, effects } = ctx
+
+  // 1. 聖騎士【聖誓懲戒】：自身帶有臨時護盾時，攻擊命中附帶 1d6 神聖傷
+  if (hasClassPassive(actor, 'paladin') && actor.tempHp > 0 && host.isActive(target)) {
+    const holy = host.rollBonusDamageDice
+      ? host.rollBonusDamageDice(rng, '1d6', 1, { element: 'radiant', label: '聖誓懲戒' })
+      : host.rollDice(rng, '1d6', 1)
+    host.dealDamage(combat, rng, actor, target, [{ amount: holy, type: 'radiant', weapon: false }], effects, { noFlank: true, skipTriggers: true })
+    effects.push({ type: 'note', target: target.id, text: '【聖誓懲戒】持護盾命中附帶 1d6 神聖傷害' })
+  }
+
+  // 2. 遊俠【獵物弱點】：命中帶有 Debuff 的敵人時，50% 機率自動掛「獵人標記」（每目標每回合限 1 次）
+  if (hasClassPassive(actor, 'ranger') && host.isActive(target)) {
+    const ps = psOf(actor)
+    const marked = (ps.hunterMarkTargetsTurn ??= [])
+    const hasDebuff = target.statuses.some((s) => statusDef(s.id).kind === 'debuff')
+    if (hasDebuff && !marked.includes(target.id)) {
+      marked.push(target.id)
+      if (rng.next() < 0.5) {
+        host.inflict(target, { id: 'hunter_mark', turns: 2, source: actor.id }, effects, { combat, rng, source: actor })
+        effects.push({ type: 'note', target: target.id, text: '【獵物弱點】觸發弱點探知，附加「獵人標記」（易傷 +15%）' })
+      }
+    }
+  }
+
+  // 3. 武夫【剛柔破勢】：破勢命中掛「震盪」（暴擊改為「倒地」1 回合，每回合限 1 次）
+  if (poiseActive && hasClassPassive(actor, 'wufu')) {
+    const ps = psOf(actor)
+    ps.poiseUsedTurn = true
+    if (host.isActive(target)) {
+      if (crit) {
+        host.inflict(target, { id: 'prone', turns: 1, source: actor.id }, effects, { combat, rng, source: actor })
+        effects.push({ type: 'note', target: target.id, text: '【剛柔破勢】無視物理 DR 並以暴擊震倒目標（倒地 1 回合）' })
+      } else {
+        host.inflict(target, { id: 'concussed', turns: 1, source: actor.id }, effects, { combat, rng, source: actor })
+        effects.push({ type: 'note', target: target.id, text: '【剛柔破勢】無視物理 DR 並附加「震盪」（下回合命中 -2）' })
+      }
+    }
+  }
+
+  // 4. 遊蕩者【致命破綻】：每次觸發暴擊立刻回 1 AP 並掛 2 回合「流血」（每回合限 2 次）
+  if (crit && hasClassPassive(actor, 'rogue')) {
+    const ps = psOf(actor)
+    if ((ps.critProcTurn ?? 0) < 2) {
+      ps.critProcTurn = (ps.critProcTurn ?? 0) + 1
+      const before = actor.ap
+      actor.ap = Math.min(actor.apMax, actor.ap + 1)
+      if (host.isActive(target)) {
+        host.inflict(target, { id: 'bleeding', turns: 2, source: actor.id }, effects, { combat, rng, source: actor })
+      }
+      effects.push({
+        type: 'note',
+        target: actor.id,
+        text: `【致命破綻】暴擊回復 ${Math.max(0, actor.ap - before)} AP（保底 +1 AP）並施加流血（${ps.critProcTurn}/2）`,
+      })
+    }
+  }
+
+  // 5. 吟遊詩人【命運協奏】：觸發暴擊時積攢 1 枚「命運音符」（上限 3）
+  if (crit && hasClassPassive(actor, 'bard')) {
+    const ps = psOf(actor)
+    if ((ps.fateNotes ?? 0) < 3) {
+      ps.fateNotes = (ps.fateNotes ?? 0) + 1
+      effects.push({ type: 'note', target: actor.id, text: `【命運協奏】暴擊積攢 1 枚「命運音符」（${ps.fateNotes}/3）` })
+    }
+  }
+
+  // 6. 武僧【行雲流水】：同回合每次命中疊 1 層流勢（上限 5）；滿 3 層免費追加 1 次無視物理 DR 的勁氣追擊（每回合 1 次）
+  if (hasClassPassive(actor, 'monk')) {
+    const ps = psOf(actor)
+    ps.flowStacks = Math.min(5, (ps.flowStacks ?? 0) + 1)
+    if (ps.flowStacks >= 3 && !ps.qiPursuitUsedTurn && host.isActive(target)) {
+      ps.qiPursuitUsedTurn = true
+      const attrBonus = Math.max(mod(actor.attrs.dex), mod(actor.attrs.fai))
+      const qiRoll = host.rollBonusDamageDice
+        ? host.rollBonusDamageDice(rng, '1d6', 1, { element: 'bludgeoning', label: '勁氣追擊' })
+        : host.rollDice(rng, '1d6', 1)
+      const qiDmg = Math.max(1, qiRoll + attrBonus)
+      host.dealDamage(combat, rng, actor, target, [{ amount: qiDmg, type: 'bludgeoning', weapon: false }], effects, {
+        noFlank: true,
+        ignorePhysicalDr: true,
+        skipTriggers: true,
+      })
+      effects.push({ type: 'note', target: target.id, text: '【行雲流水】流勢滿 3 層！免費追加無視物理 DR 的「勁氣追擊」' })
+    }
+  }
+
+  // 7. 仙術師【五行相生】：持有御劍劍意時，攻擊命中飛出對應道數的劍氣追傷（每回合限 1 次，不干擾主屬性記錄）
+  if (hasClassPassive(actor, 'xianshi') && host.isActive(target)) {
+    const ps = psOf(actor)
+    const intent = ps.swordIntent ?? 0
+    if (intent > 0 && !ps.swordIntentUsedTurn) {
+      ps.swordIntentUsedTurn = true
+      const swordDmg = host.rollBonusDamageDice
+        ? host.rollBonusDamageDice(rng, `${intent}d4`, 1, { element: 'force', label: '御劍飛劍' })
+        : host.rollDice(rng, `${intent}d4`, 1)
+      host.dealDamage(combat, rng, actor, target, [{ amount: swordDmg, type: 'force', weapon: false }], effects, {
+        noFlank: true,
+        skipTriggers: true,
+      })
+      effects.push({ type: 'note', target: target.id, text: `【五行相生】${intent} 道御劍劍意齊鳴，飛劍追擊 ${swordDmg} 點奧術傷害` })
+    }
+  }
+
+  // 8. Phase 5：裝備觸發詞條與套裝（on_hit / on_crit / on_action_echo）
+  runGearOnHit(combat, rng, actor, target, { crit, dealtDamage: ctx.dealtDamage ?? 0, effects }, host)
+}
+
+// ---- 受擊觸發器 onDamaged ----
+
+export function triggerOnDamaged(
+  combat: CombatState,
+  rng: Rng,
+  attacker: Combatant | null,
+  target: Combatant,
+  effects: Effect[],
+  host: TriggerHost,
+) {
+  runGearOnDamaged(combat, rng, attacker, target, effects, host)
+}
+
+// ---- 擊殺觸發器 onKill ----
+
+export function triggerOnKill(
+  combat: CombatState,
+  attacker: Combatant | null,
+  target: Combatant,
+  effects: Effect[],
+  rng?: Rng,
+  host?: TriggerHost,
+) {
+  if (!attacker || attacker.side === target.side) return
+  if (hasClassPassive(attacker, 'fighter')) {
+    const ps = psOf(attacker)
+    if ((ps.triumphGainedTurn ?? 0) < 2) {
+      ps.triumphGainedTurn = (ps.triumphGainedTurn ?? 0) + 1
+      ps.triumphStacks = (ps.triumphStacks ?? 0) + 1
+      effects.push({
+        type: 'note',
+        target: attacker.id,
+        text: `【戰意】擊敗 ${target.name}，獲得 1 層「乘勝」（下次攻擊命中 +2、傷害 +20%，目前 ${ps.triumphStacks} 層）`,
+      })
+    }
+  }
+  if (rng && host) {
+    runGearOnKill(combat, rng, attacker, effects, host)
+  }
+}
+
+// ---- 治療觸發器 onHeal ----
+
+export function triggerOnHeal(
+  combat: CombatState,
+  rng: Rng,
+  healer: Combatant | null,
+  target: Combatant,
+  rawAmount: number,
+  effects: Effect[],
+  host: TriggerHost,
+  isTriggered = false,
+) {
+  // 受療後即時同步野蠻人血怒
+  syncBloodRage(target, effects)
+
+  if (!healer || rawAmount <= 0 || target.side !== healer.side) return
+
+  // 1. 聖騎士【聖誓懲戒】：對自己或友方造成任何治療時，額外賦予治療量 35% 的臨時生命護盾
+  if (hasClassPassive(healer, 'paladin')) {
+    const shieldGain = Math.max(1, Math.round(rawAmount * 0.35))
+    const nextTemp = Math.min(target.maxHp, target.tempHp + shieldGain)
+    const added = nextTemp - target.tempHp
+    target.tempHp = nextTemp
+    if (added > 0) {
+      effects.push({ type: 'note', target: target.id, text: `【聖誓懲戒】誓言庇佑，獲得 ${added} 點臨時生命護盾` })
+    }
+  }
+
+  // 2. 牧師【神恩傳導】：為隊友治療時，為場上另一名血量比例最低的隊友同步恢復 30% 治療量（每回合限 1 次）
+  if (!isTriggered && hasClassPassive(healer, 'cleric')) {
+    const ps = psOf(healer)
+    if (!ps.graceUsedTurn) {
+      const others = combat.combatants.filter(
+        (u) => u.side === healer.side && u.id !== target.id && !u.fled && (host.isActive(u) || host.isDying(u)),
+      )
+      if (others.length) {
+        others.sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))
+        const lowest = others[0]!
+        const chainAmt = Math.max(1, Math.round(rawAmount * 0.3))
+        ps.graceUsedTurn = true
+        host.heal(combat, rng, healer, lowest, chainAmt, effects, { isTriggered: true })
+        effects.push({ type: 'note', target: lowest.id, text: `【神恩傳導】連鎖回復 ${lowest.name} ${chainAmt} 點生命` })
+      }
+    }
+  }
+
+  // 3. Phase 5：裝備治療觸發詞條（聖恩淨護）
+  if (!isTriggered) {
+    runGearOnHeal(healer, target, rng, effects)
+  }
+}
+
+// ---- 施加狀態觸發器 onApplyStatus ----
+
+export function triggerOnApplyStatus(
+  combat: CombatState,
+  rng: Rng,
+  source: Combatant | null,
+  target: Combatant,
+  statusId: string,
+  effects: Effect[],
+  host: TriggerHost,
+  ability?: AbilityDef,
+) {
+  if (!source) return
+  const def = statusDef(statusId)
+
+  // 1. 牧師【神恩傳導】：為隊友施加正面 Buff 時（若本回合尚未觸發），為場上另一名血量比例最低隊友隨機淨化 1 個負面狀態
+  if (def.kind === 'buff' && target.side === source.side && hasClassPassive(source, 'cleric')) {
+    const ps = psOf(source)
+    if (!ps.graceUsedTurn) {
+      const cleanable = (u: Combatant) => u.statuses.filter((s) => statusDef(s.id).kind === 'debuff' && !statusDef(s.id).no_cleanse)
+      const others = combat.combatants.filter(
+        (u) => u.side === source.side && u.id !== target.id && !u.fled && (host.isActive(u) || host.isDying(u)) && cleanable(u).length > 0,
+      )
+      if (others.length) {
+        others.sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))
+        const lowest = others[0]!
+        const debuffs = cleanable(lowest)
+        const picked = rng.pick(debuffs)
+        lowest.statuses = lowest.statuses.filter((s) => s !== picked)
+        ps.graceUsedTurn = true
+        effects.push({ type: 'status_remove', target: lowest.id, status: statusDef(picked.id).name })
+        effects.push({ type: 'note', target: lowest.id, text: `【神恩傳導】淨化 ${lowest.name} 身上的「${statusDef(picked.id).name}」` })
+      }
+    }
+  }
+
+  // 2. 德魯伊【自然蔓延】：對敵人施加負面狀態時，若目標已有 ≥2 種負面，立刻引爆全部 DoT 結算 1 次且不扣持續回合
+  if (def.kind === 'debuff' && target.side !== source.side && hasClassPassive(source, 'druid') && host.isActive(target)) {
+    const ps = psOf(source)
+    const done = (ps.spreadDetonatedTurn ??= [])
+    if (!done.includes(target.id)) {
+      const debuffs = target.statuses.filter((s) => statusDef(s.id).kind === 'debuff')
+      if (debuffs.length >= 2) {
+        const dotStatuses = debuffs.filter((s) => !!statusDef(s.id).dot)
+        if (dotStatuses.length > 0) {
+          done.push(target.id)
+          const rolls: TriggerDamageRoll[] = []
+          for (const s of dotStatuses) {
+            const d = statusDef(s.id).dot!
+            const dmg = host.rollDice(rng, d.dice, 1) + (s.dice ? host.rollDice(rng, s.dice, 1) : 0)
+            rolls.push({ amount: dmg, type: d.type, weapon: false })
+          }
+          const total = host.dealDamage(combat, rng, source, target, rolls, effects, { dot: true, noFlank: true, skipTriggers: true })
+          effects.push({
+            type: 'note',
+            target: target.id,
+            text: `【自然蔓延】引爆目標身上 ${dotStatuses.length} 種持續傷害（共 ${total} 點，不消耗持續回合）`,
+          })
+        }
+      }
+    }
+  }
+
+  // 3. 吟遊詩人【命運協奏】：對敵人施加控制或心靈減益時積攢 1 枚「命運音符」（上限 3）
+  if (def.kind === 'debuff' && target.side !== source.side && hasClassPassive(source, 'bard')) {
+    const isControl = !!def.control || statusId === 'prone' || statusId === 'dancing'
+    const isPsychic = !!ability?.damage?.some((d) => d.type === 'psychic') || statusId === 'mocked' || statusId === 'frightened' || statusId === 'dazed'
+    if (isControl || isPsychic) {
+      const ps = psOf(source)
+      if ((ps.fateNotes ?? 0) < 3) {
+        ps.fateNotes = (ps.fateNotes ?? 0) + 1
+        effects.push({ type: 'note', target: source.id, text: `【命運協奏】施加控制／心靈減益，積攢 1 枚「命運音符」（${ps.fateNotes}/3）` })
+      }
+    }
+  }
+}
+
+// ---- 戰鬥 UI 狀態徽章 ----
+
+export function passiveBadgesOf(c: Combatant): PassiveBadge[] {
+  const out: PassiveBadge[] = []
+  const ps = c.passiveState
+  if (hasClassPassive(c, 'fighter') && (ps?.triumphStacks ?? 0) > 0) {
+    out.push({ key: 'triumph', label: `乘勝 ×${ps!.triumphStacks}`, title: '【戰意】下次攻擊命中 +2、傷害 +20%', tone: 'ready' })
+  }
+  if (hasClassPassive(c, 'barbarian')) {
+    const stacks = ps?.bloodRageStacks ?? calcBloodRageStacks(c.hp, c.maxHp)
+    if (stacks > 0) {
+      out.push({ key: 'blood_rage', label: `血怒 ×${stacks}`, title: `【血怒沸騰】增傷 +${stacks * 10}%、減傷 +${stacks * 8}%`, tone: 'charge' })
+    }
+  }
+  if (hasClassPassive(c, 'paladin') && ps?.oathActive) {
+    out.push({ key: 'oath', label: '誓言', title: '【聖誓懲戒】治療附帶 35% 護盾；持盾命中附 1d6 神聖傷', tone: 'buff' })
+  }
+  if (hasClassPassive(c, 'ranger') && ps?.weaknessSenseActive) {
+    out.push({ key: 'weakness', label: '弱點探知', title: '【獵物弱點】命中帶負面目標 50% 掛獵人標記（易傷 +15%）', tone: 'buff' })
+  }
+  if (hasClassPassive(c, 'monk') && (ps?.flowStacks ?? 0) > 0) {
+    out.push({ key: 'flow', label: `流勢 ${ps!.flowStacks}/3`, title: '【行雲流水】本回合滿 3 層觸發無視物理 DR 勁氣追擊', tone: ps!.flowStacks! >= 3 ? 'ready' : 'charge' })
+  }
+  if (hasClassPassive(c, 'wizard')) {
+    if (ps?.arcaneBurstReady) {
+      out.push({ key: 'arcane_burst', label: '奧術爆發', title: '【奧術回響】下次消耗環位法術必定幸運一擊', tone: 'ready' })
+    }
+    if ((ps?.arcaneCharges ?? 0) > 0) {
+      out.push({ key: 'arcane_charge', label: `奧術充能 ${ps!.arcaneCharges}/9`, title: '【奧術回響】3、6 層激發同環數奧術飛彈，9 層化為必暴奧術爆發', tone: 'charge' })
+    }
+  }
+  if (hasClassPassive(c, 'bard') && (ps?.fateNotes ?? 0) > 0) {
+    out.push({ key: 'fate_notes', label: `命運音符 ×${ps!.fateNotes}`, title: '【命運協奏】隊友低骰 (2–6) 失敗時自動耗 1 枚補 +1d6，翻盤回 1 AP', tone: 'charge' })
+  }
+  if (hasClassPassive(c, 'wufu') && !ps?.poiseUsedTurn && ps?.lastActionKind) {
+    const nextHint = ps.lastActionKind === 'non_attack' ? '任意攻擊觸發破勢' : ps.lastActionKind === 'attack' ? '接戰技觸發破勢' : '接普攻觸發破勢'
+    out.push({ key: 'poise', label: '剛柔蓄勢', title: `【剛柔破勢】${nextHint}（無視物理 DR＋震盪／暴擊倒地）`, tone: 'ready' })
+  }
+  if (hasClassPassive(c, 'xianshi') && (ps?.swordIntent ?? 0) > 0) {
+    out.push({ key: 'sword_intent', label: `劍意 ×${ps!.swordIntent}`, title: `【五行相生】已凝聚 ${ps!.swordIntent} 道御劍劍意，命中追擊 ${ps!.swordIntent}d4 奧術劍氣`, tone: 'charge' })
+  }
+  for (const setId of c.gearSets ?? []) {
+    const s = gearSetDef(setId)
+    if (s) out.push({ key: `set_${setId}`, label: `套裝・${s.name}`, title: s.desc, tone: 'buff' })
+  }
+  if (c.bossState) {
+    if (c.bossState.phaseShield > 0 && c.bossState.shieldWindowTurns > 0) {
+      out.push({
+        key: 'boss_phase_shield',
+        label: `相位護盾 ${c.bossState.phaseShield}`,
+        title: `剩餘 ${c.bossState.shieldWindowTurns} 回合內擊碎護盾可觸發「破防震盪」（易傷 +25%、AP -1）`,
+        tone: 'charge',
+      })
+    }
+    if (c.bossState.brokenTurns > 0) {
+      out.push({
+        key: 'boss_broken',
+        label: `破防震盪 ${c.bossState.brokenTurns}T`,
+        title: '相位護盾已擊破！全屬性易傷 +25%',
+        tone: 'ready',
+      })
+    }
+  }
+  return out
+}

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <meta name="theme-color" content="#120d09">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>爐火傳說 · HEARTHFIRE LEGENDS</title>
+    <!-- 舊版手機 Chrome（Chrome 70–107）與非 HTTPS 區網環境相容補丁，以及啟動失敗自救提示 -->
+    <script>
+      (function () {
+        var G = typeof globalThis !== 'undefined' ? globalThis : window;
+        if (typeof window.globalThis === 'undefined') {
+          try { window.globalThis = window; } catch (e) {}
+        }
+        if (!Object.hasOwn) {
+          Object.hasOwn = function (obj, prop) { return Object.prototype.hasOwnProperty.call(obj, prop); };
+        }
+        if (!Object.fromEntries) {
+          Object.fromEntries = function (entries) {
+            var res = {};
+            if (entries) {
+              var arr = Array.from(entries);
+              for (var i = 0; i < arr.length; i++) res[arr[i][0]] = arr[i][1];
+            }
+            return res;
+          };
+        }
+        if (typeof Promise !== 'undefined' && !Promise.allSettled) {
+          Promise.allSettled = function (promises) {
+            return Promise.all(Array.from(promises).map(function (p) {
+              return Promise.resolve(p).then(
+                function (value) { return { status: 'fulfilled', value: value }; },
+                function (reason) { return { status: 'rejected', reason: reason }; }
+              );
+            }));
+          };
+        }
+        function polyAt(n) {
+          n = Math.trunc(n) || 0;
+          if (n < 0) n += this.length;
+          if (n < 0 || n >= this.length) return undefined;
+          return this[n];
+        }
+        if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', { value: polyAt, writable: true, configurable: true });
+        if (!String.prototype.at) Object.defineProperty(String.prototype, 'at', { value: polyAt, writable: true, configurable: true });
+        if (typeof Uint8Array !== 'undefined' && !Uint8Array.prototype.at) {
+          [Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array].forEach(function (T) {
+            if (T && !T.prototype.at) Object.defineProperty(T.prototype, 'at', { value: polyAt, writable: true, configurable: true });
+          });
+        }
+        if (!String.prototype.replaceAll) {
+          String.prototype.replaceAll = function (search, replacement) {
+            if (search instanceof RegExp) {
+              if (!search.global) throw new TypeError('replaceAll must be called with a global RegExp');
+              return this.replace(search, replacement);
+            }
+            return this.split(String(search)).join(typeof replacement === 'function' ? replacement : String(replacement));
+          };
+        }
+        if (typeof G.structuredClone !== 'function') {
+          G.structuredClone = function (val) {
+            var seen = new WeakMap();
+            function clone(v) {
+              if (v === null || typeof v !== 'object') return v;
+              if (v instanceof Date) return new Date(v.getTime());
+              if (v instanceof RegExp) return new RegExp(v.source, v.flags);
+              if (seen.has(v)) return seen.get(v);
+              if (v instanceof Map) {
+                var m = new Map();
+                seen.set(v, m);
+                v.forEach(function (val2, k2) { m.set(clone(k2), clone(val2)); });
+                return m;
+              }
+              if (v instanceof Set) {
+                var s = new Set();
+                seen.set(v, s);
+                v.forEach(function (val2) { s.add(clone(val2)); });
+                return s;
+              }
+              if (Array.isArray(v)) {
+                var arr = [];
+                seen.set(v, arr);
+                for (var i = 0; i < v.length; i++) arr[i] = clone(v[i]);
+                return arr;
+              }
+              var out = {};
+              seen.set(v, out);
+              var keys = Object.keys(v);
+              for (var j = 0; j < keys.length; j++) out[keys[j]] = clone(v[keys[j]]);
+              return out;
+            }
+            return clone(val);
+          };
+        }
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID !== 'function') {
+          try {
+            crypto.randomUUID = function () {
+              return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                var r = (Math.random() * 16) | 0;
+                return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+              });
+            };
+          } catch (e) {}
+        }
+        var bootErr = '';
+        function showBootFallback(msg) {
+          var app = document.getElementById('app');
+          if (!app || app.childElementCount > 0) return;
+          app.innerHTML =
+            '<div style="max-width:420px;margin:48px auto;padding:20px;border-radius:10px;background:#221a13;border:1px solid #b68a3e;color:#efe4cc;font-family:system-ui,sans-serif;text-align:center;line-height:1.6;">' +
+            '<h2 style="margin:0 0 8px;color:#f0d083;font-size:18px;">遊戲載入遇到狀況</h2>' +
+            '<p style="margin:0 0 12px;font-size:13px;color:#c9b48a;word-break:break-all;">' + String(msg || '可能是瀏覽器快取了舊版本或版本過舊') + '</p>' +
+            '<button onclick="location.href=location.pathname+\'?v=\'+Date.now()" style="padding:8px 18px;border-radius:6px;border:1px solid #f0d083;background:#d9a54a;color:#22160b;font-weight:700;font-size:14px;">強制重新整理</button>' +
+            '</div>';
+        }
+        window.addEventListener('error', function (e) {
+          if (!bootErr && e && e.message) bootErr = e.message;
+          var app = document.getElementById('app');
+          if (app && app.childElementCount === 0) showBootFallback(bootErr);
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          var reason = e && e.reason ? (e.reason.message || String(e.reason)) : '';
+          if (!bootErr && reason) bootErr = reason;
+        });
+        setTimeout(function () {
+          var app = document.getElementById('app');
+          if (app && app.childElementCount === 0) {
+            showBootFallback(bootErr || '頁面等待逾時（請點擊下方按鈕清除舊快取重載）');
+          }
+        }, 6500);
+      })();
+    </script>
+    <!-- 字型（內文 Noto Serif TC、敘事正文霞鶩文楷 TC）隨遊戲打包，在 src/main.ts 載入 -->
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

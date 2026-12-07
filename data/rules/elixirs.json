@@ -1,0 +1,224 @@
+{
+  "$comment": "Phase 4 秘藥體系：永久屬性秘藥（高難／Boss 低機率掉落 + 主角高級煉金 + 食用上限）與限時屬性秘藥（走 addAttrProvider，長休自動清除）。",
+  "version": 1,
+  "permanent_caps": {
+    "per_attr": 2,
+    "total": 5
+  },
+  "temporary_caps": {
+    "max_active": 2,
+    "per_attr": 1
+  },
+  "drop_chances": {
+    "world_boss": 0.35,
+    "abyss_boss": 0.15,
+    "mid_boss": 0.06
+  },
+  "shop": {
+    "types": ["magic"],
+    "daily_count": 2,
+    "stock": 1
+  },
+  "elixirs": [
+    {
+      "id": "temp_str_elixir",
+      "name": "力量激發秘藥",
+      "kind": "temporary",
+      "attr": "str",
+      "bonus": 2,
+      "value_cc": 650,
+      "desc": "以硫磺結晶與藥草提煉的烈性煉金秘藥。飲用後力量 +2，藥力持續至下次長休時自然消散（同時最多生效 2 種限時秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 2,
+        "hours": 2,
+        "cost_cc": 80,
+        "inputs": [
+          { "name": "硫磺結晶", "qty": 1 },
+          { "name": "藥草", "qty": 2 },
+          { "name": "光泉水", "qty": 1 }
+        ]
+      }
+    },
+    {
+      "id": "temp_dex_elixir",
+      "name": "靈巧疾風秘藥",
+      "kind": "temporary",
+      "attr": "dex",
+      "bonus": 2,
+      "value_cc": 650,
+      "desc": "以熒光苔蘚與藥草蒸餾的清冽秘藥。飲用後敏捷 +2，藥力持續至下次長休時自然消散（同時最多生效 2 種限時秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 2,
+        "hours": 2,
+        "cost_cc": 80,
+        "inputs": [
+          { "name": "熒光苔蘚", "qty": 1 },
+          { "name": "藥草", "qty": 2 },
+          { "name": "光泉水", "qty": 1 }
+        ]
+      }
+    },
+    {
+      "id": "temp_int_elixir",
+      "name": "奧智明心秘藥",
+      "kind": "temporary",
+      "attr": "int",
+      "bonus": 2,
+      "value_cc": 650,
+      "desc": "以共鳴晶體研磨入藥的澄明靈液。飲用後智力 +2，藥力持續至下次長休時自然消散（同時最多生效 2 種限時秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 2,
+        "hours": 2,
+        "cost_cc": 80,
+        "inputs": [
+          { "name": "共鳴晶體", "qty": 1 },
+          { "name": "夜光蘑菇", "qty": 1 },
+          { "name": "光泉水", "qty": 1 }
+        ]
+      }
+    },
+    {
+      "id": "temp_fai_elixir",
+      "name": "聖信堅定秘藥",
+      "kind": "temporary",
+      "attr": "fai",
+      "bonus": 2,
+      "value_cc": 650,
+      "desc": "以雙倍光泉水調和寧神藥草製成的溫潤秘藥。飲用後信仰 +2，藥力持續至下次長休時自然消散（同時最多生效 2 種限時秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 2,
+        "hours": 2,
+        "cost_cc": 80,
+        "inputs": [
+          { "name": "光泉水", "qty": 2 },
+          { "name": "藥草", "qty": 2 },
+          { "name": "熒光苔蘚", "qty": 1 }
+        ]
+      }
+    },
+    {
+      "id": "temp_cha_elixir",
+      "name": "魅影華彩秘藥",
+      "kind": "temporary",
+      "attr": "cha",
+      "bonus": 2,
+      "value_cc": 650,
+      "desc": "散發微光與幽香的奇異秘藥。飲用後魅力 +2，藥力持續至下次長休時自然消散（同時最多生效 2 種限時秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 2,
+        "hours": 2,
+        "cost_cc": 80,
+        "inputs": [
+          { "name": "夜光蘑菇", "qty": 1 },
+          { "name": "熒光苔蘚", "qty": 1 },
+          { "name": "光泉水", "qty": 1 }
+        ]
+      }
+    },
+    {
+      "id": "perm_str_elixir",
+      "name": "龍血力量聖藥",
+      "kind": "permanent",
+      "attr": "str",
+      "bonus": 1,
+      "value_cc": 18000,
+      "desc": "罕見的高階煉金聖藥，能洗滌筋骨、永久提升力量 +1（單項屬性最多 +2，每名角色一生最多飲用 5 瓶永久屬性秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 5,
+        "hours": 6,
+        "cost_cc": 600,
+        "inputs": [
+          { "name": "祖靈的淚珠", "qty": 1 },
+          { "name": "硫磺結晶", "qty": 2 },
+          { "name": "共鳴晶體", "qty": 2 }
+        ]
+      }
+    },
+    {
+      "id": "perm_dex_elixir",
+      "name": "風靈迅捷聖藥",
+      "kind": "permanent",
+      "attr": "dex",
+      "bonus": 1,
+      "value_cc": 18000,
+      "desc": "罕見的高階煉金聖藥，能重塑神經反應、永久提升敏捷 +1（單項屬性最多 +2，每名角色一生最多飲用 5 瓶永久屬性秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 5,
+        "hours": 6,
+        "cost_cc": 600,
+        "inputs": [
+          { "name": "祖靈的淚珠", "qty": 1 },
+          { "name": "月光晶片", "qty": 2 },
+          { "name": "藥草", "qty": 3 }
+        ]
+      }
+    },
+    {
+      "id": "perm_int_elixir",
+      "name": "星髓奧智聖藥",
+      "kind": "permanent",
+      "attr": "int",
+      "bonus": 1,
+      "value_cc": 18000,
+      "desc": "罕見的高階煉金聖藥，能開拓心智迴路、永久提升智力 +1（單項屬性最多 +2，每名角色一生最多飲用 5 瓶永久屬性秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 5,
+        "hours": 6,
+        "cost_cc": 600,
+        "inputs": [
+          { "name": "共鳴水晶核", "qty": 1 },
+          { "name": "月光晶片", "qty": 2 },
+          { "name": "光泉水", "qty": 2 }
+        ]
+      }
+    },
+    {
+      "id": "perm_fai_elixir",
+      "name": "聖輝信念聖藥",
+      "kind": "permanent",
+      "attr": "fai",
+      "bonus": 1,
+      "value_cc": 18000,
+      "desc": "罕見的高階煉金聖藥，能純化靈魂共鳴、永久提升信仰 +1（單項屬性最多 +2，每名角色一生最多飲用 5 瓶永久屬性秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 5,
+        "hours": 6,
+        "cost_cc": 600,
+        "inputs": [
+          { "name": "祖靈的淚珠", "qty": 1 },
+          { "name": "光泉水", "qty": 3 },
+          { "name": "共鳴晶體", "qty": 2 }
+        ]
+      }
+    },
+    {
+      "id": "perm_cha_elixir",
+      "name": "天韻魅力聖藥",
+      "kind": "permanent",
+      "attr": "cha",
+      "bonus": 1,
+      "value_cc": 18000,
+      "desc": "罕見的高階煉金聖藥，能凝聚懾人氣場、永久提升魅力 +1（單項屬性最多 +2，每名角色一生最多飲用 5 瓶永久屬性秘藥）。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 5,
+        "hours": 6,
+        "cost_cc": 600,
+        "inputs": [
+          { "name": "共鳴水晶核", "qty": 1 },
+          { "name": "熒光苔蘚", "qty": 2 },
+          { "name": "夜光蘑菇", "qty": 2 }
+        ]
+      }
+    }
+  ]
+}

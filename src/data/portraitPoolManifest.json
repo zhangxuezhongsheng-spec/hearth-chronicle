@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "classes": {
+    "barbarian": {
+      "male": [
+        {
+          "id": "barbarian_m_1",
+          "full": "portraits/pool/full/barbarian_m_1.webp",
+          "avatar": "portraits/pool/avatar/barbarian_m_1.webp"
+        },
+        {
+          "id": "barbarian_m_2",
+          "full": "portraits/pool/full/barbarian_m_2.webp",
+          "avatar": "portraits/pool/avatar/barbarian_m_2.webp"
+        }
+      ],
+      "female": [
+        {
+          "id": "barbarian_f_1",
+          "full": "portraits/pool/full/barbarian_f_1.webp",
+          "avatar": "portraits/pool/avatar/barbarian_f_1.webp"
+        }
+      ]
+    },
+    "fighter": {
+      "male": [
+        {
+          "id": "fighter_m_1",
+          "full": "portraits/pool/full/fighter_m_1.webp",
+          "avatar": "portraits/pool/avatar/fighter_m_1.webp"
+        },
+        {
+          "id": "fighter_m_2",
+          "full": "portraits/pool/full/fighter_m_2.webp",
+          "avatar": "portraits/pool/avatar/fighter_m_2.webp"
+        },
+        {
+          "id": "fighter_m_3",
+          "full": "portraits/pool/full/fighter_m_3.webp",
+          "avatar": "portraits/pool/avatar/fighter_m_3.webp"
+        }
+      ],
+      "female": [
+        {
+          "id": "fighter_f_1",
+          "full": "portraits/pool/full/fighter_f_1.webp",
+          "avatar": "portraits/pool/avatar/fighter_f_1.webp"
+        },
+        {
+          "id": "fighter_f_2",
+          "full": "portraits/pool/full/fighter_f_2.webp",
+          "avatar": "portraits/pool/avatar/fighter_f_2.webp"
+        },
+        {
+          "id": "fighter_f_3",
+          "full": "portraits/pool/full/fighter_f_3.webp",
+          "avatar": "portraits/pool/avatar/fighter_f_3.webp"
+        }
+      ]
+    },
+    "wizard": {
+      "male": [],
+      "female": [
+        {
+          "id": "wizard_f_1",
+          "full": "portraits/pool/full/wizard_f_1.webp",
+          "avatar": "portraits/pool/avatar/wizard_f_1.webp"
+        }
+      ]
+    }
+  }
+}
