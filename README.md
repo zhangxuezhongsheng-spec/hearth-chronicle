@@ -15,10 +15,11 @@
 - 在程序根目录双击 `埃隆迪亚大陆.exe` 或 `启动游戏.bat` 即可直接游玩，无需安装 Node.js 或配置环境。
 - 存档与设置保存在独立的 `player-data/` 目录中，更新程序不会丢失存档。
 
-### 3. 安卓离线完整版 APK（手机免梯子直装）
+### 3. 安卓 APK（提供离线完整版 & 轻量在线版，两版可共存）
 
-- 前往 **[Releases](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/releases)**（或仓库 **[Actions → Build Offline Android APK](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/actions/workflows/android-apk.yml)** 产物区）下载 Hearthfire-Legends-v0.5.1-Android.apk 安装到安卓手机即可。
-- 全部立绘、图标、字体与 3D 素材均离线打包在 APK 内，**断网也能流畅游玩**，仅在开启 AI 剧情描写时联网请求模型接口；存档保存在手机本地。
+前往 **[Releases](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/releases)**（或仓库 **[Actions → Build Android APKs](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/actions/workflows/android-apk.yml)** 产物区）任选一版安装：
+- **离线完整版（Hearthfire-Legends-v0.5.1-Android.apk，约 151 MB，推荐）**：全部立绘、手绘图标、字体与 3D 素材离线打包，**免梯子、断网也能流畅玩**，仅开 AI 时联网。
+- **轻量在线版（Hearthfire-Legends-v0.5.1-Android-Lite.apk，约 4 MB）**：直连 GitHub Pages 在线端，体积极小且网页更新自动同步（独立包名 com.hearthfire.legends.lite，可与离线版同机共存）。
 
 ### 4. 手机端局域网游玩
 

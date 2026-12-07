@@ -1,0 +1,14 @@
+{
+  "appId": "com.hearthfire.legends.lite",
+  "appName": "埃隆迪亚大陆(在线版)",
+  "webDir": "lite-web",
+  "server": {
+    "url": "https://zhangxuezhongsheng-spec.github.io/hearth-chronicle/",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#120d09"
+  }
+}

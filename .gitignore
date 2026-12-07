@@ -53,3 +53,4 @@ saves/
 .env.*
 android/
 apk-out/
+apk-lite-out/
