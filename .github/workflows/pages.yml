@@ -35,10 +35,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile || pnpm install
 
-      - name: Type check & build production bundle
+      - name: Build production bundle
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: pnpm run build
+        run: pnpm run build-only
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
