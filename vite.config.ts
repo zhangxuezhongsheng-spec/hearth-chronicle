@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import ts from 'typescript'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
@@ -126,6 +127,71 @@ function stripDevSaves(): Plugin {
   }
 }
 
+/**
+ * Vite 8 / Rolldown (Oxc) 按 Unicode 16.0 的 ID_Continue 表壓縮物件鍵名，會把含「・」(U+30FB)
+ * 等字元的中文鍵名去掉引號（如 \u91CD\u9444\u7684\u9ECE\u660E\u30FB\u9577\u5F13:...）。
+ * 但 Chrome <= 129 / 舊版 Android WebView / Safari < 18.2 採用 Unicode 15.1 以下，
+ * 不承認 U+30FB 為合法識別字字元，載入時會直接拋出 Uncaught SyntaxError: Invalid or unexpected token。
+ * 此插件在輸出階段精準將所有含非 ASCII 字元的未加引號物件鍵與屬性存取包回雙引號，徹底相容全版本引擎。
+ */
+function quoteNonAsciiKeys(): Plugin {
+  const toAsciiJsonString = (s: string) =>
+    JSON.stringify(s).replace(/[^\x00-\x7F]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  const hasNonAscii = (s: string) => /[^\x00-\x7F]/.test(s)
+
+  return {
+    name: 'quote-non-ascii-keys',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (item.type !== 'chunk' || !item.fileName.endsWith('.js')) continue
+        const code = item.code
+        if (!/[^\x00-\x7F]|\\u[0-9a-fA-F]{4}|\\u\{/.test(code)) continue
+
+        const sf = ts.createSourceFile(item.fileName, code, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS)
+        const patches: Array<{ start: number; end: number; text: string }> = []
+
+        const visit = (node: ts.Node): void => {
+          if (
+            (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node))
+            && ts.isIdentifier(node.name)
+            && hasNonAscii(node.name.text)
+          ) {
+            patches.push({
+              start: node.name.getStart(sf),
+              end: node.name.getEnd(),
+              text: toAsciiJsonString(node.name.text),
+            })
+          } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name) && hasNonAscii(node.name.text)) {
+            const dotStart = node.expression.getEnd()
+            const opt = node.questionDotToken ? '?.' : ''
+            patches.push({
+              start: dotStart,
+              end: node.name.getEnd(),
+              text: `${opt}[${toAsciiJsonString(node.name.text)}]`,
+            })
+          }
+          ts.forEachChild(node, visit)
+        }
+        visit(sf)
+
+        if (patches.length === 0) continue
+        patches.sort((a, b) => a.start - b.start)
+        const parts: string[] = []
+        let cursor = 0
+        for (const p of patches) {
+          if (p.start < cursor) continue
+          parts.push(code.slice(cursor, p.start), p.text)
+          cursor = p.end
+        }
+        parts.push(code.slice(cursor))
+        item.code = parts.join('')
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
@@ -138,6 +204,7 @@ export default defineConfig({
   plugins: [
     woff2Only(),
     stripDevSaves(),
+    quoteNonAsciiKeys(),
     localRelay(),
     vue(),
     vueDevTools(),
