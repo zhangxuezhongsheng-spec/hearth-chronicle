@@ -64,7 +64,7 @@ export function specialArea(state: GameState, id: string): Area {
   if (wb) {
     const bossIdx = wb.at.y * area.width + wb.at.x
     const bossCell = area.cells[bossIdx]
-    if (bossCell && isWorldBossDefeated(state, wb.id)) bossCell.done = true
+    if (bossCell && !bossCell.done && isWorldBossDefeated(state, wb.id)) bossCell.done = true
     if (area.day !== state.time.day) {
       respawnWorldBossArea(state, area, def, true)
       area.day = state.time.day

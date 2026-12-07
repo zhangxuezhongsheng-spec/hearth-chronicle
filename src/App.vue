@@ -32,6 +32,7 @@ import { stateKey } from '@/fx/seen'
 import type { IconName } from '@/components/ui/iconPaths'
 import { activeEvents, openEvents, pendingEvents } from '@/components/events/eventQueue'
 import { confirmDiscard, unsavedEdits } from '@/components/content/unsaved'
+import { tavernAudio } from '@/engine/tavernAudio'
 
 // 重型頁面與按需視窗（含 3D 桌面舞台、手機舞台、對話框、過場動畫）延遲載入：
 // 手機端進入遊戲完全不會下載 Three.js 與 3D 桌面模組，首屏啟動更輕快；並附失敗重試兜底避免斷線白屏
@@ -338,16 +339,69 @@ function onLeave(e: BeforeUnloadEvent) {
   e.preventDefault()
   e.returnValue = ''
 }
+// ── 背景音樂自動路由：依戰鬥／首領戰／長休營地／旅途行軍／8 大地區自動平滑漸變切歌（桌面與手機端共用）
+const bgmScene = computed(() => {
+  const s = game.state
+  if (!s) {
+    return { inCombat: false, isBoss: false, isResting: false, isTraveling: false, region: 'central' }
+  }
+  const combat = s.combat
+  const isBoss = !!combat?.combatants.some((c) => c.side === 'enemy' && (c.boss || c.headliner))
+  const isResting = !!s.campSession || game.inCampMap
+  let areaKind = ''
+  try {
+    areaKind = currentArea(s).kind
+  } catch {
+    areaKind = ''
+  }
+  const isTraveling = !!s.road || areaKind === 'road'
+  let region = 'central'
+  try {
+    region = locationById(s.location)?.region || 'central'
+  } catch {
+    region = 'central'
+  }
+  return {
+    inCombat: !!combat,
+    isBoss,
+    isResting,
+    isTraveling,
+    region,
+  }
+})
+watch(
+  () => {
+    const b = bgmScene.value
+    return `${b.inCombat ? 1 : 0}|${b.isBoss ? 1 : 0}|${b.isResting ? 1 : 0}|${b.isTraveling ? 1 : 0}|${b.region}`
+  },
+  () => {
+    tavernAudio.setScene(bgmScene.value)
+  },
+  { immediate: true },
+)
+
+function onAppFirstGesture() {
+  if (!tavernAudio.getState().muted) {
+    tavernAudio.ensureStarted()
+  }
+}
+
 onMounted(() => {
   window.matchMedia(NARROW).addEventListener('change', onNarrow)
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', onLeave)
+  window.addEventListener('pointerdown', onAppFirstGesture, { once: true, passive: true })
+  window.addEventListener('keydown', onAppFirstGesture, { once: true, passive: true })
+  window.addEventListener('touchend', onAppFirstGesture, { once: true, passive: true })
   void game.purgeDemoSaves()
 })
 onBeforeUnmount(() => {
   window.matchMedia(NARROW).removeEventListener('change', onNarrow)
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('beforeunload', onLeave)
+  window.removeEventListener('pointerdown', onAppFirstGesture)
+  window.removeEventListener('keydown', onAppFirstGesture)
+  window.removeEventListener('touchend', onAppFirstGesture)
 })
 </script>
 

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { cellName, linkTargetName } from '@/engine/grid'
 import { TALK_RANGE } from '@/engine/population'
 import { shopTitle } from '@/engine/shopNames'
 import { shopPlace, shopTypeForCell } from '@/engine/trade'
+import { tavernAudio, type TavernAudioState } from '@/engine/tavernAudio'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import CombatView from '../CombatView.vue'
@@ -173,6 +174,19 @@ function onFocusOut(e: FocusEvent) {
     reading.value = false
   }, 200)
 }
+
+// ── 手機版背景音樂一鍵靜音控制（與 App.vue 的地區／情境自動切歌同步）
+const audioState = ref<TavernAudioState>(tavernAudio.getState())
+let unsubAudio: (() => void) | null = null
+onMounted(() => {
+  unsubAudio = tavernAudio.subscribe((st) => {
+    audioState.value = st
+  })
+})
+onBeforeUnmount(() => {
+  unsubAudio?.()
+  unsubAudio = null
+})
 </script>
 
 <template>
@@ -194,6 +208,16 @@ function onFocusOut(e: FocusEvent) {
       <span class="cell money"><GameIcon name="coins" :size="14" /><b>{{ hud.money }}</b></span>
       <span v-if="hud.crime" class="cell crime" :title="hud.crime.title"><GameIcon name="siren" :size="14" /><b>{{ hud.crime.text }}</b></span>
       <div class="status-acts">
+        <button
+          type="button"
+          class="status-ico ghost"
+          :class="{ on: !audioState.muted }"
+          :aria-label="audioState.muted ? '取消靜音' : `靜音（${audioState.trackName}）`"
+          :title="audioState.muted ? '點擊取消靜音' : `正在播放：${audioState.trackName}（點擊靜音）`"
+          @click="tavernAudio.toggleMute()"
+        >
+          <span style="font-size:15px;line-height:1" aria-hidden="true">{{ audioState.muted ? '🔇' : '🔊' }}</span>
+        </button>
         <button type="button" class="status-ico ghost" :class="{ on: sheet === 'locate' }" aria-label="查找 NPC 與建築" @click="toggleSheet('locate')">
           <GameIcon name="search" :size="18" />
         </button>

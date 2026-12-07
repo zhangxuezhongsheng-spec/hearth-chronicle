@@ -664,7 +664,17 @@ onMounted(() => {
   scene.fog = new THREE.FogExp2('#1c120d', 0.00046)
   camera = new THREE.PerspectiveCamera(42, width / height, 0.35, 1350)
 
-  renderer = new THREE.WebGLRenderer({ antialias: !isMobile.value, powerPreference: 'high-performance' })
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: !isMobile.value, powerPreference: 'high-performance' })
+  } catch {
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' })
+    } catch (err) {
+      console.warn('3D 世界地圖無法初始化 WebGL：', err)
+      container.innerHTML = '<div style="display:grid;place-items:center;height:100%;padding:24px;color:#dfcaa0;background:#1e130b;text-align:center;font-size:14px;line-height:1.7;">目前瀏覽器未啟用 WebGL／硬體加速，無法渲染 3D 世界地圖。<br>請在瀏覽器設定中開啟硬體加速，或改用清單／2D 模式旅行。</div>'
+      return
+    }
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile.value ? 1.25 : 1.5))
   renderer.setSize(width, height)
   renderer.toneMapping = THREE.ACESFilmicToneMapping

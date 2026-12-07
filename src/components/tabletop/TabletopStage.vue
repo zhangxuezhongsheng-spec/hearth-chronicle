@@ -398,6 +398,19 @@ const isFreeTableView = computed(() => !inCombat.value && !inWorldMapView.value 
 const audioState = ref<TavernAudioState>(tavernAudio.getState())
 let unsubAudio: (() => void) | null = null
 
+// 打開 3D 世界輿圖沙盤時平滑切入旅行行軍配樂；關閉回到桌面日常時平滑漸變回所屬地區原聲
+watch(inWorldMapView, (open) => {
+  const combat = s.value.combat
+  const isBoss = !!combat?.combatants.some((c) => c.side === 'enemy' && (c.boss || c.headliner))
+  tavernAudio.setScene({
+    inCombat: !!combat,
+    isBoss,
+    isResting: !!s.value.campSession || game.inCampMap,
+    isTraveling: open || onWorldRoad.value,
+    region: loc.value?.region || 'central',
+  })
+})
+
 function onFirstUserGesture() {
   if (!audioState.value.muted) {
     tavernAudio.ensureStarted()
@@ -671,10 +684,10 @@ onBeforeUnmount(() => {
               type="button"
               class="dock-btn"
               :class="{ on: !audioState.muted }"
-              :title="audioState.muted ? '點擊取消靜音' : '點擊靜音'"
+              :title="audioState.muted ? '點擊取消靜音' : `正在播放：${audioState.trackName}（點擊靜音）`"
               @click="tavernAudio.toggleMute()"
             >
-              <span>{{ audioState.muted ? '🔇 靜音中' : '🔊 酒館音' }}</span>
+              <span>{{ audioState.muted ? '🔇 靜音中' : `🔊 ${audioState.trackName}` }}</span>
             </button>
           </div>
         </div>
@@ -702,24 +715,24 @@ onBeforeUnmount(() => {
             type="button"
             class="audio-btn main"
             :class="{ muted: audioState.muted }"
-            :title="audioState.muted ? '點擊取消靜音，開啟中世紀酒館音樂與喧鬧環境音' : '點擊一鍵靜音'"
+            :title="audioState.muted ? '點擊取消靜音，開啟多地區爐火原聲與酒館環境音' : `正在播放：${audioState.trackName}（點擊一鍵靜音）`"
             @click="tavernAudio.toggleMute()"
           >
             <span class="audio-ico" aria-hidden="true">{{ audioState.muted ? '🔇' : '🔊' }}</span>
-            <span>{{ audioState.muted ? '已靜音' : '酒館原聲' }}</span>
+            <span>{{ audioState.muted ? '已靜音' : audioState.trackName }}</span>
           </button>
           <button
             type="button"
             class="audio-chip"
             :class="{ on: !audioState.muted && audioState.musicEnabled }"
-            title="開關中世紀酒館吟遊詩人音樂（魯特琴／木笛／手鼓）"
+            title="開關背景配樂（依地區、旅行、戰鬥與長休自動平滑漸變切換）"
             @click="tavernAudio.toggleMusic()"
           >樂</button>
           <button
             type="button"
             class="audio-chip"
             :class="{ on: !audioState.muted && audioState.ambienceEnabled }"
-            title="開關酒館環境氛圍音（壁爐柴火／酒客叫罵起哄／碰杯喝酒）"
+            title="開關酒館環境氛圍音（壁爐柴火／酒客喧鬧／碰杯喝酒；戰鬥與旅途中自動隱去）"
             @click="tavernAudio.toggleAmbience()"
           >喧</button>
         </div>

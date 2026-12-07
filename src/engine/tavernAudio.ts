@@ -1,57 +1,201 @@
 /**
- * 中世紀酒館原聲與環境氛圍音引擎（純瀏覽器 Web Audio API 即時合成，零外網依賴）
- * - BGM：D Dorian 調式中世紀吟遊詩人魯特琴撥弦 + 暖木笛主旋律 + 輕手鼓律動（A/B 雙樂段交替）
- * - Ambience：壁爐柴火噼啪聲 + 滿屋酒客嘈雜人聲共振層 + 隨機醉漢起哄叫罵聲韻 + 碰杯喝酒與倒酒聲
+ * 中世紀酒館原聲、多地區／多情境配樂與環境氛圍音引擎（《爐石傳說》風格）
+ * - BGM 曲庫（public/audio/bgm/*.mp3）：
+ *   12 首真實原聲樂器演奏配樂（8 大地區日常變奏 + 旅行行軍 + 普通戰鬥 + 首領史詩戰 + 長休微醺夜曲），
+ *   按需非同步載入與記憶體快取，播放於獨立音訊硬體執行緒，徹底杜絕主執行緒卡頓導致音樂停擺。
+ * - 原聲曲目版權署名（CC BY 4.0）：
+ *   "Folk Round", "Lord of the Land", "Clenched Teeth", "Volatile Reaction", "Midnight Tale",
+ *   "Achaidh Cheide", "Willow and the Light", "Galway", "Mystery Bazaar",
+ *   "Fireflies and Stardust", "Guzheng City", "Shenyang"
+ *   by Kevin MacLeod (https://incompetech.com)
+ *   Licensed under Creative Commons: By Attribution 4.0 License (http://creativecommons.org/licenses/by/4.0/)
+ * - 平滑漸變切換（Crossfade）：
+ *   不同地區、進入／退出戰鬥、開啟旅行大地圖、長休營地之間切換時，舊軌道平滑淡出並自動回收、新軌道同步淡入，
+ *   並自動協調酒館環境音層（戰鬥與旅行時平滑隱去喧鬧酒客，長休時僅留柔和暖爐氛圍）。
+ * - 零洩漏清理與自動自癒：
+ *   所有短音效播放完畢即於 onended 自動 disconnect()；背景分頁切回前景或手機解鎖時自動 resume()。
  */
 
 const STORAGE_MUTE_KEY = 'elondia_tavern_audio_muted'
+
+export type BgmTrackId =
+  | 'tavern_central'
+  | 'travel'
+  | 'combat'
+  | 'combat_boss'
+  | 'rest'
+  | 'region_north'
+  | 'region_forest'
+  | 'region_east_sea'
+  | 'region_south'
+  | 'region_west'
+  | 'region_yanhua_south'
+  | 'region_yanhua_north'
+
+export const BGM_TRACK_LABELS: Record<BgmTrackId, string> = {
+  tavern_central: '日常 · 中央平原（爐火酒館）',
+  travel: '旅行 · 啟程行軍',
+  combat: '戰鬥 · 拔劍對決',
+  combat_boss: '首領戰 · 災厄降臨',
+  rest: '長休 · 爐火微醺夜曲',
+  region_north: '日常 · 北境群山',
+  region_forest: '日常 · 古樹森林',
+  region_east_sea: '日常 · 東海群島',
+  region_south: '日常 · 南境荒原',
+  region_west: '日常 · 西部荒野',
+  region_yanhua_south: '日常 · 炎華南域',
+  region_yanhua_north: '日常 · 炎華北原',
+}
+
+const REGION_TO_TRACK: Record<string, BgmTrackId> = {
+  central: 'tavern_central',
+  north: 'region_north',
+  forest: 'region_forest',
+  east_sea: 'region_east_sea',
+  south: 'region_south',
+  west: 'region_west',
+  yanhua_south: 'region_yanhua_south',
+  yanhua_north: 'region_yanhua_north',
+}
+
+export interface BgmSceneContext {
+  inCombat?: boolean
+  isBoss?: boolean
+  isResting?: boolean
+  isTraveling?: boolean
+  region?: string
+}
+
+/** 依當前遊戲情境與所在地區決定應該播放的原聲曲目（優先順序：首領戰 > 戰鬥 > 長休 > 旅行 > 地區日常） */
+export function resolveBgmTrack(scene: BgmSceneContext): BgmTrackId {
+  if (scene.inCombat) return scene.isBoss ? 'combat_boss' : 'combat'
+  if (scene.isResting) return 'rest'
+  if (scene.isTraveling) return 'travel'
+  if (scene.region && REGION_TO_TRACK[scene.region]) return REGION_TO_TRACK[scene.region]!
+  return 'tavern_central'
+}
 
 export interface TavernAudioState {
   muted: boolean
   started: boolean
   musicEnabled: boolean
   ambienceEnabled: boolean
+  trackId: BgmTrackId
+  trackName: string
 }
 
 type Listener = (state: TavernAudioState) => void
 
-// D Dorian 音階頻率表（Hz）
-const N: Record<string, number> = {
+interface ActiveTrackSlot {
+  id: BgmTrackId
+  src: AudioBufferSourceNode
+  gain: GainNode
+  cleanupTimer: number | null
+}
+
+// 備援純合成 D Dorian 音階與小節（僅在 MP3 無法載入的極端離線／測試環境啟用）
+const N = {
   D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, B3: 246.94, C4: 261.63,
   D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25,
   D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0,
-}
+} as const
 
-// 16 小節（6/8 拍，每小節 6 步）中世紀酒館雙樂段和弦與木笛旋律
 interface BarData {
   chord: [number, number, number]
   bass: number
-  melody: (number | null)[] // length 6
+  melody: (number | null)[]
 }
 
+const STEP_SEC = 0.235
 const BARS: BarData[] = [
-  // A 段：歡快輕盈的酒館舞曲（Dm -> C -> Dm -> A7）
   { bass: N.D3, chord: [N.D4, N.F4, N.A4], melody: [N.A4, null, N.F4, N.G4, N.A4, N.C5] },
   { bass: N.C4 / 2, chord: [N.C4, N.E4, N.G4], melody: [N.G4, null, N.E4, N.F4, N.G4, N.A4] },
   { bass: N.D3, chord: [N.D4, N.F4, N.A4], melody: [N.F4, N.E4, N.D4, N.E4, N.F4, N.G4] },
   { bass: N.A3 / 2, chord: [N.A3, N.E4, N.A4], melody: [N.E4, null, null, N.E4, N.F4, N.G4] },
-
   { bass: N.D3, chord: [N.D4, N.F4, N.A4], melody: [N.A4, null, N.C5, N.D5, N.C5, N.A4] },
   { bass: N.G3, chord: [N.G3, N.B3, N.D4], melody: [N.B4, null, N.A4, N.G4, N.A4, N.B4] },
   { bass: N.C4 / 2, chord: [N.C4, N.E4, N.G4], melody: [N.C5, N.B4, N.A4, N.G4, N.E4, N.C4] },
   { bass: N.D3, chord: [N.D4, N.F4, N.A4], melody: [N.D4, null, null, null, N.F4, N.G4] },
-
-  // B 段：吟遊詩人舉杯高歌段（F -> C -> Gm -> A -> Dm）
   { bass: N.F3, chord: [N.F4, N.A4, N.C5], melody: [N.C5, null, N.A4, N.C5, N.D5, N.E5] },
   { bass: N.C4 / 2, chord: [N.C4, N.E4, N.G4], melody: [N.C5, null, N.G4, N.A4, N.G4, N.E4] },
   { bass: N.G3, chord: [N.G3, N.B3, N.D4], melody: [N.D5, N.C5, N.B4, N.A4, N.G4, N.F4] },
   { bass: N.A3 / 2, chord: [N.A3, N.E4, N.A4], melody: [N.A4, null, null, N.G4, N.F4, N.E4] },
-
   { bass: N.D3, chord: [N.D4, N.F4, N.A4], melody: [N.F4, null, N.A4, N.D5, N.C5, N.A4] },
   { bass: N.C4 / 2, chord: [N.C4, N.E4, N.G4], melody: [N.G4, null, N.E4, N.G4, N.A4, N.G4] },
   { bass: N.A3 / 2, chord: [N.A3, N.E4, N.G4], melody: [N.F4, N.E4, N.D4, N.E4, N.F4, N.E4] },
   { bass: N.D3, chord: [N.D4, N.F4, N.A4], melody: [N.D4, null, null, null, null, null] },
 ]
+
+function cleanupOnEnded(trigger: AudioScheduledSourceNode, nodes: AudioNode[]) {
+  trigger.onended = () => {
+    trigger.onended = null
+    for (const n of nodes) {
+      try {
+        n.disconnect()
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+function buildPinkNoiseBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const len = Math.max(1, Math.floor(ctx.sampleRate * seconds))
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+  const out = buf.getChannelData(0)
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1
+    b0 = 0.99886 * b0 + w * 0.0555179
+    b1 = 0.99332 * b1 + w * 0.0750759
+    b2 = 0.96900 * b2 + w * 0.1538520
+    b3 = 0.86650 * b3 + w * 0.3104856
+    b4 = 0.55000 * b4 + w * 0.5329522
+    b5 = -0.7616 * b5 - w * 0.0168980
+    out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.045
+    b6 = w * 0.115926
+  }
+  return buf
+}
+
+function scheduleFallbackStep(ctx: BaseAudioContext, dest: AudioNode, bar: BarData, step: number, t: number) {
+  const note = step === 0 ? bar.bass : bar.chord[step % 3]!
+  const osc = ctx.createOscillator()
+  osc.type = 'triangle'
+  osc.frequency.setValueAtTime(note, t)
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.linearRampToValueAtTime(step === 0 ? 0.25 : 0.14, t + 0.01)
+  g.gain.exponentialRampToValueAtTime(0.0008, t + 0.55)
+  osc.connect(g)
+  g.connect(dest)
+  osc.start(t)
+  osc.stop(t + 0.6)
+
+  const mel = bar.melody[step]
+  if (mel) {
+    let hold = 1
+    while (step + hold < 6 && bar.melody[step + hold] === null) hold++
+    const dur = hold * STEP_SEC * 0.9
+    const fl = ctx.createOscillator()
+    fl.type = 'sine'
+    fl.frequency.setValueAtTime(mel, t)
+    const fg = ctx.createGain()
+    fg.gain.setValueAtTime(0.0001, t)
+    fg.gain.linearRampToValueAtTime(0.2, t + 0.04)
+    fg.gain.exponentialRampToValueAtTime(0.0008, t + dur + 0.04)
+    fl.connect(fg)
+    fg.connect(dest)
+    fl.start(t)
+    fl.stop(t + dur + 0.06)
+  }
+}
+
+function trackUrlFor(id: BgmTrackId): string {
+  const base = (typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL) || './'
+  const norm = base.endsWith('/') ? base : `${base}/`
+  return `${norm}audio/bgm/${id}.mp3`
+}
 
 class TavernAudioEngine {
   private ctx: AudioContext | null = null
@@ -63,17 +207,26 @@ class TavernAudioEngine {
   private crowdNodes: { src: AudioBufferSourceNode; gain: GainNode; lfo: OscillatorNode }[] = []
   private fireNode: AudioBufferSourceNode | null = null
 
-  private seqTimer: number | null = null
+  // 多曲目無縫快取與平滑漸變軌道管理
+  private bufferCache = new Map<BgmTrackId, AudioBuffer>()
+  private loadingPromises = new Map<BgmTrackId, Promise<AudioBuffer | null>>()
+  private activeTrack: ActiveTrackSlot | null = null
+  private fadingTracks = new Set<ActiveTrackSlot>()
+  private desiredTrack: BgmTrackId = 'tavern_central'
+  private transitionToken = 0
+  private fallbackSynthBuf: AudioBuffer | null = null
+
   private ambTimer: number | null = null
-  private stepIdx = 0
-  private barIdx = 0
-  private nextNoteTime = 0
+  private lifecycleBound = false
+  private unlockBound = false
 
   private state: TavernAudioState = {
     muted: this.loadInitialMuted(),
     started: false,
     musicEnabled: true,
     ambienceEnabled: true,
+    trackId: 'tavern_central',
+    trackName: BGM_TRACK_LABELS.tavern_central,
   }
 
   private listeners = new Set<Listener>()
@@ -109,42 +262,97 @@ class TavernAudioEngine {
     return { ...this.state }
   }
 
+  private onVisibilityChange = () => {
+    if (typeof document === 'undefined' || !this.ctx) return
+    if (!document.hidden && !this.state.muted) {
+      if (this.ctx.state !== 'running') {
+        void this.ctx.resume().catch(() => {})
+      }
+      this.applyGains()
+    }
+  }
+
+  private onUnlockGesture = () => {
+    if (!this.ctx || this.state.muted) return
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume().then(() => {
+        if (this.ctx?.state === 'running') this.unbindUnlockListeners()
+      }).catch(() => {})
+    } else {
+      this.unbindUnlockListeners()
+    }
+  }
+
+  private bindLifecycleListeners() {
+    if (this.lifecycleBound || typeof document === 'undefined') return
+    this.lifecycleBound = true
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
+  }
+
+  private bindUnlockListeners() {
+    if (this.unlockBound || typeof window === 'undefined') return
+    this.unlockBound = true
+    window.addEventListener('pointerdown', this.onUnlockGesture, { passive: true })
+    window.addEventListener('keydown', this.onUnlockGesture, { passive: true })
+    window.addEventListener('touchend', this.onUnlockGesture, { passive: true })
+  }
+
+  private unbindUnlockListeners() {
+    if (!this.unlockBound || typeof window === 'undefined') return
+    this.unlockBound = false
+    window.removeEventListener('pointerdown', this.onUnlockGesture)
+    window.removeEventListener('keydown', this.onUnlockGesture)
+    window.removeEventListener('touchend', this.onUnlockGesture)
+  }
+
   /** 在使用者首次互動（點擊／拖曳）或主動開啟音效時喚醒 AudioContext */
   ensureStarted() {
     if (typeof window === 'undefined') return
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AC) return
 
-    if (!this.ctx) {
+    this.bindLifecycleListeners()
+
+    if (!this.ctx || this.ctx.state === 'closed') {
       this.ctx = new AC()
       this.masterGain = this.ctx.createGain()
-      this.masterGain.gain.value = this.state.muted ? 0 : 0.72
+      this.masterGain.gain.value = this.state.muted ? 0 : 0.78
 
-      // 柔和的酒館木屋空間高頻收斂
+      // 音樂匯流排直接進主音量（保留 MP3 預混母帶完整高頻與立體聲空間感）
+      this.musicGain = this.ctx.createGain()
+      this.musicGain.gain.value = this.state.musicEnabled ? 0.52 : 0
+      this.musicGain.connect(this.masterGain)
+
+      // 環境氛圍匯流排套溫暖木質低通濾波
       const roomTone = this.ctx.createBiquadFilter()
       roomTone.type = 'lowpass'
-      roomTone.frequency.value = 5400
-      roomTone.Q.value = 0.5
-
-      this.musicGain = this.ctx.createGain()
-      this.musicGain.gain.value = this.state.musicEnabled ? 0.42 : 0
-
+      roomTone.frequency.value = 3400
+      roomTone.Q.value = 0.6
       this.ambienceGain = this.ctx.createGain()
-      this.ambienceGain.gain.value = this.state.ambienceEnabled ? 0.55 : 0
-
-      this.musicGain.connect(roomTone)
+      this.ambienceGain.gain.value = this.targetAmbienceGain()
       this.ambienceGain.connect(roomTone)
       roomTone.connect(this.masterGain)
+
       this.masterGain.connect(this.ctx.destination)
 
-      this.noiseBuf = this.createPinkNoiseBuffer(this.ctx, 4)
+      this.ctx.onstatechange = () => {
+        if (!this.ctx) return
+        if (this.ctx.state === 'running') {
+          this.unbindUnlockListeners()
+        } else if (this.ctx.state === 'suspended' && !this.state.muted) {
+          this.bindUnlockListeners()
+        }
+      }
+
+      this.noiseBuf = buildPinkNoiseBuffer(this.ctx, 4)
       this.startAmbienceBeds()
-      this.startSequencer()
       this.startAmbienceEvents()
+      void this.transitionToTrack(this.desiredTrack, 1.2)
     }
 
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume()
+      this.bindUnlockListeners()
+      void this.ctx.resume().catch(() => {})
     }
     if (!this.state.started) {
       this.state.started = true
@@ -152,12 +360,41 @@ class TavernAudioEngine {
     }
   }
 
+  /** 依當前情境／地區自動平滑漸變切換配樂（不生硬中斷，同曲目不重複重播） */
+  setScene(scene: BgmSceneContext, fadeSec?: number) {
+    const nextId = resolveBgmTrack(scene)
+    this.setTrack(nextId, fadeSec)
+  }
+
+  /** 指定切換到某一首 BGM，並以平滑漸變交叉淡入淡出 */
+  setTrack(trackId: BgmTrackId, fadeSec?: number) {
+    const changed = this.desiredTrack !== trackId
+    this.desiredTrack = trackId
+    if (this.state.trackId !== trackId) {
+      this.state.trackId = trackId
+      this.state.trackName = BGM_TRACK_LABELS[trackId]
+      this.notify()
+    }
+    // 依據目標曲目類型自動平滑調節酒館環境音（戰鬥／旅行隱去酒館喧鬧、長休柔化、日常恢復）
+    this.applyGains(0.6)
+
+    if (!this.ctx || this.ctx.state === 'closed') return
+    if (!changed && this.activeTrack?.id === trackId) return
+    const dur = fadeSec ?? (trackId === 'combat' || trackId === 'combat_boss' ? 1.1 : 2.2)
+    void this.transitionToTrack(trackId, dur)
+  }
+
+  private targetAmbienceGain(): number {
+    if (!this.state.ambienceEnabled) return 0
+    if (this.desiredTrack === 'combat' || this.desiredTrack === 'combat_boss' || this.desiredTrack === 'travel') return 0
+    if (this.desiredTrack === 'rest') return 0.24
+    return 0.48
+  }
+
   toggleMute() {
     this.state.muted = !this.state.muted
     this.saveMuted()
-    if (!this.state.muted) {
-      this.ensureStarted()
-    }
+    if (!this.state.muted) this.ensureStarted()
     this.applyGains()
     this.notify()
   }
@@ -184,38 +421,171 @@ class TavernAudioEngine {
     this.notify()
   }
 
-  private applyGains() {
+  private applyGains(timeConst = 0.08) {
     if (!this.ctx || !this.masterGain || !this.musicGain || !this.ambienceGain) return
     const now = this.ctx.currentTime
-    this.masterGain.gain.setTargetAtTime(this.state.muted ? 0 : 0.72, now, 0.08)
-    this.musicGain.gain.setTargetAtTime(this.state.musicEnabled ? 0.42 : 0, now, 0.08)
-    this.ambienceGain.gain.setTargetAtTime(this.state.ambienceEnabled ? 0.55 : 0, now, 0.08)
+    this.masterGain.gain.setTargetAtTime(this.state.muted ? 0 : 0.78, now, 0.08)
+    this.musicGain.gain.setTargetAtTime(this.state.musicEnabled ? 0.52 : 0, now, 0.08)
+    this.ambienceGain.gain.setTargetAtTime(this.targetAmbienceGain(), now, timeConst)
   }
 
-  private createPinkNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
-    const len = Math.floor(ctx.sampleRate * seconds)
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate)
-    const out = buf.getChannelData(0)
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1
-      b0 = 0.99886 * b0 + w * 0.0555179
-      b1 = 0.99332 * b1 + w * 0.0750759
-      b2 = 0.96900 * b2 + w * 0.1538520
-      b3 = 0.86650 * b3 + w * 0.3104856
-      b4 = 0.55000 * b4 + w * 0.5329522
-      b5 = -0.7616 * b5 - w * 0.0168980
-      out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.045
-      b6 = w * 0.115926
+  /** 載入並解碼指定曲目 MP3（內建快取與併發去重，失敗時自動降級至離屏預渲染合成緩衝） */
+  private async loadTrackBuffer(id: BgmTrackId): Promise<AudioBuffer | null> {
+    if (!this.ctx) return null
+    const cached = this.bufferCache.get(id)
+    if (cached) return cached
+
+    const existing = this.loadingPromises.get(id)
+    if (existing) return existing
+
+    const ctxRef = this.ctx
+    const promise = (async () => {
+      try {
+        if (typeof fetch === 'function') {
+          const res = await fetch(trackUrlFor(id))
+          if (res.ok) {
+            const arr = await res.arrayBuffer()
+            if (!this.ctx || this.ctx !== ctxRef) return null
+            const decoded = await ctxRef.decodeAudioData(arr.slice(0))
+            this.bufferCache.set(id, decoded)
+            return decoded
+          }
+        }
+      } catch {
+        // 離線測試或環境不支援 fetch 時，下方自動降級至離屏預渲染合成曲
+      }
+      return this.renderFallbackSynthBuffer(ctxRef)
+    })()
+
+    this.loadingPromises.set(id, promise)
+    try {
+      return await promise
+    } finally {
+      this.loadingPromises.delete(id)
     }
-    return buf
+  }
+
+  private async renderFallbackSynthBuffer(ctxRef: AudioContext): Promise<AudioBuffer | null> {
+    if (this.fallbackSynthBuf) return this.fallbackSynthBuf
+    const OfflineAC = typeof window !== 'undefined'
+      ? (window.OfflineAudioContext || (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext)
+      : undefined
+    if (!OfflineAC) return null
+    try {
+      const sr = Math.min(44100, ctxRef.sampleRate || 44100)
+      const loopSec = BARS.length * 6 * STEP_SEC
+      const loopFrames = Math.round(loopSec * sr)
+      const offline = new OfflineAC(2, loopFrames, sr)
+      for (let b = 0; b < BARS.length; b++) {
+        const bar = BARS[b]!
+        for (let s = 0; s < 6; s++) {
+          scheduleFallbackStep(offline, offline.destination, bar, s, (b * 6 + s) * STEP_SEC)
+        }
+      }
+      const rendered = await offline.startRendering()
+      this.fallbackSynthBuf = rendered
+      return rendered
+    } catch {
+      return null
+    }
+  }
+
+  private stopSlotImmediately(slot: ActiveTrackSlot) {
+    if (slot.cleanupTimer != null) {
+      clearTimeout(slot.cleanupTimer)
+      slot.cleanupTimer = null
+    }
+    try {
+      slot.src.stop()
+    } catch {
+      // ignore
+    }
+    try {
+      slot.src.disconnect()
+      slot.gain.disconnect()
+    } catch {
+      // ignore
+    }
+    this.fadingTracks.delete(slot)
+  }
+
+  /** 等功率平滑淡入／淡出排程（避免交叉切換中間音量塌陷與瞬時咔嗒聲） */
+  private scheduleEqualPowerFade(gParam: AudioParam, from: number, to: number, startTime: number, dur: number, mode: 'in' | 'out') {
+    const anyParam = gParam as AudioParam & { cancelAndHoldAtTime?: (t: number) => void }
+    if (typeof anyParam.cancelAndHoldAtTime === 'function') {
+      try { anyParam.cancelAndHoldAtTime(startTime) } catch { /* ignore */ }
+    }
+    if (typeof gParam.cancelScheduledValues === 'function') {
+      gParam.cancelScheduledValues(startTime)
+    }
+    if (typeof gParam.setValueCurveAtTime === 'function') {
+      const steps = 32
+      const curve = new Float32Array(steps)
+      for (let i = 0; i < steps; i++) {
+        const p = i / (steps - 1)
+        const w = mode === 'in' ? Math.sin(p * Math.PI * 0.5) : Math.cos(p * Math.PI * 0.5)
+        curve[i] = Math.max(0.0001, mode === 'in' ? from + (to - from) * w : to + (from - to) * w)
+      }
+      gParam.setValueAtTime(Math.max(0.0001, from), startTime)
+      gParam.setValueCurveAtTime(curve, startTime, dur)
+    } else {
+      gParam.setValueAtTime(Math.max(0.0001, from), startTime)
+      gParam.linearRampToValueAtTime(Math.max(0.0001, to), startTime + dur)
+    }
+  }
+
+  /** 核心等功率平滑交叉漸變（Equal-Power Crossfade）：舊軌平滑淡出並回收、新軌同步淡入，完全不生硬切換 */
+  private async transitionToTrack(trackId: BgmTrackId, fadeSec: number) {
+    if (!this.ctx || !this.musicGain) return
+    const token = ++this.transitionToken
+    const ctxRef = this.ctx
+    const buf = await this.loadTrackBuffer(trackId)
+    // 若載入期間已切換其他曲目或引擎已關閉，放棄過時任務
+    if (!buf || token !== this.transitionToken || !this.ctx || this.ctx !== ctxRef || !this.musicGain) return
+    if (this.activeTrack?.id === trackId) return
+
+    const now = this.ctx.currentTime
+    const dur = Math.max(0.15, fadeSec)
+
+    // 1. 讓目前所有播放中／淡出中的舊軌道從當前音量依等功率曲線平滑淡出至 0，結束後自動 stop + disconnect
+    const toFade: ActiveTrackSlot[] = []
+    if (this.activeTrack) {
+      toFade.push(this.activeTrack)
+      this.activeTrack = null
+    }
+    for (const s of this.fadingTracks) toFade.push(s)
+
+    for (const old of toFade) {
+      if (old.cleanupTimer != null) {
+        clearTimeout(old.cleanupTimer)
+        old.cleanupTimer = null
+      }
+      const gParam = old.gain.gain
+      const curVal = Math.max(0.0001, gParam.value)
+      this.scheduleEqualPowerFade(gParam, curVal, 0.0001, now, dur, 'out')
+      this.fadingTracks.add(old)
+      old.cleanupTimer = window.setTimeout(() => {
+        this.stopSlotImmediately(old)
+      }, Math.ceil((dur + 0.15) * 1000))
+    }
+
+    // 2. 掛載新軌道，以等功率曲線從 0 -> 1 平滑淡入並開啟硬體無縫 loop
+    const src = this.ctx.createBufferSource()
+    src.buffer = buf
+    src.loop = true
+    const gain = this.ctx.createGain()
+    this.scheduleEqualPowerFade(gain.gain, 0.0001, 1.0, now, dur, 'in')
+    src.connect(gain)
+    gain.connect(this.musicGain)
+    src.start(now + 0.01)
+
+    this.activeTrack = { id: trackId, src, gain, cleanupTimer: null }
   }
 
   /** 持續底層氛圍音：壁爐暖火低鳴 + 滿座酒客共振交談喧鬧層 */
   private startAmbienceBeds() {
     if (!this.ctx || !this.ambienceGain || !this.noiseBuf) return
 
-    // 1. 壁爐暖火低沉氣流聲
     const fireSrc = this.ctx.createBufferSource()
     fireSrc.buffer = this.noiseBuf
     fireSrc.loop = true
@@ -230,7 +600,6 @@ class TavernAudioEngine {
     fireSrc.start()
     this.fireNode = fireSrc
 
-    // 2. 多聲部酒館人群交談嗡鳴（3 組不同共振峰頻段 + 獨立聲像 + 呼吸起伏 LFO）
     const crowdConfigs = [
       { freq: 340, q: 4.5, pan: -0.55, lfoHz: 0.27, base: 0.14 },
       { freq: 580, q: 5.0, pan: 0.45, lfoHz: 0.34, base: 0.12 },
@@ -270,194 +639,23 @@ class TavernAudioEngine {
     }
   }
 
-  /** 中世紀吟遊詩人音樂步進器（6/8 輕快酒館舞曲，使用硬體時鐘前瞻排程 450ms，主執行緒偶有波動也絕不卡頓走拍） */
-  private startSequencer() {
-    const STEP_SEC = 0.235
-    const LOOKAHEAD_SEC = 0.45
-    const TICK_MS = 75
-    this.nextNoteTime = this.ctx ? this.ctx.currentTime + 0.05 : 0
-    this.seqTimer = window.setInterval(() => {
-      if (!this.ctx || this.ctx.state !== 'running' || this.state.muted || !this.state.musicEnabled) {
-        if (this.ctx) this.nextNoteTime = this.ctx.currentTime + 0.05
-        return
-      }
-      const nowCtx = this.ctx.currentTime
-      // 剛從背景分頁或暫停恢復時重置排程游標，避免一口氣補發堆積音符
-      if (this.nextNoteTime < nowCtx + 0.015 || this.nextNoteTime > nowCtx + 1.5) {
-        this.nextNoteTime = nowCtx + 0.05
-      }
-      while (this.nextNoteTime < nowCtx + LOOKAHEAD_SEC) {
-        const t = this.nextNoteTime
-        const bar = BARS[this.barIdx]!
-        const step = this.stepIdx
-
-        // 魯特琴撥弦：重拍撥低音根音，其餘拍做和弦分解
-        if (step === 0) {
-          this.playLute(bar.bass, t, 0.34, 1.1)
-          this.playLute(bar.chord[0], t + 0.015, 0.18, 0.85)
-          this.playDrum(t, true)
-        } else if (step === 1) {
-          this.playLute(bar.chord[1], t, 0.14, 0.55)
-        } else if (step === 2) {
-          this.playLute(bar.chord[2], t, 0.15, 0.55)
-        } else if (step === 3) {
-          this.playLute(bar.chord[0], t, 0.22, 0.75)
-          this.playLute(bar.chord[2], t + 0.012, 0.16, 0.65)
-          this.playDrum(t, false)
-        } else if (step === 4) {
-          this.playLute(bar.chord[1], t, 0.13, 0.5)
-        } else if (step === 5) {
-          this.playLute(bar.chord[2], t, 0.14, 0.45)
-          this.playTambourine(t)
-        }
-
-        // 木笛 / 豎笛主旋律
-        const melFreq = bar.melody[step]
-        if (melFreq) {
-          let hold = 1
-          while (step + hold < 6 && bar.melody[step + hold] === null) hold++
-          this.playWoodenFlute(melFreq, t, hold * STEP_SEC * 0.92)
-        }
-
-        this.nextNoteTime += STEP_SEC
-        this.stepIdx++
-        if (this.stepIdx >= 6) {
-          this.stepIdx = 0
-          this.barIdx = (this.barIdx + 1) % BARS.length
-        }
-      }
-    }, TICK_MS)
-  }
-
-  private playLute(freq: number, t: number, vol: number, dur: number) {
-    if (!this.ctx || !this.musicGain) return
-    const osc = this.ctx.createOscillator()
-    const osc2 = this.ctx.createOscillator()
-    osc.type = 'triangle'
-    osc2.type = 'sawtooth'
-    osc.frequency.setValueAtTime(freq, t)
-    osc2.frequency.setValueAtTime(freq * 2, t)
-
-    const filter = this.ctx.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(2200, t)
-    filter.frequency.exponentialRampToValueAtTime(480, t + dur)
-
-    const g = this.ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.linearRampToValueAtTime(vol, t + 0.009)
-    g.gain.exponentialRampToValueAtTime(0.0008, t + dur)
-
-    const g2 = this.ctx.createGain()
-    g2.gain.value = 0.18
-
-    osc.connect(filter)
-    osc2.connect(g2)
-    g2.connect(filter)
-    filter.connect(g)
-    g.connect(this.musicGain)
-
-    osc.start(t)
-    osc2.start(t)
-    osc.stop(t + dur + 0.05)
-    osc2.stop(t + dur + 0.05)
-  }
-
-  private playWoodenFlute(freq: number, t: number, dur: number) {
-    if (!this.ctx || !this.musicGain) return
-    const osc = this.ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(freq * 0.992, t)
-    osc.frequency.exponentialRampToValueAtTime(freq, t + 0.035)
-
-    // 輕柔吟遊詩人笛音顫音
-    const vib = this.ctx.createOscillator()
-    vib.frequency.value = 5.4
-    const vibGain = this.ctx.createGain()
-    vibGain.gain.value = freq * 0.007
-    vib.connect(vibGain)
-    vibGain.connect(osc.frequency)
-
-    // 少量泛音增添暖木質感
-    const over = this.ctx.createOscillator()
-    over.type = 'triangle'
-    over.frequency.setValueAtTime(freq * 2, t)
-    const overG = this.ctx.createGain()
-    overG.gain.value = 0.09
-
-    const g = this.ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.linearRampToValueAtTime(0.145, t + 0.045)
-    g.gain.setValueAtTime(0.13, t + Math.max(0.06, dur - 0.07))
-    g.gain.exponentialRampToValueAtTime(0.0008, t + dur + 0.03)
-
-    const pan = this.ctx.createStereoPanner()
-    pan.pan.value = -0.22
-
-    osc.connect(g)
-    over.connect(overG)
-    overG.connect(g)
-    g.connect(pan)
-    pan.connect(this.musicGain)
-
-    osc.start(t)
-    over.start(t)
-    vib.start(t)
-    osc.stop(t + dur + 0.06)
-    over.stop(t + dur + 0.06)
-    vib.stop(t + dur + 0.06)
-  }
-
-  private playDrum(t: number, accent: boolean) {
-    if (!this.ctx || !this.musicGain) return
-    const osc = this.ctx.createOscillator()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(accent ? 122 : 158, t)
-    osc.frequency.exponentialRampToValueAtTime(accent ? 54 : 78, t + 0.12)
-
-    const g = this.ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.linearRampToValueAtTime(accent ? 0.24 : 0.13, t + 0.006)
-    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.15)
-
-    osc.connect(g)
-    g.connect(this.musicGain)
-    osc.start(t)
-    osc.stop(t + 0.18)
-  }
-
-  private playTambourine(t: number) {
-    if (!this.ctx || !this.musicGain || !this.noiseBuf) return
-    const src = this.ctx.createBufferSource()
-    src.buffer = this.noiseBuf
-    const hp = this.ctx.createBiquadFilter()
-    hp.type = 'highpass'
-    hp.frequency.value = 4200
-    const g = this.ctx.createGain()
-    g.gain.setValueAtTime(0.0001, t)
-    g.gain.linearRampToValueAtTime(0.085, t + 0.004)
-    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.065)
-    src.connect(hp)
-    hp.connect(g)
-    g.connect(this.musicGain)
-    src.start(t, Math.random() * 2, 0.09)
-  }
-
-  /** 酒館即時動態事件音效：壁爐噼啪、碰杯喝酒、倒啤酒、拍桌起哄／醉漢叫罵感 */
+  /** 酒館即時動態事件音效（僅在日常與長休時播壁爐聲，戰鬥與旅行不打擾） */
   private startAmbienceEvents() {
     const tick = () => {
-      const nextDelay = 1100 + Math.random() * 2100
+      const nextDelay = 1200 + Math.random() * 2200
       this.ambTimer = window.setTimeout(() => {
-        if (this.ctx && this.ctx.state === 'running' && !this.state.muted && this.state.ambienceEnabled) {
-          const r = Math.random()
-          if (r < 0.34) {
-            this.playFireCrackle()
-          } else if (r < 0.58) {
-            this.playMugClinkAndDrink()
-          } else if (r < 0.84) {
-            this.playDrunkShoutOrLaugh()
+        const visible = typeof document === 'undefined' || !document.hidden
+        const inCombatOrTravel = this.desiredTrack === 'combat' || this.desiredTrack === 'combat_boss' || this.desiredTrack === 'travel'
+        if (visible && !inCombatOrTravel && this.ctx && this.ctx.state === 'running' && !this.state.muted && this.state.ambienceEnabled) {
+          if (this.desiredTrack === 'rest') {
+            // 長休只保留溫馨的壁爐木柴噼啪聲
+            if (Math.random() < 0.65) this.playFireCrackle()
           } else {
-            this.playPourAleAndSlam()
+            const r = Math.random()
+            if (r < 0.34) this.playFireCrackle()
+            else if (r < 0.58) this.playMugClinkAndDrink()
+            else if (r < 0.84) this.playDrunkShoutOrLaugh()
+            else this.playPourAleAndSlam()
           }
         }
         tick()
@@ -466,7 +664,6 @@ class TavernAudioEngine {
     tick()
   }
 
-  /** 壁爐木柴清脆噼啪聲 */
   private playFireCrackle() {
     if (!this.ctx || !this.ambienceGain || !this.noiseBuf) return
     const count = 1 + Math.floor(Math.random() * 3)
@@ -489,10 +686,10 @@ class TavernAudioEngine {
       g.connect(pan)
       pan.connect(this.ambienceGain)
       src.start(t, Math.random() * 2.5, 0.06)
+      cleanupOnEnded(src, [src, bp, g, pan])
     }
   }
 
-  /** 酒客碰杯「叮噹！」與喝大口麥酒聲 */
   private playMugClinkAndDrink() {
     if (!this.ctx || !this.ambienceGain) return
     const now = this.ctx.currentTime
@@ -500,8 +697,9 @@ class TavernAudioEngine {
     pan.pan.value = (Math.random() - 0.5) * 1.4
     pan.connect(this.ambienceGain)
 
-    // 雙厚壁杯子碰撞諧波共振
     const base = 1650 + Math.random() * 550
+    const allNodes: AudioNode[] = [pan]
+    let lastOsc: OscillatorNode | null = null
     for (const mult of [1, 1.47, 2.31]) {
       const osc = this.ctx.createOscillator()
       osc.type = 'sine'
@@ -514,18 +712,19 @@ class TavernAudioEngine {
       g.connect(pan)
       osc.start(now)
       osc.stop(now + 0.32)
+      allNodes.push(osc, g)
+      lastOsc = osc
     }
+    if (lastOsc) cleanupOnEnded(lastOsc, allNodes)
   }
 
-  /** 倒麥酒泡沫聲 + 豪邁將木酒杯重重墩在桌上的「咚！」 */
   private playPourAleAndSlam() {
     if (!this.ctx || !this.ambienceGain || !this.noiseBuf) return
     const now = this.ctx.currentTime
     const pan = this.ctx.createStereoPanner()
-    pan.pan.value = -0.65 + Math.random() * 0.5 // 偏向左側吧台方向
+    pan.pan.value = -0.65 + Math.random() * 0.5
     pan.connect(this.ambienceGain)
 
-    // 倒酒咕嘟氣泡濾波掃頻
     const src = this.ctx.createBufferSource()
     src.buffer = this.noiseBuf
     const bp = this.ctx.createBiquadFilter()
@@ -542,7 +741,6 @@ class TavernAudioEngine {
     g.connect(pan)
     src.start(now, Math.random() * 1.5, 0.85)
 
-    // 重重放杯悶響
     const slamT = now + 0.92
     const thud = this.ctx.createOscillator()
     thud.type = 'sine'
@@ -556,9 +754,9 @@ class TavernAudioEngine {
     tg.connect(pan)
     thud.start(slamT)
     thud.stop(slamT + 0.16)
+    cleanupOnEnded(thud, [src, bp, g, thud, tg, pan])
   }
 
-  /** 鄰桌醉漢起哄、大笑、粗獷叫罵的動態共振峰人聲韻律（不刺耳、極具酒館喧鬧煙火氣） */
   private playDrunkShoutOrLaugh() {
     if (!this.ctx || !this.ambienceGain) return
     const now = this.ctx.currentTime
@@ -568,7 +766,9 @@ class TavernAudioEngine {
 
     const isLaugh = Math.random() > 0.45
     const syllables = isLaugh ? (3 + Math.floor(Math.random() * 3)) : (2 + Math.floor(Math.random() * 3))
-    const basePitch = 98 + Math.random() * 68 // 粗獷中低男聲基頻
+    const basePitch = 98 + Math.random() * 68
+    const allNodes: AudioNode[] = [pan]
+    let lastOsc: OscillatorNode | null = null
 
     for (let i = 0; i < syllables; i++) {
       const t = now + i * (isLaugh ? 0.145 : 0.19)
@@ -580,7 +780,6 @@ class TavernAudioEngine {
       osc.frequency.setValueAtTime(p0, t)
       osc.frequency.exponentialRampToValueAtTime(p0 * (isLaugh ? 0.84 : 0.9), t + dur)
 
-      // 雙元音共振峰濾波器（模擬「哈！」「喂！」「嘿！」等酒館粗啞喊聲）
       const f1 = this.ctx.createBiquadFilter()
       f1.type = 'bandpass'
       f1.frequency.setValueAtTime(isLaugh ? 680 : 520 + Math.random() * 260, t)
@@ -604,10 +803,12 @@ class TavernAudioEngine {
 
       osc.start(t)
       osc.stop(t + dur + 0.03)
+      allNodes.push(osc, f1, f2, g)
+      lastOsc = osc
     }
+    if (lastOsc) cleanupOnEnded(lastOsc, allNodes)
   }
 
-  /** 魔獸爭霸 3 風格重鐵鏈拉升／垂降音效（絞盤棘輪＋金屬鏈環碰撞＋落地沉重回彈） */
   playChainHoist(up: boolean) {
     if (this.state.muted || !this.ctx || this.ctx.state !== 'running' || !this.masterGain) return
     const now = this.ctx.currentTime
@@ -615,7 +816,6 @@ class TavernAudioEngine {
     for (let i = 0; i < links; i++) {
       const t = now + i * (up ? 0.068 : 0.072) + (i % 2) * 0.012
       const pitch = up ? 1450 + i * 85 : 2100 - i * 95
-      // 鐵鏈環互撞金屬鏗鏘聲
       const osc = this.ctx.createOscillator()
       const osc2 = this.ctx.createOscillator()
       osc.type = 'triangle'
@@ -644,8 +844,8 @@ class TavernAudioEngine {
       osc2.start(t)
       osc.stop(t + 0.095)
       osc2.stop(t + 0.095)
+      cleanupOnEnded(osc, [osc, osc2, bp, g])
 
-      // 絞盤短促摩擦金屬噪聲
       if (this.noiseBuf) {
         const src = this.ctx.createBufferSource()
         src.buffer = this.noiseBuf
@@ -661,9 +861,9 @@ class TavernAudioEngine {
         hp.connect(ng)
         ng.connect(this.masterGain)
         src.start(t, Math.random() * 2.0, 0.07)
+        cleanupOnEnded(src, [src, hp, ng])
       }
     }
-    // 垂降落地或拉升鎖定時的沉重木架／鐵環頓響
     const thudAt = now + (up ? 0.04 : 0.54)
     const sub = this.ctx.createOscillator()
     sub.type = 'sine'
@@ -677,22 +877,18 @@ class TavernAudioEngine {
     sg.connect(this.masterGain)
     sub.start(thudAt)
     sub.stop(thudAt + 0.18)
+    cleanupOnEnded(sub, [sub, sg])
   }
 
-  /**
-   * 3D 酒館大木桌左右雕花推拉隔斷門機關音效：
-   * 低頻胡桃木滑軌摩擦聲＋黃銅卡扣清脆咬合／彈開頓響
-   */
   playTableShutter(closing: boolean) {
     if (this.state.muted) return
     this.ensureStarted()
     if (!this.ctx || !this.masterGain) return
-    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
 
     const now = this.ctx.currentTime + 0.015
     const dur = 0.44
 
-    // 1. 木質滑軌磨擦噪聲
     const len = Math.floor(this.ctx.sampleRate * dur)
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate)
     const ch = buf.getChannelData(0)
@@ -716,8 +912,8 @@ class TavernAudioEngine {
     ng.connect(this.masterGain)
     noise.start(now)
     noise.stop(now + dur + 0.02)
+    cleanupOnEnded(noise, [noise, bp, ng])
 
-    // 2. 合攏或開門瞬間的厚實木板／黃銅卡扣頓響
     const clackAt = now + (closing ? 0.4 : 0.04)
     const osc = this.ctx.createOscillator()
     osc.type = 'triangle'
@@ -731,26 +927,51 @@ class TavernAudioEngine {
     og.connect(this.masterGain)
     osc.start(clackAt)
     osc.stop(clackAt + 0.18)
+    cleanupOnEnded(osc, [osc, og])
   }
 
   dispose() {
-    if (this.seqTimer != null) clearInterval(this.seqTimer)
     if (this.ambTimer != null) clearTimeout(this.ambTimer)
-    this.seqTimer = null
     this.ambTimer = null
+    this.transitionToken++
+    if (this.lifecycleBound && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange)
+      this.lifecycleBound = false
+    }
+    this.unbindUnlockListeners()
+
+    if (this.activeTrack) {
+      this.stopSlotImmediately(this.activeTrack)
+      this.activeTrack = null
+    }
+    for (const s of [...this.fadingTracks]) this.stopSlotImmediately(s)
+    this.fadingTracks.clear()
+
     try {
       this.fireNode?.stop()
+      this.fireNode?.disconnect()
       for (const n of this.crowdNodes) {
         n.src.stop()
+        n.src.disconnect()
         n.lfo.stop()
+        n.lfo.disconnect()
       }
-      void this.ctx?.close()
+      if (this.ctx) {
+        this.ctx.onstatechange = null
+        void this.ctx.close()
+      }
     } catch {
       // ignore
     }
+    this.bufferCache.clear()
+    this.loadingPromises.clear()
+    this.fallbackSynthBuf = null
     this.crowdNodes = []
     this.fireNode = null
     this.ctx = null
+    this.masterGain = null
+    this.musicGain = null
+    this.ambienceGain = null
     this.state.started = false
   }
 }

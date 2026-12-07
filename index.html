@@ -109,31 +109,58 @@
           } catch (e) {}
         }
         var bootErr = '';
-        function showBootFallback(msg) {
+        function isNotMounted() {
+          if (window.__elondiaMounted) return false;
           var app = document.getElementById('app');
-          if (!app || app.childElementCount > 0) return;
+          if (!app) return false;
+          return app.childElementCount === 0 || !!app.querySelector('[data-boot-placeholder="1"]');
+        }
+        function showBootLoading() {
+          if (!isNotMounted()) return;
+          var app = document.getElementById('app');
+          if (!app) return;
           app.innerHTML =
-            '<div style="max-width:420px;margin:48px auto;padding:20px;border-radius:10px;background:#221a13;border:1px solid #b68a3e;color:#efe4cc;font-family:system-ui,sans-serif;text-align:center;line-height:1.6;">' +
-            '<h2 style="margin:0 0 8px;color:#f0d083;font-size:18px;">遊戲載入遇到狀況</h2>' +
-            '<p style="margin:0 0 12px;font-size:13px;color:#c9b48a;word-break:break-all;">' + String(msg || '可能是瀏覽器快取了舊版本或版本過舊') + '</p>' +
-            '<button onclick="location.href=location.pathname+\'?v=\'+Date.now()" style="padding:8px 18px;border-radius:6px;border:1px solid #f0d083;background:#d9a54a;color:#22160b;font-weight:700;font-size:14px;">強制重新整理</button>' +
+            '<div data-boot-placeholder="1" style="max-width:440px;margin:72px auto;padding:24px 20px;border-radius:12px;background:#221a13;border:1px solid #8a6a32;color:#efe4cc;font-family:system-ui,sans-serif;text-align:center;line-height:1.7;">' +
+            '<h2 style="margin:0 0 8px;color:#f0d083;font-size:18px;">正在點亮酒館爐火…</h2>' +
+            '<p style="margin:0;font-size:13px;color:#c9b48a;">首次開啟需下載世界資料與中文字型（約 9 MB），網速較慢時可能需要 10～20 秒，請稍候片刻。</p>' +
             '</div>';
         }
-        window.addEventListener('error', function (e) {
-          if (!bootErr && e && e.message) bootErr = e.message;
+        function showBootFallback(msg, hideReload) {
+          if (!isNotMounted()) return;
           var app = document.getElementById('app');
-          if (app && app.childElementCount === 0) showBootFallback(bootErr);
-        });
-        window.addEventListener('unhandledrejection', function (e) {
-          var reason = e && e.reason ? (e.reason.message || String(e.reason)) : '';
-          if (!bootErr && reason) bootErr = reason;
-        });
-        setTimeout(function () {
-          var app = document.getElementById('app');
-          if (app && app.childElementCount === 0) {
-            showBootFallback(bootErr || '頁面等待逾時（請點擊下方按鈕清除舊快取重載）');
-          }
-        }, 6500);
+          if (!app) return;
+          var btn = hideReload
+            ? ''
+            : '<button onclick="location.href=location.pathname+\'?v=\'+Date.now()" style="padding:8px 18px;border-radius:6px;border:1px solid #f0d083;background:#d9a54a;color:#22160b;font-weight:700;font-size:14px;cursor:pointer;">重新載入遊戲</button>';
+          app.innerHTML =
+            '<div data-boot-placeholder="1" style="max-width:460px;margin:56px auto;padding:22px;border-radius:10px;background:#221a13;border:1px solid #b68a3e;color:#efe4cc;font-family:system-ui,sans-serif;text-align:center;line-height:1.7;">' +
+            '<h2 style="margin:0 0 8px;color:#f0d083;font-size:18px;">遊戲載入遇到狀況</h2>' +
+            '<p style="margin:0 0 14px;font-size:13px;color:#c9b48a;word-break:break-all;">' + String(msg || '可能是網路較慢、連線中斷或瀏覽器快取了舊版本') + '</p>' +
+            btn +
+            '</div>';
+        }
+        if (location.protocol === 'file:') {
+          document.addEventListener('DOMContentLoaded', function () {
+            showBootFallback('瀏覽器禁止直接雙擊本地 HTML 檔（file://）載入遊戲模組。請改為雙擊遊戲目錄下的「埃隆迪亞大陸.exe」，或透過本地 HTTP 伺服器開啟。', true);
+          });
+        } else {
+          window.addEventListener('error', function (e) {
+            if (!bootErr && e && e.message) bootErr = e.message;
+            if (isNotMounted() && bootErr) showBootFallback(bootErr, false);
+          });
+          window.addEventListener('unhandledrejection', function (e) {
+            var reason = e && e.reason ? (e.reason.message || String(e.reason)) : '';
+            if (!bootErr && reason) bootErr = reason;
+          });
+          setTimeout(function () {
+            if (isNotMounted() && !bootErr) showBootLoading();
+          }, 1500);
+          setTimeout(function () {
+            if (isNotMounted()) {
+              showBootFallback(bootErr || '載入逾時（可能網路連線較慢或 GitHub Pages 暫時不穩，請點擊下方重新載入）', false);
+            }
+          }, 25000);
+        }
       })();
     </script>
     <!-- 字型（內文 Noto Serif TC、敘事正文霞鶩文楷 TC）隨遊戲打包，在 src/main.ts 載入 -->

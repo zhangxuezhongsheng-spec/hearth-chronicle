@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version name (e.g. 0.5.1)'
+        description: 'Release version name (e.g. 0.5.2)'
         required: false
-        default: '0.5.1'
+        default: '0.5.2'
       variant:
         description: 'Which APK(s) to build'
         type: choice

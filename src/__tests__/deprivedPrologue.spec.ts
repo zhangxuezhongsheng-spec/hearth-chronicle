@@ -537,22 +537,26 @@ describe('deprived prologue: Rune worldbook & cart AI chat, expanded 25x18 Greyr
       enterSpecial(state, DEPRIVED_CAVE_MAP_ID)
       const cave = currentArea(state)
 
-      // 1. 中央溪島 (11, 5) 固定站著支線 Boss「晶甲洞窟巨魔・碎骨者」
+      // 1. 中央溪島 (11, 5) 固定站著支線 Boss「晶甲洞窟巨魔・碎骨者」，且重複讀取 currentArea 不會覆寫新物件觸發 Vue 無限重渲染
       const bossCell = cellAt(cave, DEPRIVED_CAVE_BOSS_POS.x, DEPRIVED_CAVE_BOSS_POS.y)
       expect(bossCell?.kind).toBe('boss')
       expect(bossCell?.group?.[0]?.[0]).toBe(DEPRIVED_CAVE_BOSS_ID)
+      for (let i = 0; i < 5; i++) {
+        expect(cellAt(currentArea(state), DEPRIVED_CAVE_BOSS_POS.x, DEPRIVED_CAVE_BOSS_POS.y)).toBe(bossCell)
+      }
 
       // 2. 從北岸 (8, 3)（距 Boss 3 格）往東跨一步到 (9, 3)（距 Boss 2 格內）自動觸發遇襲 Galgame 過場
       state.position = { area: cave.key, x: 8, y: 3 }
       move(state, 1, 0)
       expect(state.pendingCutscene).toBe('deprived_cave_boss_intro')
 
-      // 3. 選擇「悄悄躲開」後清掉過場，再往東走到 (10, 3) 不會重複彈出過場也不會誤觸開戰
+      // 3. 選擇「悄悄躲開」後清掉過場，再往東走到 (10, 3) 不會重複彈出過場也不會誤觸開戰，且 Boss 格引用仍穩定不變
       avoidCaveBoss(state)
       expect(state.pendingCutscene).toBeNull()
       move(state, 1, 0)
       expect(state.pendingCutscene).toBeNull()
       expect(state.combat).toBeUndefined()
+      expect(cellAt(currentArea(state), DEPRIVED_CAVE_BOSS_POS.x, DEPRIVED_CAVE_BOSS_POS.y)).toBe(bossCell)
 
       // 4. 透過過場或主動挑戰擊敗 Boss 後，沙盒地圖 (11, 5) 變成「遇難冒險者的寶箱」
       const combat = startCaveBossCombat(state)

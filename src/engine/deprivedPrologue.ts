@@ -86,19 +86,34 @@ export function triggerDeprivedDragonStrike(state: GameState): void {
   }
 }
 
-/** 同步灰石堡外幽暗洞窟中央溪島 (11, 5) 的支線 Boss 或擊敗後掉落的遇難冒險者寶箱 */
+/** 同步灰石堡外幽暗洞窟中央溪島 (11, 5) 的支線 Boss 或擊敗後掉落的遇難冒險者寶箱（僅在實際狀態不一致時寫入，避免在 Vue computed 讀取時觸發無限重渲染卡死） */
 export function ensureCaveBossCell(state: GameState, area: Area): void {
   if (area.key !== `sm/${DEPRIVED_CAVE_MAP_ID}`) return
   const idx = DEPRIVED_CAVE_BOSS_POS.y * area.width + DEPRIVED_CAVE_BOSS_POS.x
   if (idx < 0 || idx >= area.cells.length) return
+  const cur = area.cells[idx]
   if (hasFlag(state, 'deprived_cave_boss_defeated')) {
+    const opened = hasFlag(state, 'deprived_cave_boss_chest_opened')
+    if (cur?.kind === 'chest' && cur.specialLoot === DEPRIVED_CAVE_BOSS_CHEST_LOOT && cur.level === 3 && !!cur.done === opened) {
+      return
+    }
     area.cells[idx] = {
       kind: 'chest',
       level: 3,
       specialLoot: DEPRIVED_CAVE_BOSS_CHEST_LOOT,
-      done: hasFlag(state, 'deprived_cave_boss_chest_opened'),
+      done: opened,
     }
   } else {
+    if (
+      cur?.kind === 'boss'
+      && cur.name === DEPRIVED_CAVE_BOSS_NAME
+      && cur.done === false
+      && cur.group?.length === 1
+      && cur.group[0]?.[0] === DEPRIVED_CAVE_BOSS_ID
+      && cur.group[0]?.[1] === 1
+    ) {
+      return
+    }
     area.cells[idx] = {
       kind: 'boss',
       name: DEPRIVED_CAVE_BOSS_NAME,
@@ -140,7 +155,7 @@ export function avoidCaveBoss(state: GameState): void {
     && state.position.x === DEPRIVED_CAVE_BOSS_POS.x
     && state.position.y === DEPRIVED_CAVE_BOSS_POS.y
   ) {
-    state.position = { area: `sm/${DEPRIVED_CAVE_MAP_ID}`, x: 10, y: 7 }
+    state.position = { area: `sm/${DEPRIVED_CAVE_MAP_ID}`, x: 9, y: 7 }
   }
 }
 

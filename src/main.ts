@@ -25,11 +25,27 @@ window.addEventListener('vite:preloadError', (e) => {
   if (err instanceof Error) err.message = `遊戲已經更新到新版本，這個頁面還是舊的：請重新整理頁面（F5）再試一次。（${err.message}）`
 })
 
-// 自訂內容（怪物、物品、裝備）要在讀檔之前套用
-initContent()
+// 自訂內容（怪物、物品、裝備）要在讀檔之前套用；即使儲存空間受限或資料損毀也不阻斷開機
+try {
+  initContent()
+} catch (err) {
+  console.warn('載入自訂世界資料時發生例外，改以原版資料啟動：', err)
+}
 
-// 進行中的遊戲存在 IndexedDB（非同步），讀出來之後才掛上畫面
-void preloadCurrent().finally(() => {
+// 進行中的遊戲存在 IndexedDB（非同步），加上 3 秒逾時防呆避免瀏覽器 IndexedDB 卡死導致白屏
+const preloadWithTimeout = Promise.race([
+  preloadCurrent().catch((err) => {
+    console.warn('預載進行中存檔失敗，改以空白啟動：', err)
+  }),
+  new Promise<void>((resolve) => {
+    window.setTimeout(() => {
+      console.warn('IndexedDB 預載超過 3 秒未回應，跳過預載直接進入畫面')
+      resolve()
+    }, 3000)
+  }),
+])
+
+void preloadWithTimeout.finally(() => {
   const app = createApp(App)
   app.use(createPinia())
   // 畫面（元件）裡出的程式錯誤：原本只印在瀏覽器的主控台，玩家看不到；改成錯誤泡泡，細節附上出錯的位置
@@ -42,6 +58,7 @@ void preloadCurrent().finally(() => {
     }
   }
   app.mount('#app')
+  ;(window as unknown as { __elondiaMounted?: boolean }).__elondiaMounted = true
   // 掛載全接口 API 自測工具，方便在瀏覽器 Console 直接呼叫 window.__elondiaApiSelfTest()
   ;(window as unknown as Record<string, unknown>).__elondiaApiSelfTest = async (includeImage = false) => {
     const [{ API_TEST_CASES, formatApiSelfTestReport, runAllApiTests }, { useSettings }, { usePrompts }, { useImageSettings }] = await Promise.all([

@@ -2866,7 +2866,7 @@ export const useGame = defineStore('game', () => {
     addMemory: (m: Omit<social.Memory, 'id'>) => run((s) => social.addMemory(s, m)),
     editMemory: (id: string, patch: social.MemoryPatch) => run((s) => social.editMemory(s, id, patch)),
     deleteMemory: (id: string) => run((s) => social.deleteMemory(s, id)),
-    dismissCutscene: () => { if (state.value) { state.value.pendingCutscene = null; save() } },
+    dismissCutscene: () => { if (state.value) { state.value.pendingCutscene = null; stepTick.value++; save() } },
   }
 })
 

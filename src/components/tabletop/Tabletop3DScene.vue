@@ -396,6 +396,7 @@ defineExpose({
 })
 
 let renderer: THREE.WebGLRenderer | null = null
+const webglUnavailable = ref(false)
 let scene: THREE.Scene | null = null
 let camera: THREE.PerspectiveCamera | null = null
 let mapMat: THREE.MeshStandardMaterial | null = null
@@ -1972,7 +1973,17 @@ onMounted(() => {
     }
     return Math.min(raw, isTouchOrCompact ? 1.5 : 2)
   }
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+  } catch {
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'default' })
+    } catch (err) {
+      console.warn('WebGL 無法初始化，3D 桌面已自動切換為 2D 兼容背景：', err)
+      webglUnavailable.value = true
+      return
+    }
+  }
   renderer.setPixelRatio(resolveTargetDpr())
   renderer.setSize(el.clientWidth, el.clientHeight)
   renderer.shadowMap.enabled = true
@@ -2034,8 +2045,13 @@ onMounted(() => {
     battleDiorama?.setMovePath(cells, danger)
   }
   attackDiceViewport.value = { width: Math.max(1, el.clientWidth), height: Math.max(1, el.clientHeight) }
-  attackDice3D = new TabletopAttackDice3D(el.clientWidth, el.clientHeight)
-  el.appendChild(attackDice3D.domElement)
+  try {
+    attackDice3D = new TabletopAttackDice3D(el.clientWidth, el.clientHeight)
+    el.appendChild(attackDice3D.domElement)
+  } catch (err) {
+    console.warn('3D 實體骰子無法初始化 WebGL，將自動降級為數值擲骰：', err)
+    attackDice3D = null
+  }
   const rollAttackDice = (specs: readonly AttackDieSpec[], meta: AttackDiceRollMeta) => {
     const surfaceLift = battleDiorama ? battleDiorama.getMaxTileHeight() : 0.36
     const dropSurfaceY = OPEN_SURFACE_Y + surfaceLift + 0.02
@@ -2854,6 +2870,9 @@ onBeforeUnmount(() => {
     @auxclick.prevent
     @dblclick="interactive && !combatActive && !worldMapActive && resetCamera()"
   >
+    <div v-if="webglUnavailable" class="webgl-fallback">
+      <div class="webgl-fallback-badge">目前瀏覽器未啟用 WebGL／硬體加速，已自動使用 2D 兼容桌面（開啟瀏覽器硬體加速可體驗 3D 跑團木桌）</div>
+    </div>
     <TabletopAttackDiceHud
       :telemetry="attackDiceTelemetry"
       :viewport-width="attackDiceViewport.width"
@@ -2891,5 +2910,24 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   height: 100%;
+}
+.webgl-fallback {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 35%, #3a2717 0%, #23160d 55%, #120b06 100%);
+  pointer-events: none;
+}
+.webgl-fallback-badge {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  max-width: 460px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(24, 16, 10, 0.82);
+  border: 1px solid rgba(201, 155, 76, 0.45);
+  color: #dfcaa0;
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>

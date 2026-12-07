@@ -152,3 +152,13 @@ pnpm test:unit --run src/__tests__/classArmorProficiency.spec.ts  # 运行指定
 | [`data/world/`](data/world/) | 地理路线、城镇地图、近郊、地标、88 张特殊地图与 257 位固定 NPC |
 | [`data/rules/`](data/rules/) | 职业/被动、376 项技能与专精、754 种怪物与首领机制、2,334 种物品与 D&D 护甲、674 条剧情与经济/城镇系统 |
 | [`data/worldbook/elondia.worldbook.json`](data/worldbook/elondia.worldbook.json) | 原始世界书（SillyTavern 格式） |
+
+---
+
+## 背景音乐署名与致谢
+
+本项目 `public/audio/bgm/` 中的 12 首多地区与多情境背景音乐采用真实原声乐器实录曲目，依据 **Creative Commons: By Attribution 4.0 (CC BY 4.0)** 协议使用：
+
+- *"Folk Round"*, *"Lord of the Land"*, *"Clenched Teeth"*, *"Volatile Reaction"*, *"Midnight Tale"*, *"Achaidh Cheide"*, *"Willow and the Light"*, *"Galway"*, *"Mystery Bazaar"*, *"Fireflies and Stardust"*, *"Guzheng City"*, *"Shenyang"*
+- Music by **Kevin MacLeod** ([incompetech.com](https://incompetech.com))
+- Licensed under [Creative Commons: By Attribution 4.0 License](https://creativecommons.org/licenses/by/4.0/)
