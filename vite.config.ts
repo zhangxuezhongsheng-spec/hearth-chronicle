@@ -139,54 +139,65 @@ function quoteNonAsciiKeys(): Plugin {
     JSON.stringify(s).replace(/[^\x00-\x7F]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`)
   const hasNonAscii = (s: string) => /[^\x00-\x7F]/.test(s)
 
+  const rewriteCode = (fileName: string, code: string): string | null => {
+    if (!/[^\x00-\x7F]|\\u[0-9a-fA-F]{4}|\\u\{/.test(code)) return null
+
+    const sf = ts.createSourceFile(fileName, code, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS)
+    const patches: Array<{ start: number; end: number; text: string }> = []
+
+    const visit = (node: ts.Node): void => {
+      if (
+        (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node))
+        && ts.isIdentifier(node.name)
+        && hasNonAscii(node.name.text)
+      ) {
+        patches.push({
+          start: node.name.getStart(sf),
+          end: node.name.getEnd(),
+          text: toAsciiJsonString(node.name.text),
+        })
+      } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name) && hasNonAscii(node.name.text)) {
+        const dotStart = node.expression.getEnd()
+        const opt = node.questionDotToken ? '?.' : ''
+        patches.push({
+          start: dotStart,
+          end: node.name.getEnd(),
+          text: `${opt}[${toAsciiJsonString(node.name.text)}]`,
+        })
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sf)
+
+    if (patches.length === 0) return null
+    patches.sort((a, b) => a.start - b.start)
+    const parts: string[] = []
+    let cursor = 0
+    for (const p of patches) {
+      if (p.start < cursor) continue
+      parts.push(code.slice(cursor, p.start), p.text)
+      cursor = p.end
+    }
+    parts.push(code.slice(cursor))
+    return parts.join('')
+  }
+
   return {
     name: 'quote-non-ascii-keys',
     apply: 'build',
     enforce: 'post',
+    // 在計算檔名雜湊前改寫 chunk，確保新舊版本的檔案雜湊不同、不會命中瀏覽器或 Android WebView 舊快取
+    renderChunk(code, chunk) {
+      if (!chunk.fileName.endsWith('.js')) return null
+      const out = rewriteCode(chunk.fileName, code)
+      return out ? { code: out, map: null } : null
+    },
+    // 兜底保護：若壓縮階段晚於 renderChunk，於 generateBundle 再次確保零未加引號非 ASCII 鍵
     generateBundle(_options, bundle) {
       for (const item of Object.values(bundle)) {
         if (item.type !== 'chunk' || !item.fileName.endsWith('.js')) continue
-        const code = item.code
-        if (!/[^\x00-\x7F]|\\u[0-9a-fA-F]{4}|\\u\{/.test(code)) continue
-
-        const sf = ts.createSourceFile(item.fileName, code, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS)
-        const patches: Array<{ start: number; end: number; text: string }> = []
-
-        const visit = (node: ts.Node): void => {
-          if (
-            (ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node))
-            && ts.isIdentifier(node.name)
-            && hasNonAscii(node.name.text)
-          ) {
-            patches.push({
-              start: node.name.getStart(sf),
-              end: node.name.getEnd(),
-              text: toAsciiJsonString(node.name.text),
-            })
-          } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name) && hasNonAscii(node.name.text)) {
-            const dotStart = node.expression.getEnd()
-            const opt = node.questionDotToken ? '?.' : ''
-            patches.push({
-              start: dotStart,
-              end: node.name.getEnd(),
-              text: `${opt}[${toAsciiJsonString(node.name.text)}]`,
-            })
-          }
-          ts.forEachChild(node, visit)
-        }
-        visit(sf)
-
-        if (patches.length === 0) continue
-        patches.sort((a, b) => a.start - b.start)
-        const parts: string[] = []
-        let cursor = 0
-        for (const p of patches) {
-          if (p.start < cursor) continue
-          parts.push(code.slice(cursor, p.start), p.text)
-          cursor = p.end
-        }
-        parts.push(code.slice(cursor))
-        item.code = parts.join('')
+        const out = rewriteCode(item.fileName, item.code)
+        if (out) item.code = out
       }
     },
   }
