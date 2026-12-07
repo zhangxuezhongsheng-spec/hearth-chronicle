@@ -29,24 +29,33 @@ if (!manifest.includes('android.permission.INTERNET')) {
 fs.writeFileSync(manifestPath, manifest, 'utf8')
 console.log('Patched AndroidManifest.xml')
 
-// 2. Patch app/build.gradle: versionName, versionCode, noCompress for webp/png/woff2, and release signingConfig
+// 2. Patch app/build.gradle (Groovy DSL): version, noCompress, signingConfigs + buildTypes.release
 const gradlePath = path.join(androidDir, 'app/build.gradle')
 let gradle = fs.readFileSync(gradlePath, 'utf8')
 
 gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
 gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`)
 
-// Avoid re-compressing already-compressed WebP/PNG/WOFF2 assets for faster loading & smaller overhead
-if (!gradle.includes('noCompress')) {
-  gradle = gradle.replace(
-    'buildTypes {',
-    `androidResources {\n        noCompress += ["webp", "png", "woff2", "ogg", "mp3"]\n    }\n    signingConfigs {\n        release {\n            storeFile file("${keystorePath.replace(/\\/g, '/')}")\n            storePassword "${storePass}"\n            keyAlias "${keyAlias}"\n            keyPassword "${keyPass}"\n        }\n    }\n    buildTypes {`,
-  )
-}
+const targetRe = /buildTypes\s*\{\s*release\s*\{/
+if (!targetRe.test(gradle)) throw new Error('Could not find buildTypes { release { in app/build.gradle')
 
+const ks = keystorePath.replace(/\\/g, '/')
 gradle = gradle.replace(
-  /release\s*\{/,
-  'release {\n            signingConfig signingConfigs.release',
+  targetRe,
+  `androidResources {
+        noCompress 'webp', 'png', 'woff2', 'ogg', 'mp3'
+    }
+    signingConfigs {
+        release {
+            storeFile file("${ks}")
+            storePassword "${storePass}"
+            keyAlias "${keyAlias}"
+            keyPassword "${keyPass}"
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release`,
 )
 
 fs.writeFileSync(gradlePath, gradle, 'utf8')
