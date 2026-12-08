@@ -3,8 +3,8 @@ import { useSummary } from '@/engine/inventory'
 import { computed, defineAsyncComponent, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import mapUrl from '../../assets/map/elondia-map.webp'
 import {
-  abilityApCost, abilityNeedsTile, abilityRangeOf, activeCombatPassives, castCircle, combatAbilityDef, combatItems, currentActor, defenseMult, isActive, isDowned, isDying, isRooted,
-  itemNeedsTarget, itemTargets, moveRangeFor, multLabel, overlevelSkipInfo, passiveBadgesOf, shoveTargets, struggleDc, struggleTargets,
+  abilityApCost, abilityNeedsTile, abilityRangeOf, activeCombatPassives, castCircle, combatAbilityDef, combatItems, currentActor, defenseMult, isActive, isDowned, isDying, isFriendlyFireAoe, isRooted,
+  itemNeedsTarget, itemTargets, moveRangeFor, multLabel, passiveBadgesOf, shoveTargets, struggleDc, struggleTargets,
   threatMultOf, threatShares, unusableReason, validTargets, weaponRangeOf,
   type BattlePos, type Combatant,
 } from '@/engine/combat'
@@ -111,7 +111,6 @@ const costs = combatRules.action_costs
 /** 已選擇、等待指定目標的行動 */
 const pending = ref<{ kind: 'attack' } | { kind: 'shove' } | { kind: 'struggle' } | { kind: 'ability'; ability: AbilityDef; circle?: number } | { kind: 'item'; item: string } | null>(null)
 const isDeploy = computed(() => combat.value.phase === 'deploy')
-const skipInfo = computed(() => overlevelSkipInfo(combat.value))
 const mvpSummary = computed(() => computeCombatSummary(combat.value))
 
 // 升環：選要用幾環施放下一個法術（null＝自動，用最低可用的）；施放後、換人時回到自動
@@ -272,6 +271,7 @@ async function send(action: Parameters<typeof game.act>[0]) {
   if (
     action.type !== 'deploy_move'
     && action.type !== 'deploy_confirm'
+    && action.type !== 'auto_turn'
     && action.type !== 'skip_overlevel'
     && action.type !== 'surrender'
     && action.type !== 'end_turn'
@@ -348,7 +348,10 @@ async function send(action: Parameters<typeof game.act>[0]) {
 /** 法術按鈕的滑鼠提示：說明、射程／範圍、升環、不能用的原因 */
 function abilityTitle(a: AbilityDef): string {
   const r = reason(a)
-  return [a.desc, `戰棋範圍：${rangeTag(a)}`, upcastNote(a), r ? `（${r}）` : ''].filter(Boolean).join('\n')
+  const ffNote = a.aoe && a.damage?.length && a.target !== 'all_allies' && a.target !== 'self'
+    ? (isFriendlyFireAoe(a) ? '⚠ 範圍會波及友軍' : '✓ 僅傷敵方（不誤傷隊友）')
+    : ''
+  return [a.desc, `戰棋範圍：${rangeTag(a)}`, ffNote, upcastNote(a), r ? `（${r}）` : ''].filter(Boolean).join('\n')
 }
 
 // 自願戰敗：左邊切換「不幸／主動」（記在這個瀏覽器），右邊的「戰敗」長按一秒才以戰敗結束（避免誤觸）；規則和一般戰敗一樣，只影響交給 AI 的文字
@@ -1040,6 +1043,52 @@ function pickMenu(what: 'log' | 'party' | 'settings') {
 }
 /** 結束時的結果與按鈕：特效播完才出現 */
 const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplaying.value)
+
+// ── 自動戰鬥開關（不想手動操作時一鍵開啟，AI 接管我方回合；隨時點擊關閉即可無縫收回手操） ──
+const AUTO_BATTLE_KEY = 'elondia.autoBattle'
+function readAutoBattle(): boolean {
+  try {
+    return localStorage.getItem(AUTO_BATTLE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+const autoBattle = ref(readAutoBattle())
+let autoTurnTimer: ReturnType<typeof setTimeout> | null = null
+function clearAutoTurnTimer() {
+  if (autoTurnTimer) {
+    clearTimeout(autoTurnTimer)
+    autoTurnTimer = null
+  }
+}
+function toggleAutoBattle() {
+  autoBattle.value = !autoBattle.value
+  try {
+    localStorage.setItem(AUTO_BATTLE_KEY, autoBattle.value ? '1' : '0')
+  } catch {
+    // 忽略儲存受限環境
+  }
+  if (!autoBattle.value) clearAutoTurnTimer()
+  else pending.value = null
+}
+
+watch(
+  [autoBattle, () => combat.value.status, isDeploy, actorCanAct, isReplaying, diceCue, resolvingAttackDice, combatSpeed],
+  ([enabled, status, deploy, canAct, replaying, cue, resolving]) => {
+    clearAutoTurnTimer()
+    if (!enabled || status !== 'ongoing' || replaying || cue || resolving) return
+    if (!deploy && !canAct) return
+    const delayMs = combatSpeed.value >= 2 ? 160 : 300
+    autoTurnTimer = setTimeout(() => {
+      autoTurnTimer = null
+      if (!autoBattle.value || combat.value.status !== 'ongoing' || isReplaying.value || diceCue.value || resolvingAttackDice.value) return
+      if (!isDeploy.value && !actorCanAct.value) return
+      send({ type: 'auto_turn' })
+    }, delayMs)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearAutoTurnTimer())
 </script>
 
 <template>
@@ -1053,12 +1102,13 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
           <span v-else-if="pending" class="pick-hint">請在地圖或右側卡片點選目標（滑鼠移上可看預判，Esc 取消）</span>
           <div class="row" style="gap: 6px; align-items: center;">
             <button
-              v-if="skipInfo.canSkip"
               type="button"
-              class="small skip-pill"
-              :title="`我方均等 Lv.${skipInfo.partyAvg}，領先敵方 Lv.${skipInfo.enemyAvg} 達 ${skipInfo.diff} 級：點擊直接跳過戰鬥領取全部獎勵`"
-              @click="send({ type: 'skip_overlevel' })"
-            >⚡ 碾壓跳過</button>
+              class="small auto-battle-btn"
+              :class="{ on: autoBattle }"
+              :aria-pressed="autoBattle"
+              :title="autoBattle ? '自動戰鬥進行中：點擊立刻切回手動操作' : '開啟自動戰鬥：由 AI 自動接管我方走位、施法與攻擊'"
+              @click="toggleAutoBattle"
+            >{{ autoBattle ? '🤖 自動中' : '🤖 自動戰鬥' }}</button>
             <span class="speed-toggle" role="group" aria-label="戰鬥動畫倍速" title="調整 20 面骰與攻擊演出的播放倍速">
               <button type="button" class="small" :class="{ on: combatSpeed === 1 }" :aria-pressed="combatSpeed === 1" @click="setCombatSpeed(1)">🎲 1×</button>
               <button type="button" class="small" :class="{ on: combatSpeed === 2 }" :aria-pressed="combatSpeed === 2" @click="setCombatSpeed(2)">⚡ 2×</button>
@@ -1548,6 +1598,14 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
         :title="mobile3dMode ? '目前為 3D 立體戰典，點擊切為平面戰場' : '目前為平面戰場，點擊切回 3D 立體戰典'"
         @click="toggleMobile3dMode"
       >{{ mobile3dMode ? '🎲 3D' : '🗺 平面' }}</button>
+      <button
+        type="button"
+        class="small auto-battle-btn speed-m"
+        :class="{ on: autoBattle }"
+        :aria-pressed="autoBattle"
+        :title="autoBattle ? '自動戰鬥進行中，點擊關閉' : '開啟自動戰鬥'"
+        @click="toggleAutoBattle"
+      >{{ autoBattle ? '🤖 自動' : '🤖' }}</button>
       <button type="button" class="small speed-m" @click="setCombatSpeed(combatSpeed === 1 ? 2 : 1)">{{ combatSpeed === 1 ? '1×' : '2×' }}</button>
       <button type="button" class="small dice-anim-btn speed-m" :class="{ off: !diceAnimOn }" :aria-pressed="!diceAnimOn" @click="toggleDiceAnim">{{ diceAnimOn ? '🎲' : '🚫' }}</button>
       <span class="tag round">{{ isDeploy ? '部署' : `R${combat.round}` }}</span>
@@ -2029,8 +2087,8 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
 }
 .tabletop-hud .desk-actions {
   margin-top: auto;
-  max-height: min(36vh, 300px);
-  overflow-y: auto;
+  max-height: min(46vh, 420px);
+  overflow: hidden;
   pointer-events: auto;
 }
 .tabletop-hud .desk-side { pointer-events: auto; }
@@ -2073,10 +2131,11 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
 .desk-actions {
   flex: none;
   margin: 0;
-  padding: 7px 10px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  min-height: 0;
 }
 .act-top {
   justify-content: space-between;
@@ -2173,6 +2232,21 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
   border-color: #ffffff2a;
   background: #141214;
   color: var(--muted);
+}
+.auto-battle-btn {
+  padding: 2px 9px;
+  font-size: 12px;
+  border: 1px solid #d4a65666;
+  background: #1a1510;
+  color: #e6d5b8;
+  font-weight: 700;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.auto-battle-btn.on {
+  border-color: #6ee78e;
+  background: linear-gradient(180deg, #1b4d2a, #11341c);
+  color: #e2ffea;
+  box-shadow: 0 0 10px rgba(84, 224, 124, 0.45), inset 0 0 0 1px rgba(136, 255, 166, 0.35);
 }
 .speed-m { padding: 2px 7px; font-size: 12px; }
 .ap-left strong { color: var(--gold-hi); }
@@ -2651,8 +2725,10 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
 .surrender .go.holding .fill { transform: scaleX(1); transition: transform var(--hold) linear; }
 .cats { margin: 0; }
 @media (max-width: 768px), (max-height: 500px) and (pointer: coarse) { .cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .cats :deep(button) { flex: none; white-space: nowrap; } }
-.groups { max-height: 112px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: flex-start; padding-right: 2px; }
+.groups { flex: 1 1 auto; min-height: 0; max-height: min(28vh, 250px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; display: grid; gap: 6px; align-content: start; padding-right: 4px; padding-bottom: 2px; }
 .group { min-width: 0; }
+.group:not(.items) { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: start; gap: 4px 8px; }
+.group:not(.items) h4 { margin: 0; padding: 5px 4px; justify-content: center; text-align: center; border-radius: 4px; background: rgba(212, 166, 86, 0.11); border: 1px solid rgba(212, 166, 86, 0.28); color: var(--accent); font-weight: 700; font-size: 11.5px; line-height: 1.25; }
 .cat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .cat-row .cats { flex: 0 1 auto; min-width: 0; }
 .show-hidden { padding: 2px 9px; margin: 0; }
@@ -2664,13 +2740,13 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
 .ability.veiled { border-style: dashed; opacity: 0.85; }
 .item-group { display: grid; gap: 2px; margin-bottom: 4px; }
 .item-group .ig-name { font-size: var(--fs-xs); }
-.group .row { gap: 4px; }
+.group .row { gap: 5px; flex-wrap: wrap; }
 .group h4 { margin: 2px 0; font-weight: normal; color: var(--accent-2); display: flex; align-items: center; gap: 4px; font-size: 11px; }
 /* 技能與道具按鈕緊湊兩行高：不能用的原因放在滑鼠提示 */
 .upcast { gap: 4px; align-items: center; margin: 0; flex-wrap: wrap; }
 .upcast button.on { color: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .m-upcast { padding: 4px 2px 6px; }
-.ability { display: inline-grid; grid-template-rows: auto auto; text-align: left; line-height: 1.25; min-width: 108px; max-width: 200px; padding: 3px 7px; font-size: 12px; }
+.ability { display: inline-grid; grid-template-rows: auto auto; text-align: left; line-height: 1.28; min-width: 118px; max-width: 196px; padding: 4px 8px; font-size: 12px; }
 .ability .an { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ability .sub2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {

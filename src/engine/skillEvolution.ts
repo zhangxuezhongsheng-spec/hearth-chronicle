@@ -36,6 +36,16 @@ export interface SkillEvolutionStatus {
   record?: EvolvedSkillRecord
 }
 
+/** 判斷某技能在下一階是否仍存在至少 1 條可在預算內選取的合法詞條（避免僅能升級 1 次的技能在升級後仍誤跳提示） */
+export function hasSelectableAffixForTier(
+  base: AbilityDef | undefined,
+  existingAffixes: string[],
+  budget = skillTrackRules.evolution.budget_per_tier,
+): boolean {
+  if (!base) return false
+  return candidateAffixesFor(base, existingAffixes).some((affix) => affix.cost <= budget)
+}
+
 /** 查詢角色某項能力的熟練度與進化狀態 */
 export function evolutionStatusOf(c: Pick<Character, 'skillMastery' | 'evolvedSkills'>, abilityId: string): SkillEvolutionStatus {
   const base = abilities[abilityId]
@@ -43,13 +53,15 @@ export function evolutionStatusOf(c: Pick<Character, 'skillMastery' | 'evolvedSk
   const currentTier: 0 | 1 | 2 = evo ? evo.tier : 0
   const mastery = Math.max(0, Math.floor(c.skillMastery?.[abilityId] ?? 0))
   const cfg = skillTrackRules.evolution
-  if (!isEvolvableAbility(base)) {
+  const existing = evo?.affixes ?? []
+  const canPickMore = !!base && hasSelectableAffixForTier(base, existing, cfg.budget_per_tier)
+  if (!isEvolvableAbility(base) || (currentTier === 0 && !canPickMore)) {
     return {
       evolvable: false, mastery, currentTier, nextTier: null, nextThreshold: null,
       ready: false, budgetForNext: 0, totalBudgetCap: currentTier * cfg.budget_per_tier, record: evo,
     }
   }
-  const nextTier: 1 | 2 | null = currentTier < cfg.max_tier ? ((currentTier + 1) as 1 | 2) : null
+  const nextTier: 1 | 2 | null = currentTier < cfg.max_tier && canPickMore ? ((currentTier + 1) as 1 | 2) : null
   const nextThreshold = nextTier ? cfg.tier_thresholds[nextTier - 1]! : null
   const ready = nextTier !== null && nextThreshold !== null && mastery >= nextThreshold
   return {

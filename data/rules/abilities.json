@@ -174,7 +174,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 1
+        "radius": 1,
+        "friendly_fire": false
       }
     },
     {
@@ -244,7 +245,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 1
+        "radius": 1,
+        "friendly_fire": false
       }
     },
     {
@@ -885,7 +887,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 2
+        "radius": 2,
+        "friendly_fire": false
       }
     },
     {
@@ -1314,7 +1317,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 2
+        "radius": 2,
+        "friendly_fire": false
       }
     },
     {
@@ -2505,7 +2509,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 2
+        "radius": 2,
+        "friendly_fire": false
       }
     },
     {
@@ -2539,7 +2544,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 2
+        "radius": 2,
+        "friendly_fire": false
       },
       "move": {
         "kind": "knockback",
@@ -3020,7 +3026,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 3
+        "radius": 3,
+        "friendly_fire": false
       }
     },
     {
@@ -3596,7 +3603,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 3
+        "radius": 3,
+        "friendly_fire": false
       }
     },
     {
@@ -5368,7 +5376,8 @@
       "range": 7,
       "aoe": {
         "shape": "square",
-        "radius": 2
+        "radius": 2,
+        "friendly_fire": false
       }
     },
     {
@@ -6260,7 +6269,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 1
+        "radius": 1,
+        "friendly_fire": false
       }
     },
     {
@@ -6294,7 +6304,8 @@
       "range": 6,
       "aoe": {
         "shape": "square",
-        "radius": 1
+        "radius": 1,
+        "friendly_fire": false
       }
     },
     {
@@ -6450,7 +6461,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 1
+        "radius": 1,
+        "friendly_fire": false
       }
     },
     {
@@ -6508,7 +6520,8 @@
       "range": 7,
       "aoe": {
         "shape": "square",
-        "radius": 2
+        "radius": 2,
+        "friendly_fire": false
       }
     },
     {
@@ -6582,7 +6595,8 @@
       "range": 0,
       "aoe": {
         "shape": "self_area",
-        "radius": 2
+        "radius": 2,
+        "friendly_fire": false
       }
     },
     {
@@ -7355,7 +7369,8 @@
       "range": 6,
       "aoe": {
         "shape": "line",
-        "radius": 6
+        "radius": 6,
+        "friendly_fire": false
       }
     },
     {
@@ -9156,7 +9171,8 @@
       "range": 4,
       "aoe": {
         "shape": "square",
-        "radius": 1
+        "radius": 1,
+        "friendly_fire": false
       },
       "move": {
         "kind": "leap",

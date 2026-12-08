@@ -3,7 +3,7 @@
 
 import { dexEvadeBonus, evadeFloor, luckyThreshold, mod } from './character'
 import {
-  abilityRangeOf, castCircle, defenseMult, isActive, isInRange, isThreatened, moveProvokesOpportunity,
+  abilityRangeOf, castCircle, defenseMult, isActive, isFriendlyFireAoe, isInRange, isThreatened, moveProvokesOpportunity,
   offenseMult, weaponRangeOf, type Combatant, type CombatState, type ReachableCell,
 } from './combat'
 import {
@@ -19,6 +19,21 @@ import { upcastAbility, upcastLevels } from './upcast'
 export interface PreviewTag {
   text: string
   kind: 'adv' | 'dis' | 'info' | 'warn' | 'kill'
+}
+
+export interface AffinityBadge {
+  kind: 'weak' | 'resist' | 'immune'
+  label: string
+  mult: number
+  typeName: string
+}
+
+export interface UnitAffinityTag {
+  type: string
+  typeName: string
+  kind: 'weak' | 'resist' | 'immune'
+  mult: number
+  label: string
 }
 
 export interface TargetPreview {
@@ -48,6 +63,8 @@ export interface TargetPreview {
   friendlyFire?: boolean
   /** 側襲（+30%）或背襲（+50%） */
   flank?: FlankKind
+  /** 目標對此攻擊／技能傷害屬性的弱點／抗性／免疫標記 */
+  affinity?: AffinityBadge | null
 }
 
 export interface MovePreview {
@@ -203,6 +220,96 @@ function computeHitMetrics(combat: CombatState, actor: Combatant, target: Combat
     }
   }
   return { hitChance: Math.round(hitProb * 100), critChance: Math.round(critProb * 100), tags }
+}
+
+function fmtMult(m: number): string {
+  return String(Math.round(m * 100) / 100)
+}
+
+/** 彙整單位目前所有的屬性弱點、抗性與免疫（同時計入基礎 resist、分組抗性如 physical 與身上臨時狀態，絕不因未知 key 崩潰） */
+export function unitAffinityTags(unit: Combatant): UnitAffinityTag[] {
+  const types = new Set<string>(Object.keys(unit.resist ?? {}))
+  for (const s of unit.statuses ?? []) {
+    const res = statusDef(s.id).resist
+    if (res) {
+      for (const k of Object.keys(res)) types.add(k)
+    }
+  }
+  const out: UnitAffinityTag[] = []
+  for (const type of types) {
+    let rawMult = 1
+    try {
+      rawMult = defenseMult(unit, type)
+    } catch {
+      // 分組鍵（如 physical / elemental）或舊存檔非標準鍵：安全退回直接加總該鍵的基礎與狀態修正
+      let delta = unit.resist?.[type] ?? 0
+      for (const s of unit.statuses ?? []) {
+        delta += statusDef(s.id).resist?.[type] ?? 0
+      }
+      rawMult = Math.max(0, 1 + delta)
+    }
+    const mult = Math.round(rawMult * 100) / 100
+    if (Math.abs(mult - 1) < 0.001) continue
+    const typeName = damageTypeName(type)
+    if (mult === 0) {
+      out.push({ type, typeName, kind: 'immune', mult: 0, label: `${typeName} 免疫` })
+    } else if (mult > 1) {
+      out.push({ type, typeName, kind: 'weak', mult, label: `${typeName} 弱點 ×${fmtMult(mult)}` })
+    } else {
+      out.push({ type, typeName, kind: 'resist', mult, label: `${typeName} 抗性 ×${fmtMult(mult)}` })
+    }
+  }
+  const rank = (k: UnitAffinityTag['kind']) => (k === 'weak' ? 0 : k === 'resist' ? 1 : 2)
+  out.sort((a, b) => rank(a.kind) - rank(b.kind) || (a.kind === 'weak' ? b.mult - a.mult : a.mult - b.mult))
+  return out
+}
+
+/** 計算指定單位對某技能／法術傷害屬性的弱點／抗性／免疫（供 AOE 頭頂徽章與懸停預覽共用） */
+export function abilityAffinityAgainst(
+  actor: Combatant,
+  target: Combatant,
+  ability?: AbilityDef,
+): AffinityBadge | null {
+  const parts = ability?.damage
+  if (!parts?.length) return null
+
+  let allImmune = true
+  let bestWeak: { mult: number; typeName: string } | null = null
+  let bestResist: { mult: number; typeName: string } | null = null
+  let firstImmuneType = ''
+
+  for (const p of parts) {
+    const type = p.weapon ? actor.weapon.type : (p.type ?? actor.weapon.type)
+    const mult = Math.round(defenseMult(target, type) * 100) / 100
+    const typeName = damageTypeName(type)
+    if (mult > 0) allImmune = false
+    if (mult === 0 && !firstImmuneType) firstImmuneType = typeName
+    if (mult > 1 && (!bestWeak || mult > bestWeak.mult)) {
+      bestWeak = { mult, typeName }
+    } else if (mult > 0 && mult < 1 && (!bestResist || mult < bestResist.mult)) {
+      bestResist = { mult, typeName }
+    }
+  }
+
+  if (allImmune) {
+    return { kind: 'immune', label: '免疫', mult: 0, typeName: firstImmuneType || damageTypeName(actor.weapon.type) }
+  }
+  if (bestWeak && bestResist) {
+    if (bestWeak.mult - 1 >= 1 - bestResist.mult) {
+      return { kind: 'weak', label: `弱點 ×${fmtMult(bestWeak.mult)}`, mult: bestWeak.mult, typeName: bestWeak.typeName }
+    }
+    return { kind: 'resist', label: `抗性 ×${fmtMult(bestResist.mult)}`, mult: bestResist.mult, typeName: bestResist.typeName }
+  }
+  if (bestWeak) {
+    return { kind: 'weak', label: `弱點 ×${fmtMult(bestWeak.mult)}`, mult: bestWeak.mult, typeName: bestWeak.typeName }
+  }
+  if (bestResist) {
+    return { kind: 'resist', label: `抗性 ×${fmtMult(bestResist.mult)}`, mult: bestResist.mult, typeName: bestResist.typeName }
+  }
+  if (firstImmuneType) {
+    return { kind: 'resist', label: '部分免疫', mult: 0.5, typeName: firstImmuneType }
+  }
+  return null
 }
 
 /** 計算傷害上下限（考慮武器／法術骰、倍率、屬性抗性／弱點與物理護甲 DR） */
@@ -405,7 +512,7 @@ export function previewTargetOutcome(
   }
 
   // 傷害類能力
-  const friendlyFire = target.side === actor.side && target.id !== actor.id && !!a.aoe && a.target !== 'all_allies' && a.target !== 'self'
+  const friendlyFire = target.side === actor.side && target.id !== actor.id && isFriendlyFireAoe(a)
   if (friendlyFire) {
     tags.unshift({ text: '⚠ 友方傷害：檢定未過將受到誤傷', kind: 'dis' })
   } else if (flank === 'back') {
@@ -450,6 +557,7 @@ export function previewTargetOutcome(
     damageMin: dmg.min, damageMax: dmg.max, damageType: dmg.mainType,
     healMin: 0, healMax: 0, remainMin, remainMax, canKill, guaranteedKill,
     hitChance, critChance, saveInfo, statuses, tags, friendlyFire, flank: friendlyFire ? 'front' : flank,
+    affinity: abilityAffinityAgainst(actor, target, a),
   }
 }
 

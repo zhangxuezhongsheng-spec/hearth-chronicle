@@ -7,7 +7,7 @@
 import { computed } from 'vue'
 import { FACING_NAME, moveRangeFor, weaponRangeOf, type Combatant } from '@/engine/combat'
 import { abilityDef, damageTypeName, describeStatus, monsterTraits, statusDef } from '@/engine/data'
-import type { BlockedPreview, MovePreview, TargetPreview } from '@/engine/combatPreview'
+import { unitAffinityTags, type BlockedPreview, type MovePreview, type TargetPreview } from '@/engine/combatPreview'
 
 export type HoverTipData =
   | { mode: 'target'; title: string; subtitle?: string; preview: TargetPreview }
@@ -22,11 +22,13 @@ const props = defineProps<{
   y: number
 }>()
 
+const unitAffinities = computed(() => (props.tip?.mode === 'unit' ? unitAffinityTags(props.tip.unit) : []))
+
 const posStyle = computed(() => {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
   const vh = typeof window !== 'undefined' ? window.innerHeight : 720
-  const estW = 290
-  const estH = props.tip?.mode === 'aoe' ? 280 : 210
+  const estW = 300
+  const estH = props.tip?.mode === 'aoe' ? 300 : props.tip?.mode === 'unit' ? 275 : 220
   const left = props.x + 18 + estW > vw - 10 ? Math.max(8, props.x - estW - 14) : props.x + 18
   const top = props.y + 14 + estH > vh - 10 ? Math.max(8, props.y - estH - 10) : props.y + 14
   return { left: `${left}px`, top: `${top}px` }
@@ -128,6 +130,7 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
             <div class="hp-row">
               <span class="hp-name">
                 <span v-if="p.friendlyFire" class="ff-mini">友傷</span>{{ p.targetName }}
+                <span v-if="p.affinity" class="aff-mini" :class="`aff-${p.affinity.kind}`">{{ p.affinity.label }}</span>
               </span>
               <span v-if="p.damageMax > 0" class="dmg-txt">{{ p.damageMin }}~{{ p.damageMax }} 傷</span>
               <span v-else-if="p.healMax > 0" class="heal-txt">+{{ p.healMin }}~{{ p.healMax }}</span>
@@ -223,6 +226,21 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
             :key="tr"
             class="ptag k-info"
           >{{ monsterTraits.traits[tr]?.name ?? tr }}</span>
+        </div>
+
+        <div v-if="tip.unit.side === 'enemy' || unitAffinities.length" class="u-affinities">
+          <div class="u-st-head">弱點與抗性</div>
+          <div v-if="unitAffinities.length" class="tag-list">
+            <span
+              v-for="af in unitAffinities"
+              :key="af.type"
+              class="ptag"
+              :class="af.kind === 'weak' ? 'k-weak' : af.kind === 'immune' ? 'k-immune' : 'k-resist'"
+            >
+              {{ af.kind === 'weak' ? '🔥 ' : af.kind === 'immune' ? '⛔ ' : '🛡 ' }}{{ af.label }}
+            </span>
+          </div>
+          <div v-else class="small-msg muted">無特殊弱點或抗性</div>
         </div>
 
         <div class="u-statuses">
@@ -387,6 +405,22 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
 .ptag.k-warn { border-color: #f0ad4e99; background: #3b290f; color: #ffd48a; }
 .ptag.k-info { border-color: #6cb4f577; background: #142638; color: #b5dcff; }
 .ptag.k-kill { border-color: #ffcf4d; background: #472014; color: #ffe57a; font-weight: 800; }
+.ptag.k-weak { border-color: #6ce88b99; background: #13341d; color: #9cf8b3; font-weight: 700; }
+.ptag.k-resist { border-color: #84a8d988; background: #172336; color: #b8d3f6; }
+.ptag.k-immune { border-color: #ff665c99; background: #411515; color: #ffb3ad; font-weight: 700; }
+.u-affinities { display: grid; gap: 4px; padding-top: 4px; border-top: 1px solid #ffffff16; }
+.aff-mini {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+.aff-mini.aff-weak { background: #164023; border: 1px solid #67e888; color: #a8ffbe; }
+.aff-mini.aff-resist { background: #192942; border: 1px solid #7ea6de; color: #c4dcff; }
+.aff-mini.aff-immune { background: #4b1717; border: 1px solid #ff6b61; color: #ffc2bd; }
 
 /* AOE 列表 */
 .aoe-badge {

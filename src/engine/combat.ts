@@ -102,7 +102,7 @@ export const MAX_PARTY_COMBATANTS = 4
 /** 單場戰鬥敵方最多同時上場人數 */
 export const MAX_ENEMY_COMBATANTS = 10
 /** 我方平均等級高於敵人達此級差時，可選擇跳過戰鬥直接領取獎勵 */
-export const OVERLEVEL_SKIP_DIFF = 10
+export const OVERLEVEL_SKIP_DIFF = 5
 
 export interface StatusInstance {
   id: string
@@ -267,6 +267,8 @@ export type CombatAction =
   | { type: 'deploy_move'; id: string; x: number; y: number }
   /** 確認戰前陣型，正式按先攻開戰 */
   | { type: 'deploy_confirm' }
+  /** 自動戰鬥：由 AI 接管部署開戰或當前可控隊員的整個回合 */
+  | { type: 'auto_turn' }
   | { type: 'defend' }
   /** 掙脫（目標是自己）或撕開（目標是隊友）戰鬥中的拘束（狀態有 struggle） */
   | { type: 'struggle'; target: string }
@@ -329,6 +331,8 @@ export interface CombatState {
   scene?: string
   /** 由格子觸發的戰鬥：獲勝時清除這一格 */
   cell?: { area: string; x: number; y: number }
+  /** 正面開戰拉入周邊怪物時一併清除的額外格子 */
+  extraCells?: { area: string; x: number; y: number }[]
   /** 在黑暗中又沒有光 */
   dark?: boolean
   /** 和冒險者的戰鬥是誰先動手（戰後處置被制伏的人時決定後果） */
@@ -369,6 +373,7 @@ export interface CombatOptions {
   fieldRut?: boolean
   scene?: string
   cell?: CombatState['cell']
+  extraCells?: CombatState['extraCells']
   /** 和 NPC（冒險者）戰鬥：他們的 id */
   npcs?: string[]
   /** 站在隊伍這邊的 NPC（特殊任務在場的友方，不在隊伍裡） */
@@ -731,6 +736,7 @@ export function startCombat(state: GameState, group?: EncounterGroup, opts: Comb
       ...(opts.capture ? { capture: true } : {}),
       ...(opts.scene ? { scene: opts.scene } : {}),
       ...(opts.cell ? { cell: opts.cell } : {}),
+      ...(opts.extraCells?.length ? { extraCells: opts.extraCells } : {}),
       ...(opts.dark ? { dark: true } : {}),
       ...(opts.aggressor ? { aggressor: opts.aggressor } : {}),
       ...(opts.unseen ? { unseen: true } : {}),
@@ -1230,12 +1236,13 @@ export function validCastTiles(combat: CombatState, actor: Combatant, a: Ability
   return out
 }
 
-/** 該能力是否屬於可能造成友方傷害的範圍傷害技能 */
+/** 該能力是否屬於可能造成友方傷害的範圍傷害技能（若 aoe.friendly_fire === false 則明確僅傷敵方、絕不誤傷隊友） */
 export function isFriendlyFireAoe(a: AbilityDef): boolean {
-  return !!a.aoe && a.target !== 'all_allies' && a.target !== 'self' && !!a.damage?.length
+  if (!a.aoe || a.target === 'all_allies' || a.target === 'self' || !a.damage?.length) return false
+  return a.aoe.friendly_fire !== false
 }
 
-/** 預覽某格釋放 AOE 能力時的覆蓋格子與將受影響的角色（範圍傷害技能會包含範圍內的友方隊友！） */
+/** 預覽某格釋放 AOE 能力時的覆蓋格子與將受影響的角色（僅會誤傷友軍的範圍技才包含範圍內隊友） */
 export function previewAoeCells(combat: CombatState, actor: Combatant, a: AbilityDef, center: BattlePos): { cells: BattlePos[]; targets: Combatant[] } {
   if (!combat.grid || !actor.pos || !a.aoe) return { cells: [], targets: [] }
   const origin = a.move?.kind === 'leap' ? center : actor.pos
@@ -1247,7 +1254,7 @@ export function previewAoeCells(combat: CombatState, actor: Combatant, a: Abilit
   const set = new Set(cells.map((p) => posKey(p.x, p.y)))
   const pool = a.target === 'all_allies'
     ? (a.revive ? combat.combatants.filter((x) => x.side === actor.side && !x.fled) : a.heal ? healableAlliesOf(combat, actor) : alliesOf(combat, actor))
-    : a.aoe.friendly_fire
+    : a.aoe.friendly_fire === true
       ? combat.combatants.filter((x) => isActive(x) || isDying(x))
       : isFriendlyFireAoe(a)
         ? combat.combatants.filter((x) => (isActive(x) || isDying(x)) && (x.side !== actor.side || x.id !== actor.id))
@@ -1611,27 +1618,36 @@ function dropConcentration(combat: CombatState, caster: Combatant, effects?: Eff
 
 // ---- 行動 ----
 
-/** 判斷是否符合「我方平均等級高於敵人 10 級以上，可選擇跳過戰鬥直接領取獎勵」 */
+/** 判斷是否符合「我方最高等級高於敵方最高等級 5 級以上（Boss 除外），可直接碾壓領取獎勵」 */
 export function overlevelSkipInfo(combat: CombatState): {
   canSkip: boolean
+  partyMax: number
+  enemyMax: number
   partyAvg: number
   enemyAvg: number
   diff: number
+  isBoss: boolean
 } {
   const partyUnits = combat.combatants.filter((c) => c.side === 'party' && !c.autoAlly && !c.ally)
   const foeUnits = combat.combatants.filter((c) => c.side === 'enemy' && isActive(c))
   if (!partyUnits.length || !foeUnits.length) {
-    return { canSkip: false, partyAvg: 0, enemyAvg: 0, diff: 0 }
+    return { canSkip: false, partyMax: 0, enemyMax: 0, partyAvg: 0, enemyAvg: 0, diff: 0, isBoss: false }
   }
+  const partyMax = Math.max(...partyUnits.map((c) => c.level))
+  const enemyMax = Math.max(...foeUnits.map((c) => c.level))
   const partyAvg = partyUnits.reduce((sum, c) => sum + c.level, 0) / partyUnits.length
   const enemyAvg = foeUnits.reduce((sum, c) => sum + c.level, 0) / foeUnits.length
-  const diff = Math.round((partyAvg - enemyAvg) * 10) / 10
-  const canSkip = combat.status === 'ongoing' && !combat.story && !combat.arena && (partyAvg - enemyAvg) >= OVERLEVEL_SKIP_DIFF
+  const isBoss = foeUnits.some((c) => !!c.boss || !!c.headliner)
+  const diff = partyMax - enemyMax
+  const canSkip = combat.status === 'ongoing' && !combat.story && !combat.arena && !isBoss && diff >= OVERLEVEL_SKIP_DIFF
   return {
     canSkip,
+    partyMax,
+    enemyMax,
     partyAvg: Math.round(partyAvg * 10) / 10,
     enemyAvg: Math.round(enemyAvg * 10) / 10,
     diff,
+    isBoss,
   }
 }
 
@@ -1949,10 +1965,10 @@ export function act(state: GameState, action: CombatAction, opts?: { attackDiceR
   const combat = state.combat
   if (!combat || combat.status !== 'ongoing') throw new Error('目前沒有進行中的戰鬥')
 
-  // 等級碾壓跳過戰鬥：直接宣告勝利並發放完整獎勵（部署與戰鬥中皆可使用）
+  // 等級碾壓跳過戰鬥：直接宣告勝利並發放完整獎勵（主要供戰前碾壓彈窗呼叫）
   if (action.type === 'skip_overlevel') {
     const info = overlevelSkipInfo(combat)
-    if (!info.canSkip) throw new Error(`需我方平均等級高於敵人至少 ${OVERLEVEL_SKIP_DIFF} 級才可跳過戰鬥`)
+    if (!info.canSkip) throw new Error(info.isBoss ? 'Boss 戰無法直接碾壓跳過' : `需我方最高等級高於敵方最高等級至少 ${OVERLEVEL_SKIP_DIFF} 級才可直接碾壓`)
     for (const f of combat.combatants) {
       if (f.side === 'enemy' && isActive(f)) f.hp = 0
     }
@@ -1962,9 +1978,36 @@ export function act(state: GameState, action: CombatAction, opts?: { attackDiceR
     const lead = combat.combatants.find((c) => c.side === 'party' && !c.ally)?.id ?? 'pc'
     push(combat, {
       actor: lead,
-      action: `等級碾壓跳過戰鬥（我方均等 Lv.${info.partyAvg} vs 敵方均等 Lv.${info.enemyAvg}）`,
+      action: `等級碾壓直接獲勝（我方最高 Lv.${info.partyMax} vs 敵方最高 Lv.${info.enemyMax}）`,
       result: 'success',
       effects: [{ type: 'note', target: lead, text: '直接贏得勝利並領取全部獎勵' }],
+    })
+    return combat
+  }
+
+  // 自動戰鬥：由 AI 接管部署開戰或當前可控隊員的整個回合
+  if (action.type === 'auto_turn') {
+    if (combat.phase === 'deploy') {
+      combat.phase = 'active'
+      withRng(state, (rng) => {
+        triggerCombatStart(combat, triggerHost)
+        if (!beginTurn(combat, rng)) nextTurn(combat, rng)
+        runEnemyTurns(combat, rng)
+        applyDefeatStamina(state, combat)
+      })
+      return combat
+    }
+    const autoActor = currentActor(combat)
+    if (!autoActor || autoActor.side !== 'party' || autoActor.autoAlly) return combat
+    withRng(state, (rng) => {
+      if (isActive(autoActor)) {
+        enemyTurn(combat, autoActor, rng)
+      }
+      if (combat.status === 'ongoing') {
+        endTurn(combat, rng)
+        runEnemyTurns(combat, rng)
+      }
+      applyDefeatStamina(state, combat)
     })
     return combat
   }
@@ -4120,7 +4163,7 @@ function enemyTurn(combat: CombatState, actor: Combatant, rng: Rng) {
     if (combat.grid && actor.pos && target.pos && !isRooted(actor)) {
       const wRange = weaponRangeOf(actor)
       const maxSkillRange = actor.abilities
-        .map(abilityDef)
+        .map((id) => combatAbilityDef(actor, id))
         .filter((a) => a.target !== 'self' && a.target !== 'all_allies' && abilityApCost(a) <= actor.ap)
         .reduce((m, a) => Math.max(m, abilityRangeOf(actor, a)), wRange)
       const desired = Math.max(wRange, maxSkillRange)
@@ -4160,6 +4203,7 @@ function enemyTurn(combat: CombatState, actor: Combatant, rng: Rng) {
 }
 
 export function wantsToFlee(actor: Combatant): boolean {
+  if (actor.side === 'party' && !actor.autoAlly) return false
   const below = actor.ai?.flee_below
   // 層主守著自己的層，不逃跑
   return !!below && !actor.boss && !actor.ai?.never_flee && actor.hp / Math.max(1, actor.maxHp) < below
@@ -4491,6 +4535,9 @@ export function finishCombat(state: GameState): Report {
         ? {
             flags: {
               ...(victory && combat.cell ? { [`cleared:${combat.cell.area}:${combat.cell.x},${combat.cell.y}`]: true } : {}),
+              ...(victory && combat.extraCells?.length
+                ? Object.fromEntries(combat.extraCells.map((ec) => [`cleared:${ec.area}:${ec.x},${ec.y}`, true]))
+                : {}),
               ...(defeatedWorldBoss && combat.cell?.area !== 'sm/sm_world_boss_gallery' ? { [worldBossFlag(defeatedWorldBoss.id)]: true } : {}),
             },
           }

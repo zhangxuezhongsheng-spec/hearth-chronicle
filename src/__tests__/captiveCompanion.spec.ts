@@ -14,7 +14,7 @@ import {
   violateAbductedCompanion,
 } from '@/engine/captives'
 import { isNoncombatant, isEnslaved } from '@/engine/party'
-import { isHostile } from '@/engine/population'
+import { clearPartyHostility, isHostile } from '@/engine/population'
 import { npcRecord } from '@/engine/npcs'
 import { setupFor } from '@/engine/companions'
 import { newGame } from '@/engine/state'
@@ -87,6 +87,16 @@ describe('灰石堡隨隊俘虜互動', () => {
     state.npcs!['npc_leia'] = { ...state.npcs!['npc_leia']!, hostile: true }
     expect(state.party.some((m) => m.id === 'npc_leia')).toBe(true)
     expect(isHostile(state, npcRecord(state, 'npc_leia'))).toBe(false)
+  })
+
+  it('讀入舊存檔時會把隊友身上殘留的敵對標記清掉，非隊友不動', () => {
+    const state = capturedLeia(42).state
+    state.npcs!['npc_leia'] = { ...state.npcs!['npc_leia']!, hostile: true }
+    const npcs = state.npcs as unknown as Record<string, { hostile?: boolean }>
+    npcs['npc_bandit_test'] = { hostile: true }
+    clearPartyHostility(state)
+    expect(state.npcs!['npc_leia']?.hostile).toBeUndefined()
+    expect(npcs['npc_bandit_test']?.hostile).toBe(true)
   })
 
   it('強行刻印為奴隸無需好感，但會大幅降低親密度 (-40)', () => {

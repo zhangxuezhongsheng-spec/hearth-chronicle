@@ -12,9 +12,9 @@ import { condMet } from './storyFlags'
 import { sceneShown, summonedInto } from './landmarks'
 import mapsJson from '@data/world/maps.json'
 import { attrOf, snapshot } from './character'
-import { startCombat, type CombatState } from './combat'
+import { act, finishCombat, OVERLEVEL_SKIP_DIFF, startCombat, type CombatState } from './combat'
 import { COSTUME_SHOPS, COSTUME_SHOP_NAMES, forCostumeShops, type CostumeShop,
-  attrName, contentRevision, isSettlement, dungeonEncounters, npcs as namedNpcs, enemies, geography, itemDef, itemRules, locationById, regionById, shopRules, wildEncounters, landmarkDef, landmarks, dungeonDepth, dungeonFirstLayer, parkPlaza, type BossLayerId, type LandmarkDef,
+  attrName, contentRevision, isLayerBoss, isSettlement, dungeonEncounters, npcs as namedNpcs, enemies, geography, itemDef, itemRules, locationById, regionById, shopRules, wildEncounters, landmarkDef, landmarks, dungeonDepth, dungeonFirstLayer, parkPlaza, type BossLayerId, type LandmarkDef,
   type DungeonLayerId, type EncounterGroup, type Location, type ShopType, specialKey, specialMapLegend, specialMapOfKey, specialMaps, type SpecialMapDef,
   outskirtsDef, outskirtsLegend, type OutskirtsMapDef, townQuestTemplates,
 } from './data'
@@ -1663,16 +1663,103 @@ export function stepFreeCell(state: GameState, nx: number, ny: number, distUnits
   return enterCell(state, area, nx, ny, cell!)
 }
 
+export interface NearbyDungeonEncounter {
+  x: number
+  y: number
+  kind: 'encounter' | 'elite' | 'quest'
+  isElite: boolean
+  name: string
+  totalCount: number
+  group: [string, number][]
+}
+
+/** 找出地下城內聚集在目標格 (x, y) 周圍（連通步行距離 ≤ radius 格、且未穿牆）的其他活體怪物格 */
+export function nearbyDungeonEncounterCells(
+  state: GameState,
+  x: number,
+  y: number,
+  radius = 2,
+): NearbyDungeonEncounter[] {
+  const area = currentArea(state)
+  if (area.kind !== 'dungeon') return []
+  const origin = cellAt(area, x, y)
+  if (!origin || origin.done) return []
+  // 劇情／層主 Boss 格走專屬流程，不與周圍普通小怪混拉
+  if (origin.kind === 'boss') return []
+
+  const visited = new Set<string>([`${x},${y}`])
+  const queue: { x: number; y: number; d: number }[] = [{ x, y, d: 0 }]
+  const found: (NearbyDungeonEncounter & { dist: number })[] = []
+  const dirs = [
+    [1, 0], [-1, 0], [0, 1], [0, -1],
+    [1, 1], [1, -1], [-1, 1], [-1, -1],
+  ] as const
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!
+    if (cur.d >= radius) continue
+    for (const [dx, dy] of dirs) {
+      const nx = cur.x + dx
+      const ny = cur.y + dy
+      const key = `${nx},${ny}`
+      if (visited.has(key)) continue
+      const next = cellAt(area, nx, ny)
+      if (!walkable(next)) continue
+      // 斜向移動需至少一側正交格可走，避免隔牆穿縫拉到隔壁房間的怪
+      if (dx !== 0 && dy !== 0) {
+        if (!walkable(cellAt(area, cur.x + dx, cur.y)) && !walkable(cellAt(area, cur.x, cur.y + dy))) continue
+      }
+      visited.add(key)
+      queue.push({ x: nx, y: ny, d: cur.d + 1 })
+
+      if (!next || next.done) continue
+      const activeQuest = next.kind === 'quest' && next.questId
+        ? state.quests.find((q) => q.id === next.questId && q.status === 'accepted')
+        : undefined
+      let rawGroup = next.group
+      if (activeQuest && !rawGroup?.length) {
+        rawGroup = huntQuestEncounter(activeQuest) ?? undefined
+      }
+      const isQuestCombat = !!activeQuest && !!rawGroup?.length
+      if (!isQuestCombat && next.kind !== 'encounter' && next.kind !== 'elite') continue
+      const validGroup = (rawGroup ?? []).filter(([id]) => !!enemies[id])
+      if (!validGroup.length) continue
+
+      const head = enemies[validGroup[0]![0]]
+      const totalCount = validGroup.reduce((sum, [, n]) => sum + n, 0)
+      found.push({
+        x: nx,
+        y: ny,
+        kind: isQuestCombat ? 'quest' : (next.kind as 'encounter' | 'elite'),
+        isElite: next.kind === 'elite',
+        name: head?.name ?? next.name ?? '未知怪物',
+        totalCount,
+        group: validGroup.map(([id, n]) => [id, n]),
+        dist: cur.d + 1,
+      })
+    }
+  }
+
+  found.sort((a, b) => a.dist - b.dist || Number(b.isElite) - Number(a.isElite))
+  return found.map(({ dist: _d, ...rest }) => rest)
+}
+
 /**
  * 玩家主動接觸或點擊地圖上的活體怪物卡牌／交戰支援標籤時開戰：
  * - 普通怪與精英怪絕不會主動追擊玩家，必須由玩家主動走近或點擊才會進入戰鬥。
  * - 若怪物正與冒險者（或冒險者小隊）交戰，會自動帶入這些友軍與支援賞金。
+ * - 地下城多怪聚集時，支援 mode='ambush'（突襲僅打此怪並獲先手）與 mode='direct'（正面開戰將周邊怪物一併拉入戰場）。
  */
 export function engageCellEncounter(
   state: GameState,
   x: number,
   y: number,
-  opts?: { allies?: string[]; support?: boolean },
+  opts?: {
+    allies?: string[]
+    support?: boolean
+    mode?: 'ambush' | 'direct'
+    extraCells?: { x: number; y: number }[]
+  },
 ): StepResult {
   if (state.combat || state.townEvent) return {}
   try {
@@ -1703,41 +1790,178 @@ export function engageCellEncounter(
   }
   cell.group = group
 
+  // 地下城「直接開戰」：合併周邊聚集的怪物群並記錄額外清理格
+  const pulledCells: { area: string; x: number; y: number }[] = []
+  const extraSkirmishAllies: string[] = []
+  let combinedGroup: [string, number][] = group.map(([id, n]) => [id, n])
+  if (opts?.mode === 'direct' && area.kind === 'dungeon') {
+    const candidates = nearbyDungeonEncounterCells(state, x, y)
+    const allowedSet = opts.extraCells?.length
+      ? new Set(opts.extraCells.map((p) => `${p.x},${p.y}`))
+      : null
+    const merged = new Map<string, number>()
+    for (const [id, n] of combinedGroup) merged.set(id, (merged.get(id) ?? 0) + n)
+    for (const nb of candidates) {
+      if (allowedSet && !allowedSet.has(`${nb.x},${nb.y}`)) continue
+      const nbCell = cellAt(area, nb.x, nb.y)
+      if (!nbCell || nbCell.done) continue
+      pulledCells.push({ area: area.key, x: nb.x, y: nb.y })
+      if (nbCell.skirmish?.allies?.length) extraSkirmishAllies.push(...nbCell.skirmish.allies)
+      for (const [id, n] of nb.group) merged.set(id, (merged.get(id) ?? 0) + n)
+    }
+    combinedGroup = [...merged.entries()]
+  }
+
   const questTpl = activeQuest?.template ? townQuestTemplates[activeQuest.template] : undefined
   const wb = cell.kind === 'boss' ? worldBossAt(area.key, x, y) : undefined
   const dynamicAllies = (opts?.allies ?? []).filter((id) => {
     const rec = state.npcs?.[id]
     return !!rec && !rec.dead && !state.party.some((m) => m.id === id)
   })
-  const isSupport = !!opts?.support || dynamicAllies.length > 0 || !!cell.skirmish?.allies.length
+  const isSupport = !!opts?.support || dynamicAllies.length > 0 || !!cell.skirmish?.allies.length || extraSkirmishAllies.length > 0
   const nearbyAllies = wb
     ? nearbyJointAllies(state, area, x, y, 3, 4)
     : nearbyJointAllies(state, area, x, y)
-  const jointAllies = [...new Set([...dynamicAllies, ...(cell.skirmish?.allies ?? []), ...nearbyAllies])]
+  const jointAllies = [...new Set([...dynamicAllies, ...(cell.skirmish?.allies ?? []), ...extraSkirmishAllies, ...nearbyAllies])]
   const scene = isQuestCombat && activeQuest
     ? `${area.name}・委託：${activeQuest.title}`
-    : isSupport
-      ? `${area.name}・支援冒險者激戰`
-      : wb
-        ? `${area.name}・世界 Boss・${wb.name}`
-        : cell.kind === 'elite'
-          ? `${area.name}・精英強敵`
-          : cell.kind === 'boss' && cell.name
-            ? `${area.name}・${cell.name}`
-            : area.name
+    : pulledCells.length > 0
+      ? `${area.name}・正面開戰（${1 + pulledCells.length} 組敵軍合流）`
+      : opts?.mode === 'ambush'
+        ? `${area.name}・突襲單組敵軍`
+        : isSupport
+          ? `${area.name}・支援冒險者激戰`
+          : wb
+            ? `${area.name}・世界 Boss・${wb.name}`
+            : cell.kind === 'elite'
+              ? `${area.name}・精英強敵`
+              : cell.kind === 'boss' && cell.name
+                ? `${area.name}・${cell.name}`
+                : area.name
   const rewardCc = cell.kind === 'elite'
     ? (area.kind === 'dungeon' ? 200 : 160)
     : (area.kind === 'dungeon' ? 140 : 100)
   return {
-    combat: startCombat(state, group, {
+    combat: startCombat(state, combinedGroup, {
       scene,
       cell: { area: area.key, x, y },
+      ...(pulledCells.length ? { extraCells: pulledCells } : {}),
+      ...(opts?.mode === 'ambush' ? { surprise: 'party' as const } : {}),
       dark: inDarkness(state, area),
       deploy: true,
       ...(isQuestCombat && activeQuest ? { questId: activeQuest.id, ...(questTpl?.capture ? { capture: true } : {}) } : {}),
       ...(jointAllies.length ? { jointAllies, jointBattle: isSupport ? 'support' : 'nearby' } : {}),
       ...(isSupport ? { supportRewardCc: cell.skirmish?.rewardCc ?? rewardCc } : {}),
     }),
+  }
+}
+
+export interface PreCombatCrushInfo {
+  canCrush: boolean
+  partyMax: number
+  enemyMax: number
+  diff: number
+  isBoss: boolean
+  targetName: string
+  totalCount: number
+}
+
+/** 戰前判斷：是否滿足「我方最高等級比敵方最高等級高 ≥ 5 級（Boss 與活捉委託除外），可不進戰場直接碾壓領獎」 */
+export function preCombatCrushInfo(
+  state: GameState,
+  x: number,
+  y: number,
+  extraCells?: { x: number; y: number }[],
+): PreCombatCrushInfo {
+  const empty: PreCombatCrushInfo = { canCrush: false, partyMax: 0, enemyMax: 0, diff: 0, isBoss: false, targetName: '', totalCount: 0 }
+  if (state.combat || state.townEvent) return empty
+  const area = currentArea(state)
+  const mainCell = cellAt(area, x, y)
+  if (!mainCell || mainCell.done) return empty
+
+  const activeParty = state.party.filter((m) => !m.nonCombatant)
+  const partyPool = activeParty.length ? activeParty : state.party
+  if (!partyPool.length) return empty
+  const partyMax = Math.max(...partyPool.map((m) => m.level))
+
+  const coords: { x: number; y: number }[] = [{ x, y }]
+  if (extraCells?.length) {
+    for (const ec of extraCells) {
+      if (ec.x === x && ec.y === y) continue
+      coords.push(ec)
+    }
+  }
+
+  let isBoss = false
+  let isCapture = false
+  let enemyMax = 0
+  let totalCount = 0
+  let targetName = ''
+
+  for (const pt of coords) {
+    const c = cellAt(area, pt.x, pt.y)
+    if (!c || c.done) continue
+    if (c.kind === 'boss' || !!worldBossAt(area.key, pt.x, pt.y)) {
+      isBoss = true
+    }
+    const activeQuest = c.kind === 'quest' && c.questId
+      ? state.quests.find((q) => q.id === c.questId && q.status === 'accepted')
+      : undefined
+    if (activeQuest?.template && townQuestTemplates[activeQuest.template]?.capture) {
+      isCapture = true
+    }
+    let grp = c.group
+    if (activeQuest && !grp?.length) grp = huntQuestEncounter(activeQuest) ?? undefined
+    const valid = (grp ?? []).filter(([id]) => !!enemies[id])
+    for (const [id, n] of valid) {
+      const def = enemies[id]!
+      if (!targetName) targetName = def.name
+      if (isLayerBoss(id)) isBoss = true
+      enemyMax = Math.max(enemyMax, def.level)
+      totalCount += n
+    }
+  }
+
+  if (totalCount === 0 || enemyMax === 0) return empty
+  const diff = partyMax - enemyMax
+  const canCrush = !isBoss && !isCapture && diff >= OVERLEVEL_SKIP_DIFF
+  return {
+    canCrush,
+    partyMax,
+    enemyMax,
+    diff,
+    isBoss,
+    targetName: targetName || mainCell.name || '敵軍',
+    totalCount,
+  }
+}
+
+/** 戰前直接碾壓：不進入戰鬥介面，直接結算勝利、清格並發放全部經驗／金幣／掉落獎勵 */
+export function crushCellEncounter(
+  state: GameState,
+  x: number,
+  y: number,
+  opts?: {
+    allies?: string[]
+    support?: boolean
+    mode?: 'ambush' | 'direct'
+    extraCells?: { x: number; y: number }[]
+  },
+): StepResult {
+  const info = preCombatCrushInfo(state, x, y, opts?.mode === 'direct' ? opts.extraCells : undefined)
+  if (!info.canCrush) return {}
+  const res = engageCellEncounter(state, x, y, opts)
+  if (!res.combat) return {}
+  state.combat = res.combat
+  try {
+    act(state, { type: 'skip_overlevel' })
+    const report = finishCombat(state)
+    afterCombat(state, report)
+    delete state.combat
+    return { report }
+  } catch {
+    delete state.combat
+    return {}
   }
 }
 
@@ -2566,11 +2790,15 @@ export function afterCombat(state: GameState, report: Report) {
   if (!p) return
   const area = state.areas?.[p.area]
   if (result === 'victory' && area) {
-    const key = Object.keys(report.changes.flags ?? {}).find((k) => k.startsWith('cleared:'))
-    if (key) {
-      const [, areaKey, coords] = key.split(':')
-      const [cx, cy] = coords!.split(',').map(Number)
-      const target = state.areas?.[areaKey!]
+    const clearedKeys = Object.keys(report.changes.flags ?? {}).filter((k) => k.startsWith('cleared:'))
+    for (const key of clearedKeys) {
+      const rest = key.slice('cleared:'.length)
+      const sep = rest.lastIndexOf(':')
+      if (sep <= 0) continue
+      const areaKey = rest.slice(0, sep)
+      const coords = rest.slice(sep + 1)
+      const [cx, cy] = coords.split(',').map(Number)
+      const target = state.areas?.[areaKey]
       const cell = target && cellAt(target, cx!, cy!)
       if (cell) {
         if (cell.skirmish?.allies?.length) {

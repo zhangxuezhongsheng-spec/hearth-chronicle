@@ -1751,6 +1751,18 @@ export function isUnhireable(id: string): boolean {
 }
 
 /**
+ * 壞檔救濟：已經在隊伍裡的人不該還掛著「敵對」。
+ * 舊存檔把被說服入隊的蕾婭留在 npcs 裡的 hostile: true，長休營地走近她就開打。
+ */
+export function clearPartyHostility(state: GameState): void {
+  for (const m of state.party) {
+    if (m.isPlayer) continue
+    const rec = state.npcs?.[m.id]
+    if (rec?.hostile) delete rec.hostile
+  }
+}
+
+/**
  * 敵對：被攻擊過、或在野外與地下城遇到「惡人」或關係很差的冒險者。
  * 在城裡，惡人與關係差的人不會動手（只有被攻擊過的人保持敵對）。
  */

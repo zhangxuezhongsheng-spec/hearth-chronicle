@@ -94,7 +94,7 @@ describe('Tactical 7x12 grid combat system', () => {
     expect(equipment.weapons.crossbow!.range).toBe(5)
     // 驗證新增招牌位移技能存在
     expect(abilityDef('fighter_charge').move).toEqual({ kind: 'charge', dist: 4 })
-    expect(abilityDef('heroic_leap').aoe).toEqual({ shape: 'square', radius: 1 })
+    expect(abilityDef('heroic_leap').aoe).toMatchObject({ shape: 'square', radius: 1, friendly_fire: false })
     expect(abilityDef('vault_shot').move).toEqual({ kind: 'retreat', dist: 2 })
     expect(abilityDef('arcane_blink').move).toEqual({ kind: 'teleport', dist: 6 })
     expect(abilityDef('gust_push').move).toEqual({ kind: 'knockback', dist: 2 })

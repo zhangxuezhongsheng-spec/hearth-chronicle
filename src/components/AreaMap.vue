@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { isMobile } from './mobile/mobile'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { cellAt, CELL_ICON, cellName, effectiveKind, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, SEARCHABLE_PROPS, sight, walkable, type Cell } from '@/engine/grid'
+import { cellAt, CELL_ICON, cellName, effectiveKind, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, SEARCHABLE_PROPS, sight, walkable, type Cell, type NearbyDungeonEncounter, type PreCombatCrushInfo } from '@/engine/grid'
+import AppDialog from './AppDialog.vue'
 import { isCampAreaKey } from '@/engine/campMaps'
 import { forCostumeShops, isCustomShopId, itemDef, landmarkDef, locationById, townQuestTemplates } from '@/engine/data'
 import { questSpot } from '@/engine/town'
@@ -3027,6 +3028,78 @@ function resolveCellClickPos(e: MouseEvent, cx: number, cy: number): Vec2 {
 
 let lastPointerMoveAt = 0
 
+interface PendingDungeonEngage {
+  cellX: number
+  cellY: number
+  allies: string[]
+  support: boolean
+  targetName: string
+  targetCount: number
+  targetIsElite: boolean
+  nearby: NearbyDungeonEncounter[]
+  singleCrush: PreCombatCrushInfo
+  groupCrush: PreCombatCrushInfo | null
+}
+
+const pendingDungeonEngage = ref<PendingDungeonEngage | null>(null)
+let dismissedDungeonEngageUntil = 0
+
+function requestEngageMonster(
+  m: { cellX: number; cellY: number; engagedAllyIds: string[]; name?: string; kind?: string; count?: number },
+) {
+  const allies = [...m.engagedAllyIds]
+  const support = allies.length > 0
+  const nearby = area.value.kind === 'dungeon' ? game.inspectDungeonCluster(m.cellX, m.cellY) : []
+  const singleCrush = game.inspectPreCombatCrush(m.cellX, m.cellY)
+  const groupCrush = nearby.length > 0
+    ? game.inspectPreCombatCrush(m.cellX, m.cellY, nearby.map((n) => ({ x: n.x, y: n.y })))
+    : null
+
+  if (nearby.length > 0 || singleCrush.canCrush) {
+    const cell = cellAt(area.value, m.cellX, m.cellY)
+    const countFromCell = cell?.group?.reduce((s, [, n]) => s + n, 0) ?? m.count ?? 1
+    pendingDungeonEngage.value = {
+      cellX: m.cellX,
+      cellY: m.cellY,
+      allies,
+      support,
+      targetName: m.name || cell?.name || singleCrush.targetName || '目標怪物',
+      targetCount: countFromCell,
+      targetIsElite: cell?.kind === 'elite' || m.kind === 'elite',
+      nearby,
+      singleCrush,
+      groupCrush,
+    }
+    return
+  }
+  game.engageLiveMonster(m.cellX, m.cellY, allies, support)
+}
+
+function confirmDungeonEngage(mode?: 'ambush' | 'direct') {
+  const req = pendingDungeonEngage.value
+  if (!req) return
+  pendingDungeonEngage.value = null
+  const extraCells = mode === 'direct' ? req.nearby.map((n) => ({ x: n.x, y: n.y })) : undefined
+  game.engageLiveMonster(req.cellX, req.cellY, req.allies, req.support, mode ? { mode, extraCells } : undefined)
+}
+
+function confirmPreCombatCrush(scope: 'single' | 'all') {
+  const req = pendingDungeonEngage.value
+  if (!req) return
+  pendingDungeonEngage.value = null
+  if (scope === 'all' && req.nearby.length > 0) {
+    const extraCells = req.nearby.map((n) => ({ x: n.x, y: n.y }))
+    game.crushLiveMonster(req.cellX, req.cellY, req.allies, req.support, { mode: 'direct', extraCells })
+    return
+  }
+  game.crushLiveMonster(req.cellX, req.cellY, req.allies, req.support, req.nearby.length > 0 ? { mode: 'ambush' } : undefined)
+}
+
+function cancelDungeonEngage() {
+  pendingDungeonEngage.value = null
+  dismissedDungeonEngageUntil = performance.now() + 1400
+}
+
 /** 玩家主動點擊活體怪物立繪卡牌或「⚔ 支援」標籤：近距離立刻開戰，遠處則平滑走過去接戰 */
 function engageMonsterById(id: string) {
   if (!isFreeWorld.value || !game.canFreeMove()) return
@@ -3037,7 +3110,7 @@ function engageMonsterById(id: string) {
     pendingEngageMonsterId.value = null
     pcPath.value = []
     walking.value = false
-    game.engageLiveMonster(m.cellX, m.cellY, [...m.engagedAllyIds], m.engagedAllyIds.length > 0)
+    requestEngageMonster(m)
     return
   }
   pendingEngageMonsterId.value = m.id
@@ -3872,7 +3945,7 @@ function runSimFrame(ts: number) {
           pendingEngageMonsterId.value = null
           pcPath.value = []
           walking.value = false
-          game.engageLiveMonster(targetMon.cellX, targetMon.cellY, [...targetMon.engagedAllyIds], targetMon.engagedAllyIds.length > 0)
+          requestEngageMonster(targetMon)
           return
         }
         // 若目標活體怪物在漫遊中，每 280ms 追蹤刷新一次最新位置
@@ -3882,14 +3955,14 @@ function runSimFrame(ts: number) {
           if (p && p.length) pcPath.value = p
         }
       }
-    } else if (moved > 1e-4) {
+    } else if (moved > 1e-4 && ts >= dismissedDungeonEngageUntil) {
       for (const m of monsterAgents.values()) {
         if (!isRevealed(area.value, Math.floor(m.fx), Math.floor(m.fy))) continue
         if (Math.hypot(m.fx - pcPos.value.x, m.fy - pcPos.value.y) <= 0.62) {
           pcPath.value = []
           pressedKeys.clear()
           walking.value = false
-          game.engageLiveMonster(m.cellX, m.cellY, [...m.engagedAllyIds], m.engagedAllyIds.length > 0)
+          requestEngageMonster(m)
           return
         }
       }
@@ -4319,6 +4392,79 @@ onBeforeUnmount(() => {
         </span>
       </div>
     </details>
+
+    <AppDialog
+      :open="!!pendingDungeonEngage"
+      :title="pendingDungeonEngage?.nearby.length ? '周邊怪物聚集・選擇開戰方式' : '等級碾壓・是否直接領獎？'"
+      :icon="pendingDungeonEngage?.nearby.length ? '⚔️' : '⚡'"
+      width="520px"
+      @close="cancelDungeonEngage"
+    >
+      <div v-if="pendingDungeonEngage" class="dungeon-engage-modal">
+        <p class="dem-lead">
+          你鎖定了
+          <strong class="dem-target">
+            <span v-if="pendingDungeonEngage.targetIsElite" class="dem-elite">★精英</span>
+            {{ pendingDungeonEngage.targetName }} ×{{ pendingDungeonEngage.targetCount }}
+          </strong><template v-if="pendingDungeonEngage.nearby.length">，周圍還有 <b>{{ pendingDungeonEngage.nearby.length }}</b> 組怪物聚集在附近：</template><template v-else>。</template>
+        </p>
+        <div v-if="pendingDungeonEngage.nearby.length" class="dem-cluster-list">
+          <span
+            v-for="(nb, idx) in pendingDungeonEngage.nearby"
+            :key="`${nb.x},${nb.y}-${idx}`"
+            class="dem-chip"
+            :class="{ elite: nb.isElite }"
+          >
+            <span v-if="nb.isElite" class="dem-elite">★精英</span>
+            {{ nb.name }} ×{{ nb.totalCount }}
+          </span>
+        </div>
+        <p v-if="pendingDungeonEngage.singleCrush.canCrush" class="dem-crush-note">
+          ⚡ 我方最高 <b>Lv.{{ pendingDungeonEngage.singleCrush.partyMax }}</b>，高於敵方最高 <b>Lv.{{ pendingDungeonEngage.singleCrush.enemyMax }}</b> 達 <b>{{ pendingDungeonEngage.singleCrush.diff }} 級</b>，可直接碾壓領取全部獎勵！
+        </p>
+        <div class="dem-choices">
+          <template v-if="pendingDungeonEngage.nearby.length">
+            <button
+              v-if="pendingDungeonEngage.groupCrush?.canCrush"
+              class="dem-choice crush"
+              @click="confirmPreCombatCrush('all')"
+            >
+              <span class="dem-choice-title">⚡ 全部碾壓清場（直接領獎）</span>
+              <span class="dem-choice-desc">不進戰場，直接碾壓目標與周圍 {{ pendingDungeonEngage.nearby.length }} 組敵軍（最高 Lv.{{ pendingDungeonEngage.groupCrush.enemyMax }}），一次拿滿全部獎勵。</span>
+            </button>
+            <button
+              v-else-if="pendingDungeonEngage.singleCrush.canCrush"
+              class="dem-choice crush"
+              @click="confirmPreCombatCrush('single')"
+            >
+              <span class="dem-choice-title">⚡ 突襲碾壓此怪物（直接領獎）</span>
+              <span class="dem-choice-desc">不進戰場，直接碾壓目標單組怪物並領取全部獎勵，不驚動周邊其餘怪物。</span>
+            </button>
+            <button class="dem-choice ambush" @click="confirmDungeonEngage('ambush')">
+              <span class="dem-choice-title">🗡 突襲（僅攻擊這一個怪物）</span>
+              <span class="dem-choice-desc">搶占先手，只與目標單組怪物開戰，不驚動周邊其餘怪物。</span>
+            </button>
+            <button class="dem-choice direct" @click="confirmDungeonEngage('direct')">
+              <span class="dem-choice-title">⚔ 直接開戰（周邊怪物全部加入）</span>
+              <span class="dem-choice-desc">正面迎戰，將周圍 {{ pendingDungeonEngage.nearby.length }} 組聚集怪物一併拉入戰場（共 {{ 1 + pendingDungeonEngage.nearby.length }} 組敵軍），獲勝後一次清場。</span>
+            </button>
+          </template>
+          <template v-else>
+            <button class="dem-choice crush" @click="confirmPreCombatCrush('single')">
+              <span class="dem-choice-title">⚡ 直接碾壓（不進戰場直接領獎）</span>
+              <span class="dem-choice-desc">立即擊敗敵軍並領取全部經驗、金幣與戰利品，同時清除該怪物格。</span>
+            </button>
+            <button class="dem-choice ambush" @click="confirmDungeonEngage()">
+              <span class="dem-choice-title">⚔ 進入戰鬥</span>
+              <span class="dem-choice-desc">正常進入戰棋戰場，可手動操作或開啟自動戰鬥。</span>
+            </button>
+          </template>
+        </div>
+        <div class="dem-foot">
+          <button class="ghost small" @click="cancelDungeonEngage">暫不開戰</button>
+        </div>
+      </div>
+    </AppDialog>
   </div>
 </template>
 
@@ -5579,5 +5725,113 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 .overview-plumbob-svg {
   width: 100%;
   height: 100%;
+}
+.dungeon-engage-modal {
+  display: grid;
+  gap: 12px;
+  padding: 4px 2px;
+}
+.dem-lead {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.dem-target {
+  color: #7c3f00;
+}
+.dem-elite {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(147, 51, 234, 0.15);
+  border: 1px solid rgba(147, 51, 234, 0.55);
+  color: #6b21a8;
+}
+.dem-cluster-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dem-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #3a2412;
+  background: rgba(128, 86, 40, 0.14);
+  border: 1px solid rgba(138, 94, 44, 0.42);
+}
+.dem-chip.elite {
+  border-color: rgba(147, 51, 234, 0.55);
+}
+.dem-choices {
+  display: grid;
+  gap: 8px;
+}
+.dem-choice {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dem-choice:hover {
+  transform: translateY(-1px);
+}
+.dem-crush-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: #5c3800;
+  background: rgba(236, 178, 52, 0.22);
+  border: 1px solid rgba(196, 134, 24, 0.5);
+}
+.dem-choice.crush {
+  background: linear-gradient(180deg, rgba(132, 86, 16, 0.94), rgba(86, 52, 10, 0.97));
+  border: 1.5px solid rgba(250, 208, 92, 0.85);
+  color: #fff6dc;
+}
+.dem-choice.crush:hover {
+  border-color: #ffe388;
+  box-shadow: 0 4px 14px rgba(232, 174, 48, 0.42);
+}
+.dem-choice.ambush {
+  background: linear-gradient(180deg, rgba(24, 66, 42, 0.9), rgba(14, 42, 26, 0.94));
+  border: 1.5px solid rgba(108, 224, 148, 0.72);
+  color: #e9ffef;
+}
+.dem-choice.ambush:hover {
+  border-color: #9cffbd;
+  box-shadow: 0 4px 14px rgba(52, 188, 98, 0.35);
+}
+.dem-choice.direct {
+  background: linear-gradient(180deg, rgba(94, 28, 24, 0.92), rgba(58, 16, 14, 0.96));
+  border: 1.5px solid rgba(242, 112, 92, 0.75);
+  color: #fff0ec;
+}
+.dem-choice.direct:hover {
+  border-color: #ff9c8a;
+  box-shadow: 0 4px 14px rgba(226, 78, 56, 0.38);
+}
+.dem-choice-title {
+  font-size: 14px;
+  font-weight: 800;
+}
+.dem-choice-desc {
+  font-size: 12px;
+  opacity: 0.88;
+  line-height: 1.45;
+}
+.dem-foot {
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

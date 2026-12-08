@@ -12,7 +12,7 @@ import {
 import {
   abilityNeedsTile, abilityRangeOf, actorReachable, canMeleeAcrossElevation, chargeReachableLineCells, currentActor,
   elevationAt, elevationTier, elevationTierName, ensureCombatGrid, FACING_NAME,
-  footprintCells, gridDist, isActive, isDying, isPassableTile, isThreatened, moveProvokesOpportunity, moveRangeFor, overlevelSkipInfo, previewAoeCells,
+  footprintCells, gridDist, isActive, isDying, isFriendlyFireAoe, isPassableTile, isThreatened, moveProvokesOpportunity, moveRangeFor, previewAoeCells,
   rampDirAt, validCastTiles, weaponRangeOf,
   type BattlePos, type CombatAction, type Combatant, type CombatState, type Facing, type ReachableCell,
 } from '@/engine/combat'
@@ -28,7 +28,7 @@ import {
   preloadPixelMonsterSprites,
 } from './ui/monsterSprites'
 import { posKey } from '@/engine/combatGrid'
-import { previewMoveOutcome, previewTargetOutcome, whyTargetBlocked } from '@/engine/combatPreview'
+import { abilityAffinityAgainst, previewMoveOutcome, previewTargetOutcome, whyTargetBlocked, type AffinityBadge } from '@/engine/combatPreview'
 import { enemies, type AbilityDef } from '@/engine/data'
 import { npcKind } from '@/engine/npcs'
 import type { TimelineEntry } from '@/engine/types'
@@ -131,7 +131,6 @@ const isPartyTurn = computed(() =>
   && isActive(actor.value)
   && !isDying(actor.value),
 )
-const skipInfo = computed(() => overlevelSkipInfo(props.combat))
 const FACING_DIRS: { dir: Facing; sym: string; label: string }[] = [
   { dir: 'N', sym: '▲', label: '朝北' },
   { dir: 'S', sym: '▼', label: '朝南' },
@@ -622,7 +621,7 @@ const aoePreview = computed(() => {
   if (!castTileSet.value.has(posKey(hover.value.x, hover.value.y))) return empty
   const res = previewAoeCells(props.combat, actor.value, a, hover.value)
   const friendlyTargets = new Set<string>()
-  if (a.target !== 'all_allies' && a.target !== 'self' && a.damage?.length) {
+  if (isFriendlyFireAoe(a)) {
     for (const t of res.targets) {
       if (t.side === actor.value.side && t.id !== actor.value.id) friendlyTargets.add(t.id)
     }
@@ -632,6 +631,24 @@ const aoePreview = computed(() => {
     targets: new Set(res.targets.map((t) => t.id)),
     friendlyTargets,
   }
+})
+
+/** 玩家施放 AOE 技能／法術瞄準時，在每個敵方怪物頭頂顯示對此技能的弱點／抗性／免疫標記 */
+const aoeAffinityMap = computed(() => {
+  const map = new Map<string, AffinityBadge & { inScope: boolean }>()
+  if (!isPartyTurn.value || !actor.value || props.pending?.kind !== 'ability') return map
+  const a = props.pending.ability
+  const isAoeSkill = !!a.aoe || a.target === 'all_enemies' || a.target === 'random_enemies'
+  if (!isAoeSkill || !a.damage?.length) return map
+  const hasHoveredTile = !!tileModeAbility.value?.aoe && aoePreview.value.cells.size > 0
+  for (const u of props.combat.combatants) {
+    if (!isActive(u) || u.side === actor.value.side) continue
+    const aff = abilityAffinityAgainst(actor.value, u, a)
+    if (!aff) continue
+    const inScope = hasHoveredTile ? aoePreview.value.targets.has(u.id) : true
+    map.set(u.id, { ...aff, inScope })
+  }
+  return map
 })
 
 const hoverMoveInfo = computed(() => {
@@ -1961,12 +1978,6 @@ defineExpose({ playEntryFx })
         </span>
       </div>
       <div class="row" style="gap: 6px;">
-        <button
-          v-if="skipInfo.canSkip"
-          class="skip-btn"
-          :title="`我方均等 Lv.${skipInfo.partyAvg}，領先敵方 Lv.${skipInfo.enemyAvg} 達 ${skipInfo.diff} 級：可直接跳過戰鬥領取全部獎勵！`"
-          @click="emit('act', { type: 'skip_overlevel' })"
-        >⚡ 碾壓跳過（直接領獎）</button>
         <button class="primary start-btn" @click="emit('act', { type: 'deploy_confirm' })">
           <GameIcon name="sword" :size="15" /> 開始戰鬥
         </button>
@@ -2151,6 +2162,14 @@ defineExpose({ playEntryFx })
                 @pointerdown="tabletopSurface && onCellPointerDown($event, c)"
                 @click="tabletopSurface && onCellClick(c)"
                 @contextmenu.prevent="tabletopSurface && pending && emit('cancel')">
+                <span
+                  v-if="aoeAffinityMap.get(c.unit.id)"
+                  class="aoe-affinity-badge"
+                  :class="[`k-${aoeAffinityMap.get(c.unit.id)!.kind}`, { dim: !aoeAffinityMap.get(c.unit.id)!.inScope, 'dragon-aff': isPixelDragon(c.unit) }]"
+                  aria-hidden="true"
+                >
+                  {{ aoeAffinityMap.get(c.unit.id)!.kind === 'weak' ? '🔥 ' : aoeAffinityMap.get(c.unit.id)!.kind === 'immune' ? '⛔ ' : '🛡 ' }}{{ aoeAffinityMap.get(c.unit.id)!.label }}
+                </span>
                 <span v-if="!isPixelDragon(c.unit)" class="token-base" aria-hidden="true" />
                 <span
                   :ref="(el) => setTokenEl(c.unit!.id, el, c.k)"
@@ -3803,6 +3822,54 @@ defineExpose({ playEntryFx })
 }
 .upright-skin .token-rig.upright .vital-dying-badge {
   font-size: clamp(14px, calc(var(--cell-px) * .18), 22px);
+  padding: 3px 10px;
+}
+.aoe-affinity-badge {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+  box-shadow: 0 2px 9px rgba(0, 0, 0, 0.85);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.aoe-affinity-badge.dragon-aff {
+  bottom: auto;
+  top: -22px;
+}
+.aoe-affinity-badge.k-weak {
+  border: 1.5px solid #88ff9e;
+  background: linear-gradient(180deg, rgba(22, 108, 44, 0.96), rgba(11, 62, 24, 0.96));
+  color: #e4ffe8;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 10px rgba(96, 240, 128, 0.72);
+}
+.aoe-affinity-badge.k-resist {
+  border: 1.5px solid #96c2ff;
+  background: linear-gradient(180deg, rgba(28, 56, 98, 0.96), rgba(16, 33, 62, 0.96));
+  color: #dcecff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 8px rgba(120, 174, 255, 0.55);
+}
+.aoe-affinity-badge.k-immune {
+  border: 1.5px solid #ff8c82;
+  background: linear-gradient(180deg, rgba(154, 24, 24, 0.96), rgba(92, 12, 12, 0.96));
+  color: #ffe6e2;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 10px rgba(255, 84, 72, 0.72);
+}
+.aoe-affinity-badge.dim {
+  opacity: 0.42;
+}
+.upright-skin .token-rig.upright .aoe-affinity-badge {
+  bottom: calc(100% + 6px);
+  font-size: clamp(13px, calc(var(--cell-px) * .17), 20px);
   padding: 3px 10px;
 }
 @keyframes dying-badge-pulse {

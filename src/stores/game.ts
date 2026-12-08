@@ -271,12 +271,9 @@ function load(s: GameState): GameState {
   for (const m of s.party) {
     if (m.abilities?.includes('holy_charge')) m.abilities = m.abilities.map((id) => (id === 'holy_charge' ? 'radiant_charge' : id))
     if (m.gear) syncGear(m, classes[m.class]?.weapon)
-    // 壞檔救濟：已經在隊伍裡的人不該還掛著「敵對」（舊存檔的蕾婭被說服入隊後長休仍被當敵人開打）
-    if (!m.isPlayer) {
-      const rec = s.npcs?.[m.id]
-      if (rec?.hostile) delete rec.hostile
-    }
   }
+  // 壞檔救濟：已經在隊伍裡的人不該還掛著「敵對」（舊存檔的蕾婭被說服入隊後長休仍被當敵人開打）
+  population.clearPartyHostility(s)
   if (s.combat) {
     for (const c of s.combat.combatants) {
       if (c.abilities?.includes('holy_charge')) c.abilities = c.abilities.map((id) => (id === 'holy_charge' ? 'radiant_charge' : id))
@@ -1280,11 +1277,51 @@ export const useGame = defineStore('game', () => {
     return !r || !!r.combat || !!r.report || !after || mustStop(after, here.value)
   }
 
-  /** 玩家主動接觸或點擊地圖上的活體怪物卡牌／支援標籤時開戰 */
-  function engageLiveMonster(cellX: number, cellY: number, allies?: string[], support?: boolean): boolean {
+  /** 查詢地下城目標格周邊聚集的其他怪物格（用於戰前提示突襲或正面開戰） */
+  function inspectDungeonCluster(cellX: number, cellY: number) {
+    const s = state.value
+    if (!s) return []
+    return grid.nearbyDungeonEncounterCells(s, cellX, cellY)
+  }
+
+  /** 戰前查詢是否滿足等級碾壓條件（我方最高等級高於敵方最高等級 ≥ 5 級，Boss 除外） */
+  function inspectPreCombatCrush(cellX: number, cellY: number, extraCells?: { x: number; y: number }[]) {
+    const s = state.value
+    if (!s) return { canCrush: false, partyMax: 0, enemyMax: 0, diff: 0, isBoss: false, targetName: '', totalCount: 0 }
+    return grid.preCombatCrushInfo(s, cellX, cellY, extraCells)
+  }
+
+  /** 戰前直接碾壓怪物：不進入戰鬥介面，直接拿取完整經驗／金幣／戰利品並清場 */
+  function crushLiveMonster(
+    cellX: number,
+    cellY: number,
+    allies?: string[],
+    support?: boolean,
+    opts?: { mode?: 'ambush' | 'direct'; extraCells?: { x: number; y: number }[] },
+  ): boolean {
     const s = state.value
     if (!s || mustStop(s)) return false
-    const r = run((st) => afterMove(st, grid.engageCellEncounter(st, cellX, cellY, { allies, support })), { onMap: true })
+    const r = run(
+      (st) => afterMove(st, grid.crushCellEncounter(st, cellX, cellY, { allies, support, ...opts })),
+      { onMap: true },
+    )
+    return !!r?.report
+  }
+
+  /** 玩家主動接觸或點擊地圖上的活體怪物卡牌／支援標籤時開戰 */
+  function engageLiveMonster(
+    cellX: number,
+    cellY: number,
+    allies?: string[],
+    support?: boolean,
+    opts?: { mode?: 'ambush' | 'direct'; extraCells?: { x: number; y: number }[] },
+  ): boolean {
+    const s = state.value
+    if (!s || mustStop(s)) return false
+    const r = run(
+      (st) => afterMove(st, grid.engageCellEncounter(st, cellX, cellY, { allies, support, ...opts })),
+      { onMap: true },
+    )
     return !!r?.combat
   }
 
@@ -3073,7 +3110,7 @@ export const useGame = defineStore('game', () => {
       stopWalk()
       return move(dx, dy)
     },
-    walkTo, stopWalk, walkTarget, syncFreeCell, engageLiveMonster, canFreeMove,
+    walkTo, stopWalk, walkTarget, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove,
     worldPaused, setWorldPaused, toggleWorldPause, acquireWorldPause, releaseWorldPause, tickRealtimeClock,
     focusedNpcId, dialogueNpcId, npcMapCommand, panCameraToNpc, walkSmoothToNpc, placeMapCommand, activeAutoRoute, panCameraToSpot, walkSmoothToBuilding, cancelAutoRoute, focusNpc, openNpcDialogue, closeNpcDialogue, pinNpcPosition,
     // NPC 自己的日子：關注、手動請 AI 寫近況
