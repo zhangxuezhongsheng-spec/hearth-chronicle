@@ -326,6 +326,8 @@ export const useGame = defineStore('game', () => {
     }
   })
   const state = ref<GameState | null>(null)
+  /** 僅在真正開新局／讀檔／回首頁／重置／回退時遞增；run() 規則報錯回滾 state.value = before 時絕不遞增，避免地圖誤重置全隊與 NPC */
+  const sessionRev = ref(0)
   const campTheatre = ref<{
     phase: 'prep' | 'drama' | 'sleep'
     place: rest.RestPlace
@@ -987,6 +989,7 @@ export const useGame = defineStore('game', () => {
       }
     }
     state.value = restored
+    sessionRev.value++
     error.value = null
     redoInput.value = step.redo ?? null
     syncUndo()
@@ -1690,6 +1693,7 @@ export const useGame = defineStore('game', () => {
     takeLocationNotice()
     takeParasiteNotice()
     state.value = load(data.state)
+    sessionRev.value++
     state.value.world = { id: world.id, name: world.name }
     narrations.value = (data.narrations ?? {}) as Record<string, NarrationState>
     usage.value = (data.usage ?? {}) as Record<string, UsageEntry>
@@ -1737,6 +1741,7 @@ export const useGame = defineStore('game', () => {
     const finished = Object.fromEntries(Object.entries(narrations.value).filter(([, n]) => n.status === 'done'))
     resume.value = { state: JSON.stringify(state.value), narrations: JSON.stringify(finished), usage: JSON.stringify(usage.value) }
     state.value = null
+    sessionRev.value++
     narrations.value = {}
     usage.value = {}
     error.value = null
@@ -1889,6 +1894,7 @@ export const useGame = defineStore('game', () => {
     focusedNpcId.value = null
     dialogueNpcId.value = null
     state.value = newGame({ name, race, classId, ...(bonus ? { bonus } : {}), ...profile })
+    sessionRev.value++
     inventory.enforceExtraSlots(state.value)
     state.value.world = { id: content.active, name: content.activeName }
     population.initializeWorldPopulation(state.value)
@@ -2080,6 +2086,7 @@ export const useGame = defineStore('game', () => {
     clearUndo()
     stopWalk()
     state.value = null
+    sessionRev.value++
     resume.value = null
     narrations.value = {}
     usage.value = {}
@@ -2495,7 +2502,7 @@ export const useGame = defineStore('game', () => {
     /** 在動作的保護下改狀態：出錯時還原、顯示訊息（測試與少數元件用） */
     runAction: run,
     undoReports, redoInput, undo, redo, dismissRedo: () => (redoInput.value = null),
-    state, narrations, error, saveWarning, flushed, pc, here, hereBase, area, cell, resumeMeta, hasProgress, continueGame, toHome, judging, intent, actionTargets, usage, totalUsage, usageBySource, slots, notice, flash, bump, bumpText, makeRoom, requireRoom,
+    state, sessionRev, narrations, error, saveWarning, flushed, pc, here, hereBase, area, cell, resumeMeta, hasProgress, continueGame, toHome, judging, intent, actionTargets, usage, totalUsage, usageBySource, slots, notice, flash, bump, bumpText, makeRoom, requireRoom,
     usageCollector, originOf,
     refreshSlots, saveToSlot, quickSave, quickLoad, loadSlot, deleteSlot, renameSlot, exportFile, previewImport, importFile, prunePortraits,
     start, purgeDemoSaves, generatingChain, chainStatus, chainError, lastGeneratedChainCot, acceptQuestChain, cancelQuestChainGeneration, declineQuestChain, clearGeneratedChainCot, reset, promptFor, composeFor, composeJudgePreview, narrate, narrateWith, continueNarration, continueBlock, cancelNarration,

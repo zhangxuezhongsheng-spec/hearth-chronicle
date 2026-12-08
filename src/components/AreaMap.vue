@@ -2579,17 +2579,14 @@ watch(
 )
 
 watch(
-  () => [game.state, area.value.key, game.hereBase.map((p) => `${p.rec.id}:${p.squadKey ?? ''}:${p.followMasterId ?? ''}:${p.followLeaderId ?? ''}`).join('|')] as const,
-  ([st, areaKey], prev) => {
-    const areaChanged = !prev || st !== prev[0] || areaKey !== prev[1]
+  () => [game.sessionRev, area.value.key, game.hereBase.map((p) => `${p.rec.id}:${p.squadKey ?? ''}:${p.followMasterId ?? ''}:${p.followLeaderId ?? ''}`).join('|')] as const,
+  ([rev, areaKey], prev) => {
+    const areaChanged = !prev || rev !== prev[0] || areaKey !== prev[1]
     if (areaChanged) {
       npcAgents = new Map()
       lastAuthPos = new Map()
       authGoals = new Map()
       lastAuthSyncClockKey = ''
-      npcEls.clear()
-      monsterEls.clear()
-      followerEls.clear()
       lastNpcViewSig = ''
     }
     const meta = npcMetaMap.value
@@ -2851,7 +2848,7 @@ watch([pcTokenEl, mapEl, viewportEl], () => {
   applyLiveEntityDom()
 }, { flush: 'post' })
 
-watch(() => [game.state, area.value.key, pos.value.x, pos.value.y] as const, (next, previous) => {
+watch(() => [game.sessionRev, area.value.key, pos.value.x, pos.value.y] as const, (next, previous) => {
   clearTimeout(walkTimer)
   if (isFreeWorld.value) {
     // 切換存檔、切換區域或外部瞬移（非本循環同步）：立即重置主角浮點位置並清空路徑
@@ -2975,12 +2972,18 @@ function handleNearbyCellInteraction(x: number, y: number): boolean {
     return true
   }
   if (near && cell?.kind === 'chest' && !cell.done && !cell.lock && !cell.mimic) {
+    pcPath.value = []
+    walking.value = false
+    pcFacing.value = dirFromVector(x + 0.5 - pcPos.value.x, y + 0.5 - pcPos.value.y, pcFacing.value)
     game.openNearbyChest(x, y)
     return true
   }
   if (near && cell && SEARCHABLE_PROPS.has(cell.kind)) {
     const flag = `searched:${area.value.key}:${x},${y}`
     if (!game.state?.flags?.[flag]) {
+      pcPath.value = []
+      walking.value = false
+      pcFacing.value = dirFromVector(x + 0.5 - pcPos.value.x, y + 0.5 - pcPos.value.y, pcFacing.value)
       game.searchProp(x, y)
       return true
     }
@@ -3295,8 +3298,15 @@ function handleFreeCellPoint(e: MouseEvent, cx: number, cy: number) {
 
   pendingEngageMonsterId.value = null
 
-  // 4. 一般點擊：算平滑直線／拉直 A* 路線直接滑行過去！
+  // 4. 一般點擊：算平滑直線／拉直 A* 路線直接滑行過去；若點中遠處不可通行互動點（寶箱／可翻找物件／委託板），自動走到其旁最近可達格
+  const clickedCell = cellAt(area.value, gx, gy)
+  const isRemoteInteractable = !!clickedCell && (
+    clickedCell.kind === 'board'
+    || (clickedCell.kind === 'chest' && !clickedCell.done)
+    || SEARCHABLE_PROPS.has(clickedCell.kind)
+  )
   const path = findSmoothPath(area.value, pcPos.value, { x: wx, y: wy })
+    ?? (isRemoteInteractable ? findApproachPathToNpc(area.value, pcPos.value, { x: gx + 0.5, y: gy + 0.5 }) : null)
   if (!path) {
     bumping.value = false
     requestAnimationFrame(() => {

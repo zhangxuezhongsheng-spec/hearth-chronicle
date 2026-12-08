@@ -11,6 +11,8 @@ import {
   findAdjacentTriggerCell,
   linkTargetName,
   nearbyInteractables,
+  openNearbyChest,
+  searchProp,
 } from '@/engine/grid'
 import {
   peopleHere,
@@ -174,6 +176,26 @@ describe('1-tile adjacent interaction, instant NPC dialogue, and quest Plumbob m
       // Standing at the gate or adjacent to the board makes it immediately interactable
       state.position = { area: area.key, x: nearBoard!.x, y: nearBoard!.y }
       expect(nearbyInteractables(state).some((i) => i.action === 'board')).toBe(true)
+    }
+  })
+
+  it('allows searchProp and openNearbyChest up to Chebyshev distance 2 matching AreaMap click range', () => {
+    const state = startTestGame()
+    const area = currentArea(state)
+    const crate = findCellCoords(area, 'crate') ?? findCellCoords(area, 'barrel') ?? findCellCoords(area, 'cart')
+    if (crate) {
+      const x2 = crate.x >= 2 ? crate.x - 2 : crate.x + 2
+      const y2 = crate.y >= 2 ? crate.y - 2 : crate.y + 2
+      state.position = { area: area.key, x: x2, y: y2 }
+      expect(() => searchProp(state, crate.x, crate.y)).not.toThrow()
+    }
+
+    const chest = findCellCoords(area, 'chest')
+    if (chest && !chest.cell.lock && !chest.cell.mimic) {
+      const cx2 = chest.x >= 2 ? chest.x - 2 : chest.x + 2
+      const cy2 = chest.y >= 2 ? chest.y - 2 : chest.y + 2
+      state.position = { area: area.key, x: cx2, y: cy2 }
+      expect(() => openNearbyChest(state, chest.x, chest.y)).not.toThrow()
     }
   })
 })
