@@ -171,6 +171,7 @@ const gifts = computed(() => s.value.inventory.filter((i) => i.qty > 0))
 
 function interact(kind: InteractionKind | 'invite' | 'squad_join', p: PresentNpc) {
   const id = p.rec.id
+  game.openNpcDialogue(id)
   const u = parseUse(use.value)
   void game.perform({
     kind, target: id, text: text[id] ?? '',
@@ -304,7 +305,6 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
             <div v-if="rel(p.rec.id)?.toPlayer" class="muted">與你：{{ rel(p.rec.id)!.toPlayer }}</div>
 
             <p v-if="captive(p)" class="muted">{{ p.rec.name }}被你制伏在地上，先在「戰後處置」決定怎麼處置（可以審問、劫財、放過、收為奴隸或處決）。</p>
-            <p v-else-if="p.dist > TALK_RANGE" class="muted">{{ whereIs(p) }}。走近一點（{{ TALK_RANGE }} 格內，可隔著吧台／櫃檯）才能互動。</p>
             <template v-else-if="!hostile(p)">
               <p v-if="squadOf(p.rec.id) && squadOf(p.rec.id)!.leader !== p.rec.id" class="muted">是{{ squadOf(p.rec.id)!.name }}的隊員，不單獨受雇；要找隊長整隊邀請，或請他們帶你同行。</p>
               <input v-model="text[p.rec.id]" placeholder="想說什麼、怎麼做（選填，會交給 AI 判定）" />

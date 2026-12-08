@@ -375,17 +375,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
           <p v-if="captive" class="bio-note">
             {{ targetNpc.rec.name }}被你制伏在地上，先在「戰後處置」決定怎麼處置（審問、劫財、放過、收為奴隸或處決）。
           </p>
-          <div v-else-if="targetNpc.dist > TALK_RANGE" class="bio-note far-row">
-            <span>{{ whereIs(targetNpc) }}。走近一點（{{ TALK_RANGE }} 格內，可隔著吧台／櫃檯）即可直接互動。</span>
-            <button
-              type="button"
-              class="act-btn primary"
-              :disabled="busy"
-              @click="game.walkSmoothToNpc(targetNpc.rec.id)"
-            >
-              🚶 走過去對話
-            </button>
-          </div>
 
           <template v-else-if="!hostile">
             <p v-if="squadOf(targetNpc.rec.id) && squadOf(targetNpc.rec.id)!.leader !== targetNpc.rec.id" class="bio-note">

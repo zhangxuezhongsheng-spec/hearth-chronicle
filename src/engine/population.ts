@@ -653,6 +653,17 @@ export function clearLiveNpcCells(state: GameState, id?: string): void {
   else map.clear()
 }
 
+/** 玩家已主動點擊並展開對話框的同區 NPC（開啟對話框後可直接交談／互動，不需再貼近） */
+const activeDialogueNpcs = new WeakMap<GameState, string | null>()
+
+export function setActiveDialogueNpc(state: GameState, id: string | null): void {
+  activeDialogueNpcs.set(state, id)
+}
+
+export function activeDialogueNpcOf(state: GameState): string | null {
+  return activeDialogueNpcs.get(state) ?? null
+}
+
 /** NPC 在區域裡的格子：職員在自己的設施，暫時待著的人在指定的格子，其他人依日期與時段（每 6 小時）分佈 */
 export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: AllyPlacements): { x: number; y: number } | null {
   const pinned = liveNpcCells.get(state)?.get(rec.id)
@@ -1686,8 +1697,10 @@ export function presentHere(state: GameState, id: string): boolean {
   // 被制伏、倒在地上等你處置的人：一直在你手上
   if (state.captives?.npcs.includes(id) && state.captives.area === currentArea(state).key) return true
   const area = currentArea(state)
+  const isActiveDialogue = activeDialogueNpcs.get(state) === id
   // 大世界官道偶遇進入臨時地圖的跨城旅人
   if (area.kind === 'side' && state.side?.area === area.key && state.side.roadNpc?.id === id) {
+    if (isActiveDialogue) return true
     const rn = state.side.roadNpc
     const p = position(state)
     return Math.max(Math.abs(rn.x - p.x), Math.abs(rn.y - p.y)) <= TALK_RANGE
@@ -1698,6 +1711,7 @@ export function presentHere(state: GameState, id: string): boolean {
   if (!rec) return false
   const allies = allyPlacements(state)
   if (areaOf(state, rec, state.time.day, allies) !== area.key) return false
+  if (isActiveDialogue) return true
   const cell = npcCell(state, rec, area, allies)
   if (!cell) return false
   const p = position(state)

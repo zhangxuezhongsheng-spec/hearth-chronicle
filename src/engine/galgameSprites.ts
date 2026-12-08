@@ -109,7 +109,7 @@ export const GALGAME_SPRITE_SETS: Record<string, GalgameSpriteCharacterSet> = {
     sleepy: '托腮犯睏',
     angry: '炸毛生氣',
     pout: '委屈嘟嘴',
-  }, '?v=hd2'),
+  }, '?v=hd3'),
 
   // 河谷鎮特殊角色 Galgame 差分（8 位，各 18 款透明背景差分）
   npc_greta_silverscale: makeGalgameSet('npc_greta_silverscale', '格蕾塔・銀鱗', {

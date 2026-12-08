@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { isMobile } from './mobile/mobile'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { cellAt, CELL_ICON, cellName, effectiveKind, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, SEARCHABLE_PROPS, sight, walkable, type Cell, type NearbyDungeonEncounter, type PreCombatCrushInfo } from '@/engine/grid'
+import { cellAt, CELL_ICON, cellName, effectiveKind, findAdjacentTriggerCell, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, SEARCHABLE_PROPS, sight, walkable, type Cell, type NearbyDungeonEncounter, type PreCombatCrushInfo } from '@/engine/grid'
 import AppDialog from './AppDialog.vue'
 import { isCampAreaKey } from '@/engine/campMaps'
 import { forCostumeShops, isCustomShopId, itemDef, landmarkDef, locationById, townQuestTemplates } from '@/engine/data'
@@ -194,11 +194,12 @@ const warmLightOrbs = computed<WarmLightOrb[]>(() => {
   }
   return out
 })
-/** 站在通往別區的出入口上：地圖角落提示按 E */
+/** 自身或周邊 1 格內有通往別區的出入口時：地圖角落提示按 E */
 const linkTo = computed(() => (game.state!.combat ? null : linkTargetName(game.state!)))
 const hereCell = computed(() => cellAt(area.value, pos.value.x, pos.value.y))
+const nearbyLinkCell = computed(() => findAdjacentTriggerCell(game.state!, (c) => c.kind === 'link' && !!c.link)?.cell ?? null)
 const linkVerb = computed(() => {
-  const dir = hereCell.value?.dir
+  const dir = nearbyLinkCell.value?.dir ?? hereCell.value?.dir
   if (dir === 'in') return '進入'
   if (dir === 'up') return '上樓前往'
   if (dir === 'down') return '下樓返回'
@@ -1979,7 +1980,8 @@ const rows = computed(() => {
       const who = seen && peopleMap ? peopleMap.get(`${x},${y}`) ?? [] : []
       const sprite = seen && who.length ? cellSprite(who) : null
       const canWalk = trackCellPos && !adjacent && !here && seen && !blocked && a.kind !== 'road'
-      const canEnter = here && cell.kind === 'link' && !inCombat
+      const adjOne = trackCellPos ? Math.max(Math.abs(curPos.x - x), Math.abs(curPos.y - y)) <= 1 : true
+      const canEnter = adjOne && (cell.kind === 'link' || cell.kind === 'stairs_down' || cell.kind === 'stairs_up') && !inCombat
       const canOpenBoard = !inCombat && near && seen && cell.kind === 'board'
       const canOpenChest = !inCombat && near && seen && cell.kind === 'chest' && !cell.done && !cell.lock && !cell.mimic
       const propFlag = `searched:${a.key}:${x},${y}`
@@ -2983,8 +2985,29 @@ function handleNearbyCellInteraction(x: number, y: number): boolean {
       return true
     }
   }
-  if (x === pos.value.x && y === pos.value.y && cell?.kind === 'link') {
-    game.crossLink()
+  const adjOne = Math.max(Math.abs(x - pos.value.x), Math.abs(y - pos.value.y)) <= 1
+  if (adjOne && cell?.kind === 'link' && !game.state?.combat) {
+    pcPath.value = []
+    walking.value = false
+    game.crossLink({ x, y })
+    return true
+  }
+  if (adjOne && cell?.kind === 'stairs_down' && !game.state?.combat) {
+    pcPath.value = []
+    walking.value = false
+    game.descend()
+    return true
+  }
+  if (adjOne && cell?.kind === 'stairs_up' && !game.state?.combat) {
+    pcPath.value = []
+    walking.value = false
+    game.ascend()
+    return true
+  }
+  if (adjOne && cell?.storyNode && !cell.done && !game.state?.combat) {
+    pcPath.value = []
+    walking.value = false
+    game.playStory(cell.storyNode)
     return true
   }
   return false
@@ -3163,7 +3186,7 @@ function findApproachPathToNpc(a: typeof area.value, from: Vec2, npcPt: Vec2): V
   return null
 }
 
-/** 點擊選中 NPC 頭頂的「對話」氣泡：距離足夠立刻降下魔獸3風格對話行動面板；若較遠則先自動走過去並展開對話 */
+/** 點擊選中 NPC 頭頂的「對話」氣泡：直接展開魔獸3風格對話行動面板，無需再貼臉靠近 */
 function onTalkBubbleClick(npcId: string) {
   const agent = npcAgents.get(npcId)
   if (!agent) {
@@ -3177,35 +3200,14 @@ function onTalkBubbleClick(npcId: string) {
     authGoals.delete(npcId)
     agent.dir = dirFromVector(pcPos.value.x - agent.fx, pcPos.value.y - agent.fy, agent.dir)
   }
-  const distToNpc = Math.hypot(agent.fx - pcPos.value.x, agent.fy - pcPos.value.y)
-  const inReach = distToNpc <= TALK_RANGE + 0.65
   if (entry && !entry.p.staff) {
-    game.pinNpcPosition(npcId, area.value.key, agent.fx, agent.fy, inReach)
+    game.pinNpcPosition(npcId, area.value.key, agent.fx, agent.fy, true)
   }
-  if (inReach) {
-    pendingTalkNpcId.value = null
-    pcFacing.value = dirFromVector(agent.fx - pcPos.value.x, agent.fy - pcPos.value.y, pcFacing.value)
-    pcPath.value = []
-    walking.value = false
-    game.openNpcDialogue(npcId)
-    rebuildLiveNpcViews(true)
-    return
-  }
-  if (!game.canFreeMove()) {
-    game.openNpcDialogue(npcId)
-    rebuildLiveNpcViews(true)
-    return
-  }
-  pendingTalkNpcId.value = npcId
-  const path = findApproachPathToNpc(area.value, pcPos.value, { x: agent.fx, y: agent.fy })
-  if (path && path.length) {
-    pcPath.value = path
-    const goal = path[path.length - 1]!
-    showClickBeacon(goal.x, goal.y)
-  } else {
-    pendingTalkNpcId.value = null
-    game.openNpcDialogue(npcId)
-  }
+  pendingTalkNpcId.value = null
+  pcFacing.value = dirFromVector(agent.fx - pcPos.value.x, agent.fy - pcPos.value.y, pcFacing.value)
+  pcPath.value = []
+  walking.value = false
+  game.openNpcDialogue(npcId)
   rebuildLiveNpcViews(true)
 }
 
@@ -5632,9 +5634,14 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   height: 28px;
 }
 .sims-plumbob.npc-plumbob {
-  top: -26px;
-  width: 16px;
-  height: 23px;
+  top: -31px;
+  width: 19px;
+  height: 27px;
+  filter: drop-shadow(0 0 8px rgba(255, 218, 46, 1)) drop-shadow(0 0 14px rgba(255, 180, 0, 0.72)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.92));
+  transition: top 0.18s ease;
+}
+.live-npc.focused .sims-plumbob.npc-plumbob {
+  top: -66px;
 }
 .sims-plumbob.cell-plumbob {
   top: -14px;

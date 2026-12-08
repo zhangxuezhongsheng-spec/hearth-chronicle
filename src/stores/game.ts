@@ -1397,9 +1397,11 @@ export const useGame = defineStore('game', () => {
   function openNpcDialogue(id: string) {
     focusedNpcId.value = id
     dialogueNpcId.value = id
+    if (state.value) population.setActiveDialogueNpc(toRaw(state.value), id)
   }
   function closeNpcDialogue(keepFocus = false) {
     dialogueNpcId.value = null
+    if (state.value) population.setActiveDialogueNpc(toRaw(state.value), null)
     if (!keepFocus) {
       focusedNpcId.value = null
       if (state.value) population.clearLiveNpcCells(state.value)
@@ -3104,8 +3106,8 @@ export const useGame = defineStore('game', () => {
     // 走格子
     moveTo: (x: number, y: number) => run((s) => afterMove(s, grid.moveTo(s, x, y)), { onMap: true }),
     pickLock: (method: grid.LockMethod) => run((s) => grid.pickLock(s, method)),
-    // 走過腳下的出入口（城鎮各區、房子的門、特殊地圖的通道）：按 E 或格子資訊的按鈕
-    crossLink: () => run((s) => afterMove(s, grid.crossLink(s)), { onMap: true }),
+    // 走過自身或周邊 1 格內的出入口（城鎮各區、房子的門、特殊地圖的通道）：點擊門格、按 E 或格子資訊的按鈕
+    crossLink: (targetPos?: { x: number; y: number }) => run((s) => afterMove(s, grid.crossLink(s, targetPos)), { onMap: true }),
     move: (dx: number, dy: number) => {
       stopWalk()
       return move(dx, dy)

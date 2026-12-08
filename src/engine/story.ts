@@ -180,7 +180,24 @@ export function storyMarks(state: GameState, people: { rec: { id: string } }[] =
   if (area.kind === 'settlement' && guild.some((x) => (!x.def.start.location || x.def.start.location === here) && canStart(state, x.def))) cells.add('guild')
   for (const p of people) {
     const list = byNpc.get(p.rec.id)
-    if (list?.some((x) => canStart(state, x.def)) && npcFree(state, p.rec.id)) npcs.add(p.rec.id)
+    if (!list?.length) continue
+    const hasOffer = list.some((x) => canStart(state, x.def))
+    const hasOngoing = list.some((x) => {
+      const prog = state.stories?.[x.def.id]
+      return prog?.status === 'active' && !storyPaused(state, x.def)
+    })
+    if ((hasOffer && npcFree(state, p.rec.id)) || hasOngoing) npcs.add(p.rec.id)
+  }
+  // 同時標記任何進行中特殊任務裡尚有未完成對話節點（at.npc）的具名角色
+  for (const def of stories) {
+    const prog = state.stories?.[def.id]
+    if (!prog || prog.status !== 'active' || storyPaused(state, def)) continue
+    for (const node of def.nodes) {
+      if (prog.done.includes(node.id)) continue
+      if (node.at.where === 'npc' && node.at.npc && (!node.at.location || node.at.location === here)) {
+        npcs.add(node.at.npc)
+      }
+    }
   }
   return { cells, npcs }
 }

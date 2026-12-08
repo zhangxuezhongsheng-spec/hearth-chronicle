@@ -5,7 +5,7 @@ import HomePanel from './HomePanel.vue'
 import { computed, ref, watch } from 'vue'
 import { attrOf, mod } from '@/engine/character'
 import { COSTUME_SHOPS, attrName, attributeRules, isCustomShopId, landmarkDef, locationById, parkPlaza, shopRules, specialMapOfKey, specialMaps, type ShopType } from '@/engine/data'
-import { canTravelHere, CELL_ICON, CELL_NAME, cellName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, nearbyInteractables, position, linkEntryBlock, linkTargetName, LOCK_METHODS, lockPicker, questRunnableHere, type CellKind, type LockMethod } from '@/engine/grid'
+import { canTravelHere, CELL_ICON, CELL_NAME, cellName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findAdjacentTriggerCell, nearbyInteractables, position, linkEntryBlock, linkTargetName, LOCK_METHODS, lockPicker, questRunnableHere, type CellKind, type LockMethod } from '@/engine/grid'
 import { isWorldBossQuest } from '@/engine/worldBoss'
 import { formatMoney } from '@/engine/money'
 import { marketsHere } from '@/engine/companions'
@@ -81,7 +81,13 @@ const showOngoing = computed(() => props.part !== 'place')
 const s = computed(() => game.state!)
 const here = computed(() => locationById(s.value.location))
 const area = computed(() => game.area)
-const cell = computed(() => game.cell)
+const PLAIN_WALK_KINDS = new Set<CellKind>(['floor', 'road', 'grass', 'sand', 'snow', 'water', 'forest', 'ruins', 'square', 'path'])
+const ADJACENT_TRIGGER_KINDS = new Set<CellKind>(['link', 'gate', 'exit', 'stairs_down', 'stairs_up'])
+const cell = computed(() => {
+  const cur = game.cell
+  if (!PLAIN_WALK_KINDS.has(cur.kind)) return cur
+  return findAdjacentTriggerCell(s.value, (c) => ADJACENT_TRIGGER_KINDS.has(c.kind))?.cell ?? cur
+})
 // 安全的室內（地標的內部）：空地叫「室內」，不叫道路
 const insideRoom = computed(() => !!area.value.indoor || (area.value.kind === 'special' && !!specialMaps[area.value.special ?? '']?.peaceful))
 // 地標內部有場景的格子（例如咖啡廳的小房間）

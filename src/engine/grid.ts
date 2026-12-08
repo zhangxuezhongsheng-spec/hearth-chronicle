@@ -524,6 +524,8 @@ function buildBlock(loc: Location, block: BlockDef, overlay = true): Area {
     const i = l.at.y * width + l.at.x
     if (cells[i]?.kind === 'floor') cells[i] = { kind: l.id as CellKind }
   }
+  // 每個城市／城鎮的城門口都擺放一座公會委託公告欄（不堵路、不重複）
+  if (!block.indoor) placeGateNoticeBoard(cells, width, height)
   return {
     key: settlementKey(loc.id, block.id),
     location: loc.id,
@@ -532,6 +534,86 @@ function buildBlock(loc: Location, block: BlockDef, overlay = true): Area {
     ...(block.zone && block.zone !== 'town' ? { zone: block.zone } : {}),
     ...(block.indoor ? { indoor: true } : {}),
     width, height, cells,
+  }
+}
+
+/**
+ * 每個城市／城鎮的城門區（含 gate 格且非室內）在城門旁自動擺設一座公會委託公告欄（board）：
+ * - 若城門附近 4 格內已經有 board，不重複擺放；
+ * - 僅挑純平地（kind === 'floor' 且無建築／特殊屬性），並透過 BFS 確保放置後不切斷任何原本可達格子的連通性；
+ * - 優先貼近城門（1–2 格內，進城即可互動）且靠牆／靠邊，避免擋在正中道路上。
+ */
+function placeGateNoticeBoard(cells: Cell[], width: number, height: number): void {
+  const gates: { x: number; y: number }[] = []
+  const boards: { x: number; y: number }[] = []
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const k = cells[y * width + x]?.kind
+      if (k === 'gate') gates.push({ x, y })
+      else if (k === 'board') boards.push({ x, y })
+    }
+  }
+  if (!gates.length) return
+  if (boards.some((b) => gates.some((g) => Math.max(Math.abs(b.x - g.x), Math.abs(b.y - g.y)) <= 4))) return
+
+  const reachableFromGate = (blockedIdx: number): Set<number> => {
+    const startIdx = gates[0]!.y * width + gates[0]!.x
+    const seen = new Set<number>([startIdx])
+    const q = [startIdx]
+    for (let head = 0; head < q.length; head++) {
+      const cur = q[head]!
+      const cx = cur % width
+      const cy = (cur - cx) / width
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = cx + dx
+        const ny = cy + dy
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue
+        const ni = ny * width + nx
+        if (ni === blockedIdx || seen.has(ni)) continue
+        if (!walkable(cells[ni])) continue
+        seen.add(ni)
+        q.push(ni)
+      }
+    }
+    return seen
+  }
+
+  const baseReach = reachableFromGate(-1)
+  const candidates: { idx: number; x: number; y: number; dist: number; wallAdj: number; sideBias: number }[] = []
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x
+      const c = cells[idx]
+      if (!c || c.kind !== 'floor' || c.bldg || c.link || c.storyNode || c.name) continue
+      let minDist = Infinity
+      let nearestGate = gates[0]!
+      for (const g of gates) {
+        const d = Math.max(Math.abs(x - g.x), Math.abs(y - g.y))
+        if (d < minDist) {
+          minDist = d
+          nearestGate = g
+        }
+      }
+      if (minDist < 1 || minDist > 6) continue
+      let wallAdj = 0
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height || !walkable(cells[ny * width + nx])) wallAdj++
+      }
+      const sideBias = Math.abs(y - nearestGate.y)
+      candidates.push({ idx, x, y, dist: minDist, wallAdj, sideBias })
+    }
+  }
+  candidates.sort((a, b) => a.dist - b.dist || b.wallAdj - a.wallAdj || a.sideBias - b.sideBias || a.y - b.y || a.x - b.x)
+
+  for (const cand of candidates) {
+    const after = reachableFromGate(cand.idx)
+    const expectedSize = baseReach.has(cand.idx) ? baseReach.size - 1 : baseReach.size
+    if (after.size === expectedSize) {
+      cells[cand.idx] = { kind: 'board' }
+      return
+    }
   }
 }
 
@@ -1989,11 +2071,37 @@ export function blockedMove(state: GameState, dx: number, dy: number): string | 
   return walkable(cellAt(area, p.x + dx, p.y + dy)) ? null : '那邊走不過去'
 }
 
-/** 站著的出入口通往哪一區（不是出入口時 null）；只讀名字，不生成地圖 */
+/** 在自身與周邊 1 格（切比雪夫距離 ≤ 1，依「指定格 → 腳下 → 上下左右 → 四斜角」優先順序）尋找符合條件的可觸發地格 */
+export function findAdjacentTriggerCell(
+  state: GameState,
+  pred: (cell: Cell, x: number, y: number) => boolean,
+  preferredPos?: { x: number; y: number },
+): { cell: Cell; x: number; y: number } | null {
+  const area = currentArea(state)
+  const p = position(state)
+  if (preferredPos && Math.max(Math.abs(preferredPos.x - p.x), Math.abs(preferredPos.y - p.y)) <= 1) {
+    const c = cellAt(area, preferredPos.x, preferredPos.y)
+    if (c && pred(c, preferredPos.x, preferredPos.y)) return { cell: c, x: preferredPos.x, y: preferredPos.y }
+  }
+  const offsets: [number, number][] = [
+    [0, 0],
+    [0, -1], [0, 1], [-1, 0], [1, 0],
+    [-1, -1], [1, -1], [-1, 1], [1, 1],
+  ]
+  for (const [dx, dy] of offsets) {
+    const x = p.x + dx
+    const y = p.y + dy
+    const c = cellAt(area, x, y)
+    if (c && pred(c, x, y)) return { cell: c, x, y }
+  }
+  return null
+}
+
+/** 自身或周邊 1 格內的出入口（link）通往哪一區（沒有時 null）；只讀名字，不生成地圖 */
 export function linkTargetName(state: GameState): string | null {
-  const cell = currentCell(state)
-  if (cell.kind !== 'link' || !cell.link) return null
-  const key = cell.link.area
+  const hit = findAdjacentTriggerCell(state, (c) => c.kind === 'link' && !!c.link)
+  if (!hit?.cell.link) return null
+  const key = hit.cell.link.area
   const park = parkOfLink(key)
   if (park) return locationById(park).name
   try {
@@ -2062,18 +2170,18 @@ export function persuadePalaceGuard(state: GameState): Report {
  * 走過腳下的出入口，換到相連的區域（城鎮的各區、房子的門、特殊地圖的通道）。
  * 走到出入口上不會自動換區：玩家按 E 或格子資訊的按鈕才過去。不另外花時間（走上來那一步已經算了）。
  */
-export function crossLink(state: GameState): StepResult {
+export function crossLink(state: GameState, targetPos?: { x: number; y: number }): StepResult {
   if (state.combat) throw new Error('戰鬥進行中')
   assertNoStandoff(state)
   if (state.townEvent) throw new Error('先決定怎麼應付眼前的事')
   const area = currentArea(state)
-  const p = position(state)
-  const cell = cellAt(area, p.x, p.y)
-  if (cell?.kind !== 'link' || !cell.link) throw new Error('這裡沒有通往別處的路')
+  const hit = findAdjacentTriggerCell(state, (c) => c.kind === 'link' && !!c.link, targetPos)
+  if (!hit?.cell.link) throw new Error('這裡沒有通往別處的路')
+  const { cell, x, y } = hit
   // 入口廣場通往園區：從入口進那座地下城
   const park = parkOfLink(cell.link.area)
   if (park) {
-    enterPark(state, park, { area: area.key, x: p.x, y: p.y })
+    enterPark(state, park, { area: area.key, x, y })
     return {}
   }
   const target = getArea(state, cell.link.area)
@@ -2086,7 +2194,7 @@ export function crossLink(state: GameState): StepResult {
   // 主人的家：走出大門前要主人同意
   if (cell.dir === 'out' && atMasterHome(state, area)) assertMayLeaveHouse(state)
   // 進出特殊地圖：記下回程與地點
-  if (area.kind === 'special' || target.kind === 'special') onAreaChange(state, area, target, { x: p.x, y: p.y })
+  if (area.kind === 'special' || target.kind === 'special') onAreaChange(state, area, target, { x, y })
   placeAt(state, target, cell.link.x, cell.link.y)
   if (area.kind !== 'settlement' && area.kind !== 'wild' && (target.kind === 'settlement' || target.kind === 'wild')) {
     syncWorldNpcMovement(state)
@@ -2750,7 +2858,7 @@ function enterTownGate(state: GameState) {
 export function descend(state: GameState) {
   assertNoStandoff(state)
   const area = currentArea(state)
-  if (currentCell(state).kind !== 'stairs_down' || area.layer === undefined) throw new Error('這裡沒有往下的階梯')
+  if (!findAdjacentTriggerCell(state, (c) => c.kind === 'stairs_down') || area.layer === undefined) throw new Error('這裡沒有往下的階梯')
   const loc = locationById(area.location)
   const next = area.layer + 1
   let target = state.areas?.[layerKey(loc.id, next)]
@@ -2768,7 +2876,7 @@ export function descend(state: GameState) {
 export function ascend(state: GameState) {
   assertNoStandoff(state)
   const area = currentArea(state)
-  if (currentCell(state).kind !== 'stairs_up' || !area.layer) throw new Error('這裡沒有往上的階梯')
+  if (!findAdjacentTriggerCell(state, (c) => c.kind === 'stairs_up') || !area.layer) throw new Error('這裡沒有往上的階梯')
   const prev = getArea(state, layerKey(area.location, area.layer - 1))
   const down = findKind(prev, 'stairs_down')!
   placeAt(state, prev, down.x, down.y)
@@ -2895,6 +3003,11 @@ export function retreat(state: GameState): StepResult {
 /** 可以啟程旅行的位置：城門或冒險區域周邊的出口。 */
 export function canTravelHere(state: GameState): boolean {
   const area = currentArea(state)
-  const cell = currentCell(state)
-  return (area.kind === 'settlement' && cell.kind === 'gate') || (area.kind === 'dungeon' && cell.kind === 'exit' && !parkPlaza(area.location))
+  if (area.kind === 'settlement') {
+    return !!findAdjacentTriggerCell(state, (c) => c.kind === 'gate')
+  }
+  if (area.kind === 'dungeon' && !parkPlaza(area.location)) {
+    return !!findAdjacentTriggerCell(state, (c) => c.kind === 'exit')
+  }
+  return false
 }
