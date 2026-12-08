@@ -339,7 +339,7 @@ export const useGame = defineStore('game', () => {
   let campChatAbortCtrl: AbortController | null = null
   let campWatchTimer = 0
   let campWatchNextSlowAtMs = 0
-  let campWatchLastScope: 'drama' | 'reply' | 'chat' | null = null
+  let campWatchLastScope: 'drama' | 'reply' | 'chat' | 'galgame' | null = null
 
   const campDramaBg = ref<{
     status: 'loading' | 'ready' | 'played' | 'error'
@@ -356,7 +356,7 @@ export const useGame = defineStore('game', () => {
   /** 長休／營地對話 API 慢回應或異常診斷彈窗狀態（超過門檻自動彈窗提醒玩家，可選繼續等、改用規則或重試） */
   const campApiAlert = ref<{
     kind: 'slow' | 'error'
-    scope: 'drama' | 'reply' | 'chat'
+    scope: 'drama' | 'reply' | 'chat' | 'galgame'
     title: string
     message: string
     stageLabel: string
@@ -367,7 +367,25 @@ export const useGame = defineStore('game', () => {
     receivedChars: number
     thinkingChars: number
     firstTokenMs: number | null
+    /** 「測 API」要測哪一條來源設定（不填時用 narration） */
+    testFeature?: 'narration' | 'judge' | 'cutscene'
   } | null>(null)
+
+  /** 劇情對話（galgame）卡住時，由過場組件註冊「重新生成／直接跳過」的動作，彈窗按鈕會呼叫這裡 */
+  const galgameAiHooks = ref<{ retry: (() => void) | null; skip: (() => void) | null }>({ retry: null, skip: null })
+
+  /**
+   * 劇情對話（galgame）這類「單次請求、沒有後台監控」的 AI 呼叫，由組件自己計時後把診斷結果丟進同一個彈窗；
+   * 傳 null 可以關掉彈窗。
+   */
+  function raiseAiAlert(alert: typeof campApiAlert.value) {
+    campApiAlert.value = alert
+  }
+
+  /** 註冊／解除劇情對話卡住時彈窗的「重新生成」「直接跳過」動作（解除時傳 null） */
+  function setGalgameAiHooks(hooks: { retry: (() => void) | null; skip: (() => void) | null } | null) {
+    galgameAiHooks.value = hooks ?? { retry: null, skip: null }
+  }
 
   function stopCampApiWatch(clearAlert = false) {
     if (campWatchTimer) {
@@ -391,7 +409,7 @@ export const useGame = defineStore('game', () => {
   }
 
   function startCampApiWatch(
-    scope: 'drama' | 'reply' | 'chat',
+    scope: 'drama' | 'reply' | 'chat' | 'galgame',
     slowThresholdMs: number,
     initial: { stageLabel: string; provider: string; model: string },
   ) {
@@ -478,9 +496,9 @@ export const useGame = defineStore('game', () => {
     const mySeq = ++campDramaSeq
     const settings = useSettings()
     const scriptSrc = settings.sourceFor('judge')
-    const proseSrc = settings.sourceFor('narration')
+    const proseSrc = settings.sourceFor('cutscene')
     const scriptReady = settings.campNightAi && settings.ready('judge')
-    const proseReady = settings.campNightAi && settings.ready('narration')
+    const proseReady = settings.campNightAi && settings.ready('cutscene')
     const anyAiReady = scriptReady || proseReady
 
     campDramaBg.value = {
@@ -516,7 +534,7 @@ export const useGame = defineStore('game', () => {
         ready: proseReady,
         provider: proseSrc.provider,
         config: proseSrc.config,
-        onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('narration', proseSrc)),
+        onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('cutscene', proseSrc)),
       },
     }).then((drama) => {
       if (campDramaSeq !== mySeq || !campMaps.isInCampMap(state.value)) return
@@ -2582,6 +2600,8 @@ export const useGame = defineStore('game', () => {
     campTheatre,
     campDramaBg,
     campApiAlert,
+    raiseAiAlert,
+    setGalgameAiHooks,
     inCampMap,
     campLogEntries,
     /** 啟動非阻塞長休全流程：立刻秒進該地點專屬營地地圖讓玩家自由整備互動，同時在後台靜默醞釀 AI 夜話，就緒後彈出輕提醒隨時進入 Galgame 動畫 */
@@ -2646,7 +2666,9 @@ export const useGame = defineStore('game', () => {
       const scope = campApiAlert.value?.scope ?? campWatchLastScope
       stopCampApiWatch(true)
       campApiAlert.value = null
-      if (scope === 'drama') {
+      if (scope === 'galgame') {
+        galgameAiHooks.value.skip?.()
+      } else if (scope === 'drama') {
         campDramaAbortCtrl?.abort()
       } else {
         campChatAbortCtrl?.abort()
@@ -2654,6 +2676,12 @@ export const useGame = defineStore('game', () => {
     },
     /** 在長休營地重新發送一次 AI 夜話生成請求（適合中轉站偶發丟包或逾時後重試） */
     retryCampDramaAi: () => {
+      // 劇情對話（galgame）卡住時的重試：交回過場組件自己重跑同一段請求
+      if (campApiAlert.value?.scope === 'galgame') {
+        campApiAlert.value = null
+        galgameAiHooks.value.retry?.()
+        return
+      }
       const s = state.value
       const bg = campDramaBg.value
       if (!s || !campMaps.isInCampMap(s)) return
@@ -2708,9 +2736,9 @@ export const useGame = defineStore('game', () => {
       if (!s || !cur?.drama) return
       const settings = useSettings()
       const judgeSrc = settings.sourceFor('judge')
-      const proseSrc = settings.sourceFor('narration')
+      const proseSrc = settings.sourceFor('cutscene')
       const judgeReady = settings.campNightAi && settings.ready('judge')
-      const proseReady = settings.campNightAi && settings.ready('narration')
+      const proseReady = settings.campNightAi && settings.ready('cutscene')
       campChatAbortCtrl?.abort()
       campChatAbortCtrl = new AbortController()
       const myCtrl = campChatAbortCtrl
@@ -2740,7 +2768,7 @@ export const useGame = defineStore('game', () => {
             ready: proseReady,
             provider: proseSrc.provider,
             config: proseSrc.config,
-            onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('narration', proseSrc)),
+            onUsage: (u) => addUsage(OTHER_USAGE, u, originOf('cutscene', proseSrc)),
           },
         })
       } finally {
@@ -2801,7 +2829,7 @@ export const useGame = defineStore('game', () => {
       const cur = campTheatre.value
       if (!s || !cur?.drama) return
       const settings = useSettings()
-      const chatFeature = settings.ready('narration') ? 'narration' : 'judge'
+      const chatFeature = settings.ready('cutscene') ? 'cutscene' : 'judge'
       const proseSrc = settings.sourceFor(chatFeature)
       const chatReady = settings.campNightAi && settings.ready(chatFeature)
       campChatAbortCtrl?.abort()

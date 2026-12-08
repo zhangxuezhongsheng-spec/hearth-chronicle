@@ -5,6 +5,7 @@ import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import {
   askLeiaAfterDefeat,
+  buildLeiaFallbackReply,
   evaluateLeiaPersuasion,
   LEIA_CAPTIVE_CG_URL,
   LEIA_DEFEAT_OPENING,
@@ -44,8 +45,8 @@ let abortCtrl: AbortController | null = null
 
 const pc = computed(() => game.state?.party.find((m) => m.isPlayer) ?? game.state?.party[0])
 const playerName = computed(() => pc.value?.name || '無名者')
-const aiReady = computed(() => settings.ready('narration'))
-const judgeReady = computed(() => settings.ready('judge') || settings.ready('narration'))
+const aiReady = computed(() => settings.ready('cutscene'))
+const judgeReady = computed(() => settings.ready('judge') || settings.ready('cutscene'))
 const portraitSrc = computed(() => leiaPortraitUrl(currentMood.value))
 const busy = computed(() => sending.value || recruiting.value)
 
@@ -120,7 +121,7 @@ async function submitRecruitPersuasion() {
   abortCtrl?.abort()
   abortCtrl = new AbortController()
   const useJudge = settings.ready('judge')
-  const src = settings.sourceFor(useJudge ? 'judge' : 'narration')
+  const src = settings.sourceFor(useJudge ? 'judge' : 'cutscene')
 
   try {
     statusNote.value = approach && judgeReady.value
@@ -208,6 +209,164 @@ async function submitRecruitPersuasion() {
   }
 }
 
+// ── 卡住偵測：30 秒內沒有任何新內容（首字或增量）就跳診斷彈窗，可重新生成或直接跳過 ──
+const SLOW_HINT_MS = 30_000
+const SLOW_ALERT_COOLDOWN_MS = 15_000
+
+let lastAsk: { raw: string; history: LeiaChatTurn[]; replyIndex: number } | null = null
+let askSeq = 0
+let slowTimer: number | undefined
+let askStartedAt = 0
+let lastActivityAt = 0
+let nextSlowAlertAt = 0
+let progress = { receivedChars: 0, thinkingChars: 0, firstTokenMs: null as number | null }
+
+function stopSlowWatch() {
+  if (slowTimer) {
+    window.clearInterval(slowTimer)
+    slowTimer = undefined
+  }
+}
+
+function startSlowWatch() {
+  stopSlowWatch()
+  const src = settings.sourceFor('cutscene')
+  askStartedAt = Date.now()
+  lastActivityAt = Date.now()
+  nextSlowAlertAt = 0
+  progress = { receivedChars: 0, thinkingChars: 0, firstTokenMs: null }
+  slowTimer = window.setInterval(() => {
+    const idleMs = Date.now() - lastActivityAt
+    if (idleMs < SLOW_HINT_MS || Date.now() < nextSlowAlertAt) return
+    nextSlowAlertAt = Date.now() + SLOW_ALERT_COOLDOWN_MS
+    const elapsedSec = Math.floor((Date.now() - askStartedAt) / 1000)
+    const idleSec = Math.floor(idleMs / 1000)
+    const reason =
+      progress.firstTokenMs === null
+        ? `送出 ${elapsedSec} 秒仍沒等到任何回應（已卡 ${idleSec} 秒）——這通常是 API 那邊的問題：服務擁堵、中轉站卡住、被限流，或金鑰／網址／模型名不對。`
+        : progress.receivedChars === 0
+          ? `已等 ${elapsedSec} 秒，模型一直停在思考階段（已想 ${progress.thinkingChars} 字、還沒開始寫正文）——若用的是思考模型，可以調低思考預算或換成非思考模型。`
+          : `已經收到 ${progress.receivedChars} 字，但停住 ${idleSec} 秒沒再往下寫——串流可能斷了或轉發站掉線。`
+    // 借長休同一個診斷彈窗（App 最上層，z-index 高於本過場）
+    game.raiseAiAlert({
+      kind: 'slow',
+      scope: 'galgame',
+      title: '劇情對話的 AI 回應卡住了',
+      message: reason,
+      stageLabel: '蕾婭的台詞生成',
+      provider: src.provider,
+      model: src.config.model || '未指定模型',
+      elapsedSec,
+      inputChars: lastAsk?.raw.length ?? 0,
+      receivedChars: progress.receivedChars,
+      thinkingChars: progress.thinkingChars,
+      firstTokenMs: progress.firstTokenMs,
+      testFeature: 'cutscene',
+    })
+  }, 1000)
+}
+
+/** 彈窗「重新生成」：丟掉目前這段回應，重跑同一個問題 */
+function retryAsk() {
+  const ask = lastAsk
+  if (!ask || !aiReady.value) return
+  stopSlowWatch()
+  const entry = messages.value[ask.replyIndex]
+  if (entry) {
+    entry.text = '……'
+    entry.mood = currentMood.value
+    entry.source = 'ai'
+  }
+  statusNote.value = '正在重新向 AI 請求這段回應…'
+  scrollLogToBottom()
+  void runAsk()
+}
+
+/** 彈窗「直接跳過」：立刻斷開卡住的請求，用本地備援台詞接話（劇情與數值進度完全不受影響） */
+function skipAsk() {
+  const ask = lastAsk
+  if (!ask) return
+  askSeq++
+  abortCtrl?.abort()
+  abortCtrl = null
+  stopSlowWatch()
+  sending.value = false
+  const fb = buildLeiaFallbackReply(ask.raw, decision.value)
+  currentMood.value = fb.mood
+  const entry = messages.value[ask.replyIndex]
+  if (entry) {
+    entry.text = fb.text
+    entry.mood = fb.mood
+    entry.source = 'fallback'
+  }
+  statusNote.value = 'AI 回應卡住了，已直接改用備援台詞——你可以繼續對話，或直接處置蕾婭'
+  scrollLogToBottom()
+}
+
+async function runAsk() {
+  const ask = lastAsk
+  if (!ask) return
+  const mySeq = ++askSeq
+  sending.value = true
+  const src = settings.sourceFor('cutscene')
+  abortCtrl?.abort()
+  abortCtrl = new AbortController()
+  const myCtrl = abortCtrl
+  startSlowWatch()
+  try {
+    const res = await askLeiaAfterDefeat({
+      playerName: playerName.value,
+      history: ask.history,
+      message: ask.raw,
+      decision: decision.value,
+      language: settings.language,
+      ai: {
+        ready: aiReady.value,
+        provider: src.provider,
+        config: src.config,
+      },
+      signal: myCtrl.signal,
+      onProgress: (p) => {
+        progress = {
+          receivedChars: p.receivedChars,
+          thinkingChars: p.thinkingChars,
+          firstTokenMs: p.firstTokenMs,
+        }
+        lastActivityAt = Date.now()
+      },
+      onChunk: (mood, acc) => {
+        if (askSeq !== mySeq) return
+        lastActivityAt = Date.now()
+        currentMood.value = mood
+        const entry = messages.value[ask.replyIndex]
+        if (entry) {
+          entry.text = acc
+          entry.mood = mood
+        }
+        scrollLogToBottom()
+      },
+    })
+    if (askSeq !== mySeq) return
+    currentMood.value = res.mood
+    const entry = messages.value[ask.replyIndex]
+    if (entry) {
+      entry.text = res.text
+      entry.mood = res.mood
+      entry.source = res.source
+    }
+    if (res.note) statusNote.value = res.note
+    scrollLogToBottom()
+  } catch {
+    // 取消或退出過場時靜默結束
+  } finally {
+    if (askSeq === mySeq) {
+      stopSlowWatch()
+      sending.value = false
+      abortCtrl = null
+    }
+  }
+}
+
 async function sendCustomMessage(overrideText?: string) {
   const raw = (overrideText ?? inputText.value).trim()
   if (!raw || busy.value) return
@@ -223,52 +382,12 @@ async function sendCustomMessage(overrideText?: string) {
     mood: currentMood.value,
     source: aiReady.value ? 'ai' : 'fallback',
   })
-  sending.value = true
   // 玩家開口提問時若正在看 CG，切回立繪以便欣賞表情差分（仍可手動切回 CG）
   if (showCg.value) showCg.value = false
   scrollLogToBottom()
 
-  abortCtrl?.abort()
-  abortCtrl = new AbortController()
-  const src = settings.sourceFor('narration')
-  try {
-    const res = await askLeiaAfterDefeat({
-      playerName: playerName.value,
-      history: historySnapshot,
-      message: raw,
-      decision: decision.value,
-      language: settings.language,
-      ai: {
-        ready: aiReady.value,
-        provider: src.provider,
-        config: src.config,
-      },
-      signal: abortCtrl.signal,
-      onChunk: (mood, acc) => {
-        currentMood.value = mood
-        const entry = messages.value[replyIndex]
-        if (entry) {
-          entry.text = acc
-          entry.mood = mood
-        }
-        scrollLogToBottom()
-      },
-    })
-    currentMood.value = res.mood
-    const entry = messages.value[replyIndex]
-    if (entry) {
-      entry.text = res.text
-      entry.mood = res.mood
-      entry.source = res.source
-    }
-    if (res.note) statusNote.value = res.note
-    scrollLogToBottom()
-  } catch {
-    // 取消或退出過場時靜默結束
-  } finally {
-    sending.value = false
-    abortCtrl = null
-  }
+  lastAsk = { raw, history: historySnapshot, replyIndex }
+  await runAsk()
 }
 
 function exitCutscene() {
@@ -277,8 +396,16 @@ function exitCutscene() {
   emit('done')
 }
 
+// 把「重新生成／直接跳過」交給最上層的診斷彈窗按鈕呼叫（離開過場時解除，避免殘留）
+game.setGalgameAiHooks({
+  retry: () => retryAsk(),
+  skip: () => skipAsk(),
+})
+
 onBeforeUnmount(() => {
+  game.setGalgameAiHooks(null)
   abortCtrl?.abort()
+  stopSlowWatch()
 })
 </script>
 

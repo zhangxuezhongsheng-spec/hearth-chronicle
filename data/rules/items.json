@@ -38,7 +38,8 @@
     "scroll": "卷軸",
     "equipment": "裝備",
     "info": "情報",
-    "furniture": "家具"
+    "furniture": "家具",
+    "book": "書籍"
   },
   "meals": {
     "$comment": "酒館用餐：全隊一起吃，價格是每人（economy.json 的 meals_cc；區間取中間，再乘上地點的物價倍率）。condition 是吃完得到的狀態（companions.json 的 conditions）；min_location 是最小的聚落規模。",

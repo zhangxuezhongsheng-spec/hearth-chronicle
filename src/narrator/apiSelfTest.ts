@@ -82,10 +82,10 @@ export const API_TEST_CASES: readonly ApiTestCaseMeta[] = [
   { id: 'designer_set', name: '世界設計・家裝套組（designer）', category: 'feature', featureLabel: 'designer', defaultEnabled: true },
   { id: 'designer_quest', name: '世界設計・特殊任務大綱（designer）', category: 'feature', featureLabel: 'designer', defaultEnabled: true },
   { id: 'quest_chain', name: '動態任務鏈生成（questChain）', category: 'gameplay', featureLabel: 'judge / designer', defaultEnabled: true },
-  { id: 'camp_drama', name: '長休營地雙段劇本（campNightAi）', category: 'gameplay', featureLabel: 'judge + narration', defaultEnabled: true },
-  { id: 'camp_reply', name: '長休營地自由回覆與續聊（campNightAi）', category: 'gameplay', featureLabel: 'judge + narration', defaultEnabled: true },
-  { id: 'cutscene_rune', name: '序章馬車・魯恩對話（runeCartChat）', category: 'gameplay', featureLabel: 'narration', defaultEnabled: true },
-  { id: 'cutscene_leia', name: '灰石堡・蕾婭說服與對話（leiaDefeatChat）', category: 'gameplay', featureLabel: 'judge + narration', defaultEnabled: true },
+  { id: 'camp_drama', name: '長休營地雙段劇本（campNightAi）', category: 'gameplay', featureLabel: 'judge + cutscene', defaultEnabled: true },
+  { id: 'camp_reply', name: '長休營地自由回覆與續聊（campNightAi）', category: 'gameplay', featureLabel: 'judge + cutscene', defaultEnabled: true },
+  { id: 'cutscene_rune', name: '序章馬車・魯恩對話（runeCartChat）', category: 'gameplay', featureLabel: 'cutscene', defaultEnabled: true },
+  { id: 'cutscene_leia', name: '灰石堡・蕾婭說服與對話（leiaDefeatChat）', category: 'gameplay', featureLabel: 'judge + cutscene', defaultEnabled: true },
   { id: 'image_render', name: '插圖生圖 API（OpenAI / NovelAI / ComfyUI）', category: 'image', featureLabel: 'image', defaultEnabled: false },
 ] as const
 
@@ -549,9 +549,9 @@ export async function runSingleApiTest(
 
       case 'camp_drama': {
         const j = env.sourceFor('judge')
-        const n = env.sourceFor('narration')
+        const n = env.sourceFor('cutscene')
         const label = `${j.ready ? sourceLabelOf(j) : '無判定源'} → ${n.ready ? sourceLabelOf(n) : '無正文源'}`
-        if (!j.ready && !n.ready) return skip(label, '尚未設定「判定」或「敘事正文」模型來源')
+        if (!j.ready && !n.ready) return skip(label, '尚未設定「判定」或「過場動畫」模型來源')
         const { state } = buildApiTestSandbox()
         const plan = campEvents.planCampNight(state)
         const drama = await campNightAi.generateCampNightDrama({
@@ -571,9 +571,9 @@ export async function runSingleApiTest(
 
       case 'camp_reply': {
         const j = env.sourceFor('judge')
-        const n = env.sourceFor('narration')
+        const n = env.sourceFor('cutscene')
         const label = `${j.ready ? sourceLabelOf(j) : '無判定源'} → ${n.ready ? sourceLabelOf(n) : '無正文源'}`
-        if (!j.ready && !n.ready) return skip(label, '尚未設定「判定」或「敘事正文」模型來源')
+        if (!j.ready && !n.ready) return skip(label, '尚未設定「判定」或「過場動畫」模型來源')
         const { state } = buildApiTestSandbox()
         const mockDrama: campNightAi.CampNightDrama = {
           title: '旅店暖室・夜話',
@@ -617,9 +617,9 @@ export async function runSingleApiTest(
       }
 
       case 'cutscene_rune': {
-        const src = env.sourceFor('narration')
+        const src = env.sourceFor('cutscene')
         const label = sourceLabelOf(src)
-        if (!src.ready) return skip(label, '尚未設定「敘事正文」模型來源')
+        if (!src.ready) return skip(label, '尚未設定「過場動畫」模型來源')
         const res = await askRuneOnCart({
           playerName: '林恩',
           history: [{ role: 'rune', text: RUNE_OPENING_LINE, source: 'preset' }],
@@ -634,10 +634,10 @@ export async function runSingleApiTest(
 
       case 'cutscene_leia': {
         const j = env.sourceFor('judge')
-        const n = env.sourceFor('narration')
+        const n = env.sourceFor('cutscene')
         const evalSrc = j.ready ? j : n
         const label = `${sourceLabelOf(evalSrc)}${n.ready && n.index !== evalSrc.index ? ` + ${sourceLabelOf(n)}` : ''}`
-        if (!evalSrc.ready) return skip(label, '尚未設定「判定」或「敘事正文」模型來源')
+        if (!evalSrc.ready) return skip(label, '尚未設定「判定」或「過場動畫」模型來源')
         const evalRes = await evaluateLeiaPersuasion({
           playerName: '林恩',
           history: [{ role: 'leia', text: LEIA_DEFEAT_OPENING.text, mood: LEIA_DEFEAT_OPENING.mood, source: 'preset' }],

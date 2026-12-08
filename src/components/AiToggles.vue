@@ -21,7 +21,7 @@ const NARRATION_HINT = `開啟：勾選種類的日誌產生後，自動請「�
 關閉：不自動呼叫 AI，戰鬥直接顯示戰報，其他事件顯示簡述；每則日誌都可以按底下的筆圖示手動寫出經過。
 AI 判定的主動行動：只要「主動行動」這個種類有勾，就會寫出經過，不看這個開關。`
 const CAMP_NIGHT_HINT = `獨立控制點擊底部「長休」進入的博德之門風格營地 Galgame 劇場與自由續聊。
-開啟：先由「判定」模型編排三幕劇本大綱與判斷自由打字意圖，再由「敘事正文」模型寫出交替旁白與角色對話（不受上方「AI 細節描述」總開關限制）。
+開啟：先由「判定」模型編排三幕劇本大綱與判斷自由打字意圖，再由「過場動畫」模型寫出交替旁白與角色對話（不受上方「AI 細節描述」總開關限制）。
 關閉：完全不呼叫 AI，直接使用內建三幕規則劇本與離線回應流暢演繹。`
 const SEX_HINT = `開啟：親密場景的日誌寫完經過之後（沒有寫經過時，日誌產生後），另外請「性經歷記錄」的模型讀這段經過，記下誰和誰發生了關係、性侍奉、初體驗、最喜歡的人與性癖；判定時不記。
 記錄在角色詳情的「屬性與戰鬥」與人際關係裡看得到，成人場景的敘事與判定會附上。
@@ -55,7 +55,7 @@ const SEX_HINT = `開啟：親密場景的日誌寫完經過之後（沒有寫�
     <div class="row-line sub">
       <label class="check"><input v-model="settings.campNightAi" type="checkbox" /> 🌙 長休營地 Galgame 敘事：交給 AI 編劇與潤飾</label>
       <Hint :text="CAMP_NIGHT_HINT" :width="340" />
-      <span v-if="settings.campNightAi && !settings.ready('judge') && !settings.ready('narration')" class="small warn">模型來源未設定，目前以本地規則劇本演繹</span>
+      <span v-if="settings.campNightAi && !settings.ready('judge') && !settings.ready('cutscene')" class="small warn">模型來源未設定，目前以本地規則劇本演繹</span>
     </div>
 
     <div class="group small muted">AI 設計</div>

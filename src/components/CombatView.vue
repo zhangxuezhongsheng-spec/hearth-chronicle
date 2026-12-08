@@ -900,21 +900,13 @@ const abilityTabs = computed<AbilityTab[]>(() => [
   { id: 'item', label: '道具', count: items.value.length },
 ].filter((t) => t.count > 0))
 const abilityTab = ref('skill')
-// 手機：選目標時把能選的卡片捲進畫面（矮螢幕上敵人可能在行動區下面）
+// 手機：選目標時把能選的卡片捲進畫面。技能與目標現在共用同一個槽位（見 .m-drawer），
+// 這裡只在卡片真的被裁掉時做最小幅度的貼邊捲動，避免整個面板跳上跳下。
 watch(pending, (p) => {
-  if (!p || !isMobile.value) return
+  if (!p || !isMobile.value || mobile3dActive.value) return
   void nextTick(() => {
-    const f = field.value
-    const cards = f?.querySelectorAll<HTMLElement>('.targetable')
-    if (!f || !cards?.length) return
-    // 盡量讓全部能選的卡片都在畫面裡；放不下時以第一張為準
-    const base = f.getBoundingClientRect().top - f.scrollTop
-    const top = cards[0]!.getBoundingClientRect().top - base
-    const bottom = cards[cards.length - 1]!.getBoundingClientRect().bottom - base
-    let y = f.scrollTop
-    if (bottom > y + f.clientHeight) y = bottom - f.clientHeight
-    if (top < y) y = top
-    if (y !== f.scrollTop) f.scrollTo({ top: y, behavior: 'smooth' })
+    const cards = field.value?.querySelectorAll<HTMLElement>('.targetable')
+    cards?.[0]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   })
 })
 watch(abilityTabs, (tabs) => { if (!tabs.some((t) => t.id === abilityTab.value)) abilityTab.value = tabs[0]?.id ?? 'skill' }, { immediate: true })
@@ -1732,22 +1724,7 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
           <button v-if="!pending" class="small end-turn" @click="send({ type: 'end_turn' })">結束回合</button>
           <button v-if="pending" class="small end-turn" @click="pending = null">取消</button>
         </div>
-        <template v-if="pending">
-          <template v-if="pending.kind === 'ability' && abilityNeedsTile(pending.ability)">
-            <p class="small muted">請在上方 7×12 戰場地圖中點選發亮的格子施放「{{ pending.ability.name }}」</p>
-            <div class="row targets">
-              <button class="small" @click="pending = null">取消</button>
-            </div>
-          </template>
-          <template v-else>
-            <p class="small muted">選擇目標：點上方地圖或卡片，或用下面的按鈕</p>
-            <div class="row targets">
-              <button v-for="t in targets" :key="t.id" @click="chooseTarget(t.id)">{{ t.name }}（{{ t.hp }}/{{ t.maxHp }}）</button>
-            </div>
-          </template>
-        </template>
-        <template v-else>
-          <div class="row basics">
+        <div class="row basics" :class="{ veiled: !!pending }">
             <button class="primary" :disabled="actor.ap < costs.weapon_attack || weaponTargets.length === 0" @click="aim({ kind: 'attack' })">
               {{ actor.weapon.name }}攻擊 <span class="small">{{ costs.weapon_attack }} AP・射程 {{ weaponRangeOf(actor) }}</span>
             </button>
@@ -1768,13 +1745,29 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
               ><span class="fill" />戰敗</button>
             </span>
           </div>
-          <div v-if="allAbilities.length" class="cat-row">
+          <div v-if="!pending && allAbilities.length" class="cat-row">
             <AbilityCategoryChips v-if="actorAbilities.length" v-model="abCat" :abilities="actorAbilities" class="cats" />
             <button v-if="hiddenCount" class="small ghost show-hidden" :aria-pressed="showHidden" @click="showHidden = !showHidden">
               {{ showHidden ? '收起隱藏的' : `顯示隱藏的 ${hiddenCount} 個` }}
             </button>
           </div>
-          <SwipeTabs v-model="abilityTab" :tabs="abilityTabs" swipe bar class="m-skills">
+          <div class="m-drawer">
+            <template v-if="pending">
+              <p class="small muted m-targets-hint">
+                <template v-if="pending.kind === 'ability' && abilityNeedsTile(pending.ability)">請在上方 7×12 戰場地圖中點選發亮的格子施放「{{ pending.ability.name }}」</template>
+                <template v-else>選擇目標：點上方地圖或卡片，或用下面的按鈕</template>
+              </p>
+              <div class="m-grid m-targets">
+                <template v-if="pending.kind === 'ability' && abilityNeedsTile(pending.ability)">
+                  <button class="ghost" @click="pending = null">取消</button>
+                </template>
+                <template v-else>
+                  <button v-for="t in targets" :key="t.id" @click="chooseTarget(t.id)">{{ t.name }}（{{ t.hp }}/{{ t.maxHp }}）</button>
+                  <button class="ghost" @click="pending = null">取消</button>
+                </template>
+              </div>
+            </template>
+            <SwipeTabs v-else v-model="abilityTab" :tabs="abilityTabs" swipe bar class="m-skills">
             <template #tab="{ tab: t }">{{ t.label }}<span class="cnt">{{ (t as AbilityTab).count }}</span></template>
             <template #default="{ id }">
               <div v-if="id === 'spell' && upcastCircles.length" class="row upcast m-upcast" role="group" aria-label="升環">
@@ -1810,7 +1803,7 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
               </div>
             </template>
           </SwipeTabs>
-        </template>
+          </div>
       </template>
       <template v-else-if="showResult">
         <div class="mvp-box">
@@ -2793,6 +2786,31 @@ const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplay
 }
 .m-roster-sheet { display: flex; flex-direction: column; gap: 10px; }
 .m-roster-sheet .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ── 手機豎屏：戰場、行動列、技能在同一屏內；只有技能／目標清單自己捲動 ── */
+@media (max-width: 768px) and (orientation: portrait) {
+  .m-combat-body { flex: 1 1 auto; min-height: 0; }
+  .field.m { flex: 1 1 auto; min-height: 0; }
+  .field.m .sides { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .m-3d-stage { min-height: 150px; }
+  .actions.m {
+    flex: 0 0 52dvh; overflow: hidden;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .actions.m .m-drawer {
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .actions.m .basics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .actions.m .basics.veiled { opacity: 0.4; pointer-events: none; }
+  .m-drawer .m-grid { max-height: none; gap: 5px; }
+  .m-drawer .m-grid .ability { min-height: 40px; }
+  .m-skills { flex: 1 1 auto; min-height: 0; }
+  .m-targets-hint { margin: 0; padding: 10px 4px 2px; line-height: 1.45; text-align: center; }
+  .m-targets { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+  .m-targets button { min-height: 44px; }
+  .m-targets .ghost { grid-column: 1 / -1; }
+}
 
 @media (max-height: 500px) and (pointer: coarse) {
   .m-top { min-height: 34px; padding: 3px 10px; font-size: var(--fs-xs); gap: 5px; }

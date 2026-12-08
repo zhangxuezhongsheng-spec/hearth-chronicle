@@ -4,6 +4,8 @@ import GameIcon from '@/components/ui/GameIcon.vue'
 import { useGame } from '@/stores/game'
 import { DEPRIVED_CAVE_BOSS_NAME } from '@/engine/deprivedPrologue'
 import { leiaPortraitUrl, type LeiaMood } from '@/engine/leiaDefeatChat'
+import { useCutsceneScript } from './useCutsceneScript'
+import CutsceneAiBadge from './CutsceneAiBadge.vue'
 
 const emit = defineEmits<{ done: [] }>()
 const game = useGame()
@@ -89,7 +91,21 @@ const beats = computed<Beat[]>(() => {
 })
 
 const idx = ref(0)
-const cur = computed(() => beats.value[Math.min(idx.value, beats.value.length - 1)]!)
+
+// 過場動畫的通用 AI 演出層：進入即自動用「過場動畫」來源潤色旁白與台詞，
+// 先播預設台詞，AI 回來後無縫替換；等太久會亮提示，可重試或改回預設。
+const { noticeVisible, elapsedMs, retry, useFallback, textAt } = useCutsceneScript({
+  sceneId: 'cave_boss_intro',
+  context: () => {
+    const who = [hasRune.value ? '魯恩' : '', leiaMember.value ? '蕾婭（' + (leiaCanFight.value ? '可戰' : '被綁縛無法拔劍') + '）' : ''].filter(Boolean).join('、')
+    return `灰石堡外幽暗洞窟的中央溪島，主角${who ? '與' + who + '同行' : '孤身一人'}，火堆旁蟄伏著身覆幽藍晶甲的支線首領【${DEPRIVED_CAVE_BOSS_NAME}】，牠腳邊散落著冒險者遺留的染血木箱。這一幕是遭遇前的預警演出，魯恩與蕾婭正在說服或警告主角「繞开」或「迎戰」。`
+  },
+  beats,
+})
+const cur = computed(() => {
+  const base = beats.value[Math.min(idx.value, beats.value.length - 1)]!
+  return { ...base, text: textAt(idx.value) || base.text }
+})
 const atEnd = computed(() => idx.value >= beats.value.length - 1)
 const currentRuneMood = computed(() => cur.value.runeMood ?? 'serious')
 const currentLeiaMood = computed<LeiaMood>(() => cur.value.leiaMood ?? 'combat')
@@ -171,6 +187,8 @@ function chooseFight() {
         </template>
       </div>
     </div>
+
+    <CutsceneAiBadge :visible="noticeVisible" :elapsed-ms="elapsedMs" @retry="retry" @skip="useFallback" />
   </div>
 </template>
 

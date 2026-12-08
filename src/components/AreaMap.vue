@@ -313,7 +313,12 @@ function measureViewportMetrics(): boolean {
   if (r.width <= 0 || r.height <= 0) return false
   cachedViewportRect = { left: r.left, top: r.top, width: r.width, height: r.height }
   const c = computeCamRect()
-  const nextCellPx = r.width / Math.max(1, c.w)
+  // 跑團桌面（parchment-board）帶 3D 傾斜投影，getBoundingClientRect() 量到的是「投影後」寬度（會比排版寬度大），
+  // 若拿它反推格寬，主角 60fps 直寫 transform 的步長就會與地格排版座標不一致，
+  // 造成「點右上、人走到左下」這類隨距離累積的偏移。故優先直接量地格排版像素寬（offsetWidth 不受 transform 影響）。
+  const cellEl = mapEl.value?.querySelector('.cell') as HTMLElement | null
+  const layoutCellPx = cellEl ? cellEl.offsetWidth : 0
+  const nextCellPx = layoutCellPx > 0 ? layoutCellPx : r.width / Math.max(1, c.w)
   if (Math.abs(nextCellPx - cachedCellPx) > 0.05) {
     cachedCellPx = nextCellPx
     return true
@@ -1966,7 +1971,9 @@ const rows = computed(() => {
       const seen = isRevealed(a, x, y)
       const here = trackCellPos && curPos.x === x && curPos.y === y
       const adjacent = trackCellPos && Math.abs(curPos.x - x) + Math.abs(curPos.y - y) === 1
-      const near = trackCellPos ? Math.max(Math.abs(curPos.x - x), Math.abs(curPos.y - y)) <= 1 : true
+      // 場所互動可及範圍：以主角所在格為中心外擴一圈（切比雪夫距離 2 格，含斜向），
+      // 讓玩家不必貼著門板也能點告示板／寶箱／可搜索道具
+      const near = trackCellPos ? Math.max(Math.abs(curPos.x - x), Math.abs(curPos.y - y)) <= 2 : true
       const blocked = BLOCKED.has(cell.kind)
       const who = seen && peopleMap ? peopleMap.get(`${x},${y}`) ?? [] : []
       const sprite = seen && who.length ? cellSprite(who) : null
@@ -2948,7 +2955,8 @@ let lastBoardOpenAt = 0
 
 function handleNearbyCellInteraction(x: number, y: number): boolean {
   const cell = cellAt(area.value, x, y)
-  const near = Math.max(Math.abs(x - pos.value.x), Math.abs(y - pos.value.y)) <= 1
+  // 可互動距離外擴一圈（切比雪夫 2 格）：站在街道上也能直接操作門口的告示板／寶箱／可搜物件
+  const near = Math.max(Math.abs(x - pos.value.x), Math.abs(y - pos.value.y)) <= 2
   if (near && cell?.kind === 'board' && !game.state?.combat) {
     pcPath.value = []
     walking.value = false
@@ -4527,10 +4535,13 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 .token.bump .pc-sprite, .token.bump .me { animation: bump 0.3s ease; }
 .pc-sprite {
   width: 112%; height: 112%; object-fit: contain; image-rendering: pixelated;
+  /* 腳踩在這一格的底邊：點哪格，腳就落在哪格，不會看起來浮在格線上 */
+  align-self: end;
   filter: drop-shadow(0 0 4px rgba(245, 208, 97, 0.9)) drop-shadow(0 1px 1px #000);
 }
 .follower-sprite {
   width: 106%; height: 106%;
+  align-self: end;
   filter: drop-shadow(0 0 2px rgba(245, 208, 97, 0.45)) drop-shadow(0 1px 1px #000);
 }
 .token.walking .pc-sprite, .token.walking .me { animation: world-walk 0.18s ease-in-out infinite; }

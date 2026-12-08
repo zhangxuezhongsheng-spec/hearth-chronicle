@@ -536,6 +536,23 @@ const corpsesAtMap = computed(() => {
   return m
 })
 
+/**
+ * 當前待選技能能不能把倒地單位救起來（復活 revive／治療 heal／ally_or_downed 目標）。
+ * 只有在這種「救治模式」下，屍體才會升到可點擊層並亮起綠框；平常一律當地上殘留物，絕不擋選格。
+ */
+const healableCorpseIds = computed(() => {
+  const out = new Set<string>()
+  const p = props.pending
+  if (!p || p.kind !== 'ability') return out
+  const a = p.ability
+  const canHeal = !!(a.revive || a.heal || a.target === 'ally_or_downed' || a.target === 'all_allies')
+  if (!canHeal) return out
+  for (const c of props.combat.combatants) {
+    if (c.side === 'party' && props.shownDown(c) && !c.fled) out.add(c.id)
+  }
+  return out
+})
+
 function isUnitAnchorCell(c: Combatant, x: number, y: number): boolean {
   const p = posOf(c)
   return !!p && p.x === x && p.y === y
@@ -2065,7 +2082,7 @@ defineExpose({ playEntryFx })
               >
                 <span
                   class="standee-skin corpse-skin"
-                  :class="{ 'pseudo-3d upright-skin': tabletopSurface, 'giant-dragon-skin': isPixelDragon(corpse), 'under-living': !!c.unit }"
+                  :class="{ 'pseudo-3d upright-skin': tabletopSurface, 'giant-dragon-skin': isPixelDragon(corpse), 'under-living': !!c.unit, healable: healableCorpseIds.has(corpse.id) }"
                   :style="{
                     ...(tabletopSurface ? { '--cell-px': `${cellPx}px` } : {}),
                     ...(isPixelDragon(corpse) ? { '--fp-w': corpse.footprint?.w ?? 3, '--fp-h': corpse.footprint?.h ?? 2 } : {}),
@@ -2075,8 +2092,9 @@ defineExpose({ playEntryFx })
                 >
                   <span
                     class="token-rig is-corpse"
-                    :class="[corpse.side, { upright: tabletopSurface, 'giant-dragon-rig': isPixelDragon(corpse), 'ally-auto': !!corpse.autoAlly, 'char-battler': isCharBattler(corpse) }]"
+                    :class="[corpse.side, { upright: tabletopSurface, 'giant-dragon-rig': isPixelDragon(corpse), 'ally-auto': !!corpse.autoAlly, 'char-battler': isCharBattler(corpse), healable: healableCorpseIds.has(corpse.id) }]"
                     :data-corpse-id="corpse.id"
+                    @click.stop="healableCorpseIds.has(corpse.id) && emit('chooseTarget', corpse.id)"
                   >
                     <span
                       class="token is-corpse"
@@ -3951,7 +3969,28 @@ defineExpose({ playEntryFx })
   transform: translate(var(--corpse-ox, 0px), var(--corpse-oy, 0px));
 }
 .corpse-skin.under-living {
-  opacity: 0.72;
+  opacity: 0.4;
+}
+/* 救治模式（復活／治療／ally_or_downed）：只有這時屍體才升到可點擊層並亮綠框，其餘時候一律不擋選格 */
+.corpse-skin.healable .token-rig.is-corpse {
+  pointer-events: auto !important;
+  cursor: pointer;
+  z-index: 4;
+}
+.corpse-skin.healable .token-rig.is-corpse .token {
+  outline: 2px solid rgba(124, 235, 140, 0.92);
+  outline-offset: 2px;
+  border-radius: 7px;
+  filter: drop-shadow(0 0 8px rgba(124, 235, 140, 0.65));
+  animation: corpse-heal-pulse 1.5s ease-in-out infinite;
+}
+.corpse-skin.healable .token-rig.is-corpse .t-name.corpse-name {
+  color: #b7f5c2;
+  border-color: rgba(124, 235, 140, 0.55);
+}
+@keyframes corpse-heal-pulse {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
 }
 .token.is-corpse.char-battler::before {
   opacity: 0.35;
@@ -3969,10 +4008,10 @@ defineExpose({ playEntryFx })
 .pseudo-3d .token-rig.is-corpse:not(.char-battler):not(.giant-dragon-rig) .token,
 .upright-skin .token-rig.is-corpse:not(.char-battler):not(.giant-dragon-rig) .token {
   filter: grayscale(0.72) brightness(0.68);
-  opacity: 0.84;
+  opacity: 0.6;
   transform: translateY(16%) scale(0.86, 0.62) rotate(-9deg);
-  border-color: rgba(168, 128, 120, 0.55) !important;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65) !important;
+  border-color: rgba(168, 128, 120, 0.45) !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55) !important;
 }
 .token.is-corpse .t-name.corpse-name,
 .pseudo-3d .token-rig.is-corpse .t-name.corpse-name,

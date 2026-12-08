@@ -2253,7 +2253,7 @@ for (const l of Object.values(landmarks)) {
 
 // ---- 物品、商店、談判 ----
 
-export type ItemCategory = 'food' | 'consumable' | 'gear' | 'material' | 'scroll' | 'equipment' | 'info' | 'furniture'
+export type ItemCategory = 'food' | 'consumable' | 'gear' | 'material' | 'scroll' | 'equipment' | 'info' | 'furniture' | 'book'
 /**
  * 消耗品的效果（都是可以量化的數值）：
  * heal 回復生命（骰子）、slot 回復一個 N 環以下的法術環、cleanse 解除狀態、status 給自己或隊友一個狀態、

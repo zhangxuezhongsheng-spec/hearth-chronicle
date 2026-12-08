@@ -4,6 +4,8 @@ import GameIcon from '@/components/ui/GameIcon.vue'
 import { useGame } from '@/stores/game'
 import { hasFlag } from '@/engine/storyFlags'
 import { leiaPortraitUrl, type LeiaMood } from '@/engine/leiaDefeatChat'
+import { useCutsceneScript } from './useCutsceneScript'
+import CutsceneAiBadge from './CutsceneAiBadge.vue'
 
 const emit = defineEmits<{ done: [] }>()
 const game = useGame()
@@ -127,7 +129,20 @@ const beats = computed<Beat[]>(() => {
 })
 
 const idx = ref(0)
-const cur = computed(() => beats.value[Math.min(idx.value, beats.value.length - 1)]!)
+
+// 過場動畫的通用 AI 演出層：進入即自動用「過場動畫」來源潤色旁白與台詞。
+const { noticeVisible, elapsedMs, retry, useFallback, textAt } = useCutsceneScript({
+  sceneId: 'cave_exit_farewell',
+  context: () => {
+    const who = [runeDepartedHere.value ? '魯恩' : '', leiaMember.value ? '蕾婭' : ''].filter(Boolean).join('、')
+    return `主角與${who || '自己'}剛跨出灰石堡地牢通往山野的洞窟，身後岩壁在餘震中坍塌封死了來路；眼前是翠綠山野與遠處河谷鎮的炊煙。這一幕是逃出生天後的離別戲：魯恩若在場會交代要去白銀堡、把冒險交給主角，蕾婭可能在旁震驚或擔憂。`
+  },
+  beats,
+})
+const cur = computed(() => {
+  const base = beats.value[Math.min(idx.value, beats.value.length - 1)]!
+  return { ...base, text: textAt(idx.value) || base.text }
+})
 const atEnd = computed(() => idx.value >= beats.value.length - 1)
 const currentRuneMood = computed(() => cur.value.runeMood ?? 'neutral')
 const currentLeiaMood = computed<LeiaMood>(() => cur.value.leiaMood ?? 'neutral')
@@ -200,6 +215,8 @@ function finish() {
         </button>
       </div>
     </div>
+
+    <CutsceneAiBadge :visible="noticeVisible" :elapsed-ms="elapsedMs" @retry="retry" @skip="useFallback" />
   </div>
 </template>
 

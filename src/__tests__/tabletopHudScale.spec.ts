@@ -79,6 +79,7 @@ describe('TabletopStage windowed proportional HUD scaling', () => {
     expect(src).toContain('hud-scaled')
     expect(src).toContain('dm-top-inner')
     expect(src).toContain('calc(324px * var(--hud-scale, 1))')
-    expect(src).toContain('calc(494px * var(--hud-scale, 1))')
+    expect(src).toContain('calc(554px * var(--hud-scale, 1))')
+    expect(src).toContain('right-edge-dock')
   })
 })

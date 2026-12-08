@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apMaxFor, attrOf, combatBonuses, xpToNext } from '@/engine/character'
 import { className, companionRules, conditionName, conditionTone, progression, raceName, statusDef } from '@/engine/data'
 import { formatMoney } from '@/engine/money'
@@ -21,7 +21,7 @@ const emit = defineEmits<{
 
 const game = useGame()
 const s = computed(() => game.state!)
-const party = computed(() => s.value.party ?? [])
+const party = computed(() => s.value?.party ?? [])
 const selectedId = ref<string>('pc')
 
 watch(party, (list) => {
@@ -31,7 +31,7 @@ watch(party, (list) => {
 }, { immediate: true })
 
 const member = computed(() => party.value.find((m) => m.id === selectedId.value) ?? party.value[0]!)
-const fighter = computed(() => s.value.combat?.combatants.find((c) => c.side === 'party' && c.id === member.value.id))
+const fighter = computed(() => s.value?.combat?.combatants.find((c) => c.side === 'party' && c.id === member.value.id))
 
 const hpNow = computed(() => fighter.value ? fighter.value.hp : member.value.hp)
 const hpMax = computed(() => fighter.value ? fighter.value.maxHp : member.value.maxHp)
@@ -48,7 +48,7 @@ const drValue = computed(() => {
 
 const canLevelUp = computed(() => !!(member.value.pendingAbilityChoices?.length || member.value.attrPoints > 0))
 
-const guildRank = computed(() => (member.value.isPlayer ? (s.value.guild?.rank ?? 'F') : ''))
+const guildRank = computed(() => (member.value.isPlayer ? (s.value?.guild?.rank ?? 'F') : ''))
 
 const rankLabel = computed(() => {
   if (guildRank.value) return `${guildRank.value}級`
@@ -103,17 +103,51 @@ const attrs = computed(() => [
   { key: 'dr', label: '甲', val: drValue.value, tone: 'dr' },
 ])
 
-const activeStatuses = computed(() => {
+/** 狀態說明：後台狀態表沒有統一的 desc 欄位，就從機制欄位拼出一句人話 */
+function statusDesc(d: ReturnType<typeof statusDef>): string {
+  const bits: string[] = [d.kind === 'buff' ? '增益' : '負面狀態']
+  if (d.dot) bits.push(`每回合 ${d.dot.dice} 點${d.dot.type}傷害`)
+  if (d.hot) bits.push(`每回合回復 ${d.hot}`)
+  if (d.charges != null) bits.push(`剩 ${d.charges} 次`)
+  if (d.luck_on?.length || d.advantage?.length) bits.push('影響幸運判定')
+  if (d.disadvantage?.length) bits.push('劣勢')
+  if (d.control) bits.push('行動受限')
+  if (d.no_climax) bits.push('慾望停在上限')
+  if (d.no_cleanse) bits.push('無法淨化')
+  if (d.struggle != null) bits.push(`掙脫 DC 調整 ${d.struggle}`)
+  return bits.filter(Boolean).join('・')
+}
+
+const allStatuses = computed(() => {
   const list: { text: string; tone: string; title?: string }[] = []
   for (const c of member.value.status ?? []) {
     list.push({ text: conditionName(c), tone: conditionTone(c), title: companionRules.conditions[c]?.desc })
   }
   for (const st of fighter.value?.statuses ?? []) {
     const d = statusDef(st.id)
-    list.push({ text: d.name, tone: d.kind === 'buff' ? 'good' : 'bad', title: d.desc })
+    list.push({ text: d.name, tone: d.kind === 'buff' ? 'good' : 'bad', title: statusDesc(d) })
   }
-  return list.slice(0, 2)
+  return list
 })
+
+/** 卡片上只露前兩顆，剩下的收進懸浮窗（電腦滑鼠移上去、手機點一下都會展開完整清單與說明） */
+const activeStatuses = computed(() => allStatuses.value.slice(0, 2))
+
+const statusPop = ref(false)
+let statusPopTimer: number | undefined
+function openStatusPop() {
+  window.clearTimeout(statusPopTimer)
+  statusPop.value = true
+}
+function scheduleStatusPopClose() {
+  window.clearTimeout(statusPopTimer)
+  statusPopTimer = window.setTimeout(() => { statusPop.value = false }, 240)
+}
+function toggleStatusPop() {
+  if (statusPop.value) statusPop.value = false
+  else openStatusPop()
+}
+onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
 </script>
 
 <template>
@@ -192,9 +226,28 @@ const activeStatuses = computed(() => {
         <GameIcon name="coins" :size="14" />
         <b>{{ formatMoney(props.moneyShown) }}</b>
       </span>
-      <div class="status-pills">
+      <div
+        class="status-pills"
+        :class="{ open: statusPop, many: allStatuses.length > 2 }"
+        @mouseenter="openStatusPop"
+        @mouseleave="scheduleStatusPopClose"
+        @click.stop="toggleStatusPop"
+      >
         <span v-for="(st, i) in activeStatuses" :key="i" class="st-pill" :class="st.tone" :title="st.title">{{ st.text }}</span>
         <span v-if="!activeStatuses.length" class="st-pill ok">狀態良好</span>
+        <span v-if="allStatuses.length > 2" class="st-pill more">+{{ allStatuses.length - 2 }}</span>
+
+        <div v-if="statusPop" class="status-pop" @click.stop>
+          <div class="pop-title">當前狀態 <b v-if="allStatuses.length">{{ allStatuses.length }}</b></div>
+          <div v-if="!allStatuses.length" class="pop-row ok">
+            <b>狀態良好</b>
+            <i>沒有異常狀態，也沒有額外增益。</i>
+          </div>
+          <div v-for="(st, i) in allStatuses" :key="`p${i}`" class="pop-row" :class="st.tone">
+            <b>{{ st.text }}</b>
+            <i>{{ st.title || '（這個狀態沒有附加說明）' }}</i>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -448,10 +501,12 @@ const activeStatuses = computed(() => {
 .coin-read b { color: #472a0b; }
 
 .status-pills {
+  position: relative;
   display: flex;
   gap: 4px;
   flex-wrap: nowrap;
-  overflow: hidden;
+  overflow: visible;
+  cursor: pointer;
 }
 .st-pill {
   padding: 1px 6px;
@@ -465,4 +520,66 @@ const activeStatuses = computed(() => {
 .st-pill.ok { color: #2f6632; border-color: rgba(68, 128, 72, 0.45); }
 .st-pill.bad { color: #9c2b1d; border-color: rgba(178, 56, 42, 0.55); background: rgba(255, 228, 220, 0.85); }
 .st-pill.good { color: #25642e; border-color: rgba(58, 138, 70, 0.55); background: rgba(228, 248, 228, 0.85); }
+.st-pill.more { color: #6b4a1f; border-style: dashed; }
+
+/* 狀態懸浮窗：桌機滑鼠移上去、手機點一下都展開完整 buff／debuff 清單與說明 */
+.status-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 40;
+  width: 252px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: linear-gradient(170deg, #f6ead0 0%, #ecdcbb 60%, #dfcba3 100%);
+  border: 2px solid #8c6632;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 248, 226, 0.6);
+  color: #312114;
+  text-align: left;
+  cursor: default;
+}
+.status-pop::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: -7px;
+  width: 10px;
+  height: 10px;
+  background: #dfcba3;
+  border-right: 2px solid #8c6632;
+  border-bottom: 2px solid #8c6632;
+  transform: rotate(45deg);
+}
+.pop-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: #7a5626;
+  border-bottom: 1px dashed rgba(140, 102, 50, 0.45);
+  padding-bottom: 4px;
+  margin-bottom: 5px;
+}
+.pop-title b {
+  font-size: 0.66rem;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #8c6632;
+  color: #fff6e2;
+}
+.pop-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 0;
+}
+.pop-row + .pop-row { border-top: 1px dotted rgba(140, 102, 50, 0.28); }
+.pop-row b { font-size: 0.78rem; color: #4a2f10; }
+.pop-row i { font-size: 0.7rem; line-height: 1.35; font-style: normal; color: #6d5227; }
+.pop-row.bad b { color: #9c2b1d; }
+.pop-row.good b { color: #25642e; }
+.pop-row.ok b { color: #2f6632; }
 </style>

@@ -41,7 +41,7 @@ let wakeTimer = 0
 
 const pc = computed(() => game.state?.party.find((m) => m.isPlayer) ?? game.state?.party[0])
 const playerName = computed(() => pc.value?.name || '無名者')
-const aiReady = computed(() => settings.ready('narration'))
+const aiReady = computed(() => settings.ready('cutscene'))
 
 const pcSpriteId = computed(() =>
   resolveCharSpriteId({
@@ -93,7 +93,7 @@ async function sendCustomMessage() {
 
   abortCtrl?.abort()
   abortCtrl = new AbortController()
-  const src = settings.sourceFor('narration')
+  const src = settings.sourceFor('cutscene')
   try {
     const res = await askRuneOnCart({
       playerName: playerName.value,

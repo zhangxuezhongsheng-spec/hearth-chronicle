@@ -472,6 +472,16 @@ export interface AskLeiaOptions {
   }
   signal?: AbortSignal
   onChunk?: (mood: LeiaMood, accText: string) => void
+  /** 串流進度：給「太久沒有任何回應」的診斷彈窗用（首字時間、已收字數、思考字數） */
+  onProgress?: (p: LeiaAiProgress) => void
+}
+
+export interface LeiaAiProgress {
+  stageLabel: string
+  receivedChars: number
+  thinkingChars: number
+  firstTokenMs: number | null
+  elapsedMs: number
 }
 
 export async function askLeiaAfterDefeat(opts: AskLeiaOptions): Promise<{ mood: LeiaMood; text: string; source: 'ai' | 'fallback'; note?: string }> {
@@ -487,11 +497,26 @@ export async function askLeiaAfterDefeat(opts: AskLeiaOptions): Promise<{ mood: 
   }
 
   const prompt = buildLeiaDefeatPrompt(opts.playerName, opts.history, opts.message, opts.decision, opts.language ?? 'zh-Hant')
+  const startedAt = Date.now()
+  let firstTokenMs: number | null = null
   let acc = ''
+  const reportProgress = () => {
+    if (!opts.onProgress) return
+    const plain = stripThinkBlocks(acc)
+    opts.onProgress({
+      stageLabel: '蕾婭的台詞生成',
+      receivedChars: plain.trimStart().length,
+      thinkingChars: Math.max(0, acc.length - plain.length),
+      firstTokenMs,
+      elapsedMs: Date.now() - startedAt,
+    })
+  }
   try {
     const { streamNarration } = await import('@/narrator/providers')
     for await (const delta of streamNarration(opts.ai.provider, opts.ai.config, prompt, opts.signal)) {
       acc += delta
+      if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt
+      reportProgress()
       const visible = stripThinkBlocks(acc).trimStart()
       if (!visible) continue
       // 若開頭的 [mood:...] 還沒收完整，暫緩輸出前綴避免閃現標記文字

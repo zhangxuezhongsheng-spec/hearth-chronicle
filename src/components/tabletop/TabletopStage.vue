@@ -5,12 +5,15 @@ import { computeTabletopHudScale } from './hudScale'
 import mapUrl from '../../../assets/map/elondia-map.webp'
 import eastMapUrl from '../../../assets/map/yanhua-map.webp'
 import worldOverviewUrl from '../../../assets/map/world-overview.webp'
-import { geography, locationById } from '@/engine/data'
+import { attrName, geography, locationById } from '@/engine/data'
 import { cellName, effectiveKind, linkTargetName, position } from '@/engine/grid'
 import { sceneSpots } from '@/engine/landmarks'
+import { formatTime } from '@/engine/state'
+import { DAY_PHASE_LABEL, resolveDayPhase } from '@/engine/atmosphere'
 import { TALK_RANGE } from '@/engine/population'
 import { tavernAudio, type TavernAudioState } from '@/engine/tavernAudio'
 import { useGame } from '@/stores/game'
+import { NARRATE_KINDS, useSettings } from '@/stores/settings'
 import { usePartyControl } from '@/stores/partyControl'
 import AppDialog from '@/components/AppDialog.vue'
 import AreaMap from '@/components/AreaMap.vue'
@@ -29,6 +32,7 @@ import TabletopHeroCard from './TabletopHeroCard.vue'
 import TabletopLogTome from './TabletopLogTome.vue'
 import TabletopTopHud from './TabletopTopHud.vue'
 import TabletopNpcLocator from './TabletopNpcLocator.vue'
+import TabletopAiFloatingPanel from './TabletopAiFloatingPanel.vue'
 import CampActivityOverlay from '@/components/camp/CampActivityOverlay.vue'
 import CampRestTheatre from '@/components/camp/CampRestTheatre.vue'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
@@ -72,8 +76,37 @@ const emit = defineEmits<{
 }>()
 
 const game = useGame()
+const settings = useSettings()
 const s = computed(() => game.state!)
-const inCombat = computed(() => !!s.value.combat)
+const aiFloatOpen = ref(false)
+const aiEnabledCount = computed(() =>
+  settings.aiNarration ? NARRATE_KINDS.filter((k) => !!settings.narrateKinds[k.id]).length : 0,
+)
+const clock = computed(() => formatTime(s.value.time).split(' ').at(-1) ?? '08:00')
+const periodLabel = computed(() => DAY_PHASE_LABEL[resolveDayPhase(s.value.time.hour ?? 8)])
+const latestReport = computed(() => s.value.reports.at(-1))
+const latestCheck = computed(() => latestReport.value?.check)
+const sealGlyph = computed(() => {
+  const c = latestCheck.value
+  if (c) {
+    if (c.degree === 'critical') return { text: '大成', tone: 'good' }
+    if (c.degree === 'success' || c.degree === 'partial') return { text: '成', tone: 'good' }
+    return { text: '敗', tone: 'bad' }
+  }
+  const res = latestReport.value?.outcome?.result
+  if (res === 'victory' || res === 'success') return { text: '成', tone: 'good' }
+  if (res === 'defeat' || res === 'fail') return { text: '敗', tone: 'bad' }
+  return null
+})
+const slateSpotLabel = computed(() => {
+  const c = game.cell
+  if (c.kind === 'link') return linkTargetName(s.value) ?? '通道'
+  const p = position(s.value)
+  const spotName = sceneSpots(s.value).get(`${p.x},${p.y}`)
+  if (spotName) return spotName
+  return c.name || cellName(effectiveKind(c)) || game.area.name
+})
+const inCombat = computed(() => !!s.value?.combat)
 const combatProjection = shallowRef<CombatProjection | null>(null)
 provide(combatProjectionKey, combatProjection)
 const loc = computed(() => locationById(s.value.location))
@@ -380,11 +413,6 @@ const spotInfo = computed(() => {
 })
 
 const nearCount = computed(() => game.here.filter((p) => p.dist <= TALK_RANGE).length)
-const lastCheckTotal = computed(() => {
-  const c = s.value.reports.at(-1)?.check
-  if (!c) return null
-  return { roll: c.roll ?? 0, total: c.total }
-})
 
 function onSpotClick() {
   if (inCampMap.value && (game.cell.kind === 'bed' || game.cell.kind === 'exit')) {
@@ -401,6 +429,10 @@ function onSpotClick() {
 
 function onStageKeyDown(e: KeyboardEvent) {
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+  if (aiFloatOpen.value) {
+    aiFloatOpen.value = false
+    return
+  }
   if (worldMapMode.value && !onWorldRoad.value) {
     worldMapMode.value = false
     return
@@ -418,7 +450,7 @@ let unsubAudio: (() => void) | null = null
 
 // 打開 3D 世界輿圖沙盤時平滑切入旅行行軍配樂；關閉回到桌面日常時平滑漸變回所屬地區原聲
 watch(inWorldMapView, (open) => {
-  const combat = s.value.combat
+  const combat = s.value?.combat
   const isBoss = !!combat?.combatants.some((c) => c.side === 'enemy' && (c.boss || c.headliner))
   tavernAudio.setScene({
     inCombat: !!combat,
@@ -618,11 +650,20 @@ onBeforeUnmount(() => {
               <div class="board-head-acts">
                 <button
                   type="button"
+                  class="tilt-toggle bag-board-btn"
+                  title="開啟行囊與裝備"
+                  @click="emit('openInventory')"
+                >
+                  <GameIcon name="backpack" :size="15" />
+                  <span>行囊</span>
+                </button>
+                <button
+                  type="button"
                   class="tilt-toggle"
                   :title="tiltMode ? '切換為平面俯視角' : '切換為立體跑團桌面視角'"
                   @click="tiltMode = !tiltMode"
                 >
-                  <GameIcon name="compass" :size="12" />
+                  <GameIcon name="compass" :size="13" />
                   <span>{{ tiltMode ? '立體視角' : '平視' }}</span>
                 </button>
                 <button
@@ -640,25 +681,51 @@ onBeforeUnmount(() => {
               <AreaMap />
             </div>
 
-            <footer class="board-cartouche">
-              <div class="cart-left">
-                <strong class="cart-title">{{ game.area.name }}</strong>
-                <span class="cart-sub">{{ loc.name }}・{{ regionName }}・第 {{ s.time.day }} 天</span>
+            <!-- 墨綠黑板場景與檢定速覽卡（自右側古籍全量移至羊皮紙地圖板底部，整合地點、天數與火漆印章） -->
+            <footer class="board-slate-card">
+              <div class="slate-banner">
+                <span class="banner-loc">
+                  <b>{{ game.area.name }}</b>
+                  <small>{{ loc.name }}・{{ regionName }}・第 {{ s.time.day }} 天</small>
+                </span>
+                <span class="banner-right">
+                  <span class="banner-time">{{ clock }}・{{ periodLabel }}</span>
+                  <span class="banner-compass" aria-hidden="true">北 ↑</span>
+                </span>
               </div>
-              <div class="cart-scale" aria-hidden="true">
-                <span class="compass-n">北 ↑</span>
-                <span class="scale-bar"><i>0</i><i>5</i><i>10 尺</i></span>
+
+              <div class="slate-body">
+                <template v-if="latestCheck">
+                  <div class="check-grid">
+                    <div class="chk-row"><span>屬性</span><b>{{ latestCheck.attr ? attrName(latestCheck.attr) : '檢定' }}</b></div>
+                    <div class="chk-row"><span>難度</span><b>DC {{ latestCheck.dc }}</b></div>
+                    <div class="chk-row"><span>擲骰</span><b>{{ latestCheck.roll ?? '-' }}</b></div>
+                    <div class="chk-row total"><span>合計</span><b>{{ latestCheck.total }}</b></div>
+                  </div>
+                </template>
+                <template v-else>
+                  <div class="slate-quick">
+                    <div class="quick-spot">
+                      <small>當前駐足・座標 ({{ pos.x }}, {{ pos.y }})</small>
+                      <b>{{ slateSpotLabel }}</b>
+                    </div>
+                    <div class="quick-btns">
+                      <button type="button" class="slate-btn" @click="openDrawer('place')">
+                        <GameIcon name="door" :size="13" />場所互動
+                      </button>
+                      <button type="button" class="slate-btn" @click="showRestDialog = true">
+                        <GameIcon name="bed" :size="13" />休整 / 施法
+                      </button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+
+              <!-- 復古立體紅火漆印章 -->
+              <div v-if="sealGlyph" class="wax-stamp" :class="sealGlyph.tone" aria-hidden="true">
+                <span>{{ sealGlyph.text }}</span>
               </div>
             </footer>
-          </div>
-
-          <!-- 桌面右下角雙骰與座標裝飾牌 -->
-          <div class="alea-card" :title="`當前座標 (${pos.x}, ${pos.y})`">
-            <span class="alea-dice"><GameIcon name="d20" :size="15" /></span>
-            <span class="alea-text">
-              <small>{{ lastCheckTotal ? 'ALEA・上輪檢定' : 'COORD・位置' }}</small>
-              <b>{{ lastCheckTotal ? `合計 ${lastCheckTotal.total}` : `${pos.x}, ${pos.y}` }}</b>
-            </span>
           </div>
         </div>
       </div>
@@ -865,6 +932,40 @@ onBeforeUnmount(() => {
       <span>展開日誌</span>
     </button>
 
+    <!-- 主介面最右側專屬醒目大按鈕耳欄：「人際關係」＋「AI 敘事」懸浮視窗總控 -->
+    <nav v-if="!inCombat && !inWorldMapView" class="right-edge-dock" aria-label="主介面右側快捷功能">
+      <button
+        type="button"
+        class="edge-dock-btn rel-btn"
+        title="開啟人際關係與相識錄"
+        @click="emit('openRelations')"
+      >
+        <span class="edge-ico"><GameIcon name="heart" :size="20" /></span>
+        <span class="edge-label">人際<br />關係</span>
+        <b v-if="suggestionCount" class="edge-badge">{{ suggestionCount }}</b>
+      </button>
+
+      <button
+        type="button"
+        class="edge-dock-btn ai-btn"
+        :class="{ on: aiFloatOpen, active: settings.aiNarration || settings.aiJudge }"
+        title="展開／收起主介面 AI 判定與敘事懸浮開關視窗"
+        @click="aiFloatOpen = !aiFloatOpen"
+      >
+        <span class="edge-ico"><GameIcon name="sparkles" :size="20" /></span>
+        <span class="edge-label">AI<br />敘事</span>
+        <span class="edge-sub">{{ settings.aiNarration ? `${aiEnabledCount}/${NARRATE_KINDS.length}` : '已關' }}</span>
+      </button>
+    </nav>
+
+    <!-- 主頁面獨立懸浮視窗：AI 判定與描述全開關（可拖曳移動、即時勾選） -->
+    <TabletopAiFloatingPanel
+      v-if="!inCombat && !inWorldMapView"
+      :open="aiFloatOpen"
+      @close="aiFloatOpen = false"
+      @open-settings="(sec) => { aiFloatOpen = false; emit('openSettings', sec) }"
+    />
+
     <!-- 世界地圖彈窗（寬銀幕 3D 立體輿圖＋雙大陸 2D 詳圖） -->
     <AppDialog :open="showWorldMap" title="世界輿圖" icon="map" width="1440px" @close="showWorldMap = false">
       <nav class="wm-tabs" role="tablist">
@@ -978,11 +1079,11 @@ onBeforeUnmount(() => {
   transform: scale(var(--hud-scale, 1));
 }
 
-/* 右側懸浮羊皮紙古籍窗口（上下右留足呼吸邊距，視窗化時等比例縮小並反向撐滿視口高度） */
+/* 右側懸浮羊皮紙古籍窗口（緊鄰最右側「人際關係／AI 敘事」專屬耳欄，絕不重疊） */
 .floating-tome {
   position: absolute;
   top: calc(20px * var(--hud-scale, 1));
-  right: calc(20px * var(--hud-scale, 1));
+  right: calc(82px * var(--hud-scale, 1));
   height: calc((100% - 40px * var(--hud-scale, 1)) / var(--hud-scale, 1));
   width: 454px;
   z-index: 16;
@@ -997,7 +1098,7 @@ onBeforeUnmount(() => {
 .tome-restore-tab {
   position: absolute;
   top: calc(18px * var(--hud-scale, 1));
-  right: calc(18px * var(--hud-scale, 1));
+  right: calc(82px * var(--hud-scale, 1));
   z-index: 18;
   display: inline-flex;
   align-items: center;
@@ -1007,7 +1108,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(180deg, #f3e4c2, #dcc28c);
   border: 1.5px solid #966e32;
   color: #2d1b0c;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   font-weight: 800;
   cursor: pointer;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
@@ -1018,14 +1119,125 @@ onBeforeUnmount(() => {
 }
 .tome-restore-tab:hover { filter: brightness(1.06); }
 
-/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本 494px 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊或頂出螢幕上緣） */
+/* 主介面最右側專屬大號耳欄：「人際關係」＋「AI 敘事」懸浮視窗按鈕 */
+.right-edge-dock {
+  position: absolute;
+  top: calc(24px * var(--hud-scale, 1));
+  right: calc(12px * var(--hud-scale, 1));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+  transform-origin: top right;
+}
+.tabletop-root.hud-scaled .right-edge-dock {
+  transform: scale(var(--hud-scale, 1));
+}
+.edge-dock-btn {
+  position: relative;
+  width: 60px;
+  padding: 12px 6px 10px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  border: 2px solid #c99a45;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 206, 118, 0.04) 0 4px, transparent 4px 10px),
+    linear-gradient(180deg, #5a1f18 0%, #3a120d 65%, #240a07 100%);
+  color: #ffe6a8;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    inset 0 0 0 1px rgba(255, 224, 152, 0.35);
+  cursor: pointer;
+  transition: transform 0.14s, border-color 0.14s, filter 0.14s, box-shadow 0.14s;
+}
+.edge-dock-btn:hover {
+  transform: translateX(-2px) scale(1.03);
+  border-color: #ffe08a;
+  filter: brightness(1.12);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.8),
+    0 0 16px rgba(240, 192, 88, 0.42);
+}
+.edge-dock-btn.ai-btn {
+  border-color: #d8a94e;
+  background: linear-gradient(180deg, #273e34 0%, #172822 65%, #0e1a16 100%);
+}
+.edge-dock-btn.ai-btn.active {
+  border-color: #ffd866;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 14px rgba(255, 212, 92, 0.36),
+    inset 0 0 0 1px rgba(255, 232, 160, 0.38);
+}
+.edge-dock-btn.ai-btn.on {
+  border-color: #fff0a8;
+  background: linear-gradient(180deg, #355e4c 0%, #1e3d30 100%);
+  box-shadow: 0 0 20px rgba(255, 222, 108, 0.65);
+}
+.edge-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #f3cf7c, #99661a);
+  border: 1.5px solid #fff2c2;
+  color: #2b1406;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+.edge-dock-btn.rel-btn .edge-ico {
+  background: radial-gradient(circle at 35% 30%, #ff9ea6, #b83344);
+  border-color: #ffd8dc;
+  color: #fff5f6;
+}
+.edge-label {
+  font-size: 0.88rem;
+  font-weight: 900;
+  line-height: 1.18;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-shadow: 0 1px 3px #000;
+}
+.edge-sub {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 224, 138, 0.48);
+  color: #ffe99e;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.edge-badge {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff5b4a, #b81f16);
+  border: 2px solid #fff2cc;
+  color: #fff;
+  font: 900 11px/18px system-ui, sans-serif;
+  text-align: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
+}
+
+/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本＋最右耳欄 554px 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊或頂出螢幕上緣） */
 .table-center {
   position: absolute;
   inset: 0;
   z-index: 8;
   padding:
     calc(16px * var(--hud-scale, 1))
-    calc(26px * var(--hud-scale, 1))
+    calc(86px * var(--hud-scale, 1))
     calc(76px * var(--hud-scale, 1))
     calc(324px * var(--hud-scale, 1));
   display: flex;
@@ -1038,7 +1250,7 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .table-center.tome-open {
-  padding-right: calc(494px * var(--hud-scale, 1));
+  padding-right: calc(554px * var(--hud-scale, 1));
 }
 
 .table-center.board-closed {
@@ -1223,7 +1435,7 @@ onBeforeUnmount(() => {
   flex: 0 1 auto;
   min-height: 0;
   max-height: 100%;
-  width: min(calc(740px * var(--hud-scale, 1)), calc((100vh - (var(--dm-raw-h, 182px) + 224px) * var(--hud-scale, 1)) * 1.52), 100%);
+  width: min(calc(740px * var(--hud-scale, 1)), calc((100vh - (var(--dm-raw-h, 182px) + 264px) * var(--hud-scale, 1)) * 1.52), 100%);
   min-width: min(260px, 100%);
   perspective: 1200px;
   display: flex;
@@ -1280,35 +1492,56 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 .board-head-acts {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
 }
 .tilt-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  min-height: 0;
+  gap: 5px;
+  padding: 4px 11px;
+  min-height: 28px;
   border-radius: 999px;
-  border: 1px solid #9e773c;
-  background: rgba(255, 249, 232, 0.82);
-  color: #5a3c1a;
-  font-size: 0.7rem;
-  font-weight: 700;
+  border: 1.5px solid #9e773c;
+  background: rgba(255, 249, 232, 0.9);
+  color: #4f3112;
+  font-size: 0.8rem;
+  font-weight: 800;
   cursor: pointer;
+  transition: transform 0.12s, border-color 0.14s, background 0.14s, color 0.14s, box-shadow 0.14s;
 }
 .tilt-toggle:hover {
   border-color: #7c2d16;
   color: #7c2d16;
+  transform: translateY(-1px);
+}
+.tilt-toggle.bag-board-btn {
+  padding: 5px 15px;
+  min-height: 31px;
+  border: 2px solid #c9922c;
+  background: linear-gradient(180deg, #622819 0%, #3d160d 100%);
+  color: #ffe8a6;
+  font-size: 0.88rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  box-shadow:
+    0 3px 10px rgba(48, 22, 6, 0.45),
+    inset 0 1px 0 rgba(255, 232, 168, 0.35);
+}
+.tilt-toggle.bag-board-btn:hover {
+  border-color: #ffe182;
+  background: linear-gradient(180deg, #7a3320 0%, #4e1c11 100%);
+  color: #fff6d0;
+  box-shadow: 0 5px 14px rgba(138, 86, 14, 0.52);
 }
 .tilt-toggle.close-board {
-  background: rgba(154, 44, 28, 0.12);
+  background: rgba(154, 44, 28, 0.14);
   border-color: #9e4832;
   color: #7c2514;
 }
@@ -1327,19 +1560,164 @@ onBeforeUnmount(() => {
 .board-map-shell :deep(.legend) { margin-top: 2px; color: #5b4024; }
 .board-map-shell :deep(.legend summary) { color: #6b4c2a; }
 
-.board-cartouche {
+/* 移至羊皮紙地圖板底部的墨綠黑板場景＋檢定速覽卡（含復古紅火漆印章） */
+.board-slate-card {
+  position: relative;
+  flex: none;
+  margin-top: 8px;
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(56, 98, 76, 0.35), transparent 65%),
+    linear-gradient(180deg, #16332a 0%, #10261f 100%);
+  border: 2px solid #8c6a34;
+  box-shadow: 0 4px 12px rgba(45, 30, 12, 0.35), inset 0 0 0 1px rgba(242, 208, 132, 0.24);
+  color: #e6ead8;
+}
+.board-slate-card .slate-banner {
   display: flex;
-  align-items: flex-end;
+  align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 7px;
-  padding-top: 6px;
-  border-top: 1.5px double rgba(128, 92, 42, 0.55);
+  padding: 5px 12px;
+  background: linear-gradient(180deg, #dcbf82, #b59252);
+  color: #2b1a0a;
+  border-bottom: 1px solid #6c4c1e;
+  border-radius: 4px 4px 0 0;
 }
-.cart-left { min-width: 0; }
-.cart-title { display: block; font-size: 1.02rem; font-weight: 900; letter-spacing: 0.1em; color: #29190c; line-height: 1.15; }
-.cart-sub { display: block; margin-top: 1px; font-size: 0.72rem; color: #684b2c; }
-.cart-scale { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; color: #5b3e1f; font-size: 0.66rem; }
+.board-slate-card .banner-loc {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.board-slate-card .banner-loc b {
+  font-size: 0.96rem;
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-slate-card .banner-loc small {
+  font-size: 0.76rem;
+  color: #54391a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-slate-card .banner-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: none;
+}
+.board-slate-card .banner-time {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #462d10;
+  white-space: nowrap;
+}
+.board-slate-card .banner-compass {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #5a3c1a;
+  white-space: nowrap;
+}
+.board-slate-card .slate-body {
+  padding: 7px 14px;
+}
+.board-slate-card .check-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding-right: 48px;
+}
+.board-slate-card .chk-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.board-slate-card .chk-row span {
+  font-size: 0.72rem;
+  color: #9ec0ae;
+}
+.board-slate-card .chk-row b {
+  font-size: 1.02rem;
+  color: #f6ead0;
+  font-variant-numeric: tabular-nums;
+}
+.board-slate-card .chk-row.total b {
+  color: #ffdc7e;
+  font-size: 1.12rem;
+}
+.board-slate-card .slate-quick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 46px;
+}
+.board-slate-card .quick-spot {
+  min-width: 0;
+}
+.board-slate-card .quick-spot small {
+  display: block;
+  font-size: 0.7rem;
+  color: #92b6a4;
+}
+.board-slate-card .quick-spot b {
+  display: block;
+  font-size: 0.94rem;
+  color: #f5ebd2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-slate-card .quick-btns {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.board-slate-card .slate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  min-height: 0;
+  border-radius: 5px;
+  border: 1.5px solid #a88648;
+  background: rgba(240, 212, 146, 0.14);
+  color: #f6e1a8;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.board-slate-card .slate-btn:hover {
+  background: rgba(240, 212, 146, 0.28);
+  border-color: #f3d485;
+}
+.board-slate-card .wax-stamp {
+  position: absolute;
+  right: 10px;
+  bottom: -12px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 32% 28%, #d64632, #8e1e13 65%, #5c1009 100%);
+  border: 2px solid #b83424;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 198, 170, 0.35);
+  color: #fae3c2;
+  font-weight: 900;
+  font-size: 0.92rem;
+  transform: rotate(-10deg);
+  pointer-events: none;
+  z-index: 4;
+}
+.board-slate-card .wax-stamp.bad {
+  background: radial-gradient(circle at 32% 28%, #6d4848, #3d2124 65%, #231114 100%);
+  border-color: #825656;
+}
 .compass-n { font-weight: 800; letter-spacing: 0.08em; }
 .scale-bar { display: inline-flex; justify-content: space-between; width: 68px; border-top: 2px solid #5b3e1f; padding-top: 1px; }
 .scale-bar i { font-style: normal; }

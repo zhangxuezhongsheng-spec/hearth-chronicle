@@ -15,6 +15,7 @@ import OpeningGate from '@/components/opening/OpeningGate.vue'
 import type { StoryOriginId } from '@/engine/storyOrigins'
 import AppDialog from '@/components/AppDialog.vue'
 import ToastHost from '@/components/ToastHost.vue'
+import CampApiWatchModal from '@/components/camp/CampApiWatchModal.vue'
 import { canTurnIn } from '@/engine/materialQuests'
 import PartyCards from '@/components/party/PartyCards.vue'
 import { ownedSlaves } from '@/engine/ownedSlaves'
@@ -452,6 +453,9 @@ onBeforeUnmount(() => {
 
   <!-- 錯誤訊息：右上角的泡泡（ToastHost），不插在畫面中間 -->
   <ToastHost />
+
+  <!-- AI 慢回應／異常診斷彈窗：掛在最上層，長休夜話、營地對話與劇情對話（galgame）共用 -->
+  <CampApiWatchModal />
 
   <!-- 一無所有者序章過場動畫（囚車甦醒與魯恩 AI 對話 → 抵達灰石堡；以及找隊長時的天降龍焰特效） -->
   <DeprivedCartCutscene

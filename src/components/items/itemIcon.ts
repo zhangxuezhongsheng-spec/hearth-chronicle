@@ -13,7 +13,7 @@ import { artPath, type ArtName } from './itemArt'
 export type IconRef = { art: ArtName } | { ui: IconName }
 
 export const CATEGORY_ART: Record<ItemCategory, IconRef> = {
-  food: { art: 'bread' }, consumable: { ui: 'potion' }, scroll: { ui: 'scroll' }, gear: { art: 'pouch' },
+  food: { art: 'bread' }, consumable: { ui: 'potion' }, scroll: { ui: 'scroll' }, book: { ui: 'book' }, gear: { art: 'pouch' },
   material: { art: 'ore' }, equipment: { ui: 'sword' }, info: { ui: 'file' }, furniture: { ui: 'sofa' },
 }
 /** 不知道類別的物品 */

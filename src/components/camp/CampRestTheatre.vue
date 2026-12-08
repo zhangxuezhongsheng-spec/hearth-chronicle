@@ -6,7 +6,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
-import CampApiWatchModal from './CampApiWatchModal.vue'
 import { CAMP_PREP_LINES, campBgFor, normalizeGalgameFrames } from '@/engine/campNightAi'
 import { CAMP_EVENT_LABEL, isLover, isSpouse } from '@/engine/campEvents'
 import {
@@ -555,7 +554,6 @@ function enterCampSpace() {
         </div>
       </div>
     </Transition>
-    <CampApiWatchModal />
   </Teleport>
 </template>
 

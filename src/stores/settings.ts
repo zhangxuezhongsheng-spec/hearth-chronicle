@@ -28,10 +28,11 @@ function reducedMotion(): boolean {
 }
 
 /** 會呼叫 AI 的功能（見 docs/PROMPTS.md 第 1 節） */
-export type AiFeature = 'narration' | 'adult' | 'judge' | 'sexlog' | 'roster' | 'shop' | 'negotiation' | 'life' | 'tags' | 'designer'
+export type AiFeature = 'narration' | 'cutscene' | 'adult' | 'judge' | 'sexlog' | 'roster' | 'shop' | 'negotiation' | 'life' | 'tags' | 'designer'
 
 export const AI_FEATURES: { id: AiFeature; name: string; desc: string; prose: boolean }[] = [
   { id: 'narration', name: '敘事正文', desc: '所有日誌的詳細經過：戰鬥、旅行、事件，以及主動行動判定之後的經過；也可以在每則日誌手動生成', prose: true },
+  { id: 'cutscene', name: '過場動畫', desc: 'Galgame 式的立繪對話演出：序章馬車上與魯恩的對話、長休營地夜話、戰後與蕾婭的交涉與續聊，旁白與角色台詞都由這個來源寫；想讓過場用更會演戲（或更便宜的）模型就改這裡，預設跟敘事正文同一個來源', prose: true },
   { id: 'adult', name: '成人場景正文', desc: '帶親密場景的日誌（娼館、主人的邀約、戰敗後的遭遇、AI 判定認為有親密場景的行動）改用這個來源寫經過；提示詞用套用到「成人場景」的文風與其他提示詞', prose: true },
   { id: 'judge', name: '主動行動判定', desc: '「擲骰的行動交給 AI 判定」開啟時：看骰值決定成敗與後果，只回傳 JSON；經過交給「敘事正文」（除非下方勾選「判定時順便寫出經過」）', prose: false },
   { id: 'sexlog', name: '性經歷記錄', desc: '「AI 記下性經歷」開啟時：親密場景的日誌寫完經過之後（沒寫經過時在日誌產生後），讀這段經過，記下誰和誰發生了關係、性侍奉、初體驗、最喜歡的人（JSON）；要願意處理成人內容，預設和成人場景正文同一個來源', prose: false },

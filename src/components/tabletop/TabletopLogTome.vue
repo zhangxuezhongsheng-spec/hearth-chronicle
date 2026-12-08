@@ -1,19 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { attrName, locationById } from '@/engine/data'
-import { cellName, effectiveKind, linkTargetName, position } from '@/engine/grid'
-import { sceneSpots } from '@/engine/landmarks'
-import { formatTime } from '@/engine/state'
-import { DAY_PHASE_LABEL, resolveDayPhase } from '@/engine/atmosphere'
-import { useGame } from '@/stores/game'
+import { ref } from 'vue'
 import { useSettings } from '@/stores/settings'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import LogView from '@/components/LogView.vue'
 
 defineProps<{
-  pendingSkills: boolean
-  suggestionCount: number
-  readyQuests: number
+  pendingSkills?: boolean
+  suggestionCount?: number
+  readyQuests?: number
   enslaved: boolean
   canAskMaster: boolean
   ownsSlaves: boolean
@@ -38,41 +32,8 @@ const emit = defineEmits<{
   goHome: []
 }>()
 
-const game = useGame()
 const settings = useSettings()
-const s = computed(() => game.state!)
-const loc = computed(() => locationById(s.value.location))
 const moreOpen = ref(false)
-
-const clock = computed(() => formatTime(s.value.time).split(' ').at(-1) ?? '08:00')
-const hour = computed(() => s.value.time.hour ?? 8)
-const periodLabel = computed(() => DAY_PHASE_LABEL[resolveDayPhase(hour.value)])
-
-/** 最近一條日誌的檢定或摘要，用在墨綠黑板展示（仿參考圖右上角黑板＋火漆印章） */
-const latestReport = computed(() => s.value.reports.at(-1))
-const latestCheck = computed(() => latestReport.value?.check)
-
-const sealGlyph = computed(() => {
-  const c = latestCheck.value
-  if (c) {
-    if (c.degree === 'critical') return { text: '大成', tone: 'good' }
-    if (c.degree === 'success' || c.degree === 'partial') return { text: '成', tone: 'good' }
-    return { text: '敗', tone: 'bad' }
-  }
-  const res = latestReport.value?.outcome?.result
-  if (res === 'victory' || res === 'success') return { text: '成', tone: 'good' }
-  if (res === 'defeat' || res === 'fail') return { text: '敗', tone: 'bad' }
-  return null
-})
-
-const spotLabel = computed(() => {
-  const c = game.cell
-  if (c.kind === 'link') return linkTargetName(s.value) ?? '通道'
-  const p = position(s.value)
-  const spotName = sceneSpots(s.value).get(`${p.x},${p.y}`)
-  if (spotName) return spotName
-  return c.name || cellName(effectiveKind(c)) || game.area.name
-})
 
 function closeAnd(fn: () => void) {
   moreOpen.value = false
@@ -93,71 +54,56 @@ function closeAnd(fn: () => void) {
 
     <!-- 右側羊皮紙書頁主體 -->
     <div class="tome-page parchment">
-      <!-- 卷軸頂部一體化精簡工具列（取代舊版頂欄與多餘按鈕） -->
+      <!-- 卷軸頂部精簡大字工具列（工藝｜快存・快讀・存檔・設定・更多） -->
       <header class="tome-toolbar">
         <div class="tool-left">
-          <button type="button" class="medallion-btn" title="隊伍與角色檔案" @click="emit('openParty')">
-            <span class="med-ring"><GameIcon name="users" :size="14" /></span>
-            <span>隊伍</span>
-            <b v-if="pendingSkills" class="pip gold">!</b>
-          </button>
-          <button type="button" class="medallion-btn" title="行囊與裝備" @click="emit('openInventory')">
-            <span class="med-ring"><GameIcon name="backpack" :size="14" /></span>
-            <span>行囊</span>
-          </button>
-          <button type="button" class="medallion-btn" title="冒險筆記與委託" @click="emit('openNotebook')">
-            <span class="med-ring"><GameIcon name="notebook" :size="14" /></span>
-            <span>手冊</span>
-            <b v-if="readyQuests" class="pip gold">{{ readyQuests }}</b>
-          </button>
-          <button type="button" class="medallion-btn" title="工藝製作" @click="emit('openCraft')">
-            <span class="med-ring"><GameIcon name="tools" :size="14" /></span>
+          <button type="button" class="medallion-btn craft-btn" title="工藝製作" @click="emit('openCraft')">
+            <span class="med-ring"><GameIcon name="tools" :size="15" /></span>
             <span>工藝</span>
           </button>
         </div>
 
         <div class="tool-right">
-          <button type="button" class="medallion-btn slim" title="存檔與讀檔" @click="emit('openSaves')">
-            <span class="med-ring"><GameIcon name="saves" :size="13" /></span>
+          <button type="button" class="medallion-btn save-quick" title="快速存檔 (F8)" @click="emit('quickSave')">
+            <span class="med-ring"><GameIcon name="save" :size="14" /></span>
+            <span>快存</span>
+          </button>
+          <button type="button" class="medallion-btn load-quick" title="快速讀檔 (F9)" @click="emit('quickLoad')">
+            <span class="med-ring"><GameIcon name="load" :size="14" /></span>
+            <span>快讀</span>
+          </button>
+          <button type="button" class="medallion-btn" title="存檔與讀檔管理" @click="emit('openSaves')">
+            <span class="med-ring"><GameIcon name="saves" :size="14" /></span>
             <span>存檔</span>
           </button>
-          <button type="button" class="medallion-btn slim" title="系統設定" @click="emit('openSettings')">
-            <span class="med-ring"><GameIcon name="settings" :size="13" /></span>
+          <button type="button" class="medallion-btn" title="系統設定" @click="emit('openSettings')">
+            <span class="med-ring"><GameIcon name="settings" :size="14" /></span>
             <span>設定</span>
           </button>
           <div class="more-wrap">
-            <button type="button" class="medallion-btn slim" :class="{ on: moreOpen }" title="更多功能（世界、關係、快存、語言、首頁）" @click="moreOpen = !moreOpen">
-              <span class="med-ring"><GameIcon name="more" :size="14" /></span>
+            <button type="button" class="medallion-btn icon-only" :class="{ on: moreOpen }" title="更多功能（世界地圖、提示詞、世界編輯器、語言、首頁）" @click="moreOpen = !moreOpen">
+              <span class="med-ring"><GameIcon name="more" :size="15" /></span>
             </button>
             <div v-if="moreOpen" class="more-pop">
-              <button type="button" @click="closeAnd(() => emit('openRelations'))">
-                <GameIcon name="heart" :size="13" /><span>人際關係</span><b v-if="suggestionCount" class="m-badge">{{ suggestionCount }}</b>
-              </button>
               <button type="button" @click="closeAnd(() => emit('openWorldMap'))">
-                <GameIcon name="map" :size="13" /><span>世界地圖</span>
+                <GameIcon name="map" :size="14" /><span>世界地圖</span>
               </button>
               <button v-if="enslaved" type="button" @click="closeAnd(() => emit('openContract'))">
-                <GameIcon name="lock" :size="13" /><span>奴隸契約</span><b v-if="canAskMaster" class="m-badge">!</b>
+                <GameIcon name="lock" :size="14" /><span>奴隸契約</span><b v-if="canAskMaster" class="m-badge">!</b>
               </button>
               <button v-if="ownsSlaves" type="button" @click="closeAnd(() => emit('openSlaves'))">
-                <GameIcon name="link" :size="13" /><span>我的奴隸</span>
+                <GameIcon name="link" :size="14" /><span>我的奴隸</span>
               </button>
               <hr />
-              <button type="button" @click="closeAnd(() => emit('quickSave'))">
-                <GameIcon name="save" :size="13" /><span>快速存檔 (F8)</span>
-              </button>
-              <button type="button" @click="closeAnd(() => emit('quickLoad'))">
-                <GameIcon name="load" :size="13" /><span>快速讀檔 (F9)</span>
-              </button>
               <button type="button" @click="closeAnd(() => emit('switchTab', 'prompts'))">
-                <GameIcon name="script" :size="13" /><span>提示詞與正則</span>
+                <GameIcon name="script" :size="14" /><span>提示詞與正則</span>
               </button>
               <button type="button" @click="closeAnd(() => emit('switchTab', 'content'))">
-                <GameIcon name="world" :size="13" /><span>世界編輯器</span>
+                <GameIcon name="world" :size="14" /><span>世界編輯器</span>
               </button>
               <hr />
               <div class="lang-row">
-                <GameIcon name="globe" :size="13" />
+                <GameIcon name="globe" :size="14" />
                 <span>介面語言</span>
                 <select v-model="settings.uiLanguage" data-no-convert aria-label="介面語言">
                   <option value="zh-Hant">繁體</option>
@@ -165,54 +111,14 @@ function closeAnd(fn: () => void) {
                 </select>
               </div>
               <button type="button" class="danger-item" @click="closeAnd(() => emit('goHome'))">
-                <GameIcon name="home" :size="13" /><span>保存並返回首頁</span>
+                <GameIcon name="home" :size="14" /><span>保存並返回首頁</span>
               </button>
             </div>
           </div>
         </div>
       </header>
 
-      <!-- 墨綠黑板風格：當前場景與最新檢定速覽板 -->
-      <section class="slate-card">
-        <div class="slate-banner">
-          <span class="banner-loc"><b>{{ game.area.name }}</b><small>{{ loc.name }}</small></span>
-          <span class="banner-time">{{ clock }}・{{ periodLabel }}</span>
-        </div>
-
-        <div class="slate-body">
-          <template v-if="latestCheck">
-            <div class="check-grid">
-              <div class="chk-row"><span>屬性</span><b>{{ latestCheck.attr ? attrName(latestCheck.attr) : '檢定' }}</b></div>
-              <div class="chk-row"><span>難度</span><b>DC {{ latestCheck.dc }}</b></div>
-              <div class="chk-row"><span>擲骰</span><b>{{ latestCheck.roll ?? '-' }}</b></div>
-              <div class="chk-row total"><span>合計</span><b>{{ latestCheck.total }}</b></div>
-            </div>
-          </template>
-          <template v-else>
-            <div class="slate-quick">
-              <div class="quick-spot">
-                <small>當前駐足</small>
-                <b>{{ spotLabel }}</b>
-              </div>
-              <div class="quick-btns">
-                <button type="button" class="slate-btn" @click="emit('openPlace')">
-                  <GameIcon name="door" :size="12" />場所互動
-                </button>
-                <button type="button" class="slate-btn" @click="emit('openRest')">
-                  <GameIcon name="bed" :size="12" />休整 / 施法
-                </button>
-              </div>
-            </div>
-          </template>
-        </div>
-
-        <!-- 復古紅火漆印章 -->
-        <div v-if="sealGlyph" class="wax-stamp" :class="sealGlyph.tone" aria-hidden="true">
-          <span>{{ sealGlyph.text }}</span>
-        </div>
-      </section>
-
-      <!-- 羊皮紙冒險日誌正文＋底部主動行動欄 -->
+      <!-- 羊皮紙冒險日誌正文＋底部主動行動欄（檢定黑板已全量移至地圖板底部，閱讀區更寬敞！） -->
       <div class="tome-log-host">
         <LogView @settings="emit('openSettings', 'models')" />
       </div>
@@ -287,21 +193,21 @@ function closeAnd(fn: () => void) {
   overflow: hidden;
 }
 
-/* 頂部燙金工具列 */
+/* 頂部燙金大字工具列 */
 .tome-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding-bottom: 7px;
+  gap: 6px;
+  padding-bottom: 9px;
   margin-bottom: 8px;
-  border-bottom: 1.5px solid rgba(142, 102, 46, 0.45);
+  border-bottom: 1.5px solid rgba(142, 102, 46, 0.48);
   flex: none;
 }
 .tool-left, .tool-right {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
   flex-wrap: nowrap;
 }
 
@@ -309,31 +215,49 @@ function closeAnd(fn: () => void) {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 5px 2px 2px;
-  min-height: 0;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  color: #462e18;
-  font-size: 0.74rem;
-  font-weight: 700;
+  gap: 5px;
+  padding: 3px 9px 3px 3px;
+  min-height: 30px;
+  border: 1.5px solid rgba(154, 112, 48, 0.65);
+  background: linear-gradient(180deg, rgba(255, 250, 236, 0.92), rgba(235, 214, 170, 0.92));
+  box-shadow: 0 2px 6px rgba(58, 36, 12, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  color: #3a220e;
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   white-space: nowrap;
   cursor: pointer;
   border-radius: 999px;
-  transition: background 0.14s, color 0.14s;
+  transition: transform 0.12s, background 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s;
 }
 .medallion-btn:hover, .medallion-btn.on {
-  background: rgba(154, 112, 48, 0.16);
-  color: #823618;
+  background: linear-gradient(180deg, #fff8e2, #edd294);
+  border-color: #a86b1a;
+  color: #7c2c12;
+  box-shadow: 0 3px 10px rgba(130, 74, 18, 0.28);
+  transform: translateY(-1px);
 }
-.medallion-btn.slim {
-  padding-right: 4px;
-  font-size: 0.72rem;
+.medallion-btn.craft-btn {
+  border-color: #b47824;
+  background: linear-gradient(180deg, #fff4d2, #e9c983);
+  color: #4f2508;
+}
+.medallion-btn.save-quick .med-ring {
+  background: radial-gradient(circle at 35% 30%, #2d6649, #153826);
+  border-color: #7cd49c;
+  color: #dcffe8;
+}
+.medallion-btn.load-quick .med-ring {
+  background: radial-gradient(circle at 35% 30%, #2b547a, #142c44);
+  border-color: #82c8f4;
+  color: #e0f5ff;
+}
+.medallion-btn.icon-only {
+  padding: 3px;
 }
 .med-ring {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   border-radius: 50%;
   display: grid;

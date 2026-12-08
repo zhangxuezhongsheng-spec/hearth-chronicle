@@ -12,7 +12,7 @@ import { materialLabel, materialUses } from '@/engine/materialInfo'
 import type { GameState, GearSpec } from '@/engine/types'
 
 /** 篩選分頁的順序 */
-export const CATEGORY_ORDER: ItemCategory[] = ['equipment', 'consumable', 'scroll', 'food', 'gear', 'material', 'info', 'furniture']
+export const CATEGORY_ORDER: ItemCategory[] = ['equipment', 'consumable', 'scroll', 'book', 'food', 'gear', 'material', 'info', 'furniture']
 
 export function categoryOf(state: GameState, name: string): ItemCategory | undefined {
   return itemCategory(state, name)

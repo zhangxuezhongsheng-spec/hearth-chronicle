@@ -1,17 +1,62 @@
 <script setup lang="ts">
 // 長休夜話與劇場對話的 API 慢回應／異常診斷彈窗：
-// 當等待超過門檻（對話 18s／長休夜話 25s）或 API 逾時報錯時自動彈出，
+// 當等待超過門檻（劇情對話 30s／對話 18s／長休夜話 25s）或 API 逾時報錯時自動彈出，
 // 顯示當前階段、模型、送出字數、已收首字／思考狀態，讓玩家可選擇繼續等、一鍵中斷改用規則或重試。
-import { computed } from 'vue'
+// 掛在 App.vue 最上層（z-index 高於全屏過場），劇情對話（galgame）也共用這個彈窗。
+import { computed, ref, watch } from 'vue'
 import { useGame } from '@/stores/game'
+import { useSettings } from '@/stores/settings'
+import { testConnection } from '@/narrator/providers'
 
 const game = useGame()
+const settings = useSettings()
 const alert = computed(() => game.campApiAlert)
+
+// 直接測一次這條來源的 API：判斷到底是「模型還在想」還是「API 根本連不上」
+const testing = ref(false)
+const testResult = ref('')
+
+watch(alert, () => {
+  testResult.value = ''
+  testing.value = false
+})
+
+/** 把供應商的原生報錯翻成一句人話，老大不用自己讀英文堆疊 */
+function explainApiError(raw: string): string {
+  const t = raw.toLowerCase()
+  if (/authentication|api ?key|unauthorized|401/.test(t)) return '金鑰沒填、填錯，或中轉站不認這把鑰匙'
+  if (/timed? ?out|etimedout|timeout/.test(t)) return '連線逾時，中轉站沒回應或網路不穩'
+  if (/enotfound|econnrefused|econnreset|network|fetch failed|socket/.test(t)) return '連不上伺服器，檢查網址、代理或網路'
+  if (/\b429\b|rate.?limit|quota|insufficient/.test(t)) return '被限流或額度用完了'
+  if (/\b404\b|not found|no such model/.test(t)) return '模型名稱或 API 路徑不存在'
+  if (/\b5\d\d\b|internal|bad gateway|overload/.test(t)) return '服務端故障（5xx），等一會或換中轉站'
+  if (/context|too long|max.?token/.test(t)) return '上下文超長，這段對話可能塞太滿'
+  return '多半是中轉站、金鑰或額度問題'
+}
+
+async function probe() {
+  const a = alert.value
+  if (!a || testing.value) return
+  testing.value = true
+  testResult.value = ''
+  try {
+    const src = settings.sourceFor(a.testFeature ?? 'narration')
+    const reply = await testConnection(src.provider, src.config)
+    testResult.value = `✅ API 連線正常（${src.name}）：${reply.slice(0, 120)}`
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    testResult.value = `❌ API 測試失敗：${explainApiError(msg)}（原始報錯：${msg.slice(0, 180)}）`
+  } finally {
+    testing.value = false
+  }
+}
 </script>
 
 <template>
-  <Transition name="api-alert-fade">
-    <div v-if="alert" class="camp-api-backdrop" role="dialog" aria-modal="true" :aria-label="alert.title">
+  <!-- 傳送到 body：不管掛在 App 哪一層、外層有沒有 transform/overflow，都能穩定蓋在全屏過場之上 -->
+  <Teleport to="body">
+    <Transition name="api-alert-fade">
+      <div v-if="alert" class="camp-api-backdrop" role="dialog" aria-modal="true" :aria-label="alert.title">
       <div class="camp-api-card" :class="alert.kind">
         <header class="card-head">
           <span class="head-ico" aria-hidden="true">{{ alert.kind === 'slow' ? '⏳' : '⚠️' }}</span>
@@ -31,37 +76,44 @@ const alert = computed(() => game.campApiAlert)
           </div>
         </div>
 
+        <p v-if="testResult" class="card-msg probe">{{ testResult }}</p>
+
         <footer class="card-actions">
+          <button type="button" class="btn ghost" :disabled="testing" @click="probe">
+            {{ testing ? '🧪 測試中…' : '🧪 測 API 連線' }}
+          </button>
           <template v-if="alert.kind === 'slow'">
             <button type="button" class="btn primary" @click="game.abortCampApiToRules()">
-              ⚡ 改用規則立刻繼續
+              {{ alert.scope === 'galgame' ? '⏭ 直接跳過（改用備援台詞）' : '⚡ 改用規則立刻繼續' }}
             </button>
-            <button v-if="alert.scope === 'drama'" type="button" class="btn" @click="game.retryCampDramaAi()">
-              🔄 重試 API
+            <button v-if="alert.scope === 'drama' || alert.scope === 'galgame'" type="button" class="btn" @click="game.retryCampDramaAi()">
+              {{ alert.scope === 'galgame' ? '🔄 重新生成' : '🔄 重試 API' }}
             </button>
             <button type="button" class="btn ghost" @click="game.dismissCampApiAlert()">
               再等一會
             </button>
           </template>
           <template v-else>
-            <button v-if="alert.scope === 'drama'" type="button" class="btn primary" @click="game.retryCampDramaAi()">
-              🔄 重試 API
+            <button v-if="alert.scope === 'drama' || alert.scope === 'galgame'" type="button" class="btn primary" @click="game.retryCampDramaAi()">
+              {{ alert.scope === 'galgame' ? '🔄 重新生成' : '🔄 重試 API' }}
             </button>
             <button type="button" class="btn" @click="game.dismissCampApiAlert()">
               知道了，繼續遊玩
             </button>
           </template>
         </footer>
+        </div>
       </div>
-    </div>
-  </Transition>
+    </Transition>
+  </Teleport>
 </template>
 
 <style scoped>
 .camp-api-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 520;
+  /* 要蓋過全屏劇情過場（.leia-cutscene 使用 z-index 950） */
+  z-index: 1200;
   display: grid;
   place-items: center;
   padding: 16px;
@@ -126,6 +178,19 @@ const alert = computed(() => game.campApiAlert)
   word-break: break-word;
 }
 
+.card-msg.probe {
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(212, 165, 86, 0.2);
+  color: #ffe1a8;
+  font-size: 12px;
+  /* 供應商原始報錯常常又長又英文，限高滾動，別把卡片撐爆 */
+  max-height: 132px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .diag-grid {
   padding: 9px 11px;
   border-radius: 8px;
@@ -170,6 +235,11 @@ const alert = computed(() => game.campApiAlert)
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .btn.primary {

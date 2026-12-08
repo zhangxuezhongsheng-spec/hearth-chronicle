@@ -147,7 +147,7 @@ function doReset() {
 
     <section class="panel">
       <h2 class="head"><GameIcon name="shuffle" :size="20" />功能分配
-        <Hint text="只有「敘事正文」與「成人場景正文」會寫出日誌裡的正文，適合用寫作能力好的模型；其他功能只輸出 JSON，可以改用便宜、快速的模型。帶親密場景的日誌一律交給「成人場景正文」：請確認那個來源的使用政策允許此類內容，不允許時模型可能拒絕生成。" />
+        <Hint text="只有「敘事正文」「過場動畫」與「成人場景正文」會寫出正文（日誌經過、Galgame 過場的旁白與台詞），適合用寫作能力好的模型；其他功能只輸出 JSON，可以改用便宜、快速的模型。帶親密場景的日誌一律交給「成人場景正文」：請確認那個來源的使用政策允許此類內容，不允許時模型可能拒絕生成。" />
       </h2>
       <table class="routes small">
         <tbody>
@@ -188,11 +188,14 @@ function doReset() {
   <template v-if="page === 'narration'">
 
     <section class="panel">
-      <h2 class="head"><GameIcon name="d20" :size="20" />AI 判定與描述
-        <Hint text="遊戲裡所有會呼叫 AI 的開關都在這裡；冒險頁面的「AI」按鈕打開的泡泡視窗也是同一組開關。每一項的「?」寫出會影響哪些行為。" />
-      </h2>
+      <h2 class="head"><GameIcon name="d20" :size="20" />AI 判定與描述</h2>
       <div class="form">
-        <AiToggles kinds />
+        <p v-if="game.state" class="small muted">
+          ✨ <b>AI 判定與細節敘事開關已移至主畫面右側「AI 敘事」懸浮視窗</b>，回到遊戲主畫面點擊右側懸浮按鈕即可隨時自由勾選與拖曳！
+        </p>
+        <template v-else>
+          <AiToggles kinds />
+        </template>
         <p v-if="!settings.ready()" class="small warn-line">
           <GameIcon name="warning" :size="14" /> 還沒有設定好的模型來源，所有 AI 功能都不會呼叫：到<a href="#" @click.prevent="openPage('models')">模型來源</a>填寫服務、模型與 API key。
         </p>
