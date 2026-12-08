@@ -856,6 +856,8 @@ export interface MonsterSimAgent {
   engagedAllyIds: string[]
   fightTimer: number
   combatCooldown: number
+  /** 若此怪物屬於公會近郊討伐／驅除委託的指定目標，記錄其 questId（頭頂標明黃水晶、不被路人冒險者搶殺） */
+  questId?: string
   seedState: number
 }
 
@@ -873,10 +875,11 @@ function nextMonsterRand(m: MonsterSimAgent): number {
   return m.seedState / 0x100000000
 }
 
-/** 依當前區域未清除的普通怪（encounter）與精英怪（elite）同步地圖活體怪物實體（保留漫遊中的即時座標） */
+/** 依當前區域未清除的普通怪（encounter）、精英怪（elite）與討伐委託怪（quest）同步地圖活體怪物實體（保留漫遊中的即時座標） */
 export function syncMonsterAgents(
   area: Area,
   prev: Map<string, MonsterSimAgent>,
+  resolveQuestGroup?: (questId: string) => [string, number][] | undefined,
 ): Map<string, MonsterSimAgent> {
   const next = new Map<string, MonsterSimAgent>()
   if (area.kind === 'road' || area.kind === 'settlement' || area.kind === 'home') return next
@@ -884,17 +887,28 @@ export function syncMonsterAgents(
   for (let y = 0; y < area.height; y++) {
     for (let x = 0; x < area.width; x++) {
       const cell = cellAt(area, x, y)
-      if (!cell || cell.done || !cell.group?.length) continue
-      if (cell.kind !== 'encounter' && cell.kind !== 'elite') continue
+      if (!cell || cell.done) continue
+      let group = cell.group
+      let questId: string | undefined
+      if (cell.kind === 'quest' && !cell.storyNode && cell.questId) {
+        const resolved = resolveQuestGroup?.(cell.questId)
+        if (!resolved?.length) continue
+        group = cell.group?.length ? cell.group : resolved
+        questId = cell.questId
+      } else if (cell.kind !== 'encounter' && cell.kind !== 'elite') {
+        continue
+      }
+      if (!group?.length) continue
       const tier: MonsterTier = cell.kind === 'elite' ? 'elite' : 'normal'
       const id = `${area.key}:${x},${y}`
-      const leadEnemyId = cell.group[0]![0]
+      const leadEnemyId = group[0]![0]
       const existing = prev.get(id)
       if (existing) {
         existing.tier = tier
-        existing.group = cell.group
+        existing.group = group
         existing.leadEnemyId = leadEnemyId
         existing.stationary = stationary
+        existing.questId = questId
         if (stationary) {
           existing.fx = existing.homeX
           existing.fy = existing.homeY
@@ -910,7 +924,7 @@ export function syncMonsterAgents(
         cellX: x,
         cellY: y,
         tier,
-        group: cell.group,
+        group,
         leadEnemyId,
         homeX: x + 0.5,
         homeY: y + 0.5,
@@ -927,6 +941,7 @@ export function syncMonsterAgents(
         engagedAllyIds: [],
         fightTimer: 0,
         combatCooldown: 0,
+        questId,
         seedState,
       }
       next.set(id, m)
@@ -936,7 +951,7 @@ export function syncMonsterAgents(
 }
 
 function pickMonsterWanderPath(area: Area, m: MonsterSimAgent): Vec2[] | null {
-  const radius = m.tier === 'elite' ? 4.2 : 5.0
+  const radius = m.questId ? 2.4 : (m.tier === 'elite' ? 4.2 : 5.0)
   for (let tries = 0; tries < 10; tries++) {
     const angle = nextMonsterRand(m) * Math.PI * 2
     const dist = (0.45 + nextMonsterRand(m) * 0.55) * radius
@@ -1181,7 +1196,7 @@ export function tickWorldEcosystem(
       let nearNormal: MonsterSimAgent | undefined
       let nearNormalD = MONSTER_DETECT_RANGE + 1e-6
       for (const m of monsters) {
-        if (m.combatCooldown > 0) continue
+        if (m.combatCooldown > 0 || m.questId) continue
         const d = Math.hypot(m.fx - a.fx, m.fy - a.fy)
         if (d > MONSTER_DETECT_RANGE) continue
         if (m.tier === 'elite' && d < nearEliteD) {

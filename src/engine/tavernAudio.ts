@@ -24,6 +24,7 @@ export type BgmTrackId =
   | 'combat'
   | 'combat_boss'
   | 'rest'
+  | 'dice_tavern'
   | 'region_north'
   | 'region_forest'
   | 'region_east_sea'
@@ -38,6 +39,7 @@ export const BGM_TRACK_LABELS: Record<BgmTrackId, string> = {
   combat: '戰鬥 · 拔劍對決',
   combat_boss: '首領戰 · 災厄降臨',
   rest: '長休 · 爐火微醺夜曲',
+  dice_tavern: '骰桌 · 爐火歡快撥弦',
   region_north: '日常 · 北境群山',
   region_forest: '日常 · 古樹森林',
   region_east_sea: '日常 · 東海群島',
@@ -191,6 +193,163 @@ function scheduleFallbackStep(ctx: BaseAudioContext, dest: AudioNode, bar: BarDa
   }
 }
 
+// 骰桌專屬原創輕快中世紀樂器舞曲（G 大調 6/8 拍酒館吉格：撥弦魯特琴＋木笛＋大提琴撥奏＋鈴鼓木魚）
+const J = {
+  G2: 98.0, A2: 110.0, B2: 123.47, C3: 130.81, D3: 146.83, E3: 164.81, Fs3: 185.0,
+  G3: 196.0, A3: 220.0, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, Fs4: 369.99,
+  G4: 392.0, A4: 440.0, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, Fs5: 739.99, G5: 783.99,
+} as const
+
+interface DiceJigBar {
+  bass: number
+  bassAlt: number
+  chord: [number, number, number]
+  melody: (number | null)[]
+  accentSteps?: number[]
+}
+
+const DICE_JIG_STEP = 0.205
+const DICE_JIG_BARS: DiceJigBar[] = [
+  // A 段：歡快起跳（G - D - Em - C - G - D - C - D）
+  { bass: J.G2, bassAlt: J.D3, chord: [J.G3, J.B3, J.D4], melody: [J.D5, null, J.B4, J.G4, J.A4, J.B4] },
+  { bass: J.D3, bassAlt: J.A2, chord: [J.A3, J.D4, J.Fs4], melody: [J.A4, null, J.Fs4, J.D4, J.Fs4, J.A4] },
+  { bass: J.E3, bassAlt: J.B2, chord: [J.G3, J.B3, J.E4], melody: [J.B4, J.C5, J.B4, J.G4, null, J.E4] },
+  { bass: J.C3, bassAlt: J.G2, chord: [J.G3, J.C4, J.E4], melody: [J.E4, J.G4, J.C5, J.B4, J.A4, J.G4] },
+  { bass: J.G2, bassAlt: J.D3, chord: [J.G3, J.B3, J.D4], melody: [J.D5, J.E5, J.D5, J.B4, J.G4, J.B4] },
+  { bass: J.D3, bassAlt: J.A2, chord: [J.A3, J.D4, J.Fs4], melody: [J.C5, J.B4, J.A4, J.Fs4, null, J.A4] },
+  { bass: J.C3, bassAlt: J.G2, chord: [J.G3, J.C4, J.E4], melody: [J.G4, J.A4, J.B4, J.C5, J.B4, J.A4] },
+  { bass: J.D3, bassAlt: J.A2, chord: [J.A3, J.D4, J.Fs4], melody: [J.A4, null, null, J.D4, J.G4, J.A4] },
+  // B 段：上揚熱鬧酒館副歌（G - C - G - D - Em - C - D - G）
+  { bass: J.G2, bassAlt: J.D3, chord: [J.B3, J.D4, J.G4], melody: [J.B4, J.D5, J.G5, J.Fs5, J.E5, J.D5] },
+  { bass: J.C3, bassAlt: J.G2, chord: [J.G3, J.C4, J.E4], melody: [J.E5, null, J.C5, J.G4, J.C5, J.E5] },
+  { bass: J.G2, bassAlt: J.D3, chord: [J.G3, J.B3, J.D4], melody: [J.D5, J.B4, J.G4, J.B4, J.D5, J.B4] },
+  { bass: J.D3, bassAlt: J.A2, chord: [J.A3, J.D4, J.Fs4], melody: [J.A4, J.B4, J.A4, J.Fs4, null, J.D4] },
+  { bass: J.E3, bassAlt: J.B2, chord: [J.G3, J.B3, J.E4], melody: [J.E4, J.G4, J.B4, J.E5, J.D5, J.B4] },
+  { bass: J.C3, bassAlt: J.G2, chord: [J.G3, J.C4, J.E4], melody: [J.C5, J.B4, J.A4, J.G4, J.A4, J.B4] },
+  { bass: J.D3, bassAlt: J.A2, chord: [J.A3, J.D4, J.Fs4], melody: [J.A4, J.G4, J.Fs4, J.E4, J.Fs4, J.A4] },
+  { bass: J.G2, bassAlt: J.D3, chord: [J.G3, J.B3, J.D4], melody: [J.G4, null, null, J.B4, J.D5, null] },
+]
+
+function scheduleDiceJigStep(ctx: BaseAudioContext, dest: AudioNode, noise: AudioBuffer, bar: DiceJigBar, step: number, t: number) {
+  // 1) 大提琴撥奏低音（第 0 拍主音、第 3 拍五度交替，6/8 拍輕快搖擺感）
+  if (step === 0 || step === 3) {
+    const freq = step === 0 ? bar.bass : bar.bassAlt
+    const o = ctx.createOscillator()
+    const g = ctx.createGain()
+    const lp = ctx.createBiquadFilter()
+    o.type = 'triangle'
+    o.frequency.setValueAtTime(freq, t)
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(step === 0 ? 480 : 380, t)
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(step === 0 ? 0.25 : 0.17, t + 0.015)
+    g.gain.exponentialRampToValueAtTime(0.0008, t + DICE_JIG_STEP * 2.5)
+    o.connect(lp)
+    lp.connect(g)
+    g.connect(dest)
+    o.start(t)
+    o.stop(t + DICE_JIG_STEP * 2.6)
+  }
+
+  // 2) 魯特琴／曼陀林撥弦分解和弦（每拍清脆撥弦＋木質共振）
+  const luteNote = bar.chord[step % 3]! * (step >= 3 ? 2 : 1)
+  {
+    const o1 = ctx.createOscillator()
+    const o2 = ctx.createOscillator()
+    const g = ctx.createGain()
+    const lp = ctx.createBiquadFilter()
+    o1.type = 'triangle'
+    o2.type = 'sawtooth'
+    o1.frequency.setValueAtTime(luteNote, t)
+    o2.frequency.setValueAtTime(luteNote * 2, t)
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(2600, t)
+    lp.frequency.exponentialRampToValueAtTime(720, t + 0.28)
+    const vol = (step === 0 || step === 3) ? 0.14 : 0.085
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.linearRampToValueAtTime(vol, t + 0.008)
+    g.gain.exponentialRampToValueAtTime(0.0008, t + 0.34)
+    const g2 = ctx.createGain()
+    g2.gain.value = 0.22
+    o1.connect(lp)
+    o2.connect(g2)
+    g2.connect(lp)
+    lp.connect(g)
+    g.connect(dest)
+    o1.start(t)
+    o2.start(t)
+    o1.stop(t + 0.36)
+    o2.stop(t + 0.36)
+  }
+
+  // 3) 愛爾蘭木笛／哨笛主旋律（清亮溫暖＋輕微抖音）
+  const mel = bar.melody[step]
+  if (mel) {
+    const fl = ctx.createOscillator()
+    const over = ctx.createOscillator()
+    const vib = ctx.createOscillator()
+    const vibG = ctx.createGain()
+    const fg = ctx.createGain()
+    const og = ctx.createGain()
+    const dur = (step + 1 < 6 && bar.melody[step + 1] === null) ? DICE_JIG_STEP * 1.9 : DICE_JIG_STEP * 0.92
+    fl.type = 'sine'
+    fl.frequency.setValueAtTime(mel, t)
+    over.type = 'triangle'
+    over.frequency.setValueAtTime(mel * 2, t)
+    og.gain.value = 0.09
+    vib.type = 'sine'
+    vib.frequency.setValueAtTime(5.6, t)
+    vibG.gain.setValueAtTime(mel * 0.007, t)
+    vib.connect(vibG)
+    vibG.connect(fl.frequency)
+    fg.gain.setValueAtTime(0.0001, t)
+    fg.gain.linearRampToValueAtTime(0.16, t + 0.025)
+    fg.gain.setValueAtTime(0.14, t + dur * 0.65)
+    fg.gain.exponentialRampToValueAtTime(0.0008, t + dur + 0.03)
+    fl.connect(fg)
+    over.connect(og)
+    og.connect(fg)
+    fg.connect(dest)
+    fl.start(t)
+    over.start(t)
+    vib.start(t)
+    fl.stop(t + dur + 0.05)
+    over.stop(t + dur + 0.05)
+    vib.stop(t + dur + 0.05)
+  }
+
+  // 4) 輕快酒館打擊樂：手鼓低敲（0 拍）＋清脆鈴鼓沙響（2/3/5 拍）
+  if (step === 0) {
+    const bd = ctx.createOscillator()
+    const bg = ctx.createGain()
+    bd.type = 'sine'
+    bd.frequency.setValueAtTime(145, t)
+    bd.frequency.exponentialRampToValueAtTime(58, t + 0.09)
+    bg.gain.setValueAtTime(0.15, t)
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.11)
+    bd.connect(bg)
+    bg.connect(dest)
+    bd.start(t)
+    bd.stop(t + 0.12)
+  }
+  if (step === 2 || step === 3 || step === 5) {
+    const ns = ctx.createBufferSource()
+    ns.buffer = noise
+    const hp = ctx.createBiquadFilter()
+    hp.type = 'bandpass'
+    hp.frequency.setValueAtTime(step === 3 ? 6400 : 7800, t)
+    hp.Q.value = 3.2
+    const ng = ctx.createGain()
+    const amp = step === 3 ? 0.055 : 0.032
+    ng.gain.setValueAtTime(amp, t)
+    ng.gain.exponentialRampToValueAtTime(0.0008, t + 0.075)
+    ns.connect(hp)
+    hp.connect(ng)
+    ng.connect(dest)
+    ns.start(t, (step * 0.23) % 1.2, 0.085)
+  }
+}
+
 function trackUrlFor(id: BgmTrackId): string {
   const base = (typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL) || './'
   const norm = base.endsWith('/') ? base : `${base}/`
@@ -215,6 +374,9 @@ class TavernAudioEngine {
   private desiredTrack: BgmTrackId = 'tavern_central'
   private transitionToken = 0
   private fallbackSynthBuf: AudioBuffer | null = null
+  private diceJigBuf: AudioBuffer | null = null
+  private diceOverrideActive = false
+  private savedTrackBeforeDice: BgmTrackId = 'rest'
 
   private ambTimer: number | null = null
   private lifecycleBound = false
@@ -363,7 +525,24 @@ class TavernAudioEngine {
   /** 依當前情境／地區自動平滑漸變切換配樂（不生硬中斷，同曲目不重複重播） */
   setScene(scene: BgmSceneContext, fadeSec?: number) {
     const nextId = resolveBgmTrack(scene)
+    if (this.diceOverrideActive) {
+      this.savedTrackBeforeDice = nextId
+      return
+    }
     this.setTrack(nextId, fadeSec)
+  }
+
+  /** 進入／離開長休木桌骰子局時平滑切入／淡出歡快樂器舞曲，離桌自動恢復原場景配樂 */
+  setDiceGameActive(active: boolean) {
+    if (active === this.diceOverrideActive) return
+    this.diceOverrideActive = active
+    if (active) {
+      this.savedTrackBeforeDice = this.desiredTrack === 'dice_tavern' ? 'rest' : this.desiredTrack
+      if (!this.state.muted) this.ensureStarted()
+      this.setTrack('dice_tavern', 1.0)
+    } else {
+      this.setTrack(this.savedTrackBeforeDice || 'rest', 1.4)
+    }
   }
 
   /** 指定切換到某一首 BGM，並以平滑漸變交叉淡入淡出 */
@@ -440,6 +619,14 @@ class TavernAudioEngine {
 
     const ctxRef = this.ctx
     const promise = (async () => {
+      if (id === 'dice_tavern') {
+        const rendered = await this.renderDiceJigBuffer(ctxRef)
+        if (rendered) {
+          this.bufferCache.set(id, rendered)
+          return rendered
+        }
+        return this.renderFallbackSynthBuffer(ctxRef)
+      }
       try {
         if (typeof fetch === 'function') {
           const res = await fetch(trackUrlFor(id))
@@ -462,6 +649,35 @@ class TavernAudioEngine {
       return await promise
     } finally {
       this.loadingPromises.delete(id)
+    }
+  }
+
+  private async renderDiceJigBuffer(ctxRef: AudioContext): Promise<AudioBuffer | null> {
+    if (this.diceJigBuf) return this.diceJigBuf
+    const OfflineAC = typeof window !== 'undefined'
+      ? (window.OfflineAudioContext || (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext)
+      : undefined
+    if (!OfflineAC) return null
+    try {
+      const sr = Math.min(44100, ctxRef.sampleRate || 44100)
+      const loopSec = DICE_JIG_BARS.length * 6 * DICE_JIG_STEP
+      const loopFrames = Math.round(loopSec * sr)
+      const offline = new OfflineAC(2, loopFrames, sr)
+      const noise = buildPinkNoiseBuffer(offline, 1.8)
+      const master = offline.createGain()
+      master.gain.value = 0.88
+      master.connect(offline.destination)
+      for (let b = 0; b < DICE_JIG_BARS.length; b++) {
+        const bar = DICE_JIG_BARS[b]!
+        for (let s = 0; s < 6; s++) {
+          scheduleDiceJigStep(offline, master, noise, bar, s, (b * 6 + s) * DICE_JIG_STEP)
+        }
+      }
+      const rendered = await offline.startRendering()
+      this.diceJigBuf = rendered
+      return rendered
+    } catch {
+      return null
     }
   }
 

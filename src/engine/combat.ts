@@ -3961,6 +3961,11 @@ function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
       applyHeal(combat, rng, source, actor, rollDice(rng, def.hot, 1), effects)
       push(combat, { actor: actor.id, action: def.name, result: 'none', effects })
     }
+    if (def.lust_tick && isActive(actor)) {
+      const effects: Effect[] = []
+      dealDamage(combat, rng, source, actor, [{ amount: def.lust_tick, type: 'lust', weapon: false }], effects, { dot: true })
+      push(combat, { actor: actor.id, action: `${def.name}發作`, result: 'none', effects })
+    }
     if (def.pulse && isActive(actor)) {
       const foes = foesOf(combat, actor)
       if (foes.length > 0) {

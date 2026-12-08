@@ -16,7 +16,7 @@ import { roll, withBonus } from './rng'
 import { isFugitive, joinParty, leaveParty, partyMax, partyRoom, pcOf } from './party'
 import { gainPerkMastery } from './perkMastery'
 import { ensureGuildClerk, npcRecord } from './npcs'
-import { clearQuestMarkers, landmarkHidden } from './grid'
+import { cellName, clearQuestMarkers, landmarkHidden, settlementSpotNames, syncOutskirtsQuestMarkers, type CellKind } from './grid'
 import { innCost, longRest } from './rest'
 import { applyEffects, type RewardEffect } from './effects'
 import {
@@ -192,11 +192,22 @@ export function questSpot(quest: Quest): string {
   return questTemplate(quest)?.spot ?? 'guild'
 }
 
-/** 委託的場景：{town} 換成城鎮，{landmark} 換成地標的名字 */
+function spotDisplayName(townId: string, spot: string | undefined, spots?: Map<CellKind, string>): string {
+  if (!spot) return ''
+  const map = spots ?? settlementSpotNames(locationById(townId))
+  const found = map.get(spot as CellKind)
+  if (found) return found
+  return cellName(spot as CellKind) || spot
+}
+
+/** 委託的場景：{town} 換成城鎮，{landmark} 換成地標的名字，{spot_name} 換成城鎮實際存在的設施／店鋪名稱 */
 export function questScene(quest: Quest): string {
   const tpl = questTemplate(quest)
   const name = (quest.landmark && landmarkDef(quest.landmark)?.name) || '城裡'
-  return townText(tpl?.scene ?? '{town}', quest.target).split('{landmark}').join(name)
+  const spotLabel = spotDisplayName(quest.target, tpl?.spot)
+  return townText(tpl?.scene ?? '{town}', quest.target)
+    .split('{landmark}').join(name)
+    .split('{spot_name}').join(spotLabel)
 }
 
 /** 這座城裡符合類型的地標（還沒出現的除外） */
@@ -246,16 +257,22 @@ export function guildQuests(state: GameState): Quest[] {
   for (const n of state.negotiations ?? []) if (n.quest && expired.has(n.quest)) n.status = 'done'
   state.flags[boardKey] = state.time.day
   withRng(state, (rng) => {
+    // 嚴格校驗城鎮實際存在的設施／店鋪：沒有的設施（例如無藥鋪、無旅店、無酒館）絕不胡亂生成對應委託
+    const spots = settlementSpotNames(locationById(state.location))
     // 以地標為標的的範本：城裡要有符合類型的地標
     // 有條件的範本（成人向的委託要曝露名聲或淫亂）：條件成立、內容篩選允許才發布
     const pool = Object.values(townQuestTemplates).filter((t) => (!t.landmark || landmarksFor(state, state.location, t.landmark).length)
+      && (!t.spot || spots.has(t.spot as CellKind))
       && condMet(state, t.requires) && tagsAllowed(t.tags))
     for (let i = 0; i < townQuestsPerTown && pool.length > 0; i++) {
       const tpl = pool.splice(rng.int(0, pool.length - 1), 1)[0]!
       const lm = tpl.landmark ? rng.pick(landmarksFor(state, state.location, tpl.landmark)) : undefined
+      const spotLabel = spotDisplayName(state.location, tpl.spot, spots)
       state.quests.push({
         id: `q-${state.location}-${state.time.day}-${tpl.id}`,
-        title: townText(tpl.title, state.location).split('{landmark}').join(lm?.name ?? ''),
+        title: townText(tpl.title, state.location)
+          .split('{landmark}').join(lm?.name ?? '')
+          .split('{spot_name}').join(spotLabel),
         rank: 'F', kind: tpl.kind, area: tpl.area, template: tpl.id,
         ...(lm ? { landmark: lm.id } : {}),
         giver: state.location, target: state.location, goal: 1, progress: 0,
@@ -296,6 +313,7 @@ export function acceptQuest(state: GameState, questId: string): Report {
   if (isExam(quest)) acceptExam(state, quest)
   quest.status = 'accepted'
   setQuestDeadline(state, quest)
+  if (quest.area === 'outskirts') syncOutskirtsQuestMarkers(state, quest.giver)
   const report = baseReport(state, 'quest', 0.5)
   report.location.scene = `${locationById(state.location).name}的冒險者公會`
   report.quest = { id: quest.id, title: quest.title, rank: quest.rank, status: 'accepted' }

@@ -790,6 +790,18 @@
       "mods": {
         "hit": -2
       }
+    },
+    "charm_glow": {
+      "name": "媚香微熱",
+      "kind": "buff",
+      "lust_tick": 5
+    },
+    "calm_draught": {
+      "name": "冷靜",
+      "kind": "buff",
+      "resist": {
+        "lust": -0.5
+      }
     }
   }
 }

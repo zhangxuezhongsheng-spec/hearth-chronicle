@@ -12,6 +12,7 @@ import { sanitizeCustomLength } from '@/narrator/promptConfig'
 import { useGame } from '@/stores/game'
 import { usePrompts } from '@/stores/prompts'
 import { useSettings } from '@/stores/settings'
+import { copyText } from '@/utils/clipboard'
 import PromptEntryList from './PromptEntryList.vue'
 import RegexPanel from './RegexPanel.vue'
 import { dateStamp, download } from './download'
@@ -228,12 +229,8 @@ const expanded = ref<Record<string, boolean>>({})
 async function copyPreview() {
   const p = preview.value?.prompt
   if (!p) return
-  try {
-    await navigator.clipboard.writeText(stripItemKeys(`[system]\n${p.system}\n\n[user]\n${p.user}`))
-    game.flash('已複製提示詞')
-  } catch {
-    game.flash('瀏覽器不允許複製')
-  }
+  const ok = await copyText(stripItemKeys(`[system]\n${p.system}\n\n[user]\n${p.user}`))
+  game.flash(ok ? '已複製提示詞' : '瀏覽器不允許複製')
 }
 
 // ---- 匯出、匯入、重設 ----

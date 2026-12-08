@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGame } from '@/stores/game'
+import { copyText } from '@/utils/clipboard'
 import GameIcon from './ui/GameIcon.vue'
 
 // 錯誤泡泡：從右上角跳出，先只顯示摘要，細節收在「詳細」裡（stores/game.ts 的 toasts；narrator/errorText.ts）。
@@ -65,11 +66,7 @@ function toggle(id: number, open: boolean) {
 }
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-  } catch {
-    // 複製不了就算了
-  }
+  await copyText(text)
 }
 </script>
 

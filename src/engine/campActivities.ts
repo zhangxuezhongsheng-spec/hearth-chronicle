@@ -275,6 +275,60 @@ export function performCampActivity(
   return { ok: true, kind, title: '燈下研讀與冥想', summary, buffId: 'camp_meditate', buffName }
 }
 
+export interface CampFarkleSettlementInput {
+  opponentId: string | null
+  opponentName: string
+  outcome: 'win' | 'lose'
+  playerScore: number
+  opponentScore: number
+  targetScore: number
+  stakeCc: number
+  freePlay?: boolean
+}
+
+export interface CampFarkleSettlementResult {
+  moneyDeltaCc: number
+  affinityDelta: number
+  summary: string
+}
+
+/** 結算一場長休木桌六面骰（Farkle）對局：更新白鸛彩頭、隊友好感與營地紀錄（不耗整備精力） */
+export function settleCampFarkleMatch(
+  state: GameState,
+  opts: CampFarkleSettlementInput,
+): CampFarkleSettlementResult {
+  const session = ensureSession(state)
+  const effectiveStake = opts.freePlay ? 0 : Math.max(0, Math.floor(opts.stakeCc))
+  let moneyDeltaCc = 0
+  if (effectiveStake > 0) {
+    if (opts.outcome === 'win') {
+      moneyDeltaCc = effectiveStake
+      state.money_cc += effectiveStake
+    } else {
+      const loss = Math.min(state.money_cc, effectiveStake)
+      moneyDeltaCc = -loss
+      state.money_cc = Math.max(0, state.money_cc - loss)
+    }
+  }
+  const affinityDelta = opts.opponentId ? (opts.outcome === 'win' ? 3 : 2) : 0
+  if (opts.opponentId && affinityDelta > 0) {
+    nudgePartyAffinity(state, affinityDelta, opts.opponentId)
+  }
+  const moneyText = moneyDeltaCc > 0
+    ? `贏得 ${formatMoney(moneyDeltaCc)}`
+    : moneyDeltaCc < 0
+      ? `輸掉 ${formatMoney(-moneyDeltaCc)}`
+      : '純切磋無彩頭'
+  const affText = affinityDelta > 0 ? `，與${opts.opponentName}好感 +${affinityDelta}` : ''
+  const verdict = opts.outcome === 'win' ? '勝出' : '惜敗'
+  const summary = `爐火木桌骰局對${opts.opponentName}${verdict}（${opts.playerScore}：${opts.opponentScore}，目標 ${opts.targetScore}），${moneyText}${affText}。`
+  if (session) {
+    session.diceGamesPlayed = (session.diceGamesPlayed ?? 0) + 1
+    session.activityLog!.unshift(`🎲 ${summary}`)
+  }
+  return { moneyDeltaCc, affinityDelta, summary }
+}
+
 /** 黎明長休數值結算完成後，正式把昨夜營地準備好的次日 Buff 套用到全隊（避免被 longRest 清除舊狀態時誤刪） */
 export function applyCampMorningBuffs(state: GameState, pendingBuffs: string[] | undefined): string[] {
   if (!pendingBuffs?.length) return []

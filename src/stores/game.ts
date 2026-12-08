@@ -51,7 +51,7 @@ import * as slaveEvents from '@/engine/slaveEvents'
 import * as ownerTraining from '@/engine/ownerTraining'
 import * as brothelLife from '@/engine/brothelLife'
 import * as meals from '@/engine/meals'
-import { attrName, classes, shopRules, slaveryRules, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
+import { attrName, classes, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
 import { templePurify } from '@/engine/purify'
 import { templeRespec } from '@/engine/respec'
 import * as subclasses from '@/engine/subclasses'
@@ -275,6 +275,12 @@ function load(s: GameState): GameState {
   if (s.combat) {
     for (const c of s.combat.combatants) {
       if (c.abilities?.includes('holy_charge')) c.abilities = c.abilities.map((id) => (id === 'holy_charge' ? 'radiant_charge' : id))
+      // 壞檔救濟：清掉戰鬥單位身上殘留的任何無效／已被移除的未知狀態，避免讀檔進入戰鬥畫面報錯變白書
+      if (Array.isArray(c.statuses)) {
+        c.statuses = c.statuses.filter((st) => !!st && typeof st.id === 'string' && !!statuses[st.id])
+      } else {
+        c.statuses = []
+      }
     }
   }
   // 主人的家：先對齊格局（舊格局的樓層、超出範圍的座標改到一樓出口），再檢查位置
@@ -2684,6 +2690,15 @@ export const useGame = defineStore('game', () => {
       }
       save()
       flash(res.summary, 4200)
+      return res
+    },
+    /** 結算長休《天國：拯救》風格木桌六面骰（Farkle）完整對局 */
+    settleCampFarkle: (opts: campActivities.CampFarkleSettlementInput) => {
+      const s = state.value
+      if (!s) return null
+      const res = campActivities.settleCampFarkleMatch(s, opts)
+      save()
+      flash(res.summary, 4800)
       return res
     },
     /** 玩家在長休 Galgame 關係轉折節點自由打字回應：裁判判定意圖 → 正文潤飾 → 程式碼精確落盤關係 */

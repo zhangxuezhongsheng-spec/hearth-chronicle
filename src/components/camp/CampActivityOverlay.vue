@@ -5,20 +5,18 @@
 // 3. 營地活動快捷抽屜：煮夜宵、磨刀保養、燈下冥想、爐火擲骰局、野外排班守夜、整理行囊／升級
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
+import CampFarkleModal from './CampFarkleModal.vue'
 import {
-  CAMP_DICE_STAKE_CC,
-  CAMP_MAX_DICE_GAMES,
   CAMP_MAX_PREP_ACTIONS,
   campActivityForCell,
   computeWatchAmbushReduction,
   findCampCookIngredient,
   type CampActivityKind,
-  type CampDiceRound,
 } from '@/engine/campActivities'
+import { ownedSpecialDice } from '@/engine/farkleDice'
 import { CAMP_PREP_LINES } from '@/engine/campNightAi'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
 import { conditionName } from '@/engine/data'
-import { formatMoney } from '@/engine/money'
 import { useGame } from '@/stores/game'
 
 const props = defineProps<{
@@ -36,10 +34,11 @@ const bg = computed(() => game.campDramaBg)
 const showOverlay = computed(() => game.inCampMap && !game.campTheatre)
 
 const panelOpen = ref(false)
+const farkleOpen = ref(false)
 const prepLineIdx = ref(0)
 const selectedDiceOppId = ref<string>('')
 const selectedWatchId = ref<string>('')
-const lastDice = ref<CampDiceRound | null>(null)
+const lastFarkle = ref<{ summary: string; outcome: 'win' | 'lose' } | null>(null)
 
 let prepTimer = 0
 function syncPrepTimer() {
@@ -59,7 +58,8 @@ onBeforeUnmount(() => window.clearInterval(prepTimer))
 watch(
   () => game.inCampMap,
   (inCamp) => {
-    lastDice.value = null
+    lastFarkle.value = null
+    farkleOpen.value = false
     if (!inCamp) {
       panelOpen.value = false
       return
@@ -77,7 +77,8 @@ const allMembers = computed(() => s.value?.party ?? [])
 const actionsLeft = computed(() => session.value?.actionsLeft ?? CAMP_MAX_PREP_ACTIONS)
 const doneActions = computed(() => new Set(session.value?.doneActions ?? []))
 const pendingBuffNames = computed(() => (session.value?.pendingBuffs ?? []).map((id) => conditionName(id)))
-const diceLeft = computed(() => Math.max(0, CAMP_MAX_DICE_GAMES - (session.value?.diceGamesPlayed ?? 0)))
+const dicePlayed = computed(() => session.value?.diceGamesPlayed ?? 0)
+const specialDiceCount = computed(() => ownedSpecialDice(s.value).reduce((sum, e) => sum + e.qty, 0))
 const isOutdoorCamp = computed(() => session.value?.place === 'camp' || session.value?.place === 'safe')
 const cookIngredient = computed(() => (s.value ? findCampCookIngredient(s.value) : null))
 const nearbyActivity = computed(() => campActivityForCell(game.cell?.kind))
@@ -97,10 +98,18 @@ const readyHeadline = computed(() => {
   return bg.value?.drama?.title || '營火邊的靜謐夜話'
 })
 
+function openFarkleTable() {
+  panelOpen.value = false
+  farkleOpen.value = true
+}
+
+function onFarkleSettled(summary: string, outcome: 'win' | 'lose') {
+  lastFarkle.value = { summary, outcome }
+}
+
 function doActivity(kind: CampActivityKind) {
   if (kind === 'dice') {
-    const res = game.runCampActivity('dice', { targetMemberId: selectedDiceOppId.value || null })
-    if (res?.ok && res.dice) lastDice.value = res.dice
+    openFarkleTable()
     return
   }
   if (kind === 'watch') {
@@ -164,6 +173,15 @@ function doActivity(kind: CampActivityKind) {
         <span aria-hidden="true">🔥</span>
         <span>營地活動</span>
         <span class="ap-badge">{{ actionsLeft }}/{{ CAMP_MAX_PREP_ACTIONS }}</span>
+      </button>
+      <button
+        type="button"
+        class="camp-toggle-btn"
+        title="拉開木櫃擺上六面骰盤，和隊友來局爐火博弈"
+        @click="openFarkleTable()"
+      >
+        <span aria-hidden="true">🎲</span>
+        <span>木桌骰局</span>
       </button>
     </div>
 
@@ -271,30 +289,27 @@ function doActivity(kind: CampActivityKind) {
             </button>
           </div>
 
-          <!-- 爐火擲骰局（不耗整備精力） -->
-          <div class="act-card dice-card" :class="{ done: diceLeft <= 0, near: nearbyActivity === 'dice' }">
+          <!-- 爐火木桌骰局（《天國：拯救》風格 6d6 博弈，不耗整備精力） -->
+          <div class="act-card dice-card" :class="{ near: nearbyActivity === 'dice' }">
             <div class="act-top">
-              <span class="act-name">🎲 爐火擲骰局（2d6）</span>
-              <span class="free-tag">不耗精力 · 餘 {{ diceLeft }}/{{ CAMP_MAX_DICE_GAMES }}</span>
+              <span class="act-name">🎲 爐火木桌骰局（6d6）</span>
+              <span class="free-tag">不耗精力{{ dicePlayed > 0 ? ` · 今晚已戰 ${dicePlayed} 局` : '' }}</span>
             </div>
             <p class="act-desc">
-              拉夥伴甩兩把酒館骰子比大小（彩頭 {{ (s?.money_cc ?? 0) >= CAMP_DICE_STAKE_CC ? formatMoney(CAMP_DICE_STAKE_CC) : '免費友誼局' }}，氣氛好感 +1）。
+              拉開胡桃木櫃擺上六面骰盤，和夥伴一較手氣與膽色！
+              <template v-if="specialDiceCount > 0">（行囊持有 <b>{{ specialDiceCount }}</b> 顆特殊骰可換上桌）</template>
+              <template v-else>（可至城鎮「雜貨店」淘購特殊六面骰）</template>
             </p>
             <div class="act-row">
               <select v-if="companions.length" v-model="selectedDiceOppId" class="act-select" aria-label="選擇擲骰對手">
                 <option v-for="m in companions" :key="m.id" :value="m.id">{{ m.name }}</option>
               </select>
-              <button type="button" class="act-btn gold" :disabled="diceLeft <= 0" @click="doActivity('dice')">
-                {{ diceLeft <= 0 ? '今晚已玩滿' : '🎲 擲一把！' }}
+              <button type="button" class="act-btn gold" @click="doActivity('dice')">
+                🎲 開啟木桌骰局
               </button>
             </div>
-            <div v-if="lastDice" class="dice-result" :class="lastDice.outcome">
-              <div class="dice-nums">
-                你 <b>{{ lastDice.playerDice[0] }}+{{ lastDice.playerDice[1] }}={{ lastDice.playerTotal }}</b>
-                <span>VS</span>
-                {{ lastDice.opponentName }} <b>{{ lastDice.opponentDice[0] }}+{{ lastDice.opponentDice[1] }}={{ lastDice.opponentTotal }}</b>
-              </div>
-              <div class="dice-quip">{{ lastDice.quips }}</div>
+            <div v-if="lastFarkle" class="dice-result" :class="lastFarkle.outcome">
+              <div class="dice-quip">{{ lastFarkle.summary }}</div>
             </div>
           </div>
 
@@ -337,6 +352,13 @@ function doActivity(kind: CampActivityKind) {
         </footer>
       </section>
     </Transition>
+
+    <CampFarkleModal
+      :open="farkleOpen"
+      :initial-opponent-id="selectedDiceOppId"
+      @close="farkleOpen = false"
+      @settled="onFarkleSettled"
+    />
   </div>
 </template>
 

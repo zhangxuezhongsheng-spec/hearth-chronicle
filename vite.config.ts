@@ -203,6 +203,225 @@ function quoteNonAsciiKeys(): Plugin {
   }
 }
 
+/**
+ * 為建置產出的 CSS 自動補上舊瀏覽器回退宣告（不改變現代瀏覽器任何視覺）：
+ * 1. dvh / svh / lvh（Chrome 108+ / Safari 15.4+）：自動於前面補一條等值 vh 宣告，避免舊 WebView 高度塌陷
+ * 2. color-mix()（Chrome 111+ / Safari 16.2+ / Firefox 113+）：自動於前面補一條 rgba / 顏色回退，避免背景與邊框在舊瀏覽器變透明
+ */
+function cssCompatFallback(): Plugin {
+  const THEME_RGB: Record<string, [number, number, number]> = {
+    currentcolor: [128, 102, 72],
+    'var(--danger)': [216, 96, 78],
+    'var(--good)': [124, 186, 106],
+    'var(--accent)': [217, 165, 74],
+    'var(--accent-2)': [143, 179, 163],
+    'var(--gold-hi)': [240, 208, 131],
+    'var(--gold-lo)': [109, 81, 40],
+    'var(--title)': [240, 208, 131],
+    'var(--border)': [138, 106, 58],
+    'var(--hp)': [200, 72, 58],
+    'var(--mp)': [74, 131, 201],
+    'var(--muted)': [154, 135, 104],
+    'var(--text)': [239, 228, 204],
+    'var(--panel)': [34, 26, 19],
+    'var(--panel-2)': [45, 35, 26],
+    'var(--bg)': [18, 13, 9],
+    'var(--ink)': [51, 35, 26],
+    'var(--parchment)': [236, 220, 182],
+    'var(--r-common)': [201, 194, 178],
+    'var(--r-uncommon)': [111, 191, 92],
+    'var(--r-rare)': [79, 147, 216],
+    'var(--r-epic)': [166, 107, 214],
+    'var(--r-legendary)': [227, 154, 59],
+    white: [255, 255, 255],
+    black: [0, 0, 0],
+  }
+
+  const parseRgb = (colorStr: string): [number, number, number] | null => {
+    const c = colorStr.trim()
+    const key = c.toLowerCase().replace(/\s+/g, '')
+    if (THEME_RGB[key]) return THEME_RGB[key]
+    const hex6 = /^#([0-9a-f]{6})$/i.exec(c)
+    if (hex6) {
+      const h = hex6[1]!
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]
+    }
+    const hex3 = /^#([0-9a-f]{3})$/i.exec(c)
+    if (hex3) {
+      const h = hex3[1]!
+      return [parseInt(h[0]! + h[0]!, 16), parseInt(h[1]! + h[1]!, 16), parseInt(h[2]! + h[2]!, 16)]
+    }
+    const rgbm = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(c)
+    if (rgbm) return [Number(rgbm[1]), Number(rgbm[2]), Number(rgbm[3])]
+    return null
+  }
+
+  const splitTopComma = (s: string): string[] => {
+    const out: string[] = []
+    let depth = 0
+    let start = 0
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i]
+      if (ch === '(') depth++
+      else if (ch === ')') depth = Math.max(0, depth - 1)
+      else if (ch === ',' && depth === 0) {
+        out.push(s.slice(start, i).trim())
+        start = i + 1
+      }
+    }
+    out.push(s.slice(start).trim())
+    return out
+  }
+
+  const resolveColorMix = (inner: string): string => {
+    const parts = splitTopComma(inner)
+    if (parts.length < 3) return 'rgba(128,102,72,.2)'
+    const parseSide = (side: string): { color: string; pct: number | null } => {
+      const m = /^(.*?)\s+(\d+(?:\.\d+)?)%$/.exec(side.trim())
+      if (m) return { color: m[1]!.trim(), pct: Number(m[2]) }
+      const m2 = /^(\d+(?:\.\d+)?)%\s+(.*)$/.exec(side.trim())
+      if (m2) return { color: m2[2]!.trim(), pct: Number(m2[1]) }
+      return { color: side.trim(), pct: null }
+    }
+    const a = parseSide(parts[1]!)
+    const b = parseSide(parts[2]!)
+    if (b.color.toLowerCase() === 'transparent' || a.color.toLowerCase() === 'transparent') {
+      const solid = b.color.toLowerCase() === 'transparent' ? a : b
+      const other = b.color.toLowerCase() === 'transparent' ? b : a
+      const pct = solid.pct ?? (other.pct !== null ? 100 - other.pct : 50)
+      const alpha = Math.max(0, Math.min(1, Math.round(pct) / 100))
+      const rgb = parseRgb(solid.color)
+      if (rgb) return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`
+      return solid.color
+    }
+    const rgbA = parseRgb(a.color)
+    const rgbB = parseRgb(b.color)
+    const wA = (a.pct ?? (b.pct !== null ? 100 - b.pct : 50)) / 100
+    if (rgbA && rgbB) {
+      const r = Math.round(rgbA[0] * wA + rgbB[0] * (1 - wA))
+      const g = Math.round(rgbA[1] * wA + rgbB[1] * (1 - wA))
+      const bl = Math.round(rgbA[2] * wA + rgbB[2] * (1 - wA))
+      return `rgb(${r},${g},${bl})`
+    }
+    return wA >= 0.5 ? a.color : b.color
+  }
+
+  const replaceColorMixes = (val: string): string => {
+    let out = val
+    let guard = 0
+    while (guard++ < 16) {
+      const idx = out.indexOf('color-mix(')
+      if (idx < 0) break
+      let depth = 0
+      let end = -1
+      for (let i = idx + 'color-mix('.length - 1; i < out.length; i++) {
+        if (out[i] === '(') depth++
+        else if (out[i] === ')') {
+          depth--
+          if (depth === 0) { end = i; break }
+        }
+      }
+      if (end < 0) break
+      const inner = out.slice(idx + 'color-mix('.length, end)
+      out = out.slice(0, idx) + resolveColorMix(inner) + out.slice(end + 1)
+    }
+    return out
+  }
+
+  const transformCss = (css: string): string => {
+    if (!css.includes('color-mix(') && !/\d[dsl]vh\b/.test(css)) return css
+    const out: string[] = []
+    let i = 0
+    const n = css.length
+    let prevProp = ''
+
+    while (i < n) {
+      const ch = css[i]
+      // 註釋直接保留
+      if (ch === '/' && css[i + 1] === '*') {
+        const end = css.indexOf('*/', i + 2)
+        const next = end < 0 ? n : end + 2
+        out.push(css.slice(i, next))
+        i = next
+        continue
+      }
+      // 區塊邊界重置前一個屬性名
+      if (ch === '{' || ch === '}') {
+        out.push(ch)
+        prevProp = ''
+        i++
+        continue
+      }
+      if (ch === ';') {
+        out.push(ch)
+        i++
+        continue
+      }
+      // 收集直到頂層 ; / { / }
+      const start = i
+      let depth = 0
+      let quote = ''
+      let colonPos = -1
+      while (i < n) {
+        const c = css[i]
+        if (quote) {
+          if (c === '\\') { i += 2; continue }
+          if (c === quote) quote = ''
+          i++
+          continue
+        }
+        if (c === '"' || c === "'") { quote = c; i++; continue }
+        if (c === '/' && css[i + 1] === '*') {
+          const end = css.indexOf('*/', i + 2)
+          i = end < 0 ? n : end + 2
+          continue
+        }
+        if (c === '(') depth++
+        else if (c === ')') depth = Math.max(0, depth - 1)
+        else if (depth === 0) {
+          if (c === ':' && colonPos < 0) colonPos = i
+          else if (c === ';' || c === '{' || c === '}') break
+        }
+        i++
+      }
+      const seg = css.slice(start, i)
+      const term = i < n ? css[i] : ''
+      // 只有真正屬性宣告（結束於 ; 或 }，且非選擇器/at-rule）才插回退
+      if ((term === ';' || term === '}') && colonPos > start) {
+        const prop = css.slice(start, colonPos).trim()
+        const val = css.slice(colonPos + 1, i).trim()
+        const isValidProp = /^[a-z-][a-z0-9-]*$/i.test(prop) && !prop.startsWith('--')
+        const needsCompat = isValidProp && (val.includes('color-mix(') || /\d+(?:\.\d+)?[dsl]vh\b/.test(val))
+        if (needsCompat && prevProp !== prop.toLowerCase()) {
+          let fb = val.replace(/(\d+(?:\.\d+)?)[dsl]vh\b/g, '$1vh')
+          if (fb.includes('color-mix(')) fb = replaceColorMixes(fb)
+          if (fb !== val && !fb.includes('color-mix(') && !/\d+(?:\.\d+)?[dsl]vh\b/.test(fb)) {
+            out.push(`${prop}:${fb};`)
+          }
+        }
+        if (isValidProp) prevProp = prop.toLowerCase()
+      } else if (term === '{') {
+        prevProp = ''
+      }
+      out.push(seg)
+    }
+    return out.join('')
+  }
+
+  return {
+    name: 'css-compat-fallback',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (item.type === 'asset' && item.fileName.endsWith('.css') && typeof item.source === 'string') {
+          item.source = transformCss(item.source)
+        }
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
@@ -216,6 +435,7 @@ export default defineConfig({
     woff2Only(),
     stripDevSaves(),
     quoteNonAsciiKeys(),
+    cssCompatFallback(),
     localRelay(),
     vue(),
     vueDevTools(),

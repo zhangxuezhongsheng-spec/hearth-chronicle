@@ -156,7 +156,7 @@ describe('tavernAudio multi-region Hearthstone BGM & smooth crossfade', () => {
 
   it('ships all 12 pre-rendered Hearthstone-style MP3 tracks on disk in public/audio/bgm/', () => {
     const bgmDir = path.resolve(process.cwd(), 'public', 'audio', 'bgm')
-    const ids = Object.keys(BGM_TRACK_LABELS) as BgmTrackId[]
+    const ids = (Object.keys(BGM_TRACK_LABELS) as BgmTrackId[]).filter((id) => id !== 'dice_tavern')
     expect(ids.length).toBe(12)
     for (const id of ids) {
       const fp = path.join(bgmDir, `${id}.mp3`)

@@ -13,6 +13,7 @@ import { streamingView } from '@/narrator/regex'
 import { usePrompts } from '@/stores/prompts'
 import { usageFeatureName, usageSourceLabel, useGame } from '@/stores/game'
 import { undoConfirmText } from '@/stores/undo'
+import { copyText } from '@/utils/clipboard'
 import { inventedIn } from '@/engine/invention'
 import { canRerecord, intimateReport, sexLogged } from '@/engine/sexRecord'
 import { useSettings } from '@/stores/settings'
@@ -236,9 +237,11 @@ onMounted(() => {
 
 async function copyPrompt() {
   const p = await game.promptFor(props.report)
-  await navigator.clipboard.writeText(stripItemKeys(`${p.system}\n\n---\n\n${p.user}`))
-  copied.value = true
-  setTimeout(() => (copied.value = false), 1500)
+  const ok = await copyText(stripItemKeys(`${p.system}\n\n---\n\n${p.user}`))
+  if (ok) {
+    copied.value = true
+    setTimeout(() => (copied.value = false), 1500)
+  }
 }
 </script>
 

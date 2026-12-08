@@ -74,7 +74,7 @@ describe('個人體力', () => {
     expect(report.timeline?.some((t) => t.staminaLog && t.action === '戰敗消耗體力')).toBe(true)
   })
 
-  it('短休依獨立骰值恢復體力，長休恢復至上限', () => {
+  it('短休恢復 50% 體力，長休恢復至上限', () => {
     const state = newGame({ name: '休息者', race: 'human', classId: 'fighter', seed: 28, birthplace: 'rhineburg' })
     enterLocation(state)
     const pc = state.party[0]!
@@ -84,9 +84,9 @@ describe('個人體力', () => {
     expect('report_id' in short).toBe(true)
     if (!('report_id' in short)) return
     const recovered = currentStamina(pc)
-    expect(recovered).toBeGreaterThanOrEqual(Math.round(maxStamina(pc) * 0.1))
-    expect(recovered).toBeLessThanOrEqual(Math.round(maxStamina(pc) * 0.25))
+    expect(recovered).toBe(Math.round(maxStamina(pc) * 0.5))
     expect(short.changes.stamina?.[0]?.actor).toBe(pc.id)
+    expect(short.changes.stamina?.[0]?.reason).toBe('短休恢復 50%')
     setStamina(pc, 0)
     standOn(state, 'inn')
     const long = longRest(state, 'inn')

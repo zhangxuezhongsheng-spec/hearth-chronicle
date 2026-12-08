@@ -22,21 +22,52 @@ import { ICON_PATHS, type IconName } from './ui/iconPaths'
 const props = withDefaults(defineProps<{ open: boolean; title: string; icon?: string; width?: string; inlineError?: boolean; fixed?: boolean; stay?: boolean; variant?: string }>(), { width: '960px', icon: undefined, variant: undefined })
 const emit = defineEmits<{ close: [] }>()
 const el = ref<HTMLDialogElement | null>(null)
+const fallbackMode = ref(false)
 
 const isIconName = (s: string | undefined): s is IconName => !!s && s in ICON_PATHS
 
 // 用滑鼠打開的對話框關掉後，焦點回到原本的按鈕時不要留著焦點框（鍵盤操作時保留）
 let opener: HTMLElement | null = null
+function onFallbackKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && props.open) emit('close')
+}
 function sync() {
   const d = el.value
   if (!d) return
+  const hasNative = typeof d.showModal === 'function' && typeof d.close === 'function'
+  fallbackMode.value = !hasNative
+  if (!hasNative) {
+    if (props.open) {
+      d.setAttribute('open', '')
+      window.addEventListener('keydown', onFallbackKeydown)
+    } else {
+      d.removeAttribute('open')
+      window.removeEventListener('keydown', onFallbackKeydown)
+    }
+    return
+  }
   if (props.open && !d.open) {
+    if (!d.isConnected) return
     opener = lastInputWasPointer && document.activeElement instanceof HTMLElement ? document.activeElement : null
-    d.showModal()
+    try {
+      d.showModal()
+    } catch {
+      // 極端競態下避免 showModal 拋 InvalidStateError 鎖死介面
+      d.setAttribute('open', '')
+      fallbackMode.value = true
+      window.addEventListener('keydown', onFallbackKeydown)
+      return
+    }
     // 瀏覽器會聚焦對話框裡第一個能聚焦的東西：是「?」說明時拿掉焦點，不要一打開就跳出說明蓋住內容
     const f = document.activeElement
     if (f instanceof HTMLElement && f.classList.contains('hint') && d.contains(f)) f.blur()
-  } else if (!props.open && d.open) d.close()
+  } else if (!props.open && d.open) {
+    try {
+      d.close()
+    } catch {
+      d.removeAttribute('open')
+    }
+  }
 }
 function onClose() {
   emit('close')
@@ -57,7 +88,18 @@ watch(() => props.open && isMobile.value, (on) => {
     dropLayer = null
   }
 }, { immediate: true })
-onBeforeUnmount(() => dropLayer?.())
+onBeforeUnmount(() => {
+  dropLayer?.()
+  window.removeEventListener('keydown', onFallbackKeydown)
+  const d = el.value
+  if (d?.open) {
+    try {
+      d.close()
+    } catch {
+      d.removeAttribute('open')
+    }
+  }
+})
 
 // 對話框在瀏覽器的最上層，頁面上的東西都被蓋住：
 // - 錯誤訊息在對話框裡也顯示一份（inline 時表示裡面的內容自己會顯示，例如交易視窗）
@@ -75,23 +117,26 @@ function onClick(e: MouseEvent) {
 </script>
 
 <template>
-  <dialog ref="el" class="app-dialog parchment paper" :class="[{ fixed, mobile: isMobile }, variant ? `variant-${variant}` : '']" :style="{ '--dialog-width': width }" @close="onClose" @click="onClick">
-    <slot v-if="open" name="frame" />
-    <div class="dialog-inner">
-      <header class="dialog-head">
-        <button v-if="isMobile" class="back ghost" @click="emit('close')"><GameIcon name="right" :size="16" class="flip" />返回</button>
-        <h2>
-          <GameIcon v-if="isIconName(icon)" class="icon" :name="icon" :size="22" />
-          <span v-else-if="icon" class="icon">{{ icon }}</span>{{ title }}
-        </h2>
-        <slot name="head" />
-        <button v-if="!isMobile" class="close ghost" aria-label="關閉" @click="emit('close')"><GameIcon name="close" :size="16" /></button>
-      </header>
-      <div class="dialog-body">
-        <slot v-if="open" />
+  <Teleport to="body">
+    <div v-if="fallbackMode && open" class="dialog-fallback-backdrop" @click="emit('close')" />
+    <dialog ref="el" class="app-dialog parchment paper" :class="[{ fixed, mobile: isMobile, 'dialog-fallback': fallbackMode }, variant ? `variant-${variant}` : '']" :style="{ '--dialog-width': width }" @close="onClose" @click="onClick">
+      <slot v-if="open" name="frame" />
+      <div class="dialog-inner">
+        <header class="dialog-head">
+          <button v-if="isMobile" class="back ghost" @click="emit('close')"><GameIcon name="right" :size="16" class="flip" />返回</button>
+          <h2>
+            <GameIcon v-if="isIconName(icon)" class="icon" :name="icon" :size="22" />
+            <span v-else-if="icon" class="icon">{{ icon }}</span>{{ title }}
+          </h2>
+          <slot name="head" />
+          <button v-if="!isMobile" class="close ghost" aria-label="關閉" @click="emit('close')"><GameIcon name="close" :size="16" /></button>
+        </header>
+        <div class="dialog-body">
+          <slot v-if="open" />
+        </div>
       </div>
-    </div>
-  </dialog>
+    </dialog>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -132,10 +177,31 @@ function onClick(e: MouseEvent) {
 
 /* 手機版：佔滿整個畫面，左上角返回（同時避開劉海與橫屏左右安全區） */
 .app-dialog.mobile {
-  width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: none;
+  width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; margin: 0; border: none;
   box-shadow: none;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   box-sizing: border-box;
+}
+/* 舊版 Safari (< 15.4) / Firefox (< 98) / 舊 Android WebView 不支援原生 <dialog>.showModal() 時的相容定位 */
+.dialog-fallback-backdrop {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 9990;
+}
+.app-dialog.dialog-fallback {
+  display: none;
+  position: fixed;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  z-index: 9991;
+}
+.app-dialog.dialog-fallback[open] {
+  display: block;
+}
+.app-dialog.dialog-fallback.mobile {
+  top: 0; left: 0;
+  transform: none;
 }
 .app-dialog.mobile[open] { animation: page-in 0.2s ease-out; }
 @keyframes page-in { from { opacity: 0.3; transform: translateX(24%); } }

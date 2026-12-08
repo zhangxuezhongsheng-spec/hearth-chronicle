@@ -402,6 +402,60 @@ export function playAttackDiceSettle(crit = false, count = 1) {
   }
 }
 
+/** 骰桌點選／取消骰子的清脆木扣手感音 */
+export function playFarklePick(selected: boolean) {
+  const ac = ctx()
+  if (!ac) return
+  if (selected) {
+    tone(ac, 'triangle', 680, 920, 0.055, 0.095, 0)
+    tone(ac, 'sine', 1360, 1520, 0.045, 0.045, 0.012)
+  } else {
+    tone(ac, 'triangle', 540, 390, 0.05, 0.075, 0)
+  }
+}
+
+/** 骰桌見好就收、分數落袋時的金幣叮噹＋木板記帳音 */
+export function playFarkleBank(big = false) {
+  const ac = ctx()
+  if (!ac) return
+  const notes = big ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99]
+  notes.forEach((f, i) => {
+    tone(ac, 'triangle', f, f * 1.005, 0.18, 0.085, i * 0.055)
+    tone(ac, 'sine', f * 2, f * 2, 0.12, 0.035, i * 0.055 + 0.01)
+  })
+}
+
+/** 骰桌 6 顆全鎖「清台續命（Hot Dice）」歡快亮弦 */
+export function playFarkleHotDice() {
+  const ac = ctx()
+  if (!ac) return
+  const notes = [392, 493.88, 587.33, 783.99, 987.77]
+  notes.forEach((f, i) => {
+    tone(ac, 'triangle', f, f, 0.24, 0.095, i * 0.05)
+    tone(ac, 'sine', f * 2, f * 2, 0.16, 0.04, i * 0.05 + 0.01)
+  })
+}
+
+/** 骰桌啞火爆掉（Bust）的低沉木槌＋下行嘆息音 */
+export function playFarkleBust() {
+  const ac = ctx()
+  if (!ac) return
+  tone(ac, 'sawtooth', 220, 118, 0.26, 0.09, 0)
+  tone(ac, 'triangle', 174.6, 98, 0.34, 0.11, 0.08)
+  noise(ac, 0.12, 'lowpass', 620, 180, 0.14)
+}
+
+/** 骰桌終局勝負號角（贏＝歡快凱旋和弦，輸＝溫暖慰藉小調） */
+export function playFarkleResult(win: boolean) {
+  const ac = ctx()
+  if (!ac) return
+  const notes = win ? [392, 493.88, 587.33, 783.99] : [329.63, 293.66, 261.63, 220]
+  notes.forEach((f, i) => {
+    tone(ac, 'triangle', f, f, 0.36, 0.1, i * 0.085)
+    if (win) tone(ac, 'sine', f * 1.5, f * 1.5, 0.26, 0.035, i * 0.085 + 0.02)
+  })
+}
+
 export type SfxKind =
   | 'slashing' | 'piercing' | 'bludgeoning'
   | 'fire' | 'cold' | 'lightning' | 'thunder'

@@ -34,12 +34,12 @@
     },
     {
       "id": "lost_purse", "spot": "shop", "kind": "search", "area": "town",
-      "title": "尋找商人在{town}市集遺失的錢袋", "scene": "{town}的市集",
+      "title": "尋找商人在{town}・{spot_name}一帶遺失的錢袋", "scene": "{town}的{spot_name}一帶",
       "hours": 2, "dc": 11, "reward_cc": [30, 40]
     },
     {
       "id": "apothecary_delivery", "spot": "shop", "kind": "delivery", "area": "town",
-      "title": "替{town}的藥鋪送貨", "scene": "{town}的街巷",
+      "title": "替{town}的{spot_name}送貨", "scene": "{town}的{spot_name}與街巷",
       "hours": 3, "reward_cc": [30, 35]
     },
     {

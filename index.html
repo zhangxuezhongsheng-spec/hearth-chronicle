@@ -54,6 +54,113 @@
             if (T && !T.prototype.at) Object.defineProperty(T.prototype, 'at', { value: polyAt, writable: true, configurable: true });
           });
         }
+        if (!Array.prototype.flat) {
+          Object.defineProperty(Array.prototype, 'flat', {
+            value: function (depth) {
+              var d = depth === undefined ? 1 : Number(depth);
+              var res = [];
+              (function fl(arr, lv) {
+                for (var i = 0; i < arr.length; i++) {
+                  if (!(i in arr)) continue;
+                  if (Array.isArray(arr[i]) && lv > 0) fl(arr[i], lv - 1);
+                  else res.push(arr[i]);
+                }
+              })(this, isNaN(d) ? 0 : d);
+              return res;
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Array.prototype.flatMap) {
+          Object.defineProperty(Array.prototype, 'flatMap', {
+            value: function (fn, thisArg) {
+              return Array.prototype.map.call(this, fn, thisArg).flat(1);
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Array.prototype.findLast) {
+          Object.defineProperty(Array.prototype, 'findLast', {
+            value: function (fn, thisArg) {
+              for (var i = this.length - 1; i >= 0; i--) {
+                if (fn.call(thisArg, this[i], i, this)) return this[i];
+              }
+              return undefined;
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Array.prototype.findLastIndex) {
+          Object.defineProperty(Array.prototype, 'findLastIndex', {
+            value: function (fn, thisArg) {
+              for (var i = this.length - 1; i >= 0; i--) {
+                if (fn.call(thisArg, this[i], i, this)) return i;
+              }
+              return -1;
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Array.prototype.toSorted) {
+          Object.defineProperty(Array.prototype, 'toSorted', {
+            value: function (cmp) {
+              var copy = Array.prototype.slice.call(this);
+              return cmp !== undefined ? copy.sort(cmp) : copy.sort();
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Array.prototype.toReversed) {
+          Object.defineProperty(Array.prototype, 'toReversed', {
+            value: function () { return Array.prototype.slice.call(this).reverse(); },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Array.prototype.toSpliced) {
+          Object.defineProperty(Array.prototype, 'toSpliced', {
+            value: function (start, deleteCount) {
+              var copy = Array.prototype.slice.call(this);
+              var args = Array.prototype.slice.call(arguments);
+              copy.splice.apply(copy, args);
+              return copy;
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Array.prototype.with) {
+          Object.defineProperty(Array.prototype, 'with', {
+            value: function (index, value) {
+              var len = this.length >>> 0;
+              var i = Math.trunc(Number(index)) || 0;
+              if (i < 0) i += len;
+              if (i < 0 || i >= len) throw new RangeError('Invalid index');
+              var copy = Array.prototype.slice.call(this);
+              copy[i] = value;
+              return copy;
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (!Object.groupBy) {
+          Object.groupBy = function (items, cb) {
+            var out = Object.create(null);
+            var arr = Array.from(items);
+            for (var i = 0; i < arr.length; i++) {
+              var k = cb(arr[i], i);
+              if (!out[k]) out[k] = [];
+              out[k].push(arr[i]);
+            }
+            return out;
+          };
+        }
         if (!String.prototype.replaceAll) {
           String.prototype.replaceAll = function (search, replacement) {
             if (search instanceof RegExp) {
@@ -62,6 +169,121 @@
             }
             return this.split(String(search)).join(typeof replacement === 'function' ? replacement : String(replacement));
           };
+        }
+        if (!String.prototype.matchAll) {
+          Object.defineProperty(String.prototype, 'matchAll', {
+            value: function (rx) {
+              var str = String(this);
+              var re = rx instanceof RegExp ? new RegExp(rx.source, rx.flags) : new RegExp(rx, 'g');
+              if (!re.global) throw new TypeError('matchAll called with a non-global RegExp');
+              var matches = [];
+              var m;
+              while ((m = re.exec(str)) !== null) {
+                matches.push(m);
+                if (m[0] === '') re.lastIndex++;
+              }
+              return matches[Symbol.iterator]();
+            },
+            writable: true,
+            configurable: true
+          });
+        }
+        if (typeof Promise !== 'undefined') {
+          if (!Promise.any) {
+            Promise.any = function (promises) {
+              return new Promise(function (resolve, reject) {
+                var arr = Array.from(promises);
+                if (!arr.length) return reject(new Error('All promises were rejected'));
+                var errs = new Array(arr.length);
+                var left = arr.length;
+                arr.forEach(function (p, i) {
+                  Promise.resolve(p).then(resolve, function (e) {
+                    errs[i] = e;
+                    if (--left === 0) reject(typeof AggregateError === 'function' ? new AggregateError(errs, 'All promises were rejected') : errs[0]);
+                  });
+                });
+              });
+            };
+          }
+          if (!Promise.withResolvers) {
+            Promise.withResolvers = function () {
+              var resolve, reject;
+              var promise = new Promise(function (res, rej) { resolve = res; reject = rej; });
+              return { promise: promise, resolve: resolve, reject: reject };
+            };
+          }
+        }
+        if (typeof AbortSignal !== 'undefined' && typeof AbortController !== 'undefined') {
+          if (typeof AbortSignal.timeout !== 'function') {
+            AbortSignal.timeout = function (ms) {
+              var c = new AbortController();
+              var t = setTimeout(function () {
+                try { c.abort(new DOMException('The operation timed out.', 'TimeoutError')); } catch (_) { c.abort(); }
+              }, ms);
+              if (t && typeof t.unref === 'function') t.unref();
+              return c.signal;
+            };
+          }
+          if (typeof AbortSignal.any !== 'function') {
+            AbortSignal.any = function (signals) {
+              var c = new AbortController();
+              var list = Array.from(signals || []);
+              function onAbort(sig) {
+                if (c.signal.aborted) return;
+                try { c.abort(sig && sig.reason); } catch (_) { c.abort(); }
+              }
+              for (var i = 0; i < list.length; i++) {
+                var s = list[i];
+                if (!s) continue;
+                if (s.aborted) { onAbort(s); return c.signal; }
+                (function (sig) {
+                  sig.addEventListener('abort', function () { onAbort(sig); }, { once: true });
+                })(s);
+              }
+              return c.signal;
+            };
+          }
+        }
+        if (typeof ReadableStream !== 'undefined' && typeof Symbol !== 'undefined' && Symbol.asyncIterator && !ReadableStream.prototype[Symbol.asyncIterator]) {
+          try {
+            ReadableStream.prototype[Symbol.asyncIterator] = function () {
+              var reader = this.getReader();
+              return {
+                next: function () { return reader.read(); },
+                return: function () {
+                  try { reader.releaseLock(); } catch (_) {}
+                  return Promise.resolve({ done: true, value: undefined });
+                },
+                throw: function (err) {
+                  try { reader.releaseLock(); } catch (_) {}
+                  return Promise.reject(err);
+                }
+              };
+            };
+          } catch (e) {}
+        }
+        if (typeof URL !== 'undefined' && typeof URL.canParse !== 'function') {
+          URL.canParse = function (url, base) {
+            try { new URL(url, base); return true; } catch (_) { return false; }
+          };
+        }
+        if (typeof G.ResizeObserver === 'undefined') {
+          G.ResizeObserver = function (cb) {
+            this._cb = cb;
+            this._els = [];
+          };
+          G.ResizeObserver.prototype.observe = function (el) {
+            this._els.push(el);
+            var self = this;
+            setTimeout(function () {
+              try {
+                var r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : { width: 0, height: 0 };
+                self._cb([{ target: el, contentRect: r }]);
+              } catch (_) {}
+            }, 0);
+          };
+          G.ResizeObserver.prototype.unobserve = function () {};
+          G.ResizeObserver.prototype.disconnect = function () { this._els = []; };
         }
         if (typeof G.structuredClone !== 'function') {
           G.structuredClone = function (val) {
@@ -121,8 +343,9 @@
           }
           var loc = src ? (src + (e.lineno ? ':' + e.lineno + (e.colno ? ':' + e.colno : '') : '')) : '';
           var ua = (navigator && navigator.userAgent) ? navigator.userAgent : '';
-          var mCr = /Chrome\/([\d.]+)/.exec(ua);
-          var env = (location.protocol || '') + '//' + (location.host || '') + (mCr ? ' · Chrome/' + mCr[1] : '');
+          var mBr = /(Chrome|CriOS|Firefox|FxiOS|Edg|Version)\/([\d.]+)/.exec(ua);
+          var br = mBr ? (' · ' + (mBr[1] === 'Version' ? 'Safari' : mBr[1]) + '/' + mBr[2]) : '';
+          var env = (location.protocol || '') + '//' + (location.host || '') + br;
           return [loc, env].filter(Boolean).join(' | ');
         }
         function isNotMounted() {

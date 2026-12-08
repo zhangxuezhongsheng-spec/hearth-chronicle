@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { isMobile } from './mobile/mobile'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { cellAt, CELL_ICON, cellName, isRevealed, linkEntryBlock, linkTargetName, position, SEARCHABLE_PROPS, sight, walkable, type Cell } from '@/engine/grid'
+import { cellAt, CELL_ICON, cellName, effectiveKind, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, SEARCHABLE_PROPS, sight, walkable, type Cell } from '@/engine/grid'
 import { isCampAreaKey } from '@/engine/campMaps'
-import { forCostumeShops, isCustomShopId, itemDef, landmarkDef, locationById } from '@/engine/data'
+import { forCostumeShops, isCustomShopId, itemDef, landmarkDef, locationById, townQuestTemplates } from '@/engine/data'
+import { questSpot } from '@/engine/town'
 import { cropStatus } from '@/engine/garden'
 import { storedItems, storedMoney } from '@/engine/storage'
 import { agingStatus } from '@/engine/aging'
@@ -664,6 +665,120 @@ const marks = computed(() => {
   return next
 })
 const questHere = (cell: Cell) => !cell.storyNode && marks.value.cells.has(cell.kind)
+
+/** 當前區域所有進行中的委託目標（用於生成活體討伐怪、標記明黃色模擬人生菱形水晶） */
+const activeQuestTargets = computed(() => {
+  const s = game.state
+  const a = area.value
+  const huntEncounters = new Map<string, [string, number][]>()
+  const questTitles = new Map<string, string>()
+  const targetMonsters = new Set<string>()
+  const targetSpots = new Set<string>()
+  const targetItems = new Set<string>()
+  if (!s) return { huntEncounters, questTitles, targetMonsters, targetSpots, targetItems }
+  for (const q of s.quests) {
+    if (q.status !== 'accepted') continue
+    questTitles.set(q.id, q.title)
+    if (q.area === 'outskirts' && (q.kind === 'hunt' || q.kind === 'pest')) {
+      const tpl = q.template ? townQuestTemplates[q.template] : undefined
+      if (tpl?.encounter?.length) {
+        huntEncounters.set(q.id, tpl.encounter.map(([id, n]) => [id, n] as [string, number]))
+      }
+    }
+    if (q.monster && q.target === a.location) {
+      targetMonsters.add(q.monster)
+    }
+    if (q.item && q.target === a.location) {
+      targetItems.add(q.item)
+    }
+    if (q.area === 'town' && q.giver === s.location && a.kind === 'settlement') {
+      const sp = questSpot(q)
+      if (sp) targetSpots.add(sp)
+    }
+  }
+  return { huntEncounters, questTitles, targetMonsters, targetSpots, targetItems }
+})
+
+function resolveHuntQuestGroup(questId: string): [string, number][] | undefined {
+  return activeQuestTargets.value.huntEncounters.get(questId)
+}
+
+function cellHasQuestPlumbob(cell: Cell): boolean {
+  if (cell.done) return false
+  if (questHere(cell)) return true
+  if (cell.kind === 'quest' && cell.storyNode) return true
+  if (cell.kind === 'quest' && cell.questId) {
+    // 若此格已有活體討伐怪，明黃水晶會直接掛在活體怪頭頂，格步或非戰鬥委託才掛在格子上
+    const hasLiveMon = isFreeWorld.value && !overview.value && activeQuestTargets.value.huntEncounters.has(cell.questId)
+    if (hasLiveMon) return false
+    return activeQuestTargets.value.questTitles.has(cell.questId)
+  }
+  if (cell.kind === 'resource' && cell.item && activeQuestTargets.value.targetItems.has(cell.item)) return true
+  if (area.value.kind === 'settlement') {
+    const eff = effectiveKind(cell)
+    if (eff && activeQuestTargets.value.targetSpots.has(eff)) {
+      // 城內建築：優先掛在正門（doorKind）或室內對應功能格，避免重複掛滿牆體
+      if (cell.kind !== 'bldg') return true
+    }
+  }
+  return false
+}
+
+interface PortalBadge {
+  tone: 'gate' | 'exit' | 'link' | 'stairs'
+  arrow: string
+  text: string
+  edge: 'left' | 'right' | 'top' | 'bottom' | 'center'
+}
+
+/** 明顯化地圖上所有出城、入城、切區與進出入口標誌（帶方向箭頭與簡短中文路標） */
+function portalBadgeForCell(cell: Cell, x: number, y: number): PortalBadge | null {
+  const a = area.value
+  const s = game.state
+  if (!s) return null
+  const edge: PortalBadge['edge'] = x >= a.width - 2 ? 'right'
+    : x <= 1 ? 'left'
+      : y <= 1 ? 'top'
+        : y >= a.height - 2 ? 'bottom'
+          : 'center'
+  const edgeArrow = edge === 'right' ? '➜'
+    : edge === 'left' ? '⬅'
+      : edge === 'top' ? '⬆'
+        : edge === 'bottom' ? '⬇'
+          : '➜'
+
+  if (cell.kind === 'gate') {
+    return { tone: 'gate', arrow: edge === 'center' ? '⛩' : edgeArrow, text: '出城', edge }
+  }
+  if (cell.kind === 'exit') {
+    const text = a.kind === 'wild' ? '回城' : a.kind === 'dungeon' ? '出地牢' : '離開'
+    return { tone: 'exit', arrow: edge === 'center' ? '🚪' : edgeArrow, text, edge }
+  }
+  if (cell.kind === 'stairs_up') {
+    return { tone: 'stairs', arrow: '▲', text: '上層', edge }
+  }
+  if (cell.kind === 'stairs_down') {
+    return { tone: 'stairs', arrow: '▼', text: '下層', edge }
+  }
+  if (cell.kind === 'tower_door') {
+    return { tone: 'stairs', arrow: '▼', text: '地牢', edge }
+  }
+  if (cell.kind === 'link' && cell.link && !cell.doorKind && !cell.home) {
+    if (cell.dir === 'out') {
+      return { tone: 'exit', arrow: '↩', text: '出門', edge }
+    }
+    if (cell.dir === 'up') {
+      return { tone: 'stairs', arrow: '▲', text: '上樓', edge }
+    }
+    if (cell.dir === 'down') {
+      return { tone: 'stairs', arrow: '▼', text: '下樓', edge }
+    }
+    const raw = linkAreaShortName(s, cell.link.area)
+    const short = raw.length > 4 ? raw.slice(0, 4) : raw
+    return { tone: 'link', arrow: edgeArrow, text: short || '前往', edge }
+  }
+  return null
+}
 
 // 已經有專屬 32×32 高精像素模型的格子，不需要再疊加額外文字圖示
 const MODEL_ONLY = new Set([
@@ -1891,7 +2006,9 @@ const rows = computed(() => {
         || (isCoralBayOutdoorArea(area.value.key) && !!cell.bldg && !!CORAL_BAY_BUILDING_SPRITES[cell.bldg.id] && cell.kind !== 'lot')
         || (isRhineburgOutdoorArea(area.value.key) && !!cell.bldg && !!RHINEBURG_BUILDING_SPRITES[cell.bldg.id] && cell.kind !== 'lot')
       ) && !questHere(cell)
-      return { x, y, cell, seen, here, who, sprite, wbIcon, wbTip, bg: cachedBg.bg, bgSize: cachedBg.size, bgPosition: cachedBg.position, bgRepeat: cachedBg.repeat, hideDoorIcon, spot: spotMap.get(`${x},${y}`), canStep: adjacent && (!seen || !blocked), canWalk, canEnter, canInteract, canOpenBoard, canOpenChest, canSearchProp }
+      const portal = seen ? portalBadgeForCell(cell, x, y) : null
+      const questPlumbob = seen ? cellHasQuestPlumbob(cell) : false
+      return { x, y, cell, seen, here, who, sprite, wbIcon, wbTip, portal, questPlumbob, bg: cachedBg.bg, bgSize: cachedBg.size, bgPosition: cachedBg.position, bgRepeat: cachedBg.repeat, hideDoorIcon, spot: spotMap.get(`${x},${y}`), canStep: adjacent && (!seen || !blocked), canWalk, canEnter, canInteract, canOpenBoard, canOpenChest, canSearchProp }
     })
   })
 })
@@ -1956,7 +2073,17 @@ interface LiveMonsterView {
   fighting: boolean
   stationary: boolean
   engagedNames: string
+  questTarget: boolean
   zIndex: number
+}
+
+interface OverviewMonsterPin {
+  id: string
+  x: number
+  y: number
+  tier: MonsterTier
+  name: string
+  questTarget: boolean
 }
 
 let npcAgents = new Map<string, NpcSimAgent>()
@@ -1971,6 +2098,7 @@ let lastNpcViewSig = ''
 let lastMonsterViewSig = ''
 const liveNpcs = ref<LiveNpcView[]>([])
 const liveMonsters = ref<LiveMonsterView[]>([])
+const overviewMonsters = ref<OverviewMonsterPin[]>([])
 
 function writeNpcElPos(el: HTMLElement, id: string, a: NpcSimAgent) {
   const tf = formatCellTranslate(a.fx - 0.5, a.fy - 0.5)
@@ -2314,11 +2442,33 @@ function rebuildLiveNpcViews(force = false) {
 }
 
 function rebuildLiveMonsterViews(force = false) {
-  if (!isFreeWorld.value || overview.value) {
+  const qTargets = activeQuestTargets.value
+  if (!isFreeWorld.value) {
     if (liveMonsters.value.length) liveMonsters.value = []
+    if (overviewMonsters.value.length) overviewMonsters.value = []
     lastMonsterViewSig = ''
     return
   }
+  if (overview.value) {
+    if (liveMonsters.value.length) liveMonsters.value = []
+    const pins: OverviewMonsterPin[] = []
+    let oSig = 'ov:'
+    for (const m of monsterAgents.values()) {
+      const gx = Math.floor(m.fx)
+      const gy = Math.floor(m.fy)
+      const isQuestTarget = !!m.questId || m.group.some(([id]) => qTargets.targetMonsters.has(id))
+      if (!isQuestTarget && !isRevealed(area.value, gx, gy)) continue
+      const def = enemies[m.leadEnemyId]
+      const name = def?.name ?? m.leadEnemyId
+      oSig += `${m.id}:${gx},${gy},${isQuestTarget ? 1 : 0}|`
+      pins.push({ id: m.id, x: m.fx, y: m.fy, tier: m.tier, name, questTarget: isQuestTarget })
+    }
+    if (!force && oSig === lastMonsterViewSig) return
+    lastMonsterViewSig = oSig
+    overviewMonsters.value = pins
+    return
+  }
+  if (overviewMonsters.value.length) overviewMonsters.value = []
   const meta = npcMetaMap.value
   const v = scrolling.value ? camView.value : { x: 0, y: 0, w: area.value.width, h: area.value.height }
   const pad = scrolling.value ? 3 : 0
@@ -2329,13 +2479,14 @@ function rebuildLiveMonsterViews(force = false) {
   const out: LiveMonsterView[] = []
   let sig = ''
   for (const m of monsterAgents.values()) {
+    const isQuestTarget = !!m.questId || m.group.some(([id]) => qTargets.targetMonsters.has(id))
     // 與 NPC 相同採視口裁剪：只掛載鏡頭附近的可見怪物，避免整張 40×30 野外圖 20+ 隻怪物常駐 DOM 吃滿手機合成層
     if (m.fx < minX || m.fx > maxX || m.fy < minY || m.fy > maxY) continue
     const gx = Math.floor(m.fx)
     const gy = Math.floor(m.fy)
-    if (!isRevealed(area.value, gx, gy)) continue
+    if (!isQuestTarget && !isRevealed(area.value, gx, gy)) continue
     // 怪物座標同樣由 60fps applyLiveEntityDom() 直寫 DOM，簽章只追蹤狀態／朝向／支援隊友變化
-    sig += `${m.id}:${m.dir},${m.facingLeft ? 1 : 0},${m.state},${m.engagedAllyIds.join(',')}|`
+    sig += `${m.id}:${m.dir},${m.facingLeft ? 1 : 0},${m.state},${isQuestTarget ? 1 : 0},${m.engagedAllyIds.join(',')}|`
     const def = enemies[m.leadEnemyId]
     const moving = m.state === 'walk' || m.state === 'chase'
     const fighting = m.state === 'fight' && m.engagedAllyIds.length > 0
@@ -2353,11 +2504,12 @@ function rebuildLiveMonsterViews(force = false) {
       .map((id) => meta.get(id)?.p.rec.name ?? game.state?.npcs?.[id]?.name)
       .filter(Boolean)
       .join('、')
-    const tierTag = m.tier === 'elite' ? '★精英強敵' : '野外敵人'
+    const questTitle = m.questId ? qTargets.questTitles.get(m.questId) : undefined
+    const tierTag = isQuestTarget ? '◆委託目標' : (m.tier === 'elite' ? '★精英強敵' : '野外敵人')
     const modeNote = m.stationary ? '守衛原位（不會自動移動）' : (m.tier === 'elite' ? '隨機漫遊（不主動攻擊）' : '隨機漫遊（不主動追擊玩家）')
     const title = m.engagedAllyIds.length
       ? `⚔ 激戰中！${engagedNames || '冒險者'} 正與 ${name}（${tierTag}）交戰 — 點擊「支援」或靠近即可加入合戰！`
-      : `${name}${totalCount > 1 ? ` ×${totalCount}` : ''}（${tierTag}・${modeNote}・點擊或走近開戰）`
+      : `${questTitle ? `【委託：${questTitle}】` : ''}${name}${totalCount > 1 ? ` ×${totalCount}` : ''}（${tierTag}・${modeNote}・點擊或走近開戰）`
     out.push({
       id: m.id,
       cellX: m.cellX,
@@ -2375,7 +2527,8 @@ function rebuildLiveMonsterViews(force = false) {
       fighting,
       stationary: m.stationary,
       engagedNames,
-      zIndex: 20 + Math.round(m.fy * 10),
+      questTarget: isQuestTarget,
+      zIndex: 20 + Math.round(m.fy * 10) + (isQuestTarget ? 12 : 0),
     })
   }
   if (!force && sig === lastMonsterViewSig) return
@@ -2385,11 +2538,14 @@ function rebuildLiveMonsterViews(force = false) {
 
 const activeMonsterSig = computed(() => {
   const a = area.value
-  const parts: string[] = [a.key]
+  const qTargets = activeQuestTargets.value
+  const parts: string[] = [a.key, `qm:${[...qTargets.targetMonsters].join(',')}`, `qh:${[...qTargets.huntEncounters.keys()].join(',')}`]
   for (let i = 0; i < a.cells.length; i++) {
     const c = a.cells[i]!
     if (!c.done && (c.kind === 'encounter' || c.kind === 'elite') && c.group?.length) {
       parts.push(`${i}:${c.kind}:${c.group[0]![0]}`)
+    } else if (!c.done && c.kind === 'quest' && !c.storyNode && c.questId && qTargets.huntEncounters.has(c.questId)) {
+      parts.push(`${i}:quest:${c.questId}`)
     }
   }
   return parts.join('|')
@@ -2403,11 +2559,11 @@ watch(
       monsterAgents = new Map()
       pendingEngageMonsterId.value = null
     }
-    monsterAgents = syncMonsterAgents(area.value, monsterAgents)
+    monsterAgents = syncMonsterAgents(area.value, monsterAgents, resolveHuntQuestGroup)
     if (pendingEngageMonsterId.value && !monsterAgents.has(pendingEngageMonsterId.value)) {
       pendingEngageMonsterId.value = null
     }
-    rebuildLiveMonsterViews()
+    rebuildLiveMonsterViews(true)
   },
   { immediate: true },
 )
@@ -2788,11 +2944,23 @@ function showClickBeacon(x: number, y: number) {
   beaconTimer = setTimeout(() => { clickBeacon.value = null }, 700)
 }
 
+let lastBoardOpenAt = 0
+
 function handleNearbyCellInteraction(x: number, y: number): boolean {
   const cell = cellAt(area.value, x, y)
   const near = Math.max(Math.abs(x - pos.value.x), Math.abs(y - pos.value.y)) <= 1
   if (near && cell?.kind === 'board' && !game.state?.combat) {
-    game.guildDialog = 'board'
+    pcPath.value = []
+    walking.value = false
+    const now = performance.now()
+    if (game.guildDialog === 'board' || now - lastBoardOpenAt < 350) return true
+    lastBoardOpenAt = now
+    // 延後至當前 pointerdown/click 事件結尾再開啟原生 <dialog>，徹底避免連點公告欄競態或被後續 click 誤關
+    window.setTimeout(() => {
+      if (!game.state?.combat && game.guildDialog !== 'board') {
+        game.guildDialog = 'board'
+      }
+    }, 0)
     return true
   }
   if (near && cell?.kind === 'chest' && !cell.done && !cell.lock && !cell.mimic) {
@@ -3440,6 +3608,7 @@ watch(() => game.worldPaused, (paused) => {
 watch([() => area.value.key, scrolling, overview], () => {
   clockAccumSec = 0
   rebuildLiveNpcViews(true)
+  rebuildLiveMonsterViews(true)
   requestAnimationFrame(() => applyCameraAndTokenDom(true))
 })
 
@@ -3940,7 +4109,16 @@ onBeforeUnmount(() => {
               <span class="npc-nameplate">{{ npc.name }}</span>
             </span>
             <span v-else-if="npc.bubble" class="npc-bubble">{{ npc.bubble }}</span>
-            <b v-if="npc.quest" class="quest-mark">!</b>
+            <span v-if="npc.quest" class="sims-plumbob npc-plumbob" title="委託／任務目標" aria-label="委託目標">
+              <svg class="sims-plumbob-svg" viewBox="0 0 24 34" aria-hidden="true">
+                <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
+                <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
+                <polygon points="12,1 12,17 2,17" fill="#ffe14d" />
+                <polygon points="12,17 22,17 12,33" fill="#e69b00" />
+                <polygon points="12,17 2,17 12,33" fill="#f7be16" />
+                <polygon points="12,5 16,17 12,28 8,17" fill="rgba(255,255,235,0.45)" />
+              </svg>
+            </span>
             <i v-if="npc.inSquad" class="squad-pip" title="冒險者小隊成員" aria-hidden="true" />
             <img class="npc-sprite" :src="npc.url" :alt="npc.name" />
           </span>
@@ -3962,9 +4140,19 @@ onBeforeUnmount(() => {
             :key="m.id"
             :ref="(el) => bindMonsterEl(m.id, el as HTMLElement | null)"
             class="live-monster"
-            :class="[m.tier, { moving: m.moving, fighting: m.fighting, stationary: m.stationary, flip: !m.pixelSpriteUrl && m.facingLeft, pixel: !!m.pixelSpriteUrl }]"
+            :class="[m.tier, { moving: m.moving, fighting: m.fighting, stationary: m.stationary, flip: !m.pixelSpriteUrl && m.facingLeft, pixel: !!m.pixelSpriteUrl, 'quest-target': m.questTarget }]"
             :title="m.title"
           >
+            <span v-if="m.questTarget" class="sims-plumbob monster-plumbob" title="委託討伐目標" aria-label="委託討伐目標">
+              <svg class="sims-plumbob-svg" viewBox="0 0 24 34" aria-hidden="true">
+                <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
+                <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
+                <polygon points="12,1 12,17 2,17" fill="#ffe14d" />
+                <polygon points="12,17 22,17 12,33" fill="#e69b00" />
+                <polygon points="12,17 2,17 12,33" fill="#f7be16" />
+                <polygon points="12,5 16,17 12,28 8,17" fill="rgba(255,255,235,0.45)" />
+              </svg>
+            </span>
             <button
               v-if="m.fighting"
               type="button"
@@ -3976,13 +4164,15 @@ onBeforeUnmount(() => {
             >
               ⚔ 支援{{ m.tier === 'elite' ? '・精英' : '' }}
             </button>
-            <span v-if="m.pixelSpriteUrl" class="m-pixel-wrap" :class="m.tier">
-              <b v-if="m.tier === 'elite'" class="elite-badge">★ 精英</b>
+            <span v-if="m.pixelSpriteUrl" class="m-pixel-wrap" :class="[m.tier, { 'quest-target': m.questTarget }]">
+              <b v-if="m.questTarget" class="quest-target-badge">◆ 委託</b>
+              <b v-else-if="m.tier === 'elite'" class="elite-badge">★ 精英</b>
               <img class="m-pixel-sprite" :src="m.pixelSpriteUrl" :alt="m.name" draggable="false" />
-              <span class="m-pixel-tag" :class="m.tier">{{ m.name }}<em v-if="m.count > 1">×{{ m.count }}</em></span>
+              <span class="m-pixel-tag" :class="[m.tier, { 'quest-target': m.questTarget }]">{{ m.name }}<em v-if="m.count > 1">×{{ m.count }}</em></span>
             </span>
-            <span v-else class="m-card" :class="m.tier">
-              <b v-if="m.tier === 'elite'" class="elite-badge">★ 精英</b>
+            <span v-else class="m-card" :class="[m.tier, { 'quest-target': m.questTarget }]">
+              <b v-if="m.questTarget" class="quest-target-badge">◆ 委託</b>
+              <b v-else-if="m.tier === 'elite'" class="elite-badge">★ 精英</b>
               <img v-if="m.img" class="m-art" :src="m.img" :alt="m.name" />
               <svg v-else class="m-svg" viewBox="0 0 24 24" aria-hidden="true">
                 <path :d="m.svgPath" :fill="m.svgColor" />
@@ -3991,12 +4181,29 @@ onBeforeUnmount(() => {
             </span>
           </span>
         </template>
+        <!-- 全景概覽模式下的怪物與委託目標明黃菱形水晶標記層 -->
+        <template v-if="isFreeWorld && overview && overviewMonsters.length">
+          <span
+            v-for="om in overviewMonsters"
+            :key="om.id"
+            class="overview-monster-pin"
+            :class="[om.tier, { 'quest-target': om.questTarget }]"
+            :style="{ left: `${(om.x / area.width) * 100}%`, top: `${(om.y / area.height) * 100}%` }"
+            :title="om.questTarget ? `◆ 委託目標：${om.name}` : `${om.name}`"
+          >
+            <svg v-if="om.questTarget" class="sims-plumbob-svg overview-plumbob-svg" viewBox="0 0 24 34" aria-hidden="true">
+              <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#5c3300" stroke-width="2" stroke-linejoin="round" />
+              <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
+              <polygon points="12,17 22,17 12,33" fill="#e69b00" />
+            </svg>
+          </span>
+        </template>
         <template v-for="row in rows" :key="row[0]!.y">
           <button
             v-for="c in row"
             :key="`${c.x},${c.y}`"
             class="cell"
-            :class="[c.seen ? c.cell.kind : 'fog', { here: !isFreeWorld && c.here, step: !isFreeWorld && (c.canStep || c.canEnter), interact: c.canInteract, walk: !isFreeWorld && c.canWalk, door: !!c.cell.doorKind, indoor: !!area.indoor, target: !isFreeWorld && game.walkTarget?.x === c.x && game.walkTarget?.y === c.y, done: c.cell.done, bump: c.here && bumping, reveal: fresh.has(`${c.x},${c.y}`), trail: area.kind === 'road' && c.x < pos.x, draw: fresh.has(`t${c.x},${c.y}`) }]"
+            :class="[c.seen ? c.cell.kind : 'fog', { here: !isFreeWorld && c.here, step: !isFreeWorld && (c.canStep || c.canEnter), interact: c.canInteract, walk: !isFreeWorld && c.canWalk, door: !!c.cell.doorKind, indoor: !!area.indoor, target: !isFreeWorld && game.walkTarget?.x === c.x && game.walkTarget?.y === c.y, done: c.cell.done, bump: c.here && bumping, reveal: fresh.has(`${c.x},${c.y}`), trail: area.kind === 'road' && c.x < pos.x, draw: fresh.has(`t${c.x},${c.y}`), 'has-portal': !!c.portal }]"
             :disabled="!isFreeWorld && !c.canStep && !c.canWalk && !c.canEnter && !c.canInteract"
             :title="c.seen ? (c.wbTip ?? c.spot ?? label(c.cell)) + (c.who.length ? `\n人：${peopleTitle(c.who)}` : '') : '未探索'"
             :style="{ backgroundImage: c.bg, backgroundSize: c.bgSize, backgroundPosition: c.bgPosition, backgroundRepeat: c.bgRepeat, '--cell-x': c.x, '--cell-y': c.y }"
@@ -4006,9 +4213,13 @@ onBeforeUnmount(() => {
           >
             <!-- 有居中 NPC 像素小人且處於正常視口時，隱藏室內櫃台重疊符號讓人物清晰呈現 -->
             <template v-if="c.seen && !c.here && !(c.sprite && !overview && area.indoor && !c.cell.dir && !questHere(c.cell))">
-              <!-- 冒險者野外／地下城激戰中：動態交叉雙劍（合戰支援點） -->
+              <!-- 醒目出城／入城／跨區／上下樓入口路標 -->
+              <span v-if="c.portal" class="portal-beacon" :class="[c.portal.tone, `edge-${c.portal.edge}`, { mini: overview }]" aria-hidden="true">
+                <span class="portal-arrow">{{ c.portal.arrow }}</span>
+                <span v-if="!overview" class="portal-text">{{ c.portal.text }}</span>
+              </span>
               <!-- 世界 Boss 專屬立繪標誌 -->
-              <span v-if="c.wbIcon && !c.cell.done" class="wb-marker" :class="{ mini: overview }" aria-label="世界 Boss">
+              <span v-else-if="c.wbIcon && !c.cell.done" class="wb-marker" :class="{ mini: overview }" aria-label="世界 Boss">
                 <img :src="c.wbIcon" alt="世界 Boss" />
                 <b v-if="!overview" class="wb-crown">BOSS</b>
               </span>
@@ -4032,10 +4243,27 @@ onBeforeUnmount(() => {
               <GameIcon v-else-if="!c.hideDoorIcon && !(hasIndoorProp(c.cell, c.x, c.y) && !questHere(c.cell)) && gameIcon(c.cell)" class="glyph" :class="{ danger: DANGER.has(c.cell.kind) }" :name="gameIcon(c.cell)!" />
               <span v-else-if="!c.hideDoorIcon && !furnitureSprite(c.cell) && !(hasIndoorProp(c.cell, c.x, c.y) && !questHere(c.cell)) && icon(c.cell)" class="emoji">{{ icon(c.cell) }}</span>
             </template>
+            <!-- 委託／任務目標格頭頂明黃色模擬人生菱形水晶 -->
+            <span v-if="c.questPlumbob" class="sims-plumbob cell-plumbob" :class="{ mini: overview }" title="委託目標地點" aria-hidden="true">
+              <svg class="sims-plumbob-svg" viewBox="0 0 24 34">
+                <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
+                <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
+                <polygon points="12,1 12,17 2,17" fill="#ffe14d" />
+                <polygon points="12,17 22,17 12,33" fill="#e69b00" />
+                <polygon points="12,17 2,17 12,33" fill="#f7be16" />
+                <polygon points="12,5 16,17 12,28 8,17" fill="rgba(255,255,235,0.45)" />
+              </svg>
+            </span>
             <!-- 方塊居中像素小人精靈（僅在 road 等格步模式渲染；自由探索模式改由 live-npc 浮動層呈現） -->
             <span v-if="c.sprite && !overview && !isFreeWorld" class="sprite-slot" :class="{ aside: c.here, hostile: c.sprite.hostile, quest: c.sprite.quest }">
               <img class="npc-sprite" :src="c.sprite.url" :alt="c.sprite.info.label" />
-              <b v-if="c.sprite.quest" class="quest-mark">!</b>
+              <span v-if="c.sprite.quest" class="sims-plumbob npc-plumbob" aria-hidden="true">
+                <svg class="sims-plumbob-svg" viewBox="0 0 24 34">
+                  <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
+                  <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
+                  <polygon points="12,17 22,17 12,33" fill="#e69b00" />
+                </svg>
+              </span>
               <span v-if="c.sprite.count > 1" class="npc-count">×{{ c.sprite.count }}</span>
             </span>
             <span v-else-if="c.sprite && overview" class="npc-dot" :class="c.sprite.info.role" />
@@ -5122,5 +5350,223 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
     mix-blend-mode: normal;
     animation: none;
   }
+}
+
+/* ==================== 醒目出城／入城／跨區／上下樓入口路標 ==================== */
+.cell.has-portal {
+  overflow: visible;
+  z-index: 6;
+}
+.portal-beacon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1.5px solid #ffd866;
+  background: rgba(24, 15, 8, 0.92);
+  color: #fff6d6;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.9),
+    0 0 10px rgba(255, 212, 82, 0.78),
+    0 2px 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 8;
+  animation: portal-pulse 2s ease-in-out infinite;
+}
+.portal-beacon.edge-right {
+  left: auto;
+  right: 2px;
+  transform: translateY(-50%);
+}
+.portal-beacon.edge-left {
+  left: 2px;
+  transform: translateY(-50%);
+}
+.portal-beacon.edge-top {
+  top: 2px;
+  transform: translateX(-50%);
+}
+.portal-beacon.edge-bottom {
+  top: auto;
+  bottom: 2px;
+  transform: translateX(-50%);
+}
+.portal-beacon.gate {
+  border-color: #ffd452;
+  background: linear-gradient(180deg, rgba(112, 58, 12, 0.95), rgba(54, 24, 6, 0.96));
+  color: #fff3bf;
+  box-shadow: 0 0 0 1px #000, 0 0 12px rgba(255, 210, 68, 0.88), 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.portal-beacon.exit {
+  border-color: #5cf2a8;
+  background: linear-gradient(180deg, rgba(14, 78, 52, 0.95), rgba(8, 42, 28, 0.96));
+  color: #dcffec;
+  box-shadow: 0 0 0 1px #000, 0 0 12px rgba(84, 240, 160, 0.82), 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.portal-beacon.link {
+  border-color: #66e6ff;
+  background: linear-gradient(180deg, rgba(16, 62, 88, 0.95), rgba(10, 32, 48, 0.96));
+  color: #defaff;
+  box-shadow: 0 0 0 1px #000, 0 0 12px rgba(96, 224, 255, 0.85), 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.portal-beacon.stairs {
+  border-color: #dda6ff;
+  background: linear-gradient(180deg, rgba(68, 28, 96, 0.95), rgba(34, 14, 52, 0.96));
+  color: #f4e2ff;
+  box-shadow: 0 0 0 1px #000, 0 0 12px rgba(212, 148, 255, 0.85), 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.portal-arrow {
+  font-size: 11px;
+  line-height: 1;
+}
+.portal-text {
+  text-shadow: 0 1px 2px #000;
+}
+.portal-beacon.mini {
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  justify-content: center;
+  border-width: 1.5px;
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+.portal-beacon.mini .portal-arrow {
+  font-size: 10px;
+}
+@keyframes portal-pulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.24); }
+}
+
+/* ==================== 明黃色《模擬人生》頭頂懸浮菱形水晶（委託目標重點標記） ==================== */
+.sims-plumbob {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 26px;
+  pointer-events: none;
+  z-index: 26;
+  filter: drop-shadow(0 0 6px rgba(255, 224, 48, 0.98)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+  animation: plumbob-bob 1.55s ease-in-out infinite;
+}
+.sims-plumbob-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sims-plumbob.monster-plumbob {
+  top: -30px;
+  width: 20px;
+  height: 28px;
+}
+.sims-plumbob.npc-plumbob {
+  top: -26px;
+  width: 16px;
+  height: 23px;
+}
+.sims-plumbob.cell-plumbob {
+  top: -14px;
+  width: 17px;
+  height: 24px;
+  z-index: 12;
+}
+.sims-plumbob.cell-plumbob.mini {
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 13px;
+  height: 19px;
+}
+@keyframes plumbob-bob {
+  0%, 100% { transform: translateX(-50%) translateY(0) scale(1); }
+  50% { transform: translateX(-50%) translateY(-5px) scale(1.07); }
+}
+.sims-plumbob.cell-plumbob.mini {
+  animation: plumbob-bob-mini 1.55s ease-in-out infinite;
+}
+@keyframes plumbob-bob-mini {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); }
+  50% { transform: translate(-50%, -62%) scale(1.1); }
+}
+
+.quest-target-badge {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe55c, #d99700);
+  border: 1px solid #4d2a00;
+  color: #241300;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 0 8px rgba(255, 224, 52, 0.85), 0 1px 2px rgba(0, 0, 0, 0.8);
+  z-index: 6;
+}
+.m-pixel-wrap.quest-target .m-pixel-sprite {
+  filter: drop-shadow(0 0 6px rgba(255, 222, 46, 0.92)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+}
+.m-pixel-tag.quest-target {
+  border-color: #ffde45;
+  background: linear-gradient(180deg, rgba(64, 44, 6, 0.95), rgba(32, 20, 3, 0.96));
+  color: #fff3b0;
+  box-shadow: 0 0 8px rgba(255, 220, 56, 0.72);
+}
+.m-card.quest-target {
+  border-color: #ffde45;
+  box-shadow: 0 0 0 1px #4d2a00, 0 0 12px rgba(255, 220, 56, 0.85);
+}
+
+/* 全景概覽模式下的怪物點與委託目標明黃水晶 */
+.overview-monster-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e84b3c;
+  border: 1px solid #1a0604;
+  box-shadow: 0 0 4px rgba(232, 75, 60, 0.85);
+  pointer-events: none;
+  z-index: 18;
+}
+.overview-monster-pin.elite {
+  width: 9px;
+  height: 9px;
+  background: #ff4b4b;
+  border: 1.5px solid #ffd859;
+  box-shadow: 0 0 6px rgba(255, 190, 60, 0.9);
+}
+.overview-monster-pin.quest-target {
+  width: 16px;
+  height: 22px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  z-index: 24;
+  filter: drop-shadow(0 0 6px rgba(255, 228, 52, 1)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95));
+  animation: plumbob-bob-mini 1.5s ease-in-out infinite;
+}
+.overview-plumbob-svg {
+  width: 100%;
+  height: 100%;
 }
 </style>

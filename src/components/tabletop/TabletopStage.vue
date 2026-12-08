@@ -266,7 +266,8 @@ function onBigCampButtonClick() {
 }
 
 watch(() => game.guildDialog, (v) => {
-  if (v) drawerTab.value = 'place'
+  // AppDialog 已 Teleport 至 body，直接開啟委託公告欄／公會櫃檯，不再於地圖上強行拉出 place 抽屜遮罩，避免連點公告欄造成競態與殘留
+  if (v && drawerTab.value === 'people') drawerTab.value = null
 })
 
 watch(inCombat, (on) => {
@@ -1017,22 +1018,23 @@ onBeforeUnmount(() => {
 }
 .tome-restore-tab:hover { filter: brightness(1.06); }
 
-/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本 494px 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊） */
+/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本 494px 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊或頂出螢幕上緣） */
 .table-center {
   position: absolute;
   inset: 0;
   z-index: 8;
   padding:
-    calc(12px * var(--hud-scale, 1))
+    calc(16px * var(--hud-scale, 1))
     calc(26px * var(--hud-scale, 1))
     calc(76px * var(--hud-scale, 1))
     calc(324px * var(--hud-scale, 1));
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: calc(6px * var(--hud-scale, 1));
   box-sizing: border-box;
+  overflow: hidden;
   pointer-events: none;
 }
 .table-center.tome-open {
@@ -1040,7 +1042,7 @@ onBeforeUnmount(() => {
 }
 
 .table-center.board-closed {
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 /* ===== 《魔獸爭霸 3》風格重鍛鐵鏈吊裝總成（頂部三欄 DM 屏風＋長方形沙盒地圖純垂直對稱升降） ===== */
@@ -1051,6 +1053,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  margin: auto 0;
   transform: translate3d(0, 0, 0);
   will-change: transform;
   pointer-events: none;
@@ -1181,6 +1186,7 @@ onBeforeUnmount(() => {
 
 .dm-top-slot {
   position: relative;
+  flex: 0 0 auto;
   width: 100%;
   display: flex;
   justify-content: center;
@@ -1192,6 +1198,7 @@ onBeforeUnmount(() => {
 }
 .dm-top-inner {
   position: relative;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
   transform-origin: top center;
@@ -1200,6 +1207,7 @@ onBeforeUnmount(() => {
   transform: scale(var(--hud-scale, 1));
 }
 .road-float {
+  flex: 0 0 auto;
   width: min(640px, 100%);
   z-index: 6;
   pointer-events: auto;
@@ -1209,10 +1217,13 @@ onBeforeUnmount(() => {
   padding: 8px 12px;
 }
 
-/* 鋪在 3D 桌上的寬敞長方形立體羊皮紙地圖板（11×7 寬闊視口；視窗化時與四周懸浮 HUD 同比例收斂，絕不被遮擋） */
+/* 鋪在 3D 桌上的寬敞長方形立體羊皮紙地圖板（11×7 寬闊視口；視窗化與切換介面時嚴格受限於剩餘高度，絕不將頂部三卡頂出視窗） */
 .board-perspective {
   position: relative;
-  width: min(calc(740px * var(--hud-scale, 1)), calc((100vh - (var(--dm-raw-h, 182px) + 172px) * var(--hud-scale, 1)) * 1.56), 100%);
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  width: min(calc(740px * var(--hud-scale, 1)), calc((100vh - (var(--dm-raw-h, 182px) + 224px) * var(--hud-scale, 1)) * 1.52), 100%);
   min-width: min(260px, 100%);
   perspective: 1200px;
   display: flex;
@@ -1222,6 +1233,9 @@ onBeforeUnmount(() => {
 .parchment-board {
   position: relative;
   width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
   padding: calc(10px * var(--hud-scale, 1)) calc(14px * var(--hud-scale, 1)) calc(10px * var(--hud-scale, 1));
   box-sizing: border-box;
   border-radius: 5px;
@@ -1303,7 +1317,12 @@ onBeforeUnmount(() => {
   color: #fff2d6;
 }
 
-.board-map-shell :deep(.map-wrap) { margin-top: 0; gap: 4px; }
+.board-map-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.board-map-shell :deep(.map-wrap) { margin-top: 0; gap: 4px; max-height: 100%; }
 .board-map-shell :deep(.cam-bar) { background: rgba(54, 36, 18, 0.85); border-color: #8c6632; color: #f3e4c4; }
 .board-map-shell :deep(.legend) { margin-top: 2px; color: #5b4024; }
 .board-map-shell :deep(.legend summary) { color: #6b4c2a; }

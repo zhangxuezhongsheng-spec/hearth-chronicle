@@ -1233,10 +1233,21 @@ export interface StatusDef {
 }
 export const statuses = (statusesJson as unknown as { statuses: Record<string, StatusDef> }).statuses
 
+const UNKNOWN_STATUS_CACHE = new Map<string, StatusDef>()
+
 export function statusDef(id: string): StatusDef {
   const s = statuses[id]
-  if (!s) throw new Error(`unknown status: ${id}`)
-  return s
+  if (s) return s
+  // 防護：舊存檔或移除自訂包殘留未知狀態 id 時，絕不拋錯把整個戰鬥畫面崩成空白書！
+  let fallback = UNKNOWN_STATUS_CACHE.get(id)
+  if (!fallback) {
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn(`[statusDef] unknown status "${id}", using safe fallback`)
+    }
+    fallback = { name: id || '未知狀態', kind: 'buff' }
+    UNKNOWN_STATUS_CACHE.set(id, fallback)
+  }
+  return fallback
 }
 
 const STATUS_MOD_NAME: Record<string, string> = { hit: '命中', evade: '迴避', save: '豁免', damage: '武器傷害', dr: '減傷', ap_regen: '行動點回復', crit: '幸運一擊閾值 -', threat: '仇恨', initiative: '先攻' }

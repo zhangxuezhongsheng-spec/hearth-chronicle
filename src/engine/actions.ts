@@ -784,7 +784,7 @@ export function resolveAction(state: GameState, judgment: Judgment | null): Repo
   }
   if (p.craftCheck === 'self') {
     const crafter = p.actor ? memberOrResident(state, currentArea(state), p.actor) : pcOf(state)
-    const cost = Math.max(0, Math.ceil(Math.max(0, finalHours) * 2))
+    const cost = Math.max(0, Math.ceil(Math.max(0, finalHours) * 1))
     if (crafter && cost > 0) {
       const change = changeStamina(crafter, -cost)
       if (change.before !== change.after) {

@@ -243,7 +243,7 @@ export function shortRest(state: GameState, spend?: Record<string, number>): Rep
   const lines: string[] = []
   withRng(state, (rng) => {
     for (const m of state.party) {
-      const staminaPercent = rng.int(10, 25)
+      const staminaPercent = 50
       const staminaChange = changeStamina(m, Math.round(maxStamina(m) * staminaPercent / 100))
       const staminaSnap = report.party.find((p) => p.id === m.id)
       if (staminaSnap) staminaSnap.stamina = [staminaChange.before, staminaChange.after, staminaChange.max]

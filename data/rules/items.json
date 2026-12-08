@@ -33794,6 +33794,94 @@
       },
       "desc": "輕巧貼腳的纏帶武行布鞋，落地無聲，讓無甲武者身法更為迅捷。像薄翼、像裙裾的紗，輕得幾乎感覺不到。",
       "adult": true
+    },
+    {
+      "name": "奇數骨骰",
+      "category": "gear",
+      "price_cc": 85,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "village",
+      "desc": "從老酒鬼靴筒裡翻出的舊羊骨六面骰，邊角被指腹摩挲得泛黃，掂在掌心時總覺得重心不太規矩。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "幸運黃銅骰",
+      "category": "gear",
+      "price_cc": 140,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "village",
+      "desc": "商隊護衛代代相傳的鍛打黃銅骰，敲在木盤上清脆悅耳，據說陪著原主在爐火邊贏過不少酒錢。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "酒館老千骰",
+      "category": "gear",
+      "price_cc": 160,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "town",
+      "desc": "暗紅胡桃木鑲鉛的老酒館秘藏骰，外頭瞧著平平無奇，卻曾讓河谷鎮的莊家臉色鐵青地掀了桌子。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "紅銅順子骰",
+      "category": "gear",
+      "price_cc": 150,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "town",
+      "desc": "工匠行會學徒練手雕出的紅銅骰，六面棱角分明、轉動起來行雲流水，老牌客都說它最合「步步連星」的口彩。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "雙生銀骰",
+      "category": "gear",
+      "price_cc": 210,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "town",
+      "desc": "鑄有雙月細紋的冷銀六面骰，成雙成對的點面擦得鋥亮，在燭火下映出微涼的銀光。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "聖徒象牙骰",
+      "category": "gear",
+      "price_cc": 260,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "town",
+      "desc": "相傳流落自索里耶爾朝聖旅店的古象牙骰，點槽裡嵌著細金粉，握著它總有種逢凶化吉的踏實感。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "沉鉛六點骰",
+      "category": "gear",
+      "price_cc": 240,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "city",
+      "desc": "黑鐵混鉛精鑄的沉手骰子，落地時悶響厚重、幾乎不怎麼打滑，大城市暗巷裡的豪客最愛往袖口裡揣它。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "黑曜惡魔骰",
+      "category": "gear",
+      "price_cc": 360,
+      "tags": [
+        "general",
+        "farkle_dice"
+      ],
+      "min_location": "city",
+      "desc": "以火山黑曜石切磨而成的異色六面骰，一點那面沒刻圓點，而是雕了一張獰笑的紅金惡魔面具——老賭徒都說它最會替人圓場。長休擲骰時可換上桌。"
     }
   ]
 }

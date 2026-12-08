@@ -12,6 +12,7 @@ import {
 import { useImageSettings } from '@/stores/image'
 import { usePrompts } from '@/stores/prompts'
 import { useSettings, type AiFeature } from '@/stores/settings'
+import { copyText } from '@/utils/clipboard'
 import GameIcon from './ui/GameIcon.vue'
 import Hint from './ui/Hint.vue'
 
@@ -113,11 +114,11 @@ async function copyReport() {
     .filter((r): r is ApiTestResult => !!r && r.status !== 'running')
   if (!ordered.length) return
   const text = formatApiSelfTestReport(ordered)
-  try {
-    await navigator.clipboard.writeText(text)
+  const ok = await copyText(text)
+  if (ok) {
     copied.value = true
     window.setTimeout(() => { copied.value = false }, 2200)
-  } catch {
+  } else {
     window.prompt('無法直接寫入剪貼簿，請手動複製下方報告：', text)
   }
 }
