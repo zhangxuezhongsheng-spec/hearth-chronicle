@@ -2078,6 +2078,7 @@ defineExpose({ playEntryFx })
                 :key="`corpse-${corpse.id}`"
                 :enabled="tabletopSurface"
                 kind="unit"
+                :pass-through="!healableCorpseIds.has(corpse.id)"
                 v-bind="standeeAnchor(c.x, c.y, 0, corpse)"
               >
                 <span

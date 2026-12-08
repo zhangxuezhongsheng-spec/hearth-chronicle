@@ -414,6 +414,8 @@ interface StandeeEntry {
   object: CSS3DObject
   kind: 'unit' | 'obstacle'
   placement: StandeePlacement
+  /** 殘留物（屍體）立牌：整層不吃滑鼠事件，讓點擊穿透到格子 */
+  passThrough?: boolean
   groundLunge?: {
     start: number
     duration: number
@@ -589,7 +591,7 @@ function updateStandee(entry: StandeeEntry) {
   object.visible = visible
   object.element.style.visibility = visible ? 'visible' : 'hidden'
   object.element.style.opacity = visible ? String(Math.min(1, pop * 1.15)) : '0'
-  object.element.style.pointerEvents = canOperate && entry.kind === 'unit' ? 'auto' : 'none'
+  object.element.style.pointerEvents = canOperate && entry.kind === 'unit' && !entry.passThrough ? 'auto' : 'none'
   object.element.inert = !canOperate
 }
 
@@ -613,6 +615,10 @@ function createStandee(kind: 'unit' | 'obstacle'): StandeeHandle {
   updateStandee(entry)
   return {
     element,
+    setPassThrough(value: boolean) {
+      entry.passThrough = value
+      updateStandee(entry)
+    },
     update(placement) {
       if (!standees.has(entry)) return
       const heightChanged = entry.placement.height !== placement.height

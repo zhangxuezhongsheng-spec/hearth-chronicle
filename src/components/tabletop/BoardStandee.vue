@@ -9,7 +9,9 @@ const props = withDefaults(defineProps<{
   y: number
   width: number
   height: number
-}>(), { enabled: true })
+  /** 放地上當殘留物的立牌（屍體等）：整層穿透點擊，讓底下的格子正常選取；只有救治模式才打開 */
+  passThrough?: boolean
+}>(), { enabled: true, passThrough: false })
 const projection = inject(combatProjectionKey, shallowRef(null))
 const handle = shallowRef<StandeeHandle | null>(null)
 function update() {
@@ -23,13 +25,18 @@ watch([() => props.enabled, () => projection.value], () => {
   dispose()
   if (props.enabled && projection.value) {
     handle.value = projection.value.createStandee(props.kind)
+    handle.value.setPassThrough?.(props.passThrough)
     update()
   }
 }, { immediate: true, flush: 'post' })
+watch(() => props.passThrough, (v) => {
+  handle.value?.setPassThrough?.(v)
+}, { flush: 'post' })
 watch(() => props.kind, () => {
   dispose()
   if (props.enabled && projection.value) {
     handle.value = projection.value.createStandee(props.kind)
+    handle.value.setPassThrough?.(props.passThrough)
     update()
   }
 }, { flush: 'post' })
@@ -39,7 +46,7 @@ onBeforeUnmount(dispose)
 
 <template>
   <Teleport v-if="enabled && handle" :to="handle.element">
-    <div class="standee-content"><slot /></div>
+    <div class="standee-content" :class="{ 'pass-through': props.passThrough }"><slot /></div>
   </Teleport>
   <slot v-else-if="!enabled" />
 </template>
@@ -52,5 +59,9 @@ onBeforeUnmount(dispose)
   align-items: flex-end;
   justify-content: center;
   box-sizing: border-box;
+}
+/* 屍體等殘留物：整個立牌容器不接任何滑鼠事件，點擊直接落到下面的格子 */
+.standee-content.pass-through {
+  pointer-events: none;
 }
 </style>

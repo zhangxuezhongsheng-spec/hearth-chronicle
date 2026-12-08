@@ -1756,6 +1756,9 @@ export function isUnhireable(id: string): boolean {
  */
 export function isHostile(state: GameState, rec: NpcRecord | undefined, areaKind = currentArea(state).kind): boolean {
   if (!rec) return false
+  // 隊伍裡的人（自願隊友、被說服的俘虜、奴隸）不可能敵對：
+  // 蕾婭被說服入隊後仍因 rec.hostile 或惡人標籤被當成敵人，長休靠近就開打
+  if (state.party.some((m) => m.id === rec.id && !m.isPlayer)) return false
   // 留在自己房子裡、寄放在酒館的夥伴與奴隸是主角的人：惡人、親密度低、以前打過都不算敵對
   // （房子的地圖不是聚落，以前戰後收為奴隸的惡人送回家就一直顯示敵對）
   if (rec.staying && rec.character) return false

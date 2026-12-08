@@ -156,6 +156,9 @@ export function persuadeAbductedCompanion(state: GameState, id: string): Report 
   if (success) {
     member.bond = 'voluntary'
     delete member.nonCombatant
+    // 被說服成夥伴之後就不再是敵人：清掉先前戰鬥留下的敵對標記（長休靠近才不會又開打）
+    const storedNpc = state.npcs?.[id]
+    if (storedNpc) delete storedNpc.hostile
     const rel = ensureRelationship(state, rec)
     rel.toPlayer = '從俘虜轉為自願同行的夥伴。'
   }

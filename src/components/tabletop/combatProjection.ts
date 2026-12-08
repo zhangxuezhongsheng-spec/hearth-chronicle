@@ -14,6 +14,8 @@ export interface StandeePlacement {
 export interface StandeeHandle {
   element: HTMLElement
   update(placement: StandeePlacement): void
+  /** 殘留物（屍體）立牌：讓整個立牌容器不吃滑鼠事件，點擊穿透到底下的格子 */
+  setPassThrough?(value: boolean): void
   dispose(): void
 }
 export interface CombatProjection {

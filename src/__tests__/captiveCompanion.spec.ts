@@ -14,6 +14,8 @@ import {
   violateAbductedCompanion,
 } from '@/engine/captives'
 import { isNoncombatant, isEnslaved } from '@/engine/party'
+import { isHostile } from '@/engine/population'
+import { npcRecord } from '@/engine/npcs'
 import { setupFor } from '@/engine/companions'
 import { newGame } from '@/engine/state'
 
@@ -58,6 +60,33 @@ describe('灰石堡隨隊俘虜互動', () => {
     expect(report.outcome.result).toBe('success')
     expect(state.party.find((m) => m.id === 'npc_leia')?.bond).toBe('voluntary')
     expect(isNoncombatant(state.party.find((m) => m.id === 'npc_leia')!)).toBe(false)
+  })
+
+  it('說服成夥伴後不再敵對，長休靠近不會再開打', () => {
+    let state = capturedLeia(99).state
+    // 模擬戰後留下的敵對標記
+    state.npcs!['npc_leia'] = { ...state.npcs!['npc_leia']!, hostile: true }
+    state.party.find((m) => m.id === 'npc_leia')!.affinity = 0
+    if (state.relationships?.npc_leia) state.relationships.npc_leia.affinity = 0
+    let report = persuadeAbductedCompanion(state, 'npc_leia')
+    for (let seed = 100; report.outcome.result !== 'success' && seed < 300; seed++) {
+      state = capturedLeia(seed).state
+      state.npcs!['npc_leia'] = { ...state.npcs!['npc_leia']!, hostile: true }
+      state.party.find((m) => m.id === 'npc_leia')!.affinity = 0
+      if (state.relationships?.npc_leia) state.relationships.npc_leia.affinity = 0
+      report = persuadeAbductedCompanion(state, 'npc_leia')
+    }
+    expect(report.outcome.result).toBe('success')
+    expect(state.party.find((m) => m.id === 'npc_leia')?.bond).toBe('voluntary')
+    expect(state.npcs!['npc_leia']?.hostile).toBeUndefined()
+    expect(isHostile(state, npcRecord(state, 'npc_leia'))).toBe(false)
+  })
+
+  it('隊伍裡的隊友即使存檔還掛著敵對也不會被當成敵人', () => {
+    const state = capturedLeia(42).state
+    state.npcs!['npc_leia'] = { ...state.npcs!['npc_leia']!, hostile: true }
+    expect(state.party.some((m) => m.id === 'npc_leia')).toBe(true)
+    expect(isHostile(state, npcRecord(state, 'npc_leia'))).toBe(false)
   })
 
   it('強行刻印為奴隸無需好感，但會大幅降低親密度 (-40)', () => {

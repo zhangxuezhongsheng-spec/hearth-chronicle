@@ -271,6 +271,11 @@ function load(s: GameState): GameState {
   for (const m of s.party) {
     if (m.abilities?.includes('holy_charge')) m.abilities = m.abilities.map((id) => (id === 'holy_charge' ? 'radiant_charge' : id))
     if (m.gear) syncGear(m, classes[m.class]?.weapon)
+    // 壞檔救濟：已經在隊伍裡的人不該還掛著「敵對」（舊存檔的蕾婭被說服入隊後長休仍被當敵人開打）
+    if (!m.isPlayer) {
+      const rec = s.npcs?.[m.id]
+      if (rec?.hostile) delete rec.hostile
+    }
   }
   if (s.combat) {
     for (const c of s.combat.combatants) {
