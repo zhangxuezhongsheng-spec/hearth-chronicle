@@ -107,6 +107,8 @@ export function affixFitsAbility(base: AbilityDef, affix: EvolutionAffixDef): bo
       return (base.range ?? 1) >= 1 && base.target !== 'self'
     case 'heal':
       return !!base.heal
+    case 'has_apply':
+      return !!base.apply?.some((a) => (a.turns ?? 0) >= 1)
     default: return false
   }
 }
@@ -188,6 +190,7 @@ export function resolveEvolvedAbility(base: AbilityDef, evo?: EvolvedSkillRecord
     ...(base.apply ? { apply: base.apply.map((a) => ({ ...a })) } : {}),
     ...(base.heal ? { heal: { ...base.heal } } : {}),
   }
+  const baseApplyCount = out.apply?.length ?? 0
 
   const affixNames: string[] = []
   for (const id of evo.affixes) {
@@ -220,6 +223,14 @@ export function resolveEvolvedAbility(base: AbilityDef, evo?: EvolvedSkillRecord
         : out.resolve === 'auto' ? 'always'
         : 'hit'
       ;(out.apply ??= []).push({ ...def.apply, on: mappedOn })
+    }
+    if (def.apply_turns_delta && out.apply && baseApplyCount > 0) {
+      for (let i = 0; i < baseApplyCount; i++) {
+        const entry = out.apply[i]
+        if (entry && (entry.turns ?? 0) >= 1) {
+          entry.turns = entry.turns + def.apply_turns_delta
+        }
+      }
     }
     if (def.lifesteal_delta) {
       out.lifesteal = round2((out.lifesteal ?? 0) + def.lifesteal_delta)

@@ -947,7 +947,7 @@ export interface EvolutionAffixDef {
   group?: string
   cost: number
   max_stacks: number
-  requires: 'damage' | 'single_attack_damage' | 'attack' | 'offensive' | 'any' | 'ap_ge_2' | 'ranged_or_melee' | 'heal'
+  requires: 'damage' | 'single_attack_damage' | 'attack' | 'offensive' | 'any' | 'ap_ge_2' | 'ranged_or_melee' | 'heal' | 'has_apply'
   desc: string
   extra_damage?: { dice: string; type: string }
   hits_delta?: number
@@ -956,6 +956,7 @@ export interface EvolutionAffixDef {
   hit_delta?: number
   crit_delta?: number
   apply?: ApplyDef
+  apply_turns_delta?: number
   lifesteal_delta?: number
   ap_delta?: number
   range_delta?: number

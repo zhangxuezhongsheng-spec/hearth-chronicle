@@ -216,12 +216,25 @@ describe('Camp long rest notebook, priority linking, dual-AI fallback, and camp 
       }
     }
 
-    const amberSet = getGalgameSpriteSet('npc_amber')
-    expect(amberSet).toBeTruthy()
-    expect(amberSet!.variants.length).toBe(18)
-    for (const v of amberSet!.variants) {
-      const diskPath = resolve(process.cwd(), 'public', v.url.split('?')[0]!.replace(/^\//, ''))
-      expect(existsSync(diskPath), `missing sprite ${diskPath}`).toBe(true)
+    const expectedNpcIds = [
+      'npc_amber',
+      'npc_greta_silverscale',
+      'npc_oswin_bridge',
+      'npc_kaspar_nord',
+      'npc_brunhild',
+      'npc_isadora',
+      'npc_mira',
+      'npc_kai',
+      'npc_sister_agathe',
+    ]
+    for (const npcId of expectedNpcIds) {
+      const spriteSet = getGalgameSpriteSet(npcId)
+      expect(spriteSet, `missing Galgame set for ${npcId}`).toBeTruthy()
+      expect(spriteSet!.variants.length, `${npcId} should have 18 variants`).toBe(18)
+      for (const v of spriteSet!.variants) {
+        const diskPath = resolve(process.cwd(), 'public', v.url.split('?')[0]!.replace(/^\//, ''))
+        expect(existsSync(diskPath), `missing sprite ${diskPath}`).toBe(true)
+      }
     }
 
     expect(resolveGalgameSpriteVariant('npc_amber', { mood: 'shy', decisionKind: 'confession', text: '她的耳尖微紅，心跳加速' })?.id).toBe('blush_shy')

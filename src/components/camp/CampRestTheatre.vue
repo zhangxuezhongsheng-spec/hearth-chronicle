@@ -351,21 +351,26 @@ function enterCampSpace() {
           <!-- 中景大舞台：完整留給高清角色立繪與營地氛圍，不再放上方遮擋框 -->
           <div class="gal-stage">
 
-            <!-- 角色立繪／差分展示：有專屬差分集時啟用透明背景 Galgame 大立繪，否則回退肖像框 -->
+            <!-- 角色立繪／差分展示：全屏 Galgame 大立繪 + 重疊交叉漸入漸出（無專屬差分時回退肖像框） -->
             <div v-if="speakerId && activeSpriteVariant" class="gal-sprite-stage" :class="`framing-${activeSpriteVariant.framing}`">
-              <Transition name="sprite-fade" mode="out-in">
+              <Transition name="sprite-fade">
                 <div
-                  :key="activeSpriteVariant.id"
-                  class="gal-sprite-anchor"
+                  :key="`${speakerId}:${activeSpriteVariant.id}`"
+                  class="gal-sprite-slot"
                   :class="`framing-${activeSpriteVariant.framing}`"
-                  :style="spriteTransformStyle"
                 >
-                  <img
-                    :src="activeSpriteVariant.url"
-                    :alt="`${currentBeat.speakerName || speakerSpriteSet?.name || ''}・${activeSpriteVariant.label}`"
-                    class="gal-sprite-img"
-                    draggable="false"
-                  />
+                  <div
+                    class="gal-sprite-anchor"
+                    :class="`framing-${activeSpriteVariant.framing}`"
+                    :style="spriteTransformStyle"
+                  >
+                    <img
+                      :src="activeSpriteVariant.url"
+                      :alt="`${currentBeat.speakerName || speakerSpriteSet?.name || ''}・${activeSpriteVariant.label}`"
+                      class="gal-sprite-img"
+                      draggable="false"
+                    />
+                  </div>
                 </div>
               </Transition>
             </div>
@@ -672,11 +677,17 @@ function enterCampSpace() {
   background:
     linear-gradient(180deg, rgba(10, 7, 5, 0.74) 0%, rgba(12, 8, 6, 0.25) 36%, rgba(10, 7, 5, 0.86) 100%);
 }
-.gal-topbar,
-.gal-stage,
-.gal-bottom {
+.gal-topbar {
+  position: relative;
+  z-index: 6;
+}
+.gal-stage {
   position: relative;
   z-index: 2;
+}
+.gal-bottom {
+  position: relative;
+  z-index: 6;
 }
 .gal-topbar {
   display: flex;
@@ -771,64 +782,74 @@ function enterCampSpace() {
 }
 
 .gal-sprite-stage {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+.gal-sprite-slot {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  pointer-events: none;
-  overflow: visible;
-  position: relative;
+  will-change: opacity, transform, filter;
 }
-.gal-sprite-stage.framing-closeup {
+.gal-sprite-slot.framing-closeup {
   align-items: center;
-  padding-bottom: 12px;
+  padding-bottom: 14dvh;
 }
 .gal-sprite-anchor {
   display: flex;
   align-items: flex-end;
   justify-content: center;
   transform-origin: center bottom;
-  transition: transform 0.14s ease-out;
+  transition: transform 0.16s ease-out;
 }
 .gal-sprite-anchor.framing-closeup {
   transform-origin: center center;
-  padding: 10px 14px;
-  border-radius: 20px;
-  background: radial-gradient(circle at 50% 45%, rgba(62, 40, 26, 0.72), rgba(18, 12, 10, 0.88));
-  border: 1.5px solid rgba(242, 198, 110, 0.72);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72), 0 0 34px rgba(248, 182, 118, 0.28);
+  padding: 6px;
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 45%, rgba(28, 22, 18, 0.24), rgba(10, 8, 12, 0.04));
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.52);
 }
 .gal-sprite-img {
   display: block;
   width: auto;
-  max-width: 90vw;
+  max-width: 96vw;
   object-fit: contain;
   user-select: none;
-  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 18px rgba(255, 214, 148, 0.14));
+  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.68)) drop-shadow(0 0 22px rgba(255, 224, 174, 0.14));
 }
 .gal-sprite-anchor.framing-full .gal-sprite-img {
-  height: min(68vh, 620px);
+  height: min(96dvh, 960px);
 }
 .gal-sprite-anchor.framing-half .gal-sprite-img {
-  height: min(60vh, 520px);
+  height: min(92dvh, 880px);
 }
 .gal-sprite-anchor.framing-bust .gal-sprite-img {
-  height: min(42vh, 336px);
+  height: min(84dvh, 780px);
 }
 .gal-sprite-anchor.framing-closeup .gal-sprite-img {
-  height: min(26vh, 210px);
+  height: min(56dvh, 480px);
 }
 
-.sprite-fade-enter-active,
-.sprite-fade-leave-active {
-  transition: opacity 0.2s ease, filter 0.2s ease;
+.sprite-fade-enter-active {
+  transition: opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1), transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), filter 0.52s ease;
 }
-.sprite-fade-enter-from,
+.sprite-fade-leave-active {
+  transition: opacity 0.44s cubic-bezier(0.4, 0, 0.2, 1), transform 0.44s cubic-bezier(0.4, 0, 0.2, 1), filter 0.44s ease;
+}
+.sprite-fade-enter-from {
+  opacity: 0;
+  transform: translateY(14px) scale(0.985);
+  filter: brightness(1.06) blur(1.2px);
+}
 .sprite-fade-leave-to {
   opacity: 0;
-  filter: brightness(1.08);
+  transform: translateY(-6px) scale(0.992);
+  filter: brightness(0.95) blur(1px);
 }
 
 .sprite-tuner {
@@ -1048,11 +1069,11 @@ function enterCampSpace() {
   color: #f0d7a2;
 }
 
-/* 底部獨立「角色對話框」＋自由打字輸入區 */
+/* 底部獨立「角色對話框」＋自由打字輸入區（半透明視覺小說玻璃漸變質感，透出全屏立繪） */
 .gal-bottom {
   position: relative;
-  z-index: 5;
-  width: min(920px, 100%);
+  z-index: 6;
+  width: min(960px, 100%);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -1061,23 +1082,24 @@ function enterCampSpace() {
 .dialogue-box {
   position: relative;
   min-height: 118px;
-  padding: 15px 24px 22px;
+  padding: 16px 26px 22px;
   border-radius: 12px;
-  background: linear-gradient(180deg, rgba(34, 23, 16, 0.93), rgba(18, 12, 9, 0.96));
-  border: 1.5px solid rgba(235, 190, 102, 0.68);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 238, 196, 0.16);
-  backdrop-filter: blur(6px);
-  transition: border-color 0.18s ease, background 0.18s ease;
+  background: linear-gradient(180deg, rgba(12, 11, 16, 0.38) 0%, rgba(9, 9, 14, 0.64) 100%);
+  border: 1px solid rgba(236, 206, 146, 0.28);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 242, 210, 0.14);
+  backdrop-filter: blur(4px);
+  transition: border-color 0.22s ease, background 0.22s ease;
 }
 .dialogue-box.can-click {
   cursor: pointer;
 }
 .dialogue-box.can-click:hover {
-  border-color: rgba(248, 208, 122, 0.9);
+  border-color: rgba(248, 214, 140, 0.54);
+  background: linear-gradient(180deg, rgba(14, 13, 18, 0.46) 0%, rgba(10, 10, 15, 0.72) 100%);
 }
 .dialogue-box.is-narration {
-  background: linear-gradient(180deg, rgba(22, 18, 16, 0.91), rgba(13, 11, 10, 0.95));
-  border-color: rgba(188, 158, 108, 0.56);
+  background: linear-gradient(180deg, rgba(10, 10, 14, 0.36) 0%, rgba(8, 8, 12, 0.6) 100%);
+  border-color: rgba(208, 182, 132, 0.26);
 }
 .narration-badge {
   font-size: 0.74rem;
@@ -1113,13 +1135,16 @@ function enterCampSpace() {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 7px;
+  margin-bottom: 9px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(255, 240, 210, 0.22);
 }
 .speaker-name {
-  font-size: 1rem;
+  font-size: 1.06rem;
   font-weight: 800;
-  color: #ffe094;
-  letter-spacing: 0.06em;
+  color: #fff2cc;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
 }
 .speaker-role {
   font-size: 0.72rem;
@@ -1133,13 +1158,15 @@ function enterCampSpace() {
 .beat-counter {
   margin-left: auto;
   font-size: 0.74rem;
-  color: #a99575;
+  color: rgba(236, 220, 190, 0.78);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 .dialogue-text {
   margin: 0;
   font-size: 1.06rem;
   line-height: 1.72;
-  color: #fff6e4;
+  color: #fff9ee;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.92), 0 0 14px rgba(0, 0, 0, 0.65);
 }
 
 .free-reply-bar {
@@ -1326,16 +1353,16 @@ function enterCampSpace() {
     min-height: 32px;
   }
   .gal-sprite-anchor.framing-full .gal-sprite-img {
-    height: min(44dvh, 360px);
+    height: min(82dvh, 660px);
   }
   .gal-sprite-anchor.framing-half .gal-sprite-img {
-    height: min(40dvh, 320px);
+    height: min(76dvh, 600px);
   }
   .gal-sprite-anchor.framing-bust .gal-sprite-img {
-    height: min(32dvh, 250px);
+    height: min(68dvh, 520px);
   }
   .gal-sprite-anchor.framing-closeup .gal-sprite-img {
-    height: min(28dvh, 220px);
+    height: min(46dvh, 340px);
   }
   .gal-bottom {
     gap: 7px;

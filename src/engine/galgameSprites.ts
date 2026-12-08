@@ -42,38 +42,184 @@ export const DEFAULT_GALGAME_SPRITE_PREFS: GalgameSpritePrefs = {
 
 const PREFS_STORAGE_KEY = 'elondia:galgame-sprite-prefs:v1'
 
-const AMBER_BASE = '/sprites/galgame/npc_amber'
+const BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'
 
-const AMBER_VARIANTS: readonly GalgameSpriteVariant[] = [
-  { id: 'default', label: '招牌站姿', group: 'pose', url: `${AMBER_BASE}/default.webp?v=hd2`, framing: 'full', defaultScale: 1.0, defaultOffsetY: 18 },
-  { id: 'smile', label: '自然微笑', group: 'pose', url: `${AMBER_BASE}/smile.webp?v=hd2`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
-  { id: 'smug', label: '抱臂得意', group: 'pose', url: `${AMBER_BASE}/smug.webp?v=hd2`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
-  { id: 'happy', label: '開懷大笑', group: 'pose', url: `${AMBER_BASE}/happy.webp?v=hd2`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
-  { id: 'tease', label: '食指俏皮', group: 'pose', url: `${AMBER_BASE}/tease.webp?v=hd2`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
-  { id: 'surprised', label: '驚呼慌張', group: 'pose', url: `${AMBER_BASE}/surprised.webp?v=hd2`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+const STANDARD_VARIANT_DEFS: ReadonlyArray<{
+  id: string
+  defaultLabel: string
+  group: 'pose' | 'action' | 'closeup'
+  framing: GalgameFraming
+  defaultScale: number
+  defaultOffsetY: number
+}> = [
+  { id: 'default', defaultLabel: '招牌站姿', group: 'pose', framing: 'full', defaultScale: 1.0, defaultOffsetY: 18 },
+  { id: 'smile', defaultLabel: '自然微笑', group: 'pose', framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+  { id: 'smug', defaultLabel: '抱臂沉穩', group: 'pose', framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+  { id: 'happy', defaultLabel: '開懷大笑', group: 'pose', framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+  { id: 'tease', defaultLabel: '俏皮指點', group: 'pose', framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+  { id: 'surprised', defaultLabel: '驚喜反應', group: 'pose', framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
 
-  { id: 'tender', label: '回眸溫柔', group: 'action', url: `${AMBER_BASE}/tender.webp?v=hd2`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
-  { id: 'invite', label: '伸手邀請', group: 'action', url: `${AMBER_BASE}/invite.webp?v=hd2`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
-  { id: 'wink', label: '眨眼提醒', group: 'action', url: `${AMBER_BASE}/wink.webp?v=hd2`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
-  { id: 'drink', label: '舉杯乾杯', group: 'action', url: `${AMBER_BASE}/drink.webp?v=hd2`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
-  { id: 'proud', label: '拎袋滿意', group: 'action', url: `${AMBER_BASE}/proud.webp?v=hd2`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
-  { id: 'sleepy', label: '托腮犯睏', group: 'action', url: `${AMBER_BASE}/sleepy.webp?v=hd2`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
+  { id: 'tender', defaultLabel: '溫柔致意', group: 'action', framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
+  { id: 'invite', defaultLabel: '伸手邀請', group: 'action', framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
+  { id: 'wink', defaultLabel: '思索俏皮', group: 'action', framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
+  { id: 'drink', defaultLabel: '舉杯互動', group: 'action', framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
+  { id: 'proud', defaultLabel: '持物自得', group: 'action', framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
+  { id: 'sleepy', defaultLabel: '舒展放鬆', group: 'action', framing: 'bust', defaultScale: 1.0, defaultOffsetY: 6 },
 
-  { id: 'blush', label: '臉紅微笑', group: 'closeup', url: `${AMBER_BASE}/blush.webp?v=hd2`, framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
-  { id: 'blush_shy', label: '臉紅害羞', group: 'closeup', url: `${AMBER_BASE}/blush_shy.webp?v=hd2`, framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
-  { id: 'gentle', label: '閉眼溫柔', group: 'closeup', url: `${AMBER_BASE}/gentle.webp?v=hd2`, framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
-  { id: 'angry', label: '炸毛生氣', group: 'closeup', url: `${AMBER_BASE}/angry.webp?v=hd2`, framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
-  { id: 'pout', label: '委屈嘟嘴', group: 'closeup', url: `${AMBER_BASE}/pout.webp?v=hd2`, framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
-  { id: 'sad', label: '閉眼失落', group: 'closeup', url: `${AMBER_BASE}/sad.webp?v=hd2`, framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
+  { id: 'blush', defaultLabel: '臉紅微笑', group: 'closeup', framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
+  { id: 'blush_shy', defaultLabel: '臉紅害羞', group: 'closeup', framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
+  { id: 'gentle', defaultLabel: '閉眼溫柔', group: 'closeup', framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
+  { id: 'angry', defaultLabel: '怒目生氣', group: 'closeup', framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
+  { id: 'pout', defaultLabel: '委屈不滿', group: 'closeup', framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
+  { id: 'sad', defaultLabel: '閉眼失落', group: 'closeup', framing: 'closeup', defaultScale: 1.0, defaultOffsetY: 0 },
 ]
 
-export const GALGAME_SPRITE_SETS: Record<string, GalgameSpriteCharacterSet> = {
-  npc_amber: {
-    npcId: 'npc_amber',
-    name: '琥珀',
+function makeGalgameSet(
+  npcId: string,
+  name: string,
+  labels: Partial<Record<string, string>> = {},
+  query = '',
+): GalgameSpriteCharacterSet {
+  const base = `${BASE}sprites/galgame/${npcId}`
+  return {
+    npcId,
+    name,
     defaultVariantId: 'default',
-    variants: AMBER_VARIANTS,
-  },
+    variants: STANDARD_VARIANT_DEFS.map((d) => ({
+      id: d.id,
+      label: labels[d.id] ?? d.defaultLabel,
+      group: d.group,
+      url: `${base}/${d.id}.webp${query}`,
+      framing: d.framing,
+      defaultScale: d.defaultScale,
+      defaultOffsetY: d.defaultOffsetY,
+    })),
+  }
+}
+
+export const GALGAME_SPRITE_SETS: Record<string, GalgameSpriteCharacterSet> = {
+  npc_amber: makeGalgameSet('npc_amber', '琥珀', {
+    smug: '抱臂得意',
+    tease: '食指俏皮',
+    surprised: '驚呼慌張',
+    tender: '回眸溫柔',
+    wink: '眨眼提醒',
+    drink: '舉杯乾杯',
+    proud: '拎袋滿意',
+    sleepy: '托腮犯睏',
+    angry: '炸毛生氣',
+    pout: '委屈嘟嘴',
+  }, '?v=hd2'),
+
+  // 河谷鎮特殊角色 Galgame 差分（8 位，各 18 款透明背景差分）
+  npc_greta_silverscale: makeGalgameSet('npc_greta_silverscale', '格蕾塔・銀鱗', {
+    smile: '叉腰爽朗',
+    smug: '抱臂得意',
+    happy: '捂腹大笑',
+    tease: '指點打趣',
+    surprised: '驚喜合十',
+    tender: '擦手溫和',
+    invite: '熱情迎客',
+    wink: '晃鑰匙串',
+    drink: '舉杯暢飲',
+    proud: '抱帳本算帳',
+    sleepy: '伸懶腰放鬆',
+  }),
+  npc_oswin_bridge: makeGalgameSet('npc_oswin_bridge', '奧斯溫', {
+    smile: '扶杖慈笑',
+    smug: '抱臂沉思',
+    happy: '背囊怡然',
+    tease: '指點講古',
+    surprised: '舉杖示警',
+    tender: '手捧野花',
+    invite: '伸手相邀',
+    wink: '捋鬚思索',
+    drink: '舉杯品茗',
+    proud: '掌心符文',
+    sleepy: '抱頭小憩',
+    blush: '慈祥瞇眼',
+    blush_shy: '開懷暖笑',
+  }),
+  npc_kaspar_nord: makeGalgameSet('npc_kaspar_nord', '卡斯帕・諾德', {
+    smile: '撫胸誠懇',
+    smug: '抱臂從容',
+    happy: '爽朗大笑',
+    tease: '指點行情',
+    surprised: '檢閱單據',
+    tender: '遞封蠟信',
+    invite: '伸手迎接',
+    wink: '托腮琢磨',
+    drink: '舉杯共飲',
+    proud: '奉上錢袋',
+    sleepy: '靠後放鬆',
+  }),
+  npc_brunhild: makeGalgameSet('npc_brunhild', '布倫希爾德', {
+    smile: '按胸致禮',
+    smug: '抱臂肅立',
+    happy: '伸手展顏',
+    tease: '按劍守望',
+    surprised: '驚呼失措',
+    tender: '回眸柔情',
+    invite: '伸手相扶',
+    wink: '輕抵唇思',
+    drink: '捧閱聖典',
+    proud: '端莊立姿',
+    sleepy: '輕撫頸肩',
+  }),
+  npc_isadora: makeGalgameSet('npc_isadora', '伊莎朵拉', {
+    smile: '執扇優雅',
+    smug: '抱臂傲然',
+    happy: '掩口輕笑',
+    tease: '指點號令',
+    surprised: '揚手示意',
+    tender: '回眸柔意',
+    invite: '伸手賜禮',
+    wink: '托腮打量',
+    drink: '搖晃紅酒',
+    proud: '執鞭得意',
+    sleepy: '捧卷靜閱',
+    pout: '傲嬌鼓腮',
+  }),
+  npc_mira: makeGalgameSet('npc_mira', '米菈', {
+    smile: '撫胸燦笑',
+    smug: '歪頭俏皮',
+    happy: '張臂歡呼',
+    tease: '指點打趣',
+    surprised: '張手驚喜',
+    tender: '懷抱魯特琴',
+    invite: '熱情拉手',
+    wink: '靦腆含笑',
+    drink: '舉杯痛飲',
+    proud: '捧袋開心',
+    sleepy: '枕手舒展',
+  }),
+  npc_kai: makeGalgameSet('npc_kai', '凱', {
+    smile: '撓頭爽笑',
+    smug: '抱臂壞笑',
+    happy: '撫胸暢笑',
+    tease: '指人挑釁',
+    surprised: '攤手聳肩',
+    tender: '倚桶耍帥',
+    invite: '伸手拉你',
+    wink: '彈幣壞笑',
+    drink: '舉杯豪飲',
+    proud: '拎袋分贓',
+    sleepy: '枕手打盹',
+    pout: '吐舌調皮',
+  }),
+  npc_sister_agathe: makeGalgameSet('npc_sister_agathe', '阿嘉莎', {
+    smile: '抱經微笑',
+    smug: '按胸誠摯',
+    happy: '瞇眼溫笑',
+    tease: '輕聲提醒',
+    surprised: '聖光祝禱',
+    tender: '手捧百合',
+    invite: '溫和迎請',
+    wink: '輕點臉頰',
+    drink: '奉茶微笑',
+    proud: '持聖油瓶',
+    sleepy: '倚書托腮',
+  }),
 }
 
 export function getGalgameSpriteSet(npcId: string | undefined | null): GalgameSpriteCharacterSet | null {

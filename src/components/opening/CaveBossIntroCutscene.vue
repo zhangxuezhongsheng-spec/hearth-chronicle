@@ -247,9 +247,11 @@ function chooseFight() {
 .skip-btn:hover { background: rgba(54, 46, 36, 0.9); color: #fff; }
 
 .gal-stage {
-  position: relative;
-  flex: 1 1 62%;
-  min-height: 280px;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -278,7 +280,7 @@ function chooseFight() {
   align-items: flex-end;
   justify-content: space-around;
   gap: 12px;
-  padding: 46px 16px 0;
+  padding: 24px 16px 0;
 }
 .actor-slot {
   position: relative;
@@ -286,24 +288,26 @@ function chooseFight() {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  transition: transform 0.22s ease, filter 0.22s ease, opacity 0.22s ease;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease, opacity 0.42s ease;
 }
 .actor-slot.active {
-  transform: translateY(-4px) scale(1.03);
-  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.72));
+  transform: translateY(-4px) scale(1.02);
+  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.72));
 }
 .actor-slot.dim {
   filter: brightness(0.62) saturate(0.82);
-  opacity: 0.86;
+  opacity: 0.84;
 }
 .actor-bust {
-  max-height: min(62vh, 520px);
+  height: min(92dvh, 880px);
+  max-height: 94dvh;
   width: auto;
   object-fit: contain;
   user-select: none;
 }
 .boss-bust {
-  max-height: min(60vh, 500px);
+  height: min(82dvh, 760px);
+  max-height: 88dvh;
   width: auto;
   object-fit: contain;
   filter: drop-shadow(0 0 28px rgba(84, 190, 245, 0.35));
@@ -311,13 +315,13 @@ function chooseFight() {
 }
 .boss-tag {
   position: absolute;
-  bottom: 14px;
+  bottom: 220px;
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(14, 18, 28, 0.88);
+  background: rgba(14, 18, 28, 0.84);
   border: 1px solid rgba(124, 198, 245, 0.55);
   color: #c8ebff;
   font-size: 12px;
@@ -325,11 +329,16 @@ function chooseFight() {
 }
 
 .gal-panel {
-  flex: 0 0 auto;
-  min-height: 220px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  min-height: 205px;
   padding: 18px clamp(18px, 6vw, 72px) 22px;
-  background: linear-gradient(180deg, rgba(16, 15, 20, 0.96), rgba(10, 10, 14, 0.99));
-  border-top: 1px solid rgba(212, 174, 108, 0.36);
+  background: linear-gradient(180deg, rgba(12, 11, 16, 0.38) 0%, rgba(9, 9, 14, 0.68) 100%);
+  border-top: 1px solid rgba(232, 198, 132, 0.3);
+  backdrop-filter: blur(5px);
   display: flex;
   flex-direction: column;
   gap: 12px;

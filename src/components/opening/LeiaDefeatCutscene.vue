@@ -456,9 +456,9 @@ onBeforeUnmount(() => {
           <div class="cg-caption">✨ 劇情 CG「地牢受縛的百夫長」已收錄至冒險日誌</div>
         </div>
 
-        <!-- Galgame 上半身立繪舞台（底緣緊貼對話框上緣，隨情緒平滑切換差分） -->
+        <!-- 全屏 Galgame 立繪舞台（底緣貼齊視口底部，隨情緒重疊交叉漸入漸出） -->
         <div v-else key="sprite" class="sprite-stage">
-          <Transition name="leia-pose" mode="out-in">
+          <Transition name="leia-pose">
             <img
               :key="currentMood"
               :src="portraitSrc"
@@ -713,12 +713,13 @@ onBeforeUnmount(() => {
   border-color: rgba(238, 198, 122, 0.72);
 }
 
-/* 上半部 Galgame 舞台 */
+/* 全屏 Galgame 立繪舞台 */
 .gal-stage {
-  position: relative;
-  flex: 1 1 58%;
-  min-height: 260px;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
   width: 100%;
+  height: 100%;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -781,35 +782,38 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-top: 38px;
 }
 
 .leia-bust {
-  height: min(98%, 590px);
-  max-height: calc(100% - 8px);
-  max-width: 92vw;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  height: min(94dvh, 920px);
+  max-width: 96vw;
   width: auto;
   object-fit: contain;
   object-position: bottom center;
-  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 18px rgba(255, 190, 120, 0.14));
+  filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 22px rgba(255, 198, 134, 0.16));
   user-select: none;
-  animation: leia-breathe 4.4s ease-in-out infinite;
-}
-@keyframes leia-breathe {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
+  will-change: opacity, transform, filter;
 }
 
-.leia-pose-enter-active,
+.leia-pose-enter-active {
+  transition: opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1), transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), filter 0.52s ease;
+}
 .leia-pose-leave-active {
-  transition: opacity 0.22s ease, transform 0.22s ease;
+  transition: opacity 0.44s cubic-bezier(0.4, 0, 0.2, 1), transform 0.44s cubic-bezier(0.4, 0, 0.2, 1), filter 0.44s ease;
 }
 .leia-pose-enter-from {
   opacity: 0;
-  transform: translateY(6px) scale(0.99);
+  transform: translateX(-50%) translateY(14px) scale(0.985);
+  filter: brightness(1.06) blur(1.2px);
 }
 .leia-pose-leave-to {
   opacity: 0;
+  transform: translateX(-50%) translateY(-6px) scale(0.992);
+  filter: brightness(0.95) blur(1px);
 }
 
 .cg-showcase {
@@ -850,19 +854,22 @@ onBeforeUnmount(() => {
 .stage-fade-enter-from,
 .stage-fade-leave-to { opacity: 0; }
 
-/* 下半部 Galgame 對話與選項面板（與馬車過場風格完全統一） */
+/* 下半部半透明 Galgame 對話與選項面板（貼底懸浮於全屏立繪前方） */
 .gal-panel {
-  flex: 0 0 auto;
-  height: clamp(248px, 41vh, 370px);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  height: clamp(232px, 38vh, 348px);
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px max(16px, calc((100vw - 980px) / 2)) 14px;
-  background: linear-gradient(180deg, rgba(22, 18, 14, 0.97) 0%, rgba(13, 11, 9, 0.99) 100%);
-  border-top: 1px solid rgba(218, 178, 104, 0.46);
-  box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.65);
-  position: relative;
-  z-index: 4;
+  background: linear-gradient(180deg, rgba(12, 11, 16, 0.42) 0%, rgba(9, 9, 14, 0.72) 100%);
+  border-top: 1px solid rgba(232, 198, 132, 0.32);
+  box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(5px);
 }
 
 .chat-log {

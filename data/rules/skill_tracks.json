@@ -218,7 +218,6 @@
         "id": "buff_precise",
         "name": "戰技凝神",
         "category": "buff",
-        "group": "self_buff",
         "cost": 2,
         "max_stacks": 1,
         "requires": "any",
@@ -229,12 +228,51 @@
         "id": "buff_shield",
         "name": "護體真氣",
         "category": "buff",
-        "group": "self_buff",
         "cost": 1,
         "max_stacks": 1,
         "requires": "any",
         "desc": "施放後自身獲得 1 回合「守護」（迴避 +1、全減傷 +1）。",
         "apply": { "status": "protected", "turns": 1, "to": "self", "on": "always" }
+      },
+      {
+        "id": "buff_regen",
+        "name": "回氣再生",
+        "category": "buff",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "any",
+        "desc": "施放後自身獲得 2 回合「再生」（每回合回復 1d6 生命）。",
+        "apply": { "status": "regen", "turns": 2, "to": "self", "on": "always" }
+      },
+      {
+        "id": "buff_guided",
+        "name": "靈感神導",
+        "category": "buff",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "any",
+        "desc": "施放後自身獲得 1 次「神導」（下次攻擊或豁免檢定 +1d4）。",
+        "apply": { "status": "guided", "turns": 2, "to": "self", "on": "always" }
+      },
+      {
+        "id": "buff_swift",
+        "name": "身法輕盈",
+        "category": "tempo",
+        "cost": 1,
+        "max_stacks": 1,
+        "requires": "any",
+        "desc": "施放後自身獲得 1 回合「迅捷」（迴避 +2）。",
+        "apply": { "status": "potion_swift", "turns": 1, "to": "self", "on": "always" }
+      },
+      {
+        "id": "buff_extend",
+        "name": "餘韻綿長",
+        "category": "tempo",
+        "cost": 2,
+        "max_stacks": 1,
+        "requires": "has_apply",
+        "desc": "技能原本附加的狀態效果持續回合 +1。",
+        "apply_turns_delta": 1
       },
       {
         "id": "vampiric",

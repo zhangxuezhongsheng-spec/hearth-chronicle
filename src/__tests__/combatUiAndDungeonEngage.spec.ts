@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { abilities } from '@/engine/data'
 import { abilityAffinityAgainst, previewTargetOutcome, unitAffinityTags } from '@/engine/combatPreview'
-import { evolutionStatusOf, pendingEvolutionsOf } from '@/engine/skillEvolution'
+import {
+  candidateAffixesFor, evolutionStatusOf, evolveSkill, isEvolvableAbility,
+  pendingEvolutionsOf, resolveEvolvedAbility,
+} from '@/engine/skillEvolution'
 import { afterCombat, crushCellEncounter, engageCellEncounter, nearbyDungeonEncounterCells, preCombatCrushInfo } from '@/engine/grid'
 import { act, finishCombat, isFriendlyFireAoe, previewAoeCells, startCombat } from '@/engine/combat'
 import { newGame } from '@/engine/state'
@@ -49,34 +52,54 @@ describe('戰鬥懸停弱點抗性、AOE 頭頂克制、單階進化去誤報、
     expect(abilityAffinityAgainst(caster, foe, fireball)).toBeNull()
   })
 
-  it('僅能進化一次的技能（如動作如潮）升完第 1 階後不再提示可進化', () => {
-    const state = newGame({ name: '戰士', classId: 'fighter', race: 'human', seed: 11 })
+  it('機巧動作與全職業可進化技能皆可完整進行 1 階 + 2 階滿預算改造，且餘韻綿長只延長原狀態回合；詞條耗盡時仍正確去誤報', () => {
+    const state = newGame({ name: '游蕩者', classId: 'rogue', race: 'human', seed: 11 })
     const hero = state.party[0]!
-    if (!hero.abilities.includes('action_surge')) hero.abilities.push('action_surge')
-    hero.skillMastery = { action_surge: 170 }
-    // 1 階前可進化
-    expect(evolutionStatusOf(hero, 'action_surge').ready).toBe(true)
-    expect(evolutionStatusOf(hero, 'action_surge').nextTier).toBe(1)
+    if (!hero.abilities.includes('cunning_action')) hero.abilities.push('cunning_action')
+    hero.skillMastery = { cunning_action: 170 }
 
-    // 升完第 1 階並選了戰技凝神後，沒有任何第 2 階可選詞條
-    hero.evolvedSkills = {
-      action_surge: { tier: 1, customName: '動作如潮・極', affixes: ['buff_precise'] },
+    // 1 階可花滿 3 點：戰技凝神(2) + 護體真氣(1)
+    evolveSkill(state, hero.id, 'cunning_action', ['buff_precise', 'buff_shield'], '機巧動作・改')
+    const st1 = evolutionStatusOf(hero, 'cunning_action')
+    expect(st1.currentTier).toBe(1)
+    expect(st1.nextTier).toBe(2)
+    expect(st1.ready).toBe(true)
+
+    // 2 階亦可花滿 3 點：餘韻綿長(2) + 身法輕盈(1)
+    evolveSkill(state, hero.id, 'cunning_action', ['buff_extend', 'buff_swift'], '機巧動作・極')
+    const st2 = evolutionStatusOf(hero, 'cunning_action')
+    expect(st2.currentTier).toBe(2)
+    expect(st2.nextTier).toBeNull()
+    expect(st2.ready).toBe(false)
+
+    // 餘韻綿長只延長技能原本狀態持續回合，不延長進化詞條附加的 1 回合輕增益
+    const baseCunning = abilities.cunning_action!
+    const evoCunning = resolveEvolvedAbility(baseCunning, hero.evolvedSkills!.cunning_action)
+    const baseTurns = baseCunning.apply?.[0]?.turns ?? 0
+    if (baseTurns >= 1) {
+      expect(evoCunning.apply?.[0]?.turns).toBe(baseTurns + 1)
     }
-    const st = evolutionStatusOf(hero, 'action_surge')
-    expect(st.evolvable).toBe(true)
-    expect(st.currentTier).toBe(1)
-    expect(st.nextTier).toBeNull()
-    expect(st.nextThreshold).toBeNull()
-    expect(st.ready).toBe(false)
-    expect(pendingEvolutionsOf(hero)).not.toContain('action_surge')
+    const swiftEntry = evoCunning.apply?.find((a) => a.status === 'potion_swift')
+    expect(swiftEntry?.turns).toBe(1)
 
-    // 仍有多餘可選詞條的技能（例如火球術）在第 1 階後依然可升第 2 階
-    if (!hero.abilities.includes('fireball')) hero.abilities.push('fireball')
-    hero.skillMastery.fireball = 170
-    hero.evolvedSkills.fireball = { tier: 1, affixes: ['buff_precise'] }
-    const fb = evolutionStatusOf(hero, 'fireball')
-    expect(fb.nextTier).toBe(2)
-    expect(fb.ready).toBe(true)
+    // 全職業所有可進化技能在 1 階可選詞條總花費至少達 6 點（且不互斥卡死 2 階）
+    for (const ab of Object.values(abilities)) {
+      if (!isEvolvableAbility(ab)) continue
+      const pool = candidateAffixesFor(ab, [])
+      expect(pool.length, `${ab.id} should have at least 5 candidate affixes`).toBeGreaterThanOrEqual(5)
+    }
+
+    // 詞條全部耗盡時的兜底去誤報依然生效
+    if (!hero.abilities.includes('action_surge')) hero.abilities.push('action_surge')
+    hero.skillMastery.action_surge = 170
+    hero.evolvedSkills!.action_surge = {
+      tier: 1,
+      affixes: ['buff_precise', 'buff_shield', 'buff_regen', 'buff_guided', 'buff_swift'],
+    }
+    const exhausted = evolutionStatusOf(hero, 'action_surge')
+    expect(exhausted.nextTier).toBeNull()
+    expect(exhausted.ready).toBe(false)
+    expect(pendingEvolutionsOf(hero)).not.toContain('action_surge')
   })
 
   it('地牢周邊怪物聚集時：偵測不穿牆；突襲僅打單組且先手，直接開戰合併群怪且勝後一次清格', () => {

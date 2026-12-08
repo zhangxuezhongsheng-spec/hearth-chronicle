@@ -267,9 +267,11 @@ function finish() {
 .skip-btn:hover { background: rgba(74, 54, 28, 0.9); color: #fff; }
 
 .gal-stage {
-  position: relative;
-  flex: 1 1 62%;
-  min-height: 280px;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -291,44 +293,50 @@ function finish() {
 .cast-row {
   position: relative;
   z-index: 2;
-  width: min(1100px, 94vw);
+  width: min(1160px, 96vw);
   height: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: clamp(18px, 6vw, 90px);
-  padding: 46px 16px 0;
+  padding: 24px 16px 0;
 }
 .actor-slot {
   height: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  transition: transform 0.24s ease, filter 0.24s ease, opacity 0.24s ease;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease, opacity 0.42s ease;
 }
 .actor-slot.active {
-  transform: translateY(-5px) scale(1.03);
-  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.65));
+  transform: translateY(-4px) scale(1.02);
+  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.68));
 }
 .actor-slot.dim {
   filter: brightness(0.66) saturate(0.84);
-  opacity: 0.88;
+  opacity: 0.84;
 }
 .actor-bust {
-  max-height: min(63vh, 530px);
+  height: min(92dvh, 880px);
+  max-height: 94dvh;
   width: auto;
   object-fit: contain;
   user-select: none;
 }
-.fade-actor-enter-active, .fade-actor-leave-active { transition: opacity 0.32s ease, transform 0.32s ease; }
-.fade-actor-enter-from, .fade-actor-leave-to { opacity: 0; transform: translateX(-24px); }
+.fade-actor-enter-active, .fade-actor-leave-active { transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1); }
+.fade-actor-enter-from, .fade-actor-leave-to { opacity: 0; transform: translateY(14px) scale(0.985); }
 
 .gal-panel {
-  flex: 0 0 auto;
-  min-height: 225px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  min-height: 205px;
   padding: 18px clamp(18px, 6vw, 72px) 22px;
-  background: linear-gradient(180deg, rgba(16, 15, 20, 0.96), rgba(10, 10, 14, 0.99));
-  border-top: 1px solid rgba(224, 186, 114, 0.42);
+  background: linear-gradient(180deg, rgba(12, 11, 16, 0.38) 0%, rgba(9, 9, 14, 0.68) 100%);
+  border-top: 1px solid rgba(232, 198, 132, 0.3);
+  backdrop-filter: blur(5px);
   display: flex;
   flex-direction: column;
   gap: 12px;
