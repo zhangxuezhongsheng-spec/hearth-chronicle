@@ -75,11 +75,12 @@ export const NPC_LIFE_AI: { id: NpcLifeAi; name: string }[] = [
   { id: 'off', name: '不用 AI' },
 ]
 
-export type NarrateKind = 'action' | 'combat' | 'travel' | 'event' | 'story' | 'rest' | 'social' | 'trade'
+export type NarrateKind = 'action' | 'combat' | 'boss' | 'travel' | 'event' | 'story' | 'rest' | 'social' | 'trade'
 
 export const NARRATE_KINDS: { id: NarrateKind; name: string; desc: string }[] = [
   { id: 'action', name: '🎲 主動行動', desc: '擲骰判定的行動：聊天、送禮、偷竊、雇傭、談判、蒙混……' },
-  { id: 'combat', name: '⚔️ 戰鬥', desc: '戰報' },
+  { id: 'combat', name: '⚔️ 戰鬥', desc: '戰報（不含 BOSS 戰）' },
+  { id: 'boss', name: '👑 BOSS 戰', desc: '頭目戰的戰報：地下城層主、世界 Boss、洞窟與劇情頭目（從「戰鬥」獨立出來的開關，想讓 AI 專門寫頭目戰就開這個）' },
   { id: 'travel', name: '🧭 旅行', desc: '旅途與抵達' },
   { id: 'event', name: '📜 事件與委託', desc: '陷阱、採集、對峙、委託、旅途與城鎮的事件' },
   { id: 'story', name: '⭐ 特殊任務', desc: '特殊任務的每一步：劇情、判定、戰鬥' },
@@ -96,7 +97,8 @@ export function narrateKindOf(report: Report): NarrateKind {
   // 採集（日誌顯示成「行動」）：照設定的說明算「事件與委託」
   if (report.outcome.tags?.includes('採集')) return 'event'
   switch (report.kind) {
-    case 'combat': return 'combat'
+    // 頭目戰從一般戰鬥裡抽出來，有自己一個開關（戰報會帶 BOSS戰 標記，見 combat.ts）
+    case 'combat': return report.outcome.tags?.includes('BOSS戰') ? 'boss' : 'combat'
     case 'travel': return 'travel'
     case 'rest': return 'rest'
     case 'trade': return 'trade'

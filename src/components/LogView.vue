@@ -96,8 +96,11 @@ onMounted(() => toBottom(true))
       <span class="spacer" />
       <button v-if="game.undoReports.length" class="small ghost undo" aria-label="回退" :disabled="game.judging" :title="`回退最近一輪（還可以回退 ${game.undoReports.length} 步，最多 ${UNDO_STEPS} 步；重新整理或讀檔後就不能回退）`" @click="undoLast"><GameIcon name="undo" :size="14" /><span class="long">回退</span></button>
       <JudgeToggle show="narration" />
-      <label class="small kind-toggle" :class="{ dim: !settings.aiNarration }" title="AI 細節描述・⚔️ 戰鬥（戰報）：與設定頁即時同步">
+      <label class="small kind-toggle" :class="{ dim: !settings.aiNarration }" title="AI 細節描述・⚔️ 戰鬥（戰報，不含 BOSS 戰）：與設定頁即時同步">
         <input v-model="settings.narrateKinds.combat" type="checkbox" /> 戰鬥戰報
+      </label>
+      <label class="small kind-toggle" :class="{ dim: !settings.aiNarration }" title="AI 細節描述・👑 BOSS 戰（地下城層主、世界 Boss、洞窟與劇情頭目）：與設定頁即時同步">
+        <input v-model="settings.narrateKinds.boss" type="checkbox" /> BOSS 戰<span class="long">報</span>
       </label>
       <label class="small kind-toggle" :class="{ dim: !settings.aiNarration }" title="AI 細節描述・📜 事件與委託（陷阱、採集、對峙、委託、旅途與城鎮事件）：與設定頁即時同步">
         <input v-model="settings.narrateKinds.event" type="checkbox" /> 事件與委託

@@ -4503,6 +4503,8 @@ export function finishCombat(state: GameState): Report {
   const cellHere = combat.cell ? state.areas?.[combat.cell.area]?.cells[combat.cell.y * (state.areas?.[combat.cell.area]?.width ?? 0) + combat.cell.x] : undefined
   const merit = (victory && cellHere?.kind === 'boss' && state.areas?.[combat.cell!.area]?.kind === 'dungeon' ? bossMerit() : 0) + (wbLoot?.merit ?? 0)
   const resultName = { victory: '勝利', defeat: '戰敗', fled: '撤退', ongoing: '' }[combat.status]
+  // 頭目戰：戰報獨立成一類（AI 敘事設定裡「BOSS 戰」有單獨開關）
+  const bossFight = combat.combatants.some((c) => c.side === 'enemy' && c.boss)
   const end = addHours(combat.startTime, (combat.round * COMBAT_MINUTES_PER_ROUND) / 60 + (rescued ? nc.rescue_hours : 0))
   const scene = combat.scene ?? loc.name
 
@@ -4521,7 +4523,7 @@ export function finishCombat(state: GameState): Report {
       summary: `在${scene}與${foes.map((f) => f.name).join('、')}交戰，${resultName}（${combat.round} 回合）。${fates.map((x) => x.rescue
         ? `${x.name}先逃開去搬救兵，${nc.rescue_hours} 小時後帶人回來救了你們。`
         : `${x.name}逃到安全的地方等你。`).join('')}${newlyEvolvableNotes.length ? ` ✨ ${newlyEvolvableNotes.join(' ')}` : ''}`,
-      tags: [...tagsFor(combat), ...(defeatedWorldBoss ? ['世界Boss'] : []), ...(rescued ? ['搬救兵'] : []), ...(lost.items.length || lost.money ? ['失去戰利品'] : [])],
+      tags: [...tagsFor(combat), ...(bossFight ? ['BOSS戰'] : []), ...(defeatedWorldBoss ? ['世界Boss'] : []), ...(rescued ? ['搬救兵'] : []), ...(lost.items.length || lost.money ? ['失去戰利品'] : [])],
     },
     changes: {
       ...(money ? { money_cc: money } : {}),

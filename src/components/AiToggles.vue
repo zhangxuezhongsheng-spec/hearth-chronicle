@@ -48,8 +48,9 @@ const SEX_HINT = `開啟：親密場景的日誌寫完經過之後（沒有寫�
     <!-- 自動寫出經過的日誌種類：緊接在「AI 細節描述」下面 -->
     <div v-if="kinds" class="kinds">
       <label v-for="k in NARRATE_KINDS" :key="k.id" class="check small" :title="k.desc">
-        <input v-model="settings.narrateKinds[k.id]" type="checkbox" /> {{ k.name }}
-        <span class="muted">{{ k.desc }}</span>
+        <input v-model="settings.narrateKinds[k.id]" type="checkbox" />
+        <span class="kind-name">{{ k.name }}</span>
+        <span class="muted kind-desc">{{ k.desc }}</span>
       </label>
     </div>
     <div class="row-line sub">
@@ -89,5 +90,10 @@ const SEX_HINT = `開啟：親密場景的日誌寫完經過之後（沒有寫�
 .check input { flex-shrink: 0; }
 .kinds { display: grid; gap: 4px; }
 .kinds .muted { margin-left: 4px; }
+/* 種類名不換行、說明自動換行，長說明（像 BOSS 戰）不會把名字擠成兩行 */
+.kinds .check { align-items: flex-start; }
+.kinds .check input { margin-top: 3px; }
+.kind-name { flex-shrink: 0; white-space: nowrap; }
+.kind-desc { flex: 1 1 auto; min-width: 0; }
 .warn { color: var(--warn); }
 </style>

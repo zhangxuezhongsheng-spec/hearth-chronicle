@@ -114,3 +114,15 @@ describe('採集算「事件與委託」', () => {
     expect(narrateKindOf({ kind: 'event', outcome: { result: 'neutral' } } as unknown as Report)).toBe('event')
   })
 })
+
+describe('BOSS 戰戰報獨立成一類', () => {
+  it('takes boss fights out of ⚔️ 戰鬥 into 👑 BOSS 戰', () => {
+    expect(narrateKindOf({ kind: 'combat', outcome: { result: 'victory', tags: ['BOSS戰'] } } as unknown as Report)).toBe('boss')
+    expect(narrateKindOf({ kind: 'combat', outcome: { result: 'victory', tags: ['幸運一擊'] } } as unknown as Report)).toBe('combat')
+    // 沒有 tags 的舊戰報照舊算一般戰鬥
+    expect(narrateKindOf({ kind: 'combat', outcome: { result: 'victory' } } as unknown as Report)).toBe('combat')
+    // 劇情裡的頭目戰仍然優先歸到 ⭐ 特殊任務
+    const story = { id: 'x', title: 'X', status: 'progress' }
+    expect(narrateKindOf({ kind: 'combat', story, outcome: { result: 'victory', tags: ['BOSS戰'] } } as unknown as Report)).toBe('story')
+  })
+})

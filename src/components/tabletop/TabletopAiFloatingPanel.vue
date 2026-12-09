@@ -39,7 +39,8 @@ const enabledKindCount = computed(() =>
 )
 
 function setAllNarrateKinds(mode: 'all' | 'core' | 'none') {
-  const coreIds = new Set(['action', 'quest', 'story', 'social'])
+  // 核心＝最少也要有的幾類：主動行動、故事、社交，外加 BOSS 戰（頭目戰是最值得寫的一段）
+  const coreIds = new Set(['action', 'quest', 'story', 'social', 'boss'])
   if (mode === 'none') {
     settings.aiNarration = false
     for (const k of NARRATE_KINDS) settings.narrateKinds[k.id] = false
