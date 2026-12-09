@@ -4761,7 +4761,7 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 .bldg-name {
   position: absolute;
   z-index: 5;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, -30%);
   margin-top: -2px;
   pointer-events: none;
   white-space: nowrap;
@@ -4783,8 +4783,8 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 /* 全景概覽與縮小視圖：格子太小，名牌會糊成一團 */
 .map-viewport.compact .bldg-name { display: none; }
 /* 貼邊的建築：名牌改成對齊那一側，不會被視口裁掉；最上排改掛在屋頂內側 */
-.bldg-name.al-left { transform: translate(0, -100%); }
-.bldg-name.al-right { transform: translate(-100%, -100%); }
+.bldg-name.al-left { transform: translate(0, -30%); }
+.bldg-name.al-right { transform: translate(-100%, -30%); }
 .bldg-name.al-in { transform: translate(-50%, 0); margin-top: 3px; }
 .bldg-name.al-in.al-left { transform: translate(0, 0); }
 .bldg-name.al-in.al-right { transform: translate(-100%, 0); }
