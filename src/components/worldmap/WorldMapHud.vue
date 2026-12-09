@@ -362,6 +362,10 @@ function onLabelClick(node: WorldNode) {
               <span><i class="b-sample front" />魔族前線</span>
               <span><i class="b-sample sea" />東海海疆</span>
             </div>
+            <div class="leg-row story-hint">
+              <i class="leg-star">★</i>
+              <span>任務目標就在這座城（近郊／地下城／特殊地圖）</span>
+            </div>
           </div>
         </div>
       </aside>
@@ -532,6 +536,22 @@ function onLabelClick(node: WorldNode) {
 .pin-label.village .pin-dot { background: #4ea352; }
 .pin-label.fort .pin-dot { background: #9c7e66; }
 .pin-label.dungeon .pin-dot { background: #b174e0; }
+.story-hint {
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(255, 208, 74, 0.28);
+  color: #e9d6a8;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+.leg-star {
+  color: #ffd04a;
+  font-style: normal;
+  font-weight: 700;
+  text-shadow: 0 0 6px rgba(255, 208, 74, 0.8);
+}
+
 .story-star {
   color: #ffd04a;
   font-size: 0.72rem;

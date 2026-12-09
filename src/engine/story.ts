@@ -180,6 +180,8 @@ export function storyMarks(state: GameState, people: { rec: { id: string } }[] =
     else if (at.location && (at.where === 'outskirts' || at.where === 'dungeon' || at.where === 'road' || at.where === 'side' || at.where === 'special' || at.where === 'settlement')) locations.add(at.location)
   }
   const area = currentArea(state)
+  // 近郊／地下城／特殊地圖的任務點不在城裡：本城的城門也亮 ⭐，提示玩家「東西在城外」
+  if (locations.has(here)) cells.add('gate')
   const { guild, byNpc } = storyStarts()
   if (area.kind === 'settlement' && guild.some((x) => (!x.def.start.location || x.def.start.location === here) && canStart(state, x.def))) cells.add('guild')
   for (const p of people) {
