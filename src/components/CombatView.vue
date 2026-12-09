@@ -942,19 +942,21 @@ function toggleDamageLog(key: string) {
 const hoverDamageCard = ref<{
   groups: CombatLogDamageGroup[]
   total: number
+  /** 這次攻擊的命中骰拆解（擲骰 + 熟練 + 靈巧 … 對迴避），跟傷害一起放在同一張浮卡裡 */
+  roll: string
   rightPx: number
   topPx: number
 } | null>(null)
-function showDamageHover(ev: MouseEvent, groups: CombatLogDamageGroup[], total: number) {
+function showDamageHover(ev: MouseEvent, groups: CombatLogDamageGroup[], total: number, roll = '') {
   if (!groups.length || isMobile.value) return
   const el = ev.currentTarget as HTMLElement | null
   const rect = el?.getBoundingClientRect()
   const vw = window.innerWidth || 1280
   const vh = window.innerHeight || 800
   const rightPx = rect ? Math.max(20, vw - rect.left + 12) : 340
-  const estHeight = Math.min(420, 92 + groups.reduce((n, g) => n + g.items.length * 82 + 24, 0))
+  const estHeight = Math.min(520, 92 + (roll ? 58 : 0) + groups.reduce((n, g) => n + g.items.length * 82 + 24, 0))
   const topPx = rect ? Math.max(64, Math.min(vh - estHeight - 20, rect.top - 12)) : 180
-  hoverDamageCard.value = { groups, total, rightPx, topPx }
+  hoverDamageCard.value = { groups, total, roll, rightPx, topPx }
 }
 function hideDamageHover() {
   hoverDamageCard.value = null
@@ -1439,7 +1441,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                 'stamina-line': l.staminaLog,
               }"
               :title="!l.damages?.length ? ([l.roll, l.detail].filter(Boolean).join('\n') || undefined) : undefined"
-              @mouseenter="l.damages?.length && showDamageHover($event, l.damages, l.totalDamage ?? 0)"
+              @mouseenter="l.damages?.length && showDamageHover($event, l.damages, l.totalDamage ?? 0, l.roll ?? '')"
               @mouseleave="l.damages?.length && hideDamageHover()"
               @click="l.damages?.length && toggleDamageLog(`${g.key}-${i}`)"
             >
@@ -1467,6 +1469,11 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               </div>
               <!-- 點擊鎖定展開的行內「傷害構成」明細卡片 -->
               <div v-if="l.damages?.length && expandedDamageLogs.has(`${g.key}-${i}`)" class="dmg-inline-box" @click.stop>
+                <div v-if="l.roll" class="dmg-roll">
+                  <div class="dmg-roll-k">🎯 命中骰<span class="dmg-roll-hint">（命中 vs 迴避）</span></div>
+                  <div class="dmg-roll-v">{{ l.roll }}</div>
+                </div>
+                <div class="dmg-atk-hd">💥 攻擊骰<span class="dmg-atk-hint">（命中後打出來的傷害）</span></div>
                 <div v-for="(dg, gi) in l.damages" :key="gi" class="dmg-group">
                   <div v-if="l.damages.length > 1" class="dmg-target-hd">
                     <span>目標：{{ dg.targetName }}</span>
@@ -1533,6 +1540,12 @@ onBeforeUnmount(() => clearAutoTurnTimer())
             <span>⚔ 傷害構成拆解</span>
             <strong class="dmg-float-sum">合計 {{ hoverDamageCard.total }} 點</strong>
           </div>
+          <!-- 命中骰（擲骰 + 加值 vs 迴避）：跟傷害拆解放同一張卡，方便一眼看出「先打中、才談傷害」 -->
+          <div v-if="hoverDamageCard.roll" class="dmg-roll">
+            <div class="dmg-roll-k">🎯 命中骰<span class="dmg-roll-hint">（命中 vs 迴避）</span></div>
+            <div class="dmg-roll-v">{{ hoverDamageCard.roll }}</div>
+          </div>
+          <div class="dmg-atk-hd">💥 攻擊骰<span class="dmg-atk-hint">（命中後打出來的傷害）</span></div>
           <div v-for="(dg, gi) in hoverDamageCard.groups" :key="gi" class="dmg-group">
             <div v-if="hoverDamageCard.groups.length > 1" class="dmg-target-hd">
               <span>對 {{ dg.targetName }}</span>
@@ -2696,6 +2709,36 @@ onBeforeUnmount(() => clearAutoTurnTimer())
   font-size: 13.5px;
   color: #ff9c78;
 }
+/* 命中骰與攻擊骰兩段：上面命中、下面傷害，各自標清楚 */
+.dmg-roll {
+  display: grid;
+  gap: 3px;
+  margin-top: -2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(88, 148, 214, 0.12);
+  border: 1px solid rgba(120, 176, 235, 0.38);
+}
+.dmg-roll-k { font-size: 11.5px; font-weight: 800; color: #9ecbff; letter-spacing: 0.03em; }
+.dmg-roll-hint { font-weight: 500; color: rgba(158, 203, 255, 0.7); font-size: 10.5px; }
+.dmg-roll-v {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #dbe9f8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dmg-atk-hd {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffb08a;
+  letter-spacing: 0.03em;
+}
+.dmg-atk-hint { font-weight: 500; font-size: 10.5px; color: rgba(255, 176, 138, 0.7); }
+.dmg-roll-k + .dmg-roll-v { margin-top: 1px; }
 .dmg-float-foot {
   font-size: 10.5px;
   color: rgba(216, 196, 162, 0.65);
