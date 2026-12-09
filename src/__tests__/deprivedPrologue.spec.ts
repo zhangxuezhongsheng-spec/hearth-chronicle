@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { commitReport, newGame } from '@/engine/state'
 import { applyPendingMove, startJourney } from '@/engine/road'
-import { afterCombat, cellAt, currentArea, enterLocation, move, openNearbyChest, sight, tavernSpot, walkable } from '@/engine/grid'
+import { afterCombat, afterDefeat, cellAt, currentArea, enterLocation, move, openNearbyChest, placeAt, sight, tavernSpot, walkable } from '@/engine/grid'
 import { inDarkness } from '@/engine/light'
 import { findSmoothPath } from '@/engine/freeMove'
 import {
@@ -583,6 +583,33 @@ describe('deprived prologue: Rune worldbook & cart AI chat, expanded 25x18 Greyr
       expect(state.inventory.find((i) => i.name === '解毒劑')?.qty).toBeGreaterThanOrEqual(1)
       expect(cellAt(cave, DEPRIVED_CAVE_BOSS_POS.x, DEPRIVED_CAVE_BOSS_POS.y)?.done).toBe(true)
     }
+  })
+
+  it('序章洞窟被巨魔打倒：在牠附近爬起來，不送回灰石堡；序章結束後照常滅團', () => {
+    const state = newGame({ name: '無名者', race: 'human', classId: 'fighter', birthplace: 'dawnlight', origin: 'deprived', seed: 314 })
+    enterLocation(state)
+    initDeprivedPrologue(state)
+    state.pendingCutscene = null
+    enterSpecial(state, DEPRIVED_CAVE_MAP_ID)
+    const cave = currentArea(state)
+
+    // 站在巨魔旁邊倒下
+    placeAt(state, cave, DEPRIVED_CAVE_BOSS_POS.x - 1, DEPRIVED_CAVE_BOSS_POS.y)
+    for (const m of state.party) m.hp = 0
+    afterDefeat(state)
+
+    // 沒有被送出洞窟，而是在巨魔附近（距離 2～3 格）爬起來
+    expect(state.position?.area).toBe(cave.key)
+    const manhattan = Math.abs(state.position!.x - DEPRIVED_CAVE_BOSS_POS.x) + Math.abs(state.position!.y - DEPRIVED_CAVE_BOSS_POS.y)
+    expect(manhattan).toBeGreaterThanOrEqual(2)
+    expect(manhattan).toBeLessThanOrEqual(3)
+    expect(state.party.every((m) => m.hp > 0)).toBe(true)
+
+    // 序章結束後：同樣情況照規矩走（會被送出這張特殊地圖）
+    state.stories![DEPRIVED_PROLOGUE_STORY_ID]!.status = 'completed'
+    placeAt(state, cave, DEPRIVED_CAVE_BOSS_POS.x - 1, DEPRIVED_CAVE_BOSS_POS.y)
+    afterDefeat(state)
+    expect(state.position?.area).not.toBe(cave.key)
   })
 
   it('balances cave_bonebreaker_troll: solo PC loses, PC+Rune barely wins, PC+Rune+Leia reliably wins', () => {

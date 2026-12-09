@@ -181,6 +181,8 @@ interface SavedSettings {
   backgroundBrightness: number
   /** 有背景圖時面板的不透明度（百分比，40～100；100 = 完全不透） */
   panelOpacity: number
+  /** 地圖上的建築名稱標籤（顯示在建築屋頂上方；關掉就只剩圖） */
+  buildingNames: boolean
   loreBudget: number
 }
 
@@ -245,6 +247,7 @@ function defaults(): SavedSettings {
     background: true,
     backgroundBrightness: 60,
     panelOpacity: 80,
+    buildingNames: true,
   }
 }
 
@@ -372,9 +375,10 @@ export const useSettings = defineStore('settings', () => {
   const background = ref(initial.background)
   const backgroundBrightness = ref(initial.backgroundBrightness)
   const panelOpacity = ref(initial.panelOpacity)
+  const buildingNames = ref(initial.buildingNames !== false)
 
   watch(
-    [sources, routes, judgeWritesNarrative, narrateKinds, aiNarration, campNightAi, aiJudge, aiDesign, abilityRerolls, longRestGap, stepMinutes, creationGearBudget, logKeep, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity],
+    [sources, routes, judgeWritesNarrative, narrateKinds, aiNarration, campNightAi, aiJudge, aiDesign, abilityRerolls, longRestGap, stepMinutes, creationGearBudget, logKeep, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity, buildingNames],
     () => {
       const data: SavedSettings = {
         sources: sources.value,
@@ -422,6 +426,7 @@ export const useSettings = defineStore('settings', () => {
         background: background.value !== false,
         backgroundBrightness: Math.max(20, Math.min(100, Math.round(Number(backgroundBrightness.value) || 60))),
         panelOpacity: Math.max(40, Math.min(100, Math.round(Number(panelOpacity.value) || 80))),
+        buildingNames: buildingNames.value !== false,
       }
       try {
         localStorage.setItem(KEY, JSON.stringify(data))
@@ -517,7 +522,7 @@ export const useSettings = defineStore('settings', () => {
   const logKeepLimit = () => Math.max(50, Math.min(5000, Math.floor(Number(logKeep.value) || 200)))
 
   return {
-    sources, routes, judgeWritesNarrative, narrateKinds, autoNarrates, aiNarration, campNightAi, aiJudge, aiDesign, judgesWithAi, designs, abilityRerolls, rerollLimit, longRestGap, stepMinutes, creationGearBudget, gearBudget, logKeep, logKeepLimit, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, effectsLevel, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity,
+    sources, routes, judgeWritesNarrative, narrateKinds, autoNarrates, aiNarration, campNightAi, aiJudge, aiDesign, judgesWithAi, designs, abilityRerolls, rerollLimit, longRestGap, stepMinutes, creationGearBudget, gearBudget, logKeep, logKeepLimit, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, effectsLevel, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity, buildingNames,
     sourceReady, sourceIndex, sourceFor, ready, splitJudgeNarrative, narrationFeature, copySource, addSource, removeSource,
   }
 })

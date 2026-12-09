@@ -1352,17 +1352,23 @@ function enterCampSpace() {
     font-size: 0.74rem;
     min-height: 32px;
   }
-  .gal-sprite-anchor.framing-full .gal-sprite-img {
-    height: min(82dvh, 660px);
+  /* 手機直式：立繪改成等比完整顯示，底部讓出對話框高度，避免被對話框遮住或底部出屏 */
+  .gal-sprite-slot,
+  .gal-sprite-slot.framing-closeup {
+    align-items: flex-end;
+    padding-bottom: 26dvh;
   }
-  .gal-sprite-anchor.framing-half .gal-sprite-img {
-    height: min(76dvh, 600px);
+  .gal-sprite-anchor {
+    max-height: 100%;
   }
-  .gal-sprite-anchor.framing-bust .gal-sprite-img {
-    height: min(68dvh, 520px);
-  }
+  .gal-sprite-anchor.framing-full .gal-sprite-img,
+  .gal-sprite-anchor.framing-half .gal-sprite-img,
+  .gal-sprite-anchor.framing-bust .gal-sprite-img,
   .gal-sprite-anchor.framing-closeup .gal-sprite-img {
-    height: min(46dvh, 340px);
+    height: auto;
+    width: 134vw;
+    max-width: none;
+    max-height: 58dvh;
   }
   .gal-bottom {
     gap: 7px;

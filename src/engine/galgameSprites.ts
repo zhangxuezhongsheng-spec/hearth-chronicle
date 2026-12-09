@@ -1,5 +1,6 @@
 // Galgame 角色立繪差分註冊表與情緒自動匹配引擎（支援任意具名角色擴充與個人化舞台位置微調）。
-// - 內建琥珀（npc_amber）全套 18 款高清透明背景差分（全身主立繪、半身五態、動作六態、特寫六表情）。
+// - 內建琥珀（npc_amber）7 款腰以上半身無損 1K 透明背景差分（叉腰／高舉大笑／臉紅低頭／托腮打量／驚訝呼喊／握拳怒吼／低頭垂淚）。
+// - 安納塔西亞、蕾婭同為 7 款半身差分；其餘角色沿用 18 款標準組（全身主立繪、半身五態、動作六態、特寫六表情）。
 // - 可依劇情 mood、台詞語境與事件階段自動切換最貼合的立繪差分，並支援玩家在 Galgame 劇場右上角即時切換差分、調整縮放與 X/Y 偏移並持久化。
 
 export type GalgameFraming = 'full' | 'half' | 'bust' | 'closeup'
@@ -97,19 +98,62 @@ function makeGalgameSet(
   }
 }
 
+/** 同一組「上半身」差分：指定的變體統一改用 bust 取景（避免 full/closeup 把頭頂或肩膀裁掉） */
+function bustVariants(set: GalgameSpriteCharacterSet, ids: readonly string[], offsetY = 10): GalgameSpriteCharacterSet {
+  return {
+    ...set,
+    variants: set.variants.map((v) => (ids.includes(v.id) ? { ...v, framing: 'bust' as const, defaultOffsetY: offsetY } : v)),
+  }
+}
+
 export const GALGAME_SPRITE_SETS: Record<string, GalgameSpriteCharacterSet> = {
-  npc_amber: makeGalgameSet('npc_amber', '琥珀', {
-    smug: '抱臂得意',
-    tease: '食指俏皮',
-    surprised: '驚呼慌張',
-    tender: '回眸溫柔',
-    wink: '眨眼提醒',
-    drink: '舉杯乾杯',
-    proud: '拎袋滿意',
-    sleepy: '托腮犯睏',
-    angry: '炸毛生氣',
-    pout: '委屈嘟嘴',
-  }, '?v=hd3'),
+  // 琥珀 7 款腰以上半身高清透明 Galgame 立繪差分（無損 1K，未縮放）
+  npc_amber: {
+    npcId: 'npc_amber',
+    name: '琥珀',
+    defaultVariantId: 'default',
+    variants: [
+      { id: 'default', label: '叉腰自信', group: 'pose', url: `${BASE}sprites/galgame/npc_amber/default.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'happy', label: '高舉大笑', group: 'pose', url: `${BASE}sprites/galgame/npc_amber/happy.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'blush', label: '臉紅低頭', group: 'closeup', url: `${BASE}sprites/galgame/npc_amber/blush.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'tease', label: '托腮打量', group: 'pose', url: `${BASE}sprites/galgame/npc_amber/tease.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'surprised', label: '驚訝呼喊', group: 'pose', url: `${BASE}sprites/galgame/npc_amber/surprised.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'angry', label: '握拳怒吼', group: 'closeup', url: `${BASE}sprites/galgame/npc_amber/angry.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'sad', label: '低頭垂淚', group: 'closeup', url: `${BASE}sprites/galgame/npc_amber/sad.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+    ],
+  },
+
+  // 露露 7 款腰以上半身高清透明 Galgame 立繪差分（紅袍尖帽小女巫）
+  npc_lulu: {
+    npcId: 'npc_lulu',
+    name: '露露',
+    defaultVariantId: 'default',
+    variants: [
+      { id: 'default', label: '持杖而立', group: 'pose', url: `${BASE}sprites/galgame/npc_lulu/default.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'happy', label: '得意大笑', group: 'pose', url: `${BASE}sprites/galgame/npc_lulu/happy.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'blush', label: '臉紅結巴', group: 'closeup', url: `${BASE}sprites/galgame/npc_lulu/blush.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'tease', label: '戳臉思索', group: 'pose', url: `${BASE}sprites/galgame/npc_lulu/tease.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'surprised', label: '慌張驚呼', group: 'pose', url: `${BASE}sprites/galgame/npc_lulu/surprised.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'angry', label: '氣鼓鼓', group: 'closeup', url: `${BASE}sprites/galgame/npc_lulu/angry.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'sad', label: '垂頭喪氣', group: 'closeup', url: `${BASE}sprites/galgame/npc_lulu/sad.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+    ],
+  },
+
+  // 瓦萊莉 7 款腰以上半身高清透明 Galgame 立繪差分（黑髮眼鏡軍醫，背十字巨劍）
+  npc_valerie: {
+    npcId: 'npc_valerie',
+    name: '瓦萊莉',
+    defaultVariantId: 'default',
+    variants: [
+      { id: 'default', label: '持板而立', group: 'pose', url: `${BASE}sprites/galgame/npc_valerie/default.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'happy', label: '含笑記錄', group: 'pose', url: `${BASE}sprites/galgame/npc_valerie/happy.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'blush', label: '抬眼相看', group: 'closeup', url: `${BASE}sprites/galgame/npc_valerie/blush.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'tease', label: '側目打量', group: 'pose', url: `${BASE}sprites/galgame/npc_valerie/tease.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'surprised', label: '一時愕然', group: 'pose', url: `${BASE}sprites/galgame/npc_valerie/surprised.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'angry', label: '皺眉質問', group: 'closeup', url: `${BASE}sprites/galgame/npc_valerie/angry.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'sad', label: '眯眼無語', group: 'closeup', url: `${BASE}sprites/galgame/npc_valerie/sad.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+    ],
+  },
 
   // 河谷鎮特殊角色 Galgame 差分（8 位，各 18 款透明背景差分）
   npc_greta_silverscale: makeGalgameSet('npc_greta_silverscale', '格蕾塔・銀鱗', {
@@ -207,24 +251,80 @@ export const GALGAME_SPRITE_SETS: Record<string, GalgameSpriteCharacterSet> = {
     sleepy: '枕手打盹',
     pout: '吐舌調皮',
   }),
-  npc_sister_agathe: makeGalgameSet('npc_sister_agathe', '阿嘉莎', {
+  npc_sister_agathe: bustVariants(makeGalgameSet('npc_sister_agathe', '阿嘉莎', {
+    default: '持杖肅立',
     smile: '抱經微笑',
     smug: '按胸誠摯',
-    happy: '瞇眼溫笑',
-    tease: '輕聲提醒',
-    surprised: '聖光祝禱',
+    happy: '溫和微笑',
+    tease: '沉聲提醒',
+    surprised: '一時愕然',
     tender: '手捧百合',
     invite: '溫和迎請',
     wink: '輕點臉頰',
     drink: '奉茶微笑',
     proud: '持聖油瓶',
     sleepy: '倚書托腮',
-  }),
+    angry: '怒目斥責',
+    blush: '臉紅侷促',
+    sad: '垂眼失落',
+  }, '?v=2'), ['default', 'happy', 'blush', 'tease', 'surprised', 'angry', 'sad']),
+
+  // 安納塔西亞（安娜塔西亞）7 款高清透明全身 Galgame 立繪差分
+  npc_anastasia: {
+    npcId: 'npc_anastasia',
+    name: '安納塔西亞',
+    defaultVariantId: 'default',
+    variants: [
+      { id: 'default', label: '平靜站姿', group: 'pose', url: `${BASE}sprites/galgame/npc_anastasia/default.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'happy', label: '開懷喜悅', group: 'pose', url: `${BASE}sprites/galgame/npc_anastasia/happy.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'blush', label: '臉紅羞怯', group: 'closeup', url: `${BASE}sprites/galgame/npc_anastasia/blush.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'tease', label: '歪頭思索', group: 'pose', url: `${BASE}sprites/galgame/npc_anastasia/tease.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'surprised', label: '驚訝慌張', group: 'pose', url: `${BASE}sprites/galgame/npc_anastasia/surprised.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'angry', label: '怒目氣鼓', group: 'closeup', url: `${BASE}sprites/galgame/npc_anastasia/angry.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'sad', label: '低頭失落', group: 'closeup', url: `${BASE}sprites/galgame/npc_anastasia/sad.webp?v=4`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+    ],
+  },
+
+  // 蕾婭（灰石堡女百夫長）7 款腰以上半身高清透明 Galgame 立繪差分
+  npc_leia: {
+    npcId: 'npc_leia',
+    name: '蕾婭',
+    defaultVariantId: 'default',
+    variants: [
+      { id: 'default', label: '端莊站姿', group: 'pose', url: `${BASE}sprites/galgame/npc_leia/default.webp?v=3`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'happy', label: '開懷大笑', group: 'pose', url: `${BASE}sprites/galgame/npc_leia/happy.webp?v=3`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'blush', label: '臉紅羞怯', group: 'closeup', url: `${BASE}sprites/galgame/npc_leia/blush.webp?v=3`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'tease', label: '疑惑思索', group: 'pose', url: `${BASE}sprites/galgame/npc_leia/tease.webp?v=3`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'surprised', label: '驚訝慌張', group: 'pose', url: `${BASE}sprites/galgame/npc_leia/surprised.webp?v=3`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'angry', label: '怒目喝斥', group: 'closeup', url: `${BASE}sprites/galgame/npc_leia/angry.webp?v=3`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'sad', label: '委屈落淚', group: 'closeup', url: `${BASE}sprites/galgame/npc_leia/sad.webp?v=3`, framing: 'half', defaultScale: 1.0, defaultOffsetY: 12 },
+    ],
+  },
+  // 米米（晨光城貓耳女僕）7 款腰以上半身 Galgame 立繪差分
+  npc_mimi: {
+    npcId: 'npc_mimi',
+    name: '米米',
+    defaultVariantId: 'default',
+    variants: [
+      { id: 'default', label: '笑眼站姿', group: 'pose', url: `${BASE}sprites/galgame/npc_mimi/default.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'happy', label: '振奮握拳', group: 'pose', url: `${BASE}sprites/galgame/npc_mimi/happy.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'blush', label: '臉紅羞怯', group: 'closeup', url: `${BASE}sprites/galgame/npc_mimi/blush.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'tease', label: '合掌撒嬌', group: 'pose', url: `${BASE}sprites/galgame/npc_mimi/tease.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'surprised', label: '舉手驚訝', group: 'pose', url: `${BASE}sprites/galgame/npc_mimi/surprised.webp?v=1`, framing: 'bust', defaultScale: 0.84, defaultOffsetY: 12 },
+      { id: 'angry', label: '不滿噘嘴', group: 'closeup', url: `${BASE}sprites/galgame/npc_mimi/angry.webp?v=1`, framing: 'bust', defaultScale: 1.0, defaultOffsetY: 12 },
+      { id: 'sad', label: '委屈含淚', group: 'closeup', url: `${BASE}sprites/galgame/npc_mimi/sad.webp?v=1`, framing: 'bust', defaultScale: 0.84, defaultOffsetY: 12 },
+    ],
+  },
+}
+
+const GALGAME_SPRITE_ALIASES: Record<string, string> = {
+  npc_anastasia_traveler: 'npc_anastasia',
 }
 
 export function getGalgameSpriteSet(npcId: string | undefined | null): GalgameSpriteCharacterSet | null {
   if (!npcId) return null
-  return GALGAME_SPRITE_SETS[npcId] ?? null
+  const canonical = GALGAME_SPRITE_ALIASES[npcId] ?? npcId
+  return GALGAME_SPRITE_SETS[canonical] ?? null
 }
 
 /** 依情緒標籤、當前台詞／旁白與事件種類，自動挑出最傳神的立繪差分 */
@@ -257,7 +357,10 @@ export function resolveGalgameSpriteVariant(
   if (/錢袋|钱袋|金幣|金币|戰利品|战利品|報酬|报酬|分贓|分赃/.test(text) && byId('proud')) return byId('proud')!
   if (/嚇一跳|吓一跳|什麼！|什么！|糟了|居然|別突然|别突然/.test(text) && byId('surprised')) return byId('surprised')!
   if (/生氣|生气|混蛋|笨蛋|可惡|可恶|找打/.test(text) && byId('angry')) return byId('angry')!
-  if (/委屈|不理你|哼|欺負|欺负|嘟嘴/.test(text) && byId('pout')) return byId('pout')!
+  if (/委屈|不理你|哼|欺負|欺负|嘟嘴/.test(text)) {
+    const pouted = byId('pout') ?? byId('angry')
+    if (pouted) return pouted
+  }
 
   // 2) 告白與親密關係戲份：自然在回眸溫柔、伸手邀請與臉紅差分之間遞進
   if (opts.decisionKind === 'confession') {
@@ -281,13 +384,17 @@ export function resolveGalgameSpriteVariant(
     case 'shy':
       return byId('blush') ?? byId('tender') ?? byId(set.defaultVariantId)
     case 'warm':
-      return ((opts.beatIndex ?? 0) % 2 === 1 ? byId('tender') : byId('smile')) ?? byId(set.defaultVariantId)
+      return ((opts.beatIndex ?? 0) % 2 === 1 ? byId('tender') : byId('smile')) ?? byId('blush') ?? byId('happy') ?? byId(set.defaultVariantId)
     case 'happy':
-      return (/拉|牽|牵|走吧|一起|跟我/.test(text) ? byId('invite') : byId('happy')) ?? byId(set.defaultVariantId)
+      return (/拉|牽|牵|走吧|一起|跟我/.test(text) ? byId('invite') : byId('happy')) ?? byId('happy') ?? byId(set.defaultVariantId)
     case 'tease':
-      return (/秘密|猜|噓|嘘/.test(text) ? byId('tease') : byId('wink')) ?? byId('smug') ?? byId(set.defaultVariantId)
+      return (/秘密|猜|噓|嘘/.test(text) ? byId('tease') : byId('wink')) ?? byId('tease') ?? byId('smug') ?? byId(set.defaultVariantId)
     case 'serious':
       return byId('smug') ?? byId('default') ?? byId(set.defaultVariantId)
+    case 'angry':
+      return byId('angry') ?? byId('pout') ?? byId(set.defaultVariantId)
+    case 'surprised':
+      return byId('surprised') ?? byId(set.defaultVariantId)
     case 'sad':
       return byId('sad') ?? byId('gentle') ?? byId(set.defaultVariantId)
     default:

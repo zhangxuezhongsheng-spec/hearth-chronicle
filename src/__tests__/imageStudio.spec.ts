@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { buildWorkflow, newPreset, type ComfyPreset } from '@/narrator/comfy'
 import { IMAGE_SERVICES, type ImageServiceConfig, type ImageServiceId } from '@/narrator/imageInfo'
-import { novelAIBody, openAIEditForm, renderImage } from '@/narrator/imageProviders'
+import { novelAIBody, openAIBody, openAIEditForm, openAISize, renderImage } from '@/narrator/imageProviders'
 import { composeScene, parseScenePlan, sceneCast, sceneMulti, scenePrompt } from '@/narrator/sceneInfo'
 import { enterLocation } from '@/engine/grid'
 import { newGame } from '@/engine/state'
@@ -103,6 +103,17 @@ describe('img2img requests', () => {
     expect(v5.parameters.v4_prompt).toBeTruthy()
     const v3 = novelAIBody({ ...cfg('novelai'), model: 'nai-diffusion-3' }, { prompt: '1girl', seed: 1 }) as typeof i2i
     expect(v3.parameters.v4_prompt).toBeUndefined()
+  })
+
+  it('snaps OpenAI sizes to what the model accepts (512 would be a 400)', () => {
+    // self-test 會用小圖；gpt-image 系列只吃 1024x1024 / 1536x1024 / 1024x1536
+    expect(openAISize('gpt-image-1', 512, 512)).toBe('1024x1024')
+    expect(openAISize('gpt-image-1', 832, 1216)).toBe('1024x1536')
+    expect(openAISize('gpt-image-1', 1536, 1024)).toBe('1536x1024')
+    // dall-e-3 的另一組
+    expect(openAISize('dall-e-3', 832, 1216)).toBe('1024x1792')
+    expect(openAISize('dall-e-3', 1536, 1024)).toBe('1792x1024')
+    expect(openAIBody({ ...cfg('openai'), model: 'gpt-image-1', width: 512, height: 512 }, { prompt: 'p' }).size).toBe('1024x1024')
   })
 
   it('sends OpenAI edits as multipart with the base, references and mask', async () => {

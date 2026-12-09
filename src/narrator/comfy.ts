@@ -638,7 +638,7 @@ export interface ComfyServer {
 export function comfyServer(cfg: Pick<ImageServiceConfig, 'baseURL' | 'apiKey'>): ComfyServer {
   return {
     base: (cfg.baseURL.trim() || 'http://127.0.0.1:8188').replace(/\/+$/, ''),
-    headers: { 'Content-Type': 'application/json', ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey.trim()}` } : {}) },
   }
 }
 

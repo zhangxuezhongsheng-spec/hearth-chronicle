@@ -23,7 +23,7 @@ export const ALL_LEIA_MOODS: readonly LeiaMood[] = ['neutral', 'smile', 'angry',
 const BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'
 
 export function leiaPortraitUrl(mood: LeiaMood): string {
-  return `${BASE}portraits/leia/${mood}.webp`
+  return `${BASE}portraits/leia/${mood}.webp?v=3`
 }
 
 export const LEIA_CAPTIVE_CG_URL = `${BASE}cg/leia_captive.webp`

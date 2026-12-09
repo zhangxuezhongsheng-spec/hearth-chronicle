@@ -19,7 +19,7 @@ import { COSTUME_SHOPS, COSTUME_SHOP_NAMES, forCostumeShops, type CostumeShop,
   outskirtsDef, outskirtsLegend, type OutskirtsMapDef, townQuestTemplates,
 } from './data'
 import { endpointsIn, enterSpecial, onAreaChange, overlayConnections, specialArea, specialDefeat } from './specialMaps'
-import { DEPRIVED_CAVE_BOSS_CHEST_LOOT, maybeTriggerCaveBossCutscene, onCaveBossDefeated, openCaveBossChest } from './deprivedPrologue'
+import { DEPRIVED_CAVE_BOSS_CHEST_LOOT, DEPRIVED_CAVE_BOSS_POS, DEPRIVED_CAVE_MAP_ID, DEPRIVED_PROLOGUE_STORY_ID, maybeTriggerCaveBossCutscene, onCaveBossDefeated, openCaveBossChest } from './deprivedPrologue'
 import { chestForgeCandidates, chestForgeTable, gearRules, localLootItems, MATERIAL_KINDS, randomGear, registerGear } from './gear'
 import { blueprintName, blueprintRules, grantBlueprint, randomBlueprint } from './blueprints'
 import { gainPerkMastery } from './perkMastery'
@@ -45,7 +45,7 @@ import { homeById, overlayLots } from './homes'
 import { burnStep, inDarkness, layerLighting, lightingRules, sightIn, type Lighting } from './light'
 import { bestTool } from './tools'
 import { restrainPc } from './forcedGear'
-import { pcOf } from './party'
+import { pcOf, removeCondition } from './party'
 import { addHours, advanceTime, commitReport, newReportId, player, withRng } from './state'
 import type { Character, GameState, GameTime, InventoryItem, Quest, Report } from './types'
 import { gameRule, rewardMoney } from './gameRules'
@@ -2932,17 +2932,25 @@ export function afterCombat(state: GameState, report: Report) {
     state.position = { area: p.area, x: p.prev.x, y: p.prev.y }
   } else if (result === 'defeat' && !state.pendingDefeat && !report.outcome.tags?.includes('劇情必敗') && !report.outcome.tags?.includes('劇情撤退')) {
     // 成人向的戰敗事件等玩家回應之後才離開（defeat.ts）；劇情必敗則留在原事件地圖推進後續劇情
-    afterDefeat(state)
+    afterDefeat(state, report)
   }
   // 特殊任務的戰鬥結果要求的移動（進入臨時地圖、改道）
   applyPendingMove(state)
 }
 
 /** 戰敗之後：地下城回到入口（重新生成），近郊回到城門，城裡留在原地 */
-export function afterDefeat(state: GameState) {
+export function afterDefeat(state: GameState, report?: Report) {
   const p = state.position
   if (!p) return
   const area = state.areas?.[p.area]
+  // 序章洞窟：被晶甲洞窟巨魔打倒不算滅團，過一會自己在牠附近爬起來（不踢回灰石堡、不掉東西）
+  if (isPrologueCaveFight(state) && respawnNearCaveBoss(state)) {
+    reviveAfterPrologueCaveDefeat(state, report)
+    if (report) {
+      report.outcome.summary = `${report.outcome.summary ?? ''}你在巨魔腳邊昏了過去，醒來時已經被拖到洞窟一角——東西沒掉，巨魔也還在原地。序章結束後就不會再有這種優待了。`
+    }
+    return
+  }
   const loc = locationById(state.location)
   if (area?.kind === 'side') {
     if (state.side?.story && sideNodesOpen(state, state.side.story)) {
@@ -2966,6 +2974,48 @@ export function afterDefeat(state: GameState) {
     enterLocation(state)
   } else if (area?.kind === 'wild') {
     enterTownGate(state)
+  }
+}
+
+/** 現在是不是「序章洞窟打巨魔」這一場（離開序章就恢復正常規則） */
+function isPrologueCaveFight(state: GameState): boolean {
+  if (state.origin !== 'deprived') return false
+  if (state.stories?.[DEPRIVED_PROLOGUE_STORY_ID]?.status !== 'active') return false
+  return state.position?.area === `sm/${DEPRIVED_CAVE_MAP_ID}`
+}
+
+/** 在巨魔附近（距離 2～3 格）找一格空地站起來；找不到回 false，照舊走滅團流程 */
+function respawnNearCaveBoss(state: GameState): boolean {
+  const p = state.position
+  const area = p ? state.areas?.[p.area] : undefined
+  if (!p || !area) return false
+  const boss = DEPRIVED_CAVE_BOSS_POS
+  const spots: { x: number; y: number; d: number }[] = []
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const d = Math.abs(dx) + Math.abs(dy)
+      if (d < 2 || d > 3) continue
+      const x = boss.x + dx
+      const y = boss.y + dy
+      if (x < 0 || y < 0 || x >= area.width || y >= area.height) continue
+      const cell = cellAt(area, x, y)
+      if (!walkable(cell) || cell?.done || cell?.then || cell.kind === 'boss' || cell.kind === 'exit') continue
+      spots.push({ x, y, d })
+    }
+  }
+  if (!spots.length) return false
+  spots.sort((a, b) => a.d - b.d)
+  const spot = spots[0]!
+  placeAt(state, area, spot.x, spot.y)
+  return true
+}
+
+/** 爬起來時把隊伍拉回一口氣的量：不解重傷就會立刻再倒一次 */
+function reviveAfterPrologueCaveDefeat(state: GameState, report?: Report) {
+  for (const m of state.party) {
+    m.hp = Math.max(1, Math.round(m.maxHp * 0.35))
+    removeCondition(m, 'grievous_wound', report)
+    removeCondition(m, 'downed', report)
   }
 }
 

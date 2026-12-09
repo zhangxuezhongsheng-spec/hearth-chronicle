@@ -240,7 +240,21 @@ export function useFastTravelController(options?: {
     if (subStep.value >= 1.0) {
       subStep.value = Math.max(0, subStep.value - 1.0)
       const destBefore = s.road.to
-      game.move(1, 0)
+      let forcedArrive = false
+      try {
+        game.move(1, 0)
+      } catch {
+        // 旅途被推到底（例如前面繞過了終點格的偶遇，再往前走就沒有下一格）：直接結算抵達。
+        // 若讓例外往外拋，RAF 每幀都會在 tickFastTravel 炸掉，畫面上就是「進度條不動、整個大世界卡死」
+        forcedArrive = true
+      }
+      if (forcedArrive && game.state?.road) {
+        try {
+          game.arriveJourney()
+        } catch {
+          // 已經沒有旅途了（或結算本身失敗），下一幀依 !road 判斷收尾
+        }
+      }
       if (!game.state?.road) {
         // 已順利抵達終點！
         subStep.value = 0
@@ -260,7 +274,11 @@ export function useFastTravelController(options?: {
     slowingForEvent.value = false
     subStep.value = 0
     followTraveler.value = true
-    game.bypassRoadEncounter(reason)
+    try {
+      game.bypassRoadEncounter(reason)
+    } catch {
+      // 遭遇處理失敗不能讓 RAF 每幀炸掉；下一幀 tick 會依 !road 或行為收尾
+    }
   }
 
   /** 玩家點擊右側《魔獸爭霸3》事件窗的【參與】：進入隨機生成的局部遭遇地圖 */
@@ -271,7 +289,11 @@ export function useFastTravelController(options?: {
     slowingForEvent.value = false
     subStep.value = 0
     followTraveler.value = true
-    game.engageRoadEncounter()
+    try {
+      game.engageRoadEncounter()
+    } catch {
+      // 同上：局部地圖生成失敗時保持大世界還能繼續跑
+    }
   }
 
   function toggleSpeed() {

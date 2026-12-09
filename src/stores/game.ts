@@ -2570,6 +2570,8 @@ export const useGame = defineStore('game', () => {
     },
     /** 大世界快速旅行：選擇「參與」進入隨機生成的局部遭遇地圖 */
     engageRoadEncounter: () => run((s) => afterMove(s, road.engageRoadEncounter(s)), { onMap: true }),
+    /** 大世界快速旅行兜底：位置已經推到終點卻還沒結算（例如繞過終點格的事件）時，強制結算抵達，避免進度條卡死 */
+    arriveJourney: () => run((s) => (s.road ? afterMove(s, { report: road.finishJourney(s) }) : {}), { onMap: true }),
     /** 一路往前走，遇到事件、戰鬥或抵達時停下 */
     walkRoad: () => run((s) => {
       for (let i = 0; i < 80; i++) {

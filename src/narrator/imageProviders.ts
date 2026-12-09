@@ -75,6 +75,23 @@ export async function generateImage(service: ImageServiceId, cfg: ImageServiceCo
 
 const trimURL = (u: string) => u.trim().replace(/\/+$/, '')
 
+/** 去掉金鑰前後空白：貼上時常夾到換行或空格，Authorization 會直接失效 */
+const authValue = (cfg: ImageServiceConfig) => `Bearer ${cfg.apiKey.trim()}`
+
+/**
+ * OpenAI 的圖片模型只吃固定尺寸（gpt-image 系列：1024x1024 / 1536x1024 / 1024x1536；
+ * dall-e-3：1024x1024 / 1792x1024 / 1024x1792）。其他地方給的寬高（自訂、self-test 的小圖）
+ * 一律就近取最接近的一種，不然 API 會回 400 Invalid size
+ */
+export function openAISize(model: string, width?: number, height?: number): string {
+  const m = (model || '').toLowerCase()
+  const w = width ?? 1024
+  const h = height ?? 1024
+  if (m.includes('dall-e-3')) return h > w ? '1024x1792' : w > h ? '1792x1024' : '1024x1024'
+  if (m.includes('dall-e-2')) return h > w ? '512x1024' : w > h ? '1024x512' : '1024x1024'
+  return h > w ? '1024x1536' : w > h ? '1536x1024' : '1024x1024'
+}
+
 /** 額外參數（JSON 物件；空白時是空的） */
 export function parseExtra(text: string): Record<string, unknown> {
   if (!text.trim()) return {}
@@ -108,7 +125,13 @@ function base64ToBlob(b64: string, type = 'image/png'): Blob {
 // ---- OpenAI ----
 
 export function openAIBody(cfg: ImageServiceConfig, req: ImageRequest): Record<string, unknown> {
-  return { model: cfg.model, prompt: req.prompt, size: `${req.width ?? cfg.width}x${req.height ?? cfg.height}`, n: 1, ...parseExtra(cfg.extra) }
+  return {
+    model: cfg.model,
+    prompt: req.prompt,
+    size: openAISize(cfg.model, req.width ?? cfg.width, req.height ?? cfg.height),
+    n: 1,
+    ...parseExtra(cfg.extra),
+  }
 }
 
 /**
@@ -119,7 +142,7 @@ export function openAIEditForm(cfg: ImageServiceConfig, req: ImageRequest, mask?
   const form = new FormData()
   form.append('model', cfg.model)
   form.append('prompt', req.prompt)
-  form.append('size', `${req.width ?? cfg.width}x${req.height ?? cfg.height}`)
+  form.append('size', openAISize(cfg.model, req.width ?? cfg.width, req.height ?? cfg.height))
   form.append('n', '1')
   const images = [...(req.init ? [req.init.image] : []), ...(req.references ?? [])]
   // 一張用 image；好幾張用 image[]
@@ -135,7 +158,7 @@ async function openAIImage(cfg: ImageServiceConfig, req: ImageRequest): Promise<
   const mask = req.init?.mask ? await fitMask(req.init.mask, req.width ?? cfg.width, req.height ?? cfg.height, true) : undefined
   const res = await fetch(`${base}/images/${edit ? 'edits' : 'generations'}`, {
     method: 'POST',
-    headers: edit ? { Authorization: `Bearer ${cfg.apiKey}` } : { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+    headers: edit ? { Authorization: authValue(cfg) } : { 'Content-Type': 'application/json', Authorization: authValue(cfg) },
     body: edit ? openAIEditForm(cfg, req, mask) : JSON.stringify(openAIBody(cfg, req)),
     signal: req.signal,
   })
@@ -205,7 +228,7 @@ async function novelAIImage(cfg: ImageServiceConfig, req: ImageRequest): Promise
     : {}
   const res = await fetch(`${trimURL(cfg.baseURL || 'https://image.novelai.net')}/ai/generate-image`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+    headers: { 'Content-Type': 'application/json', Authorization: authValue(cfg) },
     body: JSON.stringify(novelAIBody(cfg, req, enc)),
     signal: req.signal,
   })

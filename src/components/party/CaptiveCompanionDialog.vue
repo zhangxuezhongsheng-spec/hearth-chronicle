@@ -25,7 +25,7 @@ const playerEnslaved = computed(() => !!game.state && isEnslaved(game.state))
 const leiaPortraitUrl = computed(() => {
   if (props.memberId !== 'npc_leia') return null
   const mood = affinity.value >= 15 ? 'smile' : affinity.value >= 0 ? 'neutral' : affinity.value <= -30 ? 'angry' : 'shy'
-  return `${BASE}portraits/leia/${mood}.webp`
+  return `${BASE}portraits/leia/${mood}.webp?v=3`
 })
 
 const history = computed(() => {

@@ -14,6 +14,7 @@ import { homeById, ownHomeOfArea } from '@/engine/homes'
 import { furnitureFootprint, furnitureVisualScale, resolveFurnitureAnchor } from '@/engine/furnitureFootprint'
 import { isHostile, skirmishHoursLeft, TALK_RANGE, type PresentNpc } from '@/engine/population'
 import { useGame } from '@/stores/game'
+import { useSettings } from '@/stores/settings'
 import { usePartyControl } from '@/stores/partyControl'
 import { extractPartyVisualMembers } from './worldmap/partyCartoonModels'
 import {
@@ -148,6 +149,7 @@ import { worldBossAt, worldBossById } from '@/engine/worldBoss'
 import { enemies, outskirtsDef, specialMapOfKey } from '@/engine/data'
 
 const game = useGame()
+const settings = useSettings()
 const area = computed(() => game.area)
 const pos = computed(() => position(game.state!))
 /** 當前區域的晝夜三段時辰（早上／傍晚／晚上）與動態天氣氛圍 */
@@ -2026,6 +2028,58 @@ const rows = computed(() => {
 const tileVisualCache = new Map<string, { bg: string; size?: string; position?: string; repeat?: string }>()
 watch(() => area.value.key, () => { tileVisualCache.clear() })
 
+/**
+ * 建築名牌：多格連體建築只用一個標籤，掛在屋頂最上面那一行的正中，再往上抬一點；
+ * 跟著地圖縮放（字級吃 --cell），關掉設定就不渲染。
+ */
+const buildingLabels = computed(() => {
+  // 預設顯示：只有明確關掉才不掛（舊存檔沒有這個欄位）
+  if (settings.buildingNames === false) return []
+  const a = area.value
+  const groups = new Map<string, { name: string; minY: number; xs: number[] }>()
+  // rows 已經按鏡頭裁過（含 4 格緩衝）；這裡再切一次到視口內，
+  // 否則緩衝區的建築名牌會被視口的 overflow:hidden 切掉半截字
+  const v = scrolling.value ? view.value : null
+  const inView = (x: number, y: number) => !v || v.w <= 0 || (x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h)
+  for (const row of rows.value) {
+    for (const c of row) {
+      const b = c.cell?.bldg
+      if (!b?.name || !c.seen || !inView(c.x, c.y)) continue
+      let g = groups.get(b.id)
+      if (!g) {
+        g = { name: b.name, minY: c.y, xs: [c.x] }
+        groups.set(b.id, g)
+        continue
+      }
+      if (c.y < g.minY) {
+        g.minY = c.y
+        g.xs = [c.x]
+      } else if (c.y === g.minY) {
+        g.xs.push(c.x)
+      }
+    }
+  }
+  const labels: { id: string; name: string; align: 'left' | 'center' | 'right'; inTop: boolean; left: number; top: number }[] = []
+  // 名牌最寬約 5 格：靠視口邊緣的改成左／右緣對齊，往內展開就不會被切掉半個字
+  const halfW = 2.5
+  for (const [id, g] of groups) {
+    const cx = g.xs.reduce((s, v2) => s + v2, 0) / g.xs.length + 0.5
+    const rel = cx / a.width
+    const nearLeft = v && v.w > 0 ? cx - v.x < halfW : rel < 0.06
+    const nearRight = v && v.w > 0 ? v.x + v.w - cx < halfW : rel > 0.94
+    labels.push({
+      id,
+      name: g.name,
+      align: nearLeft ? 'left' : nearRight ? 'right' : 'center',
+      // 最上面那一行屋頂的，名牌往下擺，不然會飛出地圖上緣
+      inTop: g.minY === 0,
+      left: rel * 100,
+      top: (g.minY / a.height) * 100,
+    })
+  }
+  return labels
+})
+
 const mapViewStyle = computed(() => ({
   '--view-w': String(view.value.w),
   '--view-h': String(view.value.h),
@@ -2038,6 +2092,8 @@ let walkTimer: ReturnType<typeof setTimeout> | undefined
 // ---- 連續自由移動狀態（點擊直達平滑路徑＋按住 8 向鍵盤滑行＋NPC 自主漫步實時仿真） ----
 const mapEl = ref<HTMLElement | null>(null)
 const pcPath = ref<Vec2[]>([])
+/** 點遠處可互動目標後記下的意圖：自動尋路停步時補做一次互動（開箱／告示板／搜物資） */
+const pendingInteract = ref<{ x: number; y: number } | null>(null)
 const clickBeacon = ref<{ x: number; y: number; key: number } | null>(null)
 let beaconSeq = 0
 let beaconTimer: ReturnType<typeof setTimeout> | undefined
@@ -3010,7 +3066,7 @@ function handleNearbyCellInteraction(x: number, y: number): boolean {
   if (adjOne && cell?.storyNode && !cell.done && !game.state?.combat) {
     pcPath.value = []
     walking.value = false
-    game.playStory(cell.storyNode)
+    game.playStoryNode(cell.storyNode)
     return true
   }
   return false
@@ -3021,8 +3077,73 @@ function step(x: number, y: number) {
   if (!isFreeWorld.value) {
     if (handleNearbyCellInteraction(x, y)) return
     if (Math.abs(x - pos.value.x) + Math.abs(y - pos.value.y) === 1) game.move(x - pos.value.x, y - pos.value.y)
-    else game.walkTo(x, y)
+    else {
+      // 點的是遠方寶箱／告示板／可搜物件：記下意圖，等自動尋路停下來再補一次互動
+      const target = cellAt(area.value, x, y)
+      const wanted = !!target && (target.kind === 'chest' || target.kind === 'board' || SEARCHABLE_PROPS.has(target.kind))
+      pendingInteract.value = wanted ? { x, y } : null
+      // 目標格本身站不上去（寶箱、公告欄…）：改走它旁邊最近的可站格，別讓尋路直接判定「到不了」
+      if (wanted && !walkable(target) && walkToNearby(x, y)) return
+      if (wanted && !walkable(target)) pendingInteract.value = null
+      game.walkTo(x, y)
+    }
   }
+}
+
+/** 目標格站不上去時，挑它八個鄰居裡最近、而且真的走得到的那一格過去 */
+function walkToNearby(x: number, y: number): boolean {
+  const cur = pos.value
+  const candidates = ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const)
+    .map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
+    .filter((p) => walkable(cellAt(area.value, p.x, p.y)))
+    .sort((a, b) => Math.abs(a.x - cur.x) + Math.abs(a.y - cur.y) - (Math.abs(b.x - cur.x) + Math.abs(b.y - cur.y)))
+  for (const c of candidates) {
+    game.walkTo(c.x, c.y)
+    if (game.walkTarget) return true
+  }
+  return false
+}
+
+/**
+ * 自動尋路停步後補做玩家原本想做的互動。
+ * 以前點遠處的寶箱只會走過去、還要再點一次才會開；任務／安全點／物資同理。
+ */
+watch(
+  () => game.walkTarget,
+  (target) => {
+    const want = pendingInteract.value
+    if (target) {
+      // 尋路目標被換掉（玩家改點別處）就作廢
+      if (want && (target.x !== want.x || target.y !== want.y)) pendingInteract.value = null
+      return
+    }
+    if (!want) return
+    pendingInteract.value = null
+    const pc = pos.value
+    const reach = Math.max(Math.abs(want.x - pc.x), Math.abs(want.y - pc.y))
+    if (reach > 2) return
+    if (!handleNearbyCellInteraction(want.x, want.y)) {
+      // 不是寶箱／板子／可搜物件（例如劇情格、任務格、安全點）：站上去的那一刻已經由 move 觸發，
+      // 停在兩格外才補走最後一格
+      if (Math.max(Math.abs(want.x - pc.x), Math.abs(want.y - pc.y)) === 2) {
+        if (want.x !== pc.x) game.move(Math.sign(want.x - pc.x), 0)
+        else if (want.y !== pc.y) game.move(0, Math.sign(want.y - pc.y))
+      }
+    }
+  },
+)
+
+/**
+ * 平滑尋路剛停下（pcPath 走完）：若玩家原本點的是遠處寶箱／告示板／可搜物件，
+ * 就直接補一次互動，不必再點第二次。
+ */
+function runPendingInteract() {
+  const want = pendingInteract.value
+  if (!want) return
+  pendingInteract.value = null
+  const pc = pos.value
+  if (Math.max(Math.abs(want.x - pc.x), Math.abs(want.y - pc.y)) > 2) return
+  handleNearbyCellInteraction(want.x, want.y)
 }
 
 /**
@@ -3302,8 +3423,12 @@ function handleFreeCellPoint(e: MouseEvent, cx: number, cy: number) {
   const clickedCell = cellAt(area.value, gx, gy)
   const isRemoteInteractable = !!clickedCell && (
     clickedCell.kind === 'board'
-    || (clickedCell.kind === 'chest' && !clickedCell.done)
+    || (clickedCell.kind === 'chest' && !clickedCell.done && !clickedCell.lock && !clickedCell.mimic)
     || SEARCHABLE_PROPS.has(clickedCell.kind)
+    || clickedCell.kind === 'link'
+    || clickedCell.kind === 'stairs_down'
+    || clickedCell.kind === 'stairs_up'
+    || (!!clickedCell.storyNode && !clickedCell.done)
   )
   const path = findSmoothPath(area.value, pcPos.value, { x: wx, y: wy })
     ?? (isRemoteInteractable ? findApproachPathToNpc(area.value, pcPos.value, { x: gx + 0.5, y: gy + 0.5 }) : null)
@@ -3318,6 +3443,8 @@ function handleFreeCellPoint(e: MouseEvent, cx: number, cy: number) {
   }
   if (path.length) {
     pcPath.value = path
+    // 點的是遠處寶箱／告示板／可搜物件：走到旁邊停下來後自動補一次互動
+    pendingInteract.value = isRemoteInteractable ? { x: gx, y: gy } : null
     const finalPt = path[path.length - 1]!
     showClickBeacon(finalPt.x, finalPt.y)
   }
@@ -3813,12 +3940,14 @@ function runSimFrame(ts: number) {
     }
     if (blocked) {
       pcPath.value = []
+      pendingInteract.value = null
       game.cancelAutoRoute()
     } else if (idx > 0) {
       pcPath.value = idx >= path.length ? [] : path.slice(idx)
       if (!pcPath.value.length && game.activeAutoRoute) {
         onAutoRouteSegmentReached()
       }
+      if (!pcPath.value.length) runPendingInteract()
     }
     if (moved > 1e-4) pcFacing.value = dirFromVector(moveDx, moveDy, pcFacing.value)
   }
@@ -4101,6 +4230,17 @@ onBeforeUnmount(() => {
         <span v-if="edges.w" class="edge w" aria-hidden="true">◀</span>
         <span v-if="edges.e" class="edge e" aria-hidden="true">▶</span>
         <div ref="mapEl" class="map">
+        <!-- 建築名牌：每棟只在屋頂最上面那一行掛一個，不吃點擊（放在 .map 直屬層，不被內層遮罩裁掉） -->
+        <template v-if="buildingLabels.length">
+          <span
+            v-for="b in buildingLabels"
+            :key="b.id"
+            class="bldg-name"
+            :class="[`al-${b.align}`, { 'al-in': b.inTop }]"
+            :style="{ left: `${b.left}%`, top: `${b.top}%` }"
+            aria-hidden="true"
+          >{{ b.name }}</span>
+        </template>
         <!-- 無縫點擊目標地面漣漪 -->
         <span
           v-if="isFreeWorld && clickBeacon"
@@ -4389,6 +4529,7 @@ onBeforeUnmount(() => {
             aria-hidden="true"
           />
         </template>
+        <!-- 建築名牌：每棟只在屋頂最上面那一行掛一個，不吃點擊 -->
         </div>
         <!-- 晝夜光影與天氣：只在露天的地方表現，室內、自己的房子、地牢內一律不掛 -->
         <MapWeatherOverlay v-if="atmosphere.outdoor" :atmosphere="atmosphere" />
@@ -4616,6 +4757,37 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   background: #000; transform: translate3d(0, 0, 0);
   transition: transform 0.18s cubic-bezier(.22, .72, .28, 1); will-change: transform;
 }
+/* 建築名牌：掛在屋頂上方的一小片深色貼紙，金邊、不擋操作，字級跟著格子縮放 */
+.bldg-name {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -100%);
+  margin-top: -2px;
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: calc(var(--cell) * 8);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(9px, calc(var(--cell) * 0.24), 12px);
+  line-height: 1.1;
+  padding: 2px 6px 3px;
+  border-radius: 5px;
+  color: #ffeccb;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, rgba(38, 29, 20, 0.86), rgba(20, 15, 11, 0.9));
+  border: 1px solid rgba(216, 176, 104, 0.62);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 226, 170, 0.16);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  user-select: none;
+}
+/* 全景概覽與縮小視圖：格子太小，名牌會糊成一團 */
+.map-viewport.compact .bldg-name { display: none; }
+/* 貼邊的建築：名牌改成對齊那一側，不會被視口裁掉；最上排改掛在屋頂內側 */
+.bldg-name.al-left { transform: translate(0, -100%); }
+.bldg-name.al-right { transform: translate(-100%, -100%); }
+.bldg-name.al-in { transform: translate(-50%, 0); margin-top: 3px; }
+.bldg-name.al-in.al-left { transform: translate(0, 0); }
+.bldg-name.al-in.al-right { transform: translate(-100%, 0); }
 .edge {
   position: absolute; z-index: 4; pointer-events: none; color: #f0d083cc; font-size: 10px; line-height: 1;
   text-shadow: 0 1px 2px #000, 0 0 4px #000;

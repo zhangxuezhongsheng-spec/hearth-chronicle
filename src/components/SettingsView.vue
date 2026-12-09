@@ -454,6 +454,7 @@ function doReset() {
         </select>
       </label>
       <label class="check"><input v-model="settings.turnBanner" type="checkbox" /> 戰鬥的回合提示 <Hint text="戰鬥中新的回合開始、輪到敵方、輪到你方的角色時，畫面中央閃過一條提示橫幅（不擋操作）。特效關閉時不顯示。" /></label>
+      <label class="check"><input v-model="settings.buildingNames" type="checkbox" /> 地圖上的建築名稱 <Hint text="在沙盒地圖與城鎮街道上，每棟建築的屋頂上方掛一個名牌（旅店、公會、鐵匠鋪……）。一棟只掛一個，字級跟著地圖縮放；全景概覽時自動收起。關掉就只剩建築圖，地圖比較乾淨。" /></label>
       <label class="check"><input v-model="settings.background" type="checkbox" /> 背景圖 <Hint text="依所在的地區、城鎮或地下城換整頁背景（城鎮與地區依時段、地下城依深度，有那張圖才換）。還沒有圖的地方不顯示背景圖。" /></label>
       <label v-if="settings.background">
         <span class="lab">背景圖亮度 {{ settings.backgroundBrightness }}% <Hint text="越暗，面板上的字越清楚。" /></span>

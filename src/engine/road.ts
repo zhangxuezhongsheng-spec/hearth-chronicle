@@ -901,6 +901,8 @@ export function peekNextRoadEncounter(state: GameState): RoadScoutInfo | null {
   const nextX = (state.position?.x ?? 0) + 1
   const cell = area.cells[nextX]
   if (!cell || cell.done) return null
+  // 終點格永遠不彈遭遇（抵達就該結算，不該再問「要不要參與」）
+  if (cell.kind === 'arrive') return null
   const mode = (road.modes[cell.road?.leg ?? 0] ?? 'road') as RouteMode
   const modeName = MODE_NAME[mode] ?? '旅途'
 
@@ -952,7 +954,9 @@ export function peekNextRoadEncounter(state: GameState): RoadScoutInfo | null {
   }
 
   // 一般官道路格：檢查是否與正在同路段跨城旅行的 NPC 相遇（25%~30% 機率觸發偶遇事件）
-  if (cell.kind !== 'destination') {
+  // 終點格（arrive）不彈遭遇：以前這裡比對的是不存在的 'destination'，導致最後一格照樣彈偶遇，
+  // 選「不參與」會把終點格標成 done 並把位置推上去，卻沒有人呼叫 finishJourney —— 旅途永遠結束不了，進度條卡死
+  if (String(cell.kind) !== 'arrive') {
     const snap = roadJourneySnapshot(state, 0.5)
     if (snap) {
       const meeting = rollWorldNpcMeeting(state, {
@@ -990,6 +994,8 @@ export function bypassRoadEncounter(state: GameState, reason: 'manual' | 'timeou
   const nextX = p.x + 1
   const cell = area.cells[nextX]
   if (!cell) return {}
+  // 保險：繞過事件時若已站在終點格前，直接結算抵達，避免位置停在終點卻永遠結束不了旅途
+  if (cell.kind === 'arrive') return { report: finishJourney(state) }
   spendDay(state, road, cell)
   state.position = { area: area.key, x: nextX, y: 0, prev: { x: p.x, y: 0 } }
   reveal(area, nextX, 0)
@@ -1051,6 +1057,8 @@ export function engageRoadEncounter(state: GameState): StepResult {
   const nextX = p.x + 1
   const cell = area.cells[nextX]
   if (!cell) return {}
+  // 保險：終點格不該有「參與事件」，真的撞上就直接結算抵達
+  if (cell.kind === 'arrive') return { report: finishJourney(state) }
   spendDay(state, road, cell)
   state.position = { area: area.key, x: nextX, y: 0, prev: { x: p.x, y: 0 } }
   reveal(area, nextX, 0)
