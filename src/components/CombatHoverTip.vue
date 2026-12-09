@@ -307,7 +307,7 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
 }
 .chance-box.high { border-color: #63e084aa; background: #16301d; }
 .chance-box.low { border-color: #e66155aa; background: #361715; }
-.c-num { font-size: 15px; font-weight: 900; color: #fff4d6; }
+.c-num { font-size: 15px; font-weight: 800; color: #fff4d6; }
 .chance-box.high .c-num { color: #8ff5a8; }
 .chance-box.low .c-num { color: #ff9a90; }
 .c-lbl { font-size: 10px; color: #c9bca6; }
@@ -386,7 +386,7 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
   font-size: 11.5px;
   color: #cbbda6;
 }
-.status-line span { color: #d8a3ff; font-weight: 600; }
+.status-line span { color: #d8a3ff; font-weight: 700; }
 
 .tag-list {
   display: flex;
@@ -476,7 +476,7 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
 }
 .oa-head {
   font-size: 13.5px;
-  font-weight: 900;
+  font-weight: 800;
   color: #ffdf78;
   letter-spacing: 0.03em;
 }
@@ -487,7 +487,7 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
   margin-top: 2px;
   font-size: 11.5px;
   color: #9ef2b4;
-  font-weight: 600;
+  font-weight: 700;
 }
 @keyframes oa-glow {
   0%, 100% { box-shadow: inset 0 0 10px rgba(255, 80, 70, 0.3), 0 0 8px rgba(255, 72, 60, 0.45); }
@@ -509,7 +509,7 @@ const pct = (v: number, max: number) => `${max > 0 ? Math.max(0, Math.min(100, (
   background: #331816;
   border: 1px solid #d95a5088;
   color: #ffaba3;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* 棋子懸停狀態卡 */

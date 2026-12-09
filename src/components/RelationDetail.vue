@@ -423,7 +423,7 @@ dt { color: var(--muted); }
 dd { margin: 0; }
 h4 { margin: 4px 0 2px; font-size: var(--fs-sm, 0.9rem); color: var(--accent); }
 .news { margin-bottom: 4px; display: grid; gap: 2px; }
-.news-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; }
+.news-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 700; }
 .trace-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .visited-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .place-chip { display: inline-flex; align-items: center; padding: 0 6px; border-radius: 99px; border: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 0.85em; font-weight: normal; }

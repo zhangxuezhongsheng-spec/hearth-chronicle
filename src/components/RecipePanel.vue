@@ -246,7 +246,7 @@ function produce() {
 .recipes p { margin: 0; }
 .detail { scroll-margin-top: 8px; min-width: 0; }
 .step { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; align-items: start; }
-.step > .lab { color: var(--muted); font-weight: 600; padding-top: 4px; }
+.step > .lab { color: var(--muted); font-weight: 700; padding-top: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips .n { margin-left: 4px; font-size: var(--fs-xs); opacity: 0.75; }
 .search { width: 100%; }
@@ -259,11 +259,11 @@ function produce() {
 .card .muted { font-size: var(--fs-xs); }
 .ok { color: var(--good); }
 .bad, .short { color: var(--danger); }
-.effect { color: var(--good); font-weight: 600; }
+.effect { color: var(--good); font-weight: 700; }
 .desc { color: var(--muted); font-family: var(--font-story); }
 .small-note { font-size: var(--fs-xs); display: flex; gap: 4px; align-items: center; }
 table { width: 100%; border-collapse: collapse; }
-.mats th { text-align: left; font-weight: 600; color: var(--muted); padding: 3px 4px; border-bottom: 1px solid var(--border); }
+.mats th { text-align: left; font-weight: 700; color: var(--muted); padding: 3px 4px; border-bottom: 1px solid var(--border); }
 .mats td { padding: 3px 4px; border-bottom: 1px dashed color-mix(in srgb, currentColor 15%, transparent); }
 .mats .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .check { display: flex; gap: 6px; align-items: center; }

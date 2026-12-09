@@ -50,7 +50,7 @@ const tint = computed(() => TINT[props.kind] ?? ['#2a2018', '#c99a45'])
 .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 28px; background: repeating-linear-gradient(90deg, #0000004d 0 1px, transparent 1px 14px), linear-gradient(180deg, color-mix(in srgb, var(--base) 70%, #000), #050403); }
 .big { position: absolute; right: 18px; top: 10px; width: 78px; height: 78px; color: var(--glow); opacity: 0.55; filter: drop-shadow(0 0 14px var(--glow)); }
 .plate { position: absolute; left: 14px; bottom: 9px; right: 14px; z-index: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.plate h3 { margin: 0; font-size: var(--fs-xl); font-weight: 900; letter-spacing: 0.18em; color: var(--gold-hi); text-shadow: 0 2px 0 #000, 0 0 10px #000; }
+.plate h3 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing: 0.18em; color: var(--gold-hi); text-shadow: 0 2px 0 #000, 0 0 10px #000; }
 .plate .tag { background: #0008; color: #e8d8b8; border-color: #ffffff30; }
 .plate :deep(.hint) { color: #e8d8b8; }
 </style>

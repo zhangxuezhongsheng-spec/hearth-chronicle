@@ -109,7 +109,7 @@ function go(id: string) {
 .regions { display: flex; flex-wrap: wrap; gap: 4px; }
 .regions button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .dest { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-.dest th { text-align: left; font-weight: 600; color: var(--muted); font-size: var(--fs-xs); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.dest th { text-align: left; font-weight: 700; color: var(--muted); font-size: var(--fs-xs); padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .dest td { padding: 7px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: middle; }
 .dest .n { font-weight: 700; white-space: nowrap; }
 .dest .route { font-size: var(--fs-xs); }

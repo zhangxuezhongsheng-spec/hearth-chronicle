@@ -71,7 +71,7 @@ function randomize() {
 .lab { display: inline-flex; gap: 6px; align-items: center; }
 .parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 16px; }
 .part { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); align-items: center; gap: 6px; padding: 2px 0; }
-.pn { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
+.pn { font-weight: 700; font-size: var(--fs-sm); white-space: nowrap; }
 .part select { width: 100%; min-width: 0; }
 .preview { margin: 0; }
 </style>

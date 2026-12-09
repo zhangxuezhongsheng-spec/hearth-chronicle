@@ -215,7 +215,7 @@ async function probe() {
 .diag-grid b {
   color: #edd8ad;
   text-align: right;
-  font-weight: 600;
+  font-weight: 700;
   word-break: break-all;
 }
 
@@ -233,7 +233,7 @@ async function probe() {
   background: rgba(56, 39, 22, 0.9);
   color: #f4e2bc;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 

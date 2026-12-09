@@ -2613,7 +2613,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
 }
 .dmg-final {
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 800;
   color: #ff9c78;
   white-space: nowrap;
 }
@@ -2801,7 +2801,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
   flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-height: 40px; box-sizing: border-box;
   background: linear-gradient(180deg, #2a1712, #1d1210); border-bottom: 1px solid #7a2f22;
 }
-.m-top .scene { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-weight: 900; color: var(--gold-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-top .scene { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: var(--gold-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-top .scene :deep(.game-icon) { color: var(--danger); }
 .m-top .m-menu { width: 36px; height: 34px; padding: 0; display: grid; place-items: center; border: none; }
 .field.m { padding: 8px 10px; margin: 0; }
@@ -2852,7 +2852,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
 .m-menu-list { display: grid; gap: 6px; }
 .m-menu-list button { display: flex; align-items: center; gap: 8px; min-height: 46px; justify-content: flex-start; }
 .tag.passive { border-color: var(--accent); color: var(--accent); }
-.tag.passive.p-ready { background: rgba(240, 208, 131, 0.16); color: var(--gold-hi, var(--accent)); font-weight: 600; }
+.tag.passive.p-ready { background: rgba(240, 208, 131, 0.16); color: var(--gold-hi, var(--accent)); font-weight: 700; }
 .tag.passive.p-charge { background: rgba(125, 196, 255, 0.12); border-color: #7dc4ff; color: #b7dfff; }
 
 /* 手機端 3D 戰典與平面雙模式容器 */

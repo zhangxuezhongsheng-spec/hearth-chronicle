@@ -34,7 +34,7 @@ const value = (s: PriceStep) => (s.x === undefined ? s.text : `${s.x < 1 ? '▼'
 .steps { display: flex; flex-wrap: wrap; gap: 3px 5px; align-items: center; }
 .op { color: var(--muted); }
 /* 和行情的標籤同一種樣子：只寫漲跌，滑過或 focus 才浮出是哪一項 */
-.chip { font-size: 0.78rem; font-weight: 600; white-space: nowrap; border-radius: 3px; padding: 0 4px; border: 1px solid currentColor; color: var(--muted); cursor: default; outline: none; }
+.chip { font-size: 0.78rem; font-weight: 700; white-space: nowrap; border-radius: 3px; padding: 0 4px; border: 1px solid currentColor; color: var(--muted); cursor: default; outline: none; }
 .chip.good { color: var(--good); }
 .chip.bad { color: var(--danger); }
 .chip .lbl { display: none; font-weight: 400; margin-right: 4px; }

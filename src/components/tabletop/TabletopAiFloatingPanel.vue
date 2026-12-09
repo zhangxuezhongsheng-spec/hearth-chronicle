@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
 .af-title h3 {
   margin: 0;
   font-size: 1.04rem;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.06em;
   color: #ffe7a8;
 }
@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
 }
 .af-sec-title {
   font-size: 0.88rem;
-  font-weight: 900;
+  font-weight: 800;
   color: #5a3414;
   letter-spacing: 0.04em;
 }

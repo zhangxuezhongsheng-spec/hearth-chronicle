@@ -85,6 +85,6 @@ function pick(mode: string) {
   background: var(--primary-bg, var(--accent));
   color: var(--primary-text, #1a120b);
   border-color: var(--primary-border, var(--accent));
-  font-weight: 600;
+  font-weight: 700;
 }
 </style>

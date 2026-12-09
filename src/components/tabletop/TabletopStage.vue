@@ -1198,7 +1198,7 @@ onBeforeUnmount(() => {
 }
 .edge-label {
   font-size: 0.88rem;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1.18;
   letter-spacing: 0.08em;
   text-align: center;
@@ -1528,7 +1528,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(180deg, #622819 0%, #3d160d 100%);
   color: #ffe8a6;
   font-size: 0.88rem;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.08em;
   box-shadow:
     0 3px 10px rgba(48, 22, 6, 0.45),
@@ -1592,7 +1592,7 @@ onBeforeUnmount(() => {
 }
 .board-slate-card .banner-loc b {
   font-size: 0.96rem;
-  font-weight: 900;
+  font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1708,7 +1708,7 @@ onBeforeUnmount(() => {
   border: 2px solid #b83424;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 0 0 2px rgba(255, 198, 170, 0.35);
   color: #fae3c2;
-  font-weight: 900;
+  font-weight: 800;
   font-size: 0.92rem;
   transform: rotate(-10deg);
   pointer-events: none;
@@ -1864,7 +1864,7 @@ onBeforeUnmount(() => {
 }
 .orb-label {
   font-size: 0.72rem;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.08em;
   line-height: 1;
   text-shadow: 0 1px 3px #000;
@@ -1883,7 +1883,7 @@ onBeforeUnmount(() => {
   border: 1.5px solid #ffe49c;
   color: #fff6e0;
   font-size: 0.68rem;
-  font-weight: 900;
+  font-weight: 800;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
 }
 

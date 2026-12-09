@@ -170,7 +170,7 @@ p { margin: 0; }
 .caps ul { margin: 0; padding: 0; list-style: none; }
 .note { font-size: var(--fs-xs); }
 table { width: 100%; border-collapse: collapse; }
-.mats th { text-align: left; font-weight: 600; color: var(--muted); padding: 3px 4px; border-bottom: 1px solid var(--border); }
+.mats th { text-align: left; font-weight: 700; color: var(--muted); padding: 3px 4px; border-bottom: 1px solid var(--border); }
 .mats td { padding: 3px 4px; border-bottom: 1px dashed color-mix(in srgb, currentColor 15%, transparent); }
 .mats .num { text-align: right; white-space: nowrap; }
 .qty { width: 50px; }

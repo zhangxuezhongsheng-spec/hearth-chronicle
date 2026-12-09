@@ -444,7 +444,7 @@ async function copyPrompt() {
 .kind { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); letter-spacing: 0.1em; color: var(--kind); font-weight: 700; white-space: nowrap; }
 .where { min-width: 0; }
 .when { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
-.summary { margin: 6px 0 8px; font-weight: 600; }
+.summary { margin: 6px 0 8px; font-weight: 700; }
 .report.trade .summary { font-weight: 400; color: var(--muted); font-size: var(--fs-sm); margin-bottom: 4px; }
 
 .menu { position: relative; }
@@ -464,7 +464,7 @@ async function copyPrompt() {
 /* 這則記下的性經歷：粉紅色 */
 .sex-log { flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .tag.sex { color: #c2457f; border-color: #e07aa8; background: color-mix(in srgb, #e07aa8 14%, transparent); }
-.tag.sex.head { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
+.tag.sex.head { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; }
 .tag.sex.none { opacity: 0.75; }
 /* 記過的（可以重新記錄）：心是粉紅色的 */
 .tool.logged { color: #e07aa8; }
@@ -474,10 +474,10 @@ async function copyPrompt() {
 
 .check { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .d20 {
-  display: inline-grid; place-items: center; width: 28px; height: 28px; font-weight: 900; font-size: 13px; color: #1a1008;
+  display: inline-grid; place-items: center; width: 28px; height: 28px; font-weight: 800; font-size: 13px; color: #1a1008;
   background: var(--gold-hi); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }
-.verdict { font-weight: 900; letter-spacing: 0.12em; padding: 0 4px; }
+.verdict { font-weight: 800; letter-spacing: 0.12em; padding: 0 4px; }
 .verdict.critical { color: var(--gold-hi); text-shadow: 0 0 8px #f0d08388; }
 .verdict.success { color: var(--good); }
 .verdict.partial { color: #d8b45a; }
@@ -486,7 +486,7 @@ async function copyPrompt() {
 .reason { margin: 0 0 8px; }
 .twist { color: var(--accent-2); }
 .findings { margin: 0 0 8px; padding: 6px 10px; border-left: 2px solid var(--gold-lo); background: #0003; white-space: pre-line; }
-.findings b { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 600; }
+.findings b { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 700; }
 
 .story { margin: 8px 0; }
 .story .err { color: var(--danger); }

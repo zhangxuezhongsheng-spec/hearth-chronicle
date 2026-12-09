@@ -114,7 +114,7 @@ const total = () => props.costs.reduce((s, [, v]) => s + v, 0)
 .body { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
 .col { padding: 10px 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
 .col + .col { border-left: 1px solid var(--border); }
-h4 { margin: 0; font-size: var(--fs-xs); letter-spacing: 2px; color: var(--muted); font-weight: 600; }
+h4 { margin: 0; font-size: var(--fs-xs); letter-spacing: 2px; color: var(--muted); font-weight: 700; }
 .outcomes { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .outcomes li { display: grid; grid-template-columns: 10px 64px minmax(0, 1fr); gap: 6px; align-items: baseline; }
 .outcomes i { width: 9px; height: 9px; border-radius: 2px; align-self: center; background: var(--c); }

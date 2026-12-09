@@ -36,6 +36,6 @@ const title = computed(() =>
 </template>
 
 <style scoped>
-.name-tag { display: inline-flex; align-items: baseline; gap: 2px; font-weight: 600; }
+.name-tag { display: inline-flex; align-items: baseline; gap: 2px; font-weight: 700; }
 .emoji { font-weight: normal; }
 </style>

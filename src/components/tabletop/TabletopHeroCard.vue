@@ -283,7 +283,7 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
   color: #4a3f32;
   font-size: 0.72rem;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1.15;
   text-align: center;
   writing-mode: vertical-rl;
@@ -327,7 +327,7 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
 
 .hero-name {
   font-size: 1.24rem;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1.1;
   color: #27180c;
   letter-spacing: 0.06em;
@@ -470,7 +470,7 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
 .pip-v {
   margin-top: 2px;
   font-size: 0.88rem;
-  font-weight: 900;
+  font-weight: 800;
   color: #2a190c;
   font-variant-numeric: tabular-nums;
 }

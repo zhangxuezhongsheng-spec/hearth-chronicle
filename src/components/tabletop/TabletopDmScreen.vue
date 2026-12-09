@@ -414,7 +414,7 @@ function doLongRest() {
 }
 .loc-region {
   font-size: 0.64rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
   padding: 1px 5px;
   border-radius: 999px;

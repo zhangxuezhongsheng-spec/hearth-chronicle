@@ -2643,7 +2643,7 @@ defineExpose({ playEntryFx })
   background: #f59b23;
   color: #1a1004;
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 13px;
   text-align: center;
   pointer-events: none;
@@ -3082,7 +3082,7 @@ defineExpose({ playEntryFx })
   position: absolute;
   transform: translate(-50%, -50%);
   font-size: 16px;
-  font-weight: 900;
+  font-weight: 800;
   white-space: nowrap;
   text-shadow: 0 2px 4px #000, 0 0 6px #000;
   animation: fx-pop-up 0.85s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
@@ -3811,7 +3811,7 @@ defineExpose({ playEntryFx })
   background: linear-gradient(180deg, rgba(176, 20, 24, 0.96), rgba(108, 10, 14, 0.96));
   color: #fff6e0;
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.1em;
   line-height: 1.2;
   white-space: nowrap;
@@ -3833,7 +3833,7 @@ defineExpose({ playEntryFx })
   padding: 2px 7px;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.03em;
   line-height: 1.2;
   white-space: nowrap;

@@ -415,7 +415,7 @@ const twinePaths = computed(() => {
 .sum-val {
   font-family: "Noto Serif TC", "Georgia", serif;
   font-size: 19px;
-  font-weight: 900;
+  font-weight: 800;
   color: #2c180b;
   letter-spacing: 0.04em;
   line-height: 1.15;
@@ -494,11 +494,11 @@ const twinePaths = computed(() => {
 }
 .final-arrow {
   color: #7c4a12;
-  font-weight: 900;
+  font-weight: 800;
 }
 .final-dmg {
   font-size: 15px;
-  font-weight: 900;
+  font-weight: 800;
   color: #9e1b18;
   text-shadow: 0 1px 0 rgba(255, 248, 226, 0.8);
   white-space: nowrap;

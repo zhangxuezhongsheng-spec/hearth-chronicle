@@ -707,7 +707,7 @@ function memberTitle(m: Character): string {
 .plate-up {
   flex: none;
   font-size: 0.68rem;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
   color: #ffe07a;
   text-shadow: 0 0 6px rgba(255, 214, 92, 0.75);
@@ -805,7 +805,7 @@ function memberTitle(m: Character): string {
 .plate-hp {
   flex: none;
   font-size: 0.68rem;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
   color: #e4d4b4;
   font-variant-numeric: tabular-nums;

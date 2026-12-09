@@ -180,7 +180,7 @@ const target = reactive<Record<string, string>>({})
 </template>
 
 <style scoped>
-.money { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.money { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .money :deep(.game-icon) { color: var(--accent); }
 .inventory { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -190,7 +190,7 @@ const target = reactive<Record<string, string>>({})
 /* 搜尋框佔滿；手機上裝備的兩個下拉選單放不下時換到下一行 */
 .tools { flex-wrap: wrap; }
 .grow { flex: 1 1 12em; min-width: 0; }
-.qty { font-weight: 600; color: var(--accent-2); text-align: right; white-space: nowrap; }
+.qty { font-weight: 700; color: var(--accent-2); text-align: right; white-space: nowrap; }
 .effect { color: var(--accent); }
 .more .effect.full { white-space: pre-line; }
 .sec { display: grid; gap: 4px; }

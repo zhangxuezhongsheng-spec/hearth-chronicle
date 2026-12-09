@@ -296,7 +296,7 @@ function canDismiss(m: Character) {
 .alert button { margin-left: auto; padding: 1px 10px; }
 .rank {
   position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; display: grid; place-items: center;
-  font-weight: 900; font-size: 1.1rem; color: #fbe9c8; background: radial-gradient(circle, #a8452c, #6a2414);
+  font-weight: 800; font-size: 1.1rem; color: #fbe9c8; background: radial-gradient(circle, #a8452c, #6a2414);
   border: 2px solid #c99a45; border-radius: 50%; box-shadow: 0 2px 4px #0006;
 }
 .alert ~ .rank { top: 48px; }
@@ -304,10 +304,10 @@ function canDismiss(m: Character) {
 .pic { padding: 0; border: 3px solid #4b3420; outline: 1px solid #c99a45; outline-offset: -5px; background: #3a2a1a; width: 112px; height: 112px; display: grid; place-items: center; }
 .pic :deep(.avatar) { box-shadow: none; border: none; }
 .who { min-width: 0; padding-right: 44px; }
-.who h3 { margin: 0; font-size: 1.3rem; font-weight: 900; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.who h3 { margin: 0; font-size: 1.3rem; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .meta { font-size: var(--fs-sm); color: var(--muted); margin: 0 0 4px; }
 .vital { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) 5.5em; gap: 6px; align-items: center; margin-bottom: 3px; }
-.vital .num { font-size: var(--fs-sm); text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.vital .num { font-size: var(--fs-sm); text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .bar.xp { height: 6px; }
 .bar.xp > span { transition: width 0.9s steps(12, end) 0.2s; }
 .bar.stamina > span { background: linear-gradient(180deg, #83d498, #3f9b5c 50%, #216a3b); }
@@ -321,7 +321,7 @@ function canDismiss(m: Character) {
 .attr5 button { display: grid; justify-items: center; gap: 0; padding: 2px 0 1px; background: #fff8e488; border: 1px solid #c4a670; border-radius: 2px; color: var(--text); }
 .attr5 button:hover:not(:disabled) { border-color: var(--accent); color: var(--text); }
 .attr5 .label { letter-spacing: 0.2em; font-size: var(--fs-xs); line-height: 1.3; }
-.attr5 b { font-size: 1.15rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.attr5 b { font-size: 1.15rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .attr5 small { font-size: var(--fs-xs); color: #8a4a1e; font-weight: 700; }
 .attr5 .boost b { color: #a8452c; }
 .nc { margin: 0; }

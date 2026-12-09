@@ -186,7 +186,7 @@ function checkout() {
   .lists th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); padding: 3px 4px; }
+th { text-align: left; font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--border); padding: 3px 4px; }
 td { padding: 3px 4px; border-bottom: 1px dashed color-mix(in srgb, currentColor 15%, transparent); }
 .qty { white-space: nowrap; }
 .qty button { padding: 0 6px; margin: 0 4px; }

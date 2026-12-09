@@ -488,7 +488,7 @@ onBeforeUnmount(() => {
 }
 .title-soon {
   font-size: 0.84rem;
-  font-weight: 600;
+  font-weight: 700;
   color: #b7a37e;
   letter-spacing: 0.02em;
 }
@@ -635,7 +635,7 @@ onBeforeUnmount(() => {
   font-size: 0.64rem;
   letter-spacing: 0.16em;
   color: #9e8c6e;
-  font-weight: 600;
+  font-weight: 700;
 }
 .en-sub.inline {
   opacity: 0.85;
@@ -643,7 +643,7 @@ onBeforeUnmount(() => {
 .tagline {
   margin: 4px 0 2px;
   font-size: 0.84rem;
-  font-weight: 600;
+  font-weight: 700;
   color: color-mix(in srgb, var(--accent) 82%, #fff 18%);
   line-height: 1.4;
 }

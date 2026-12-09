@@ -202,7 +202,8 @@ function skipImport() {
 .head { display: flex; align-items: center; gap: 6px; }
 .head :deep(.game-icon) { color: var(--accent); }
 button :deep(.game-icon) { vertical-align: -0.2em; }
-.saves { display: grid; gap: 10px; }
+/* 存讀檔清單用系統字體：清單字多、字形雜，襯線體會一次拉幾十片字型切片 */
+.saves { display: grid; gap: 10px; font-family: var(--font-ui); }
 .new input { flex: 1; min-width: 200px; }
 .new p { margin: 6px 0 0; }
 .slot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

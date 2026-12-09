@@ -832,7 +832,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
 .head-title {
   font-size: 0.74rem;
   color: #e7cca0;
-  font-weight: 600;
+  font-weight: 700;
 }
 .head-chip {
   display: inline-flex;

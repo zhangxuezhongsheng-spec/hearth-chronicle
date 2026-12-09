@@ -225,13 +225,13 @@ watch(() => image.configs.comfyui.baseURL, () => { image.comfyOptions = null })
 .head :deep(.game-icon) { color: var(--accent); }
 .usage { display: grid; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
 .use-row { display: grid; grid-template-columns: 5.5em minmax(0, 12em) minmax(0, 1fr); gap: 8px; align-items: center; }
-.use-label { font-weight: 600; }
+.use-label { font-weight: 700; }
 .status { justify-content: flex-start; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status.ok { color: var(--accent); }
 .status.bad { color: var(--danger); }
 .usage p { margin: 0; }
 .block { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px 10px; display: grid; gap: 8px; }
-.block > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.block > summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .block > summary :deep(.game-icon) { color: var(--accent); }
 .block[open] { gap: 10px; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 6px; }

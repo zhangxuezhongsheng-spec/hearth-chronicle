@@ -185,7 +185,7 @@ async function importBuiltin(e: Event) {
 .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .note { color: var(--accent-2); }
 .note.warn { color: var(--accent); }
-.note.error { color: var(--danger); font-weight: 600; }
+.note.error { color: var(--danger); font-weight: 700; }
 .note-icon { vertical-align: -2px; margin-right: 4px; }
 .report ul { margin: 2px 0 6px; padding-left: 1.4em; max-height: 14em; overflow: auto; }
 .report p { margin: 2px 0 6px; }

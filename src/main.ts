@@ -5,15 +5,12 @@ import { initContent } from './stores/content'
 import { parseSaveFile, preloadCurrent, slotMeta, slotStore } from './stores/saves'
 import { useGame } from './stores/game'
 // 字型隨遊戲打包（不連 Google Fonts）：依 unicode-range 切片，瀏覽器只下載畫面上用到的字
+// 只留 400 / 700 兩個字重：每多一個字重就多一百多個切片，開設定、開存檔時會一次拉幾十片（實測慢上 1 秒多）
 import '@fontsource/noto-serif-tc/400.css'
-import '@fontsource/noto-serif-tc/600.css'
 import '@fontsource/noto-serif-tc/700.css'
-import '@fontsource/noto-serif-tc/900.css'
 // 繁體字型缺的簡體字（世界書原文、AI 用簡體寫的正文）用 Noto Serif SC 補
 import '@fontsource/noto-serif-sc/400.css'
-import '@fontsource/noto-serif-sc/600.css'
 import '@fontsource/noto-serif-sc/700.css'
-import '@fontsource/noto-serif-sc/900.css'
 import '@fontsource/lxgw-wenkai-tc/400.css'
 import '@fontsource/lxgw-wenkai-tc/700.css'
 import './style.css'

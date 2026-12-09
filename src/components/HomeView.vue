@@ -70,7 +70,7 @@ const place = (id: string) => {
 .home { max-width: 540px; margin: 48px auto; display: grid; gap: 16px; text-align: center; }
 .crest { color: var(--accent); filter: drop-shadow(0 0 14px #c99a4588); }
 .title h1 {
-  margin: 8px 0 4px; font-size: 2.5rem; font-weight: 900; letter-spacing: 0.3em; padding-left: 0.3em;
+  margin: 8px 0 4px; font-size: 2.5rem; font-weight: 800; letter-spacing: 0.3em; padding-left: 0.3em;
   background: linear-gradient(180deg, #fff1c6, #e2b45a 55%, #a87528); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 2px 0 #000) drop-shadow(0 0 18px #c99a4555);
 }
@@ -87,7 +87,7 @@ const place = (id: string) => {
 }
 .age .badge {
   display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%;
-  border: 2px solid var(--danger); color: var(--danger); font-weight: 900; font-size: 0.85rem; background: #0008;
+  border: 2px solid var(--danger); color: var(--danger); font-weight: 800; font-size: 0.85rem; background: #0008;
 }
 /* 窄螢幕：角落會壓到選單與致謝連結，改成放在頁面底部 */
 @media (max-width: 720px), (max-height: 640px) {

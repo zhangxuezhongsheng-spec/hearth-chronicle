@@ -170,7 +170,7 @@ async function importFile(e: Event) {
 .check { display: inline-flex; align-items: center; gap: 4px; }
 .rule { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; display: grid; gap: 6px; }
 .rule.off { opacity: 0.6; }
-.rule .name { flex: 1 1 200px; min-width: 0; font-weight: 600; }
+.rule .name { flex: 1 1 200px; min-width: 0; font-weight: 700; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) 70px minmax(0, 1fr); gap: 8px; }
 .grid label, .cols label { display: grid; gap: 2px; font-size: var(--fs-sm); }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; min-width: 0; }

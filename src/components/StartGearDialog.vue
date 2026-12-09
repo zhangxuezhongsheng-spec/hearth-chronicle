@@ -187,7 +187,7 @@ const summary = computed(() => catalog.value.map((s) => {
 .tier-filter { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; }
 .scroll { max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 2px; }
 .catalog { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-.catalog thead th { position: sticky; top: 0; background: var(--parchment-2, var(--panel)); font-size: var(--fs-xs); font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); z-index: 1; }
+.catalog thead th { position: sticky; top: 0; background: var(--parchment-2, var(--panel)); font-size: var(--fs-xs); font-weight: 700; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); z-index: 1; }
 .catalog td { padding: 4px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); vertical-align: middle; }
 .catalog tbody tr { cursor: pointer; }
 .catalog tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
@@ -200,7 +200,7 @@ const summary = computed(() => catalog.value.map((s) => {
 .num { text-align: right; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .summary { border-collapse: collapse; width: 100%; }
-.summary th { text-align: left; font-weight: 600; white-space: nowrap; padding: 2px 10px 2px 0; width: 1%; }
+.summary th { text-align: left; font-weight: 700; white-space: nowrap; padding: 2px 10px 2px 0; width: 1%; }
 .summary td { padding: 2px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); }
 .summary .act { width: 1%; white-space: nowrap; }
 .summary tr.off { opacity: 0.6; }

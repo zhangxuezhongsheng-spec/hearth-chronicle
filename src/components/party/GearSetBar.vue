@@ -153,7 +153,7 @@ p { margin: 0; }
 .foot .muted { margin-right: auto; }
 .tblwrap { overflow-x: auto; }
 .diff { width: 100%; border-collapse: collapse; }
-.diff th { text-align: left; color: var(--muted); font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.diff th { text-align: left; color: var(--muted); font-weight: 700; padding: 3px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .diff td { padding: 3px 6px; border-bottom: 1px dashed color-mix(in srgb, currentColor 15%, transparent); white-space: nowrap; }
 .st { font-size: var(--fs-xs); border-radius: 9px; padding: 0 6px; border: 1px solid; }
 .st.put { color: var(--good); }

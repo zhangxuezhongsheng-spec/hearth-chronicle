@@ -168,19 +168,19 @@ function violate() {
 .empty { margin: 0; color: #78674e; font-size: 0.92rem; }
 .entry { padding: 9px 11px; border: 1px solid #d4c19b; border-radius: 8px; background: #fff9e9a8; }
 .entry p { margin: 0 0 4px; white-space: pre-wrap; }
-.entry .intent { color: #72552e; font-weight: 600; }
+.entry .intent { color: #72552e; font-weight: 700; }
 .talk-form { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
 textarea { resize: vertical; min-width: 0; padding: 9px; border: 1px solid #a78a5c; border-radius: 7px; background: #fffaf0; color: inherit; font: inherit; }
 button { border: 1px solid #8e6b38; border-radius: 8px; padding: 9px 13px; color: #382814; background: #ead7aa; font: inherit; cursor: pointer; transition: filter 0.14s ease, transform 0.12s ease; }
 button:hover:not(:disabled) { filter: brightness(1.04); }
 button:disabled { opacity: 0.58; cursor: not-allowed; }
-.act-ai { background: #dcebd9; border-color: #5f8c60; color: #224626; font-weight: 600; }
+.act-ai { background: #dcebd9; border-color: #5f8c60; color: #224626; font-weight: 700; }
 .choice-grid { display: grid; gap: 9px; }
 .choice-card {
   display: grid; gap: 3px; text-align: left; padding: 10px 13px;
 }
 .choice-card .c-title { font-weight: 700; font-size: 0.96rem; }
-.choice-card .c-req { font-size: 0.8rem; font-weight: 600; }
+.choice-card .c-req { font-size: 0.8rem; font-weight: 700; }
 .choice-card .c-req.met { color: #2b6b32; }
 .choice-card .c-req.unmet { color: #a13422; }
 .choice-card .c-req.warn { color: #8d2f22; }

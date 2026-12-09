@@ -402,7 +402,7 @@ function doActivity(kind: CampActivityKind) {
   background: rgba(24, 17, 11, 0.92);
   color: #f3dfb0;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.03em;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(6px);
@@ -752,7 +752,7 @@ function doActivity(kind: CampActivityKind) {
   background: linear-gradient(180deg, #4b341c, #312111);
   color: #f6e1b4;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -830,7 +830,7 @@ function doActivity(kind: CampActivityKind) {
   background: rgba(46, 33, 20, 0.85);
   color: #f0dcaf;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 

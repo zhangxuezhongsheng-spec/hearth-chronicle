@@ -99,7 +99,7 @@ table { border-collapse: collapse; width: 100%; }
 .topbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .tabs { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .tabs button { padding: 4px 14px; }
-.tabs .active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
+.tabs .active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 700; }
 .who { display: flex; gap: 6px; align-items: center; }
 th, td { padding: 3px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 tr.off { opacity: 0.55; }

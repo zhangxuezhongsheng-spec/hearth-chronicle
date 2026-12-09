@@ -1117,7 +1117,7 @@ onBeforeUnmount(() => {
   background: rgba(30, 74, 58, 0.9);
   color: #d6f7e7;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   transition: all 0.15s ease;
 }

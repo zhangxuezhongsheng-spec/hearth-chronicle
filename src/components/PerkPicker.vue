@@ -118,11 +118,11 @@ function addCustom(p: PerkDef) {
 /* 寬螢幕：摺疊選單兩欄並排（自訂特質那一欄維持整列） */
 @media (min-width: 1100px) { .folds:not(.one) { grid-template-columns: 1fr 1fr; } }
 .sub { margin: 0; font-weight: 400; display: flex; align-items: center; gap: 4px; }
-.perk-table tr.flaw-head td { font-size: var(--fs-xs); color: var(--danger); font-weight: 600; padding-top: 8px; cursor: default; }
+.perk-table tr.flaw-head td { font-size: var(--fs-xs); color: var(--danger); font-weight: 700; padding-top: 8px; cursor: default; }
 .perk-table tr.flaw { background: color-mix(in srgb, var(--danger) 7%, transparent); }
 .perk-table tr.flaw.on th { color: var(--danger); }
 .perk-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-.perk-table thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; text-align: left; padding: 2px 6px; border-bottom: 1px solid var(--border); }
+.perk-table thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; text-align: left; padding: 2px 6px; border-bottom: 1px solid var(--border); }
 .perk-table td, .perk-table tbody th { padding: 5px 6px; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); vertical-align: middle; text-align: left; }
 .perk-table tbody th { white-space: nowrap; font-weight: 700; }
 .perk-table .pick, .perk-table .ic { width: 1%; }

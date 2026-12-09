@@ -386,7 +386,7 @@ function closeAnd(fn: () => void) {
 }
 .banner-loc b {
   font-size: 0.88rem;
-  font-weight: 900;
+  font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -490,7 +490,7 @@ function closeAnd(fn: () => void) {
   border: 2px solid #b83424;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 198, 170, 0.35);
   color: #fae3c2;
-  font-weight: 900;
+  font-weight: 800;
   font-size: 0.88rem;
   transform: rotate(-10deg);
   pointer-events: none;
@@ -585,7 +585,7 @@ function closeAnd(fn: () => void) {
   background: linear-gradient(180deg, #f0d284, #be8a2e);
   color: #2b1808;
   border: 1.5px solid #7c5216;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.14em;
   padding: 6px 16px;
   box-shadow: 0 2px 6px rgba(96, 62, 16, 0.3);

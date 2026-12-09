@@ -4630,7 +4630,7 @@ onBeforeUnmount(() => {
 .cam-info { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .atmo-pill {
   display: inline-flex; align-items: center; gap: 3px;
-  padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+  padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
   border: 1px solid rgba(212, 174, 102, 0.45);
   background: rgba(34, 28, 22, 0.85); color: #f3e4bf;
   line-height: 1.4;
@@ -5860,7 +5860,7 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   border: 1px solid #4d2a00;
   color: #241300;
   font-size: 9px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1.35;
   white-space: nowrap;
   box-shadow: 0 0 8px rgba(255, 224, 52, 0.85), 0 1px 2px rgba(0, 0, 0, 0.8);

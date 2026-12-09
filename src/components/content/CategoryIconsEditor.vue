@@ -59,5 +59,5 @@ function restore() {
 <style scoped>
 .cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px 16px; }
 .cat { display: grid; gap: 2px; }
-.name { font-weight: 600; }
+.name { font-weight: 700; }
 </style>

@@ -168,7 +168,7 @@ defineProps<{
   margin-bottom: -4px;
   border-radius: 3px;
   font-size: 11px;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.08em;
   color: #fff6dc;
   background: linear-gradient(180deg, rgba(28, 18, 12, 0.94), rgba(14, 9, 6, 0.96));
@@ -218,7 +218,7 @@ defineProps<{
   display: inline-block;
   font-family: 'Impact', 'Arial Black', 'Noto Sans TC', sans-serif;
   font-size: 30px;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.02;
 }

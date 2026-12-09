@@ -353,7 +353,7 @@ function act(kind: 'negotiate' | 'escape' | PermitAct | 'master_return' | 'seek_
 h4 { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; font-size: 0.95rem; }
 h4 :deep(.game-icon) { color: var(--accent); }
 table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-.kv th { text-align: left; font-weight: 600; white-space: nowrap; width: 1%; padding: 5px 14px 5px 0; color: var(--muted); vertical-align: top; }
+.kv th { text-align: left; font-weight: 700; white-space: nowrap; width: 1%; padding: 5px 14px 5px 0; color: var(--muted); vertical-align: top; }
 .kv td { padding: 5px 8px 5px 0; vertical-align: top; }
 .kv tr + tr > * { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .terms .v { white-space: nowrap; font-weight: 700; width: 1%; padding-right: 16px; }

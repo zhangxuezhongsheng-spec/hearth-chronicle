@@ -248,10 +248,10 @@ function statusBadge(id: ApiTestId): { icon: string; cls: string; text: string }
 .test-table thead th {
   border-top: none;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 700;
 }
 .col-name { min-width: 185px; }
-.case-title { font-weight: 600; }
+.case-title { font-weight: 700; }
 .case-route { font-size: 11px; margin-top: 2px; }
 .col-status { white-space: nowrap; }
 .badge-st {

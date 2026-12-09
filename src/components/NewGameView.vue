@@ -716,9 +716,9 @@ button :deep(.game-icon) { vertical-align: -0.2em; }
 .layout { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr); gap: 16px; }
 .sec { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in srgb, currentColor 2%, transparent); align-content: start; }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-.tbl thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); }
+.tbl thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); }
 .tbl td, .tbl tbody th { padding: 5px 6px; text-align: left; vertical-align: middle; border-bottom: 1px solid color-mix(in srgb, currentColor 9%, transparent); }
-.tbl th { font-weight: 600; white-space: nowrap; }
+.tbl th { font-weight: 700; white-space: nowrap; }
 .form th { width: 1%; vertical-align: top; padding-top: 9px; color: var(--muted); }
 .form input:not([type='checkbox']):not([type='radio']), .form select, .form textarea { width: 100%; }
 .form .short { width: 90px !important; }

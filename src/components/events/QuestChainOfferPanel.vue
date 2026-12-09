@@ -114,7 +114,7 @@ const preview = computed(() => rewardPreviewTiers(playerRank(s.value), 4, 'comba
 .tier.silver { background: rgba(128, 142, 158, 0.18); color: #475569; border: 1px solid rgba(128, 142, 158, 0.45); }
 .tier.bronze { background: rgba(168, 106, 62, 0.18); color: #7c421c; border: 1px solid rgba(168, 106, 62, 0.45); }
 .tier.fail { background: rgba(190, 52, 42, 0.14); color: #a3261d; border: 1px solid rgba(190, 52, 42, 0.4); }
-.status { color: var(--accent); font-weight: 600; }
+.status { color: var(--accent); font-weight: 700; }
 .warn { color: var(--danger); }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 </style>

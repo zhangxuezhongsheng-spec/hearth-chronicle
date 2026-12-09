@@ -364,7 +364,7 @@ const counts = computed(() => ({
 .tabs button { display: inline-flex; align-items: center; gap: 6px; }
 .tabs button.active, .filters button.active { border-color: var(--accent); color: var(--accent); }
 .filters { gap: 6px; }
-.filters button.active { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+.filters button.active { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 700; }
 .filters input { min-width: 140px; }
 .finished { display: grid; gap: 4px; margin: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

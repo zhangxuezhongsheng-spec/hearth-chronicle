@@ -235,7 +235,7 @@ p { margin: 0; }
 .stats .k { font-size: var(--fs-xs); color: var(--muted); }
 .stats b { font-variant-numeric: tabular-nums; }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; margin: 0; }
-.facts dt { color: var(--accent); font-weight: 600; }
+.facts dt { color: var(--accent); font-weight: 700; }
 .facts dd { margin: 0; display: flex; flex-wrap: wrap; gap: 3px; }
 .chip { border: 1px solid var(--border); border-radius: 9px; padding: 0 6px; }
 .chip.weak { border-color: var(--good); color: var(--good); }

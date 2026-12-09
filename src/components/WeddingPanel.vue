@@ -183,6 +183,6 @@ function submitWedding(npcId: string, name: string) {
   border: 1px solid rgba(232, 185, 84, 0.55);
   background: rgba(232, 185, 84, 0.14);
   color: var(--fg);
-  font-weight: 600;
+  font-weight: 700;
 }
 </style>

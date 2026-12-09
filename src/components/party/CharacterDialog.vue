@@ -652,16 +652,16 @@ const perkMasteryShown = computed(() => {
 .dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
 .pane.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
 .level { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-bottom: 8px; }
-.level b { font-size: 1.1rem; font-weight: 900; }
+.level b { font-size: 1.1rem; font-weight: 800; }
 .level.stamina-line b { font-size: var(--fs-sm); color: var(--muted); }
 .level .bar { height: 7px; }
 .level .num { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .xp-sinks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -2px 0 8px; }
 .xp-sinks .cost { margin-left: 4px; font-variant-numeric: tabular-nums; opacity: .7; font-size: var(--fs-xs); }
 .attrs { width: 100%; border-collapse: collapse; }
-.attrs th { text-align: left; font-weight: 600; padding: 6px 4px; font-size: var(--fs-sm); color: var(--muted); border-bottom: 2px solid #4b3420; }
+.attrs th { text-align: left; font-weight: 700; padding: 6px 4px; font-size: var(--fs-sm); color: var(--muted); border-bottom: 2px solid #4b3420; }
 .attrs td { padding: 7px 4px; border-bottom: 1px dotted var(--border); font-variant-numeric: tabular-nums; }
-.attrs .big { font-size: 1.2rem; font-weight: 900; }
+.attrs .big { font-size: 1.2rem; font-weight: 800; }
 .attrs .big.changed { color: #a8452c; }
 .attrs .src { font-size: var(--fs-xs); color: var(--muted); }
 .points b { color: #a8452c; }

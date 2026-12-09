@@ -25,6 +25,6 @@ defineProps<{ note?: string }>()
 .class-weapons { display: grid; gap: 6px; white-space: normal; }
 table { border-collapse: collapse; width: 100%; line-height: 1.5; }
 th, td { text-align: left; padding: 2px 6px; border-bottom: 1px solid #b8955a55; vertical-align: top; }
-th { font-weight: 600; white-space: nowrap; }
+th { font-weight: 700; white-space: nowrap; }
 td:first-child { white-space: nowrap; }
 </style>

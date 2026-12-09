@@ -499,6 +499,9 @@ function doReset() {
 </template>
 
 <style scoped>
+/* 設定面板用系統字體：不需要襯線體，也就不必為它拉幾十片中文字型切片 */
+.panel,
+.tabs { font-family: var(--font-ui); }
 .intro { margin: 0 0 10px; line-height: 1.7; }
 .badge { font-size: 11px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--accent-2) 60%, transparent); border-radius: 3px; color: var(--accent-2); font-weight: normal; white-space: nowrap; flex-shrink: 0; }
 .body-warn { display: flex; gap: 6px; align-items: flex-start; margin: 0; line-height: 1.6; }
@@ -521,7 +524,7 @@ function doReset() {
 .pages { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 4px 0; flex-wrap: wrap; }
 .routes { border-collapse: collapse; width: 100%; }
 .routes td { border-bottom: 1px solid var(--border); padding: 6px 8px 6px 0; vertical-align: top; }
-.routes .name { white-space: nowrap; font-weight: 600; }
+.routes .name { white-space: nowrap; font-weight: 700; }
 /* 手機：頁籤一排、左右滑（不再排成好幾排固定在上面）*/
 @media (max-width: 720px) {
   .pages { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }

@@ -612,7 +612,7 @@ const phaseHint = computed(() => {
 }
 .slot-math .nat { color: #ffd980; font-weight: 800; }
 .die-col.role-evade .slot-math .nat { color: #9cd9ff; }
-.slot-math .mod { color: #9cd4ff; font-weight: 600; }
+.slot-math .mod { color: #9cd4ff; font-weight: 700; }
 .slot-math strong { font-size: 18px; color: #fff6e5; }
 .slot-status {
   font-size: 11px;
@@ -635,7 +635,7 @@ const phaseHint = computed(() => {
 .vs-emblem {
   font-family: "Georgia", "Noto Serif TC", serif;
   font-size: 17px;
-  font-weight: 900;
+  font-weight: 800;
   font-style: italic;
   letter-spacing: 0.12em;
   color: #b79c70;
@@ -714,7 +714,7 @@ const phaseHint = computed(() => {
 .die-num {
   position: absolute;
   font-size: 24px;
-  font-weight: 900;
+  font-weight: 800;
   color: #fff6dc;
   text-shadow: 0 2px 5px #000d, 0 0 8px #e8b54c55;
   transform: translateY(4px);

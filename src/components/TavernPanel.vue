@@ -458,7 +458,7 @@ const TITLES: Record<Section, string> = { meals: '用餐', recruit: '招募冒�
 .attr5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .attr5 > span { display: grid; justify-items: center; padding: 2px 0 1px; background: #fff8e488; border: 1px solid #c4a670; border-radius: 2px; }
 .attr5 .label { font-size: var(--fs-xs); letter-spacing: 0.2em; line-height: 1.3; }
-.attr5 b { font-size: 1.05rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.attr5 b { font-size: 1.05rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .attr5 small { font-size: var(--fs-xs); color: #8a4a1e; font-weight: 700; }
 .chips { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
 .chips .label { margin-right: 2px; }

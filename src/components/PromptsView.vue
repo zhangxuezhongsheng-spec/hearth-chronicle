@@ -566,7 +566,7 @@ pre {
 .sections { border-collapse: collapse; width: 100%; max-width: 640px; }
 .sections th, .sections td { border-bottom: 1px solid var(--border); padding: 3px 8px; text-align: left; }
 .sections tr.system td:nth-child(3) { color: var(--accent); }
-.sections tfoot td { font-weight: 600; }
+.sections tfoot td { font-weight: 700; }
 .block { border-left: 3px solid var(--border); padding-left: 8px; margin: 6px 0; }
 .block.system { border-left-color: var(--accent); }
 .block-head { cursor: pointer; gap: 6px; }

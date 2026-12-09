@@ -402,7 +402,7 @@ function craft() {
 .craft p { margin: 0; }
 .intro { display: flex; align-items: center; gap: 4px; }
 .step { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px; align-items: start; }
-.step > .lab { color: var(--muted); font-weight: 600; padding-top: 4px; }
+.step > .lab { color: var(--muted); font-weight: 700; padding-top: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips .n { margin-left: 4px; font-size: var(--fs-xs); opacity: 0.7; }
 .search { width: 100%; }
@@ -414,17 +414,17 @@ function craft() {
 /* 有圖紙的底材：名字後面一個小卷軸 */
 .base .bp { margin-left: 4px; vertical-align: -2px; color: var(--accent); }
 table { width: 100%; border-collapse: collapse; }
-.mats th, .need th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
+.mats th, .need th { text-align: left; font-weight: 700; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .mats td, .need td { padding: 4px 6px; border-bottom: 1px dashed color-mix(in srgb, currentColor 15%, transparent); vertical-align: top; }
 .need th, .need td { padding: 3px 4px; }
 .need .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mats .mrow { cursor: pointer; }
 .mats .mrow:hover td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.mats .mrow.on td { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
+.mats .mrow.on td { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 700; }
 .mats .mrow.locked td { opacity: 0.55; }
 .mats .nm { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
 .mats .nw { white-space: nowrap; }
-.stat { color: var(--good); font-weight: 600; }
+.stat { color: var(--good); font-weight: 700; }
 .ok { color: var(--good); }
 .note { margin: 0; font-size: var(--fs-xs); }
 .lst { display: grid; gap: 4px; }

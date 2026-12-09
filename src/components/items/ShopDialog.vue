@@ -430,7 +430,7 @@ function buy(d: Deal) {
 .btns { display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end; }
 .btns .num { width: 52px; height: 28px; padding: 2px 6px; }
 /* 購物車裡有幾個：最右邊固定寬度的一欄 */
-.incart { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.incart { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; color: var(--accent); font-weight: 700; white-space: nowrap; }
 /* 減號與加號連成一組 */
 .stepper { display: inline-flex; }
 .stepper button { border-radius: 0; padding: 2px 8px; }
@@ -443,10 +443,10 @@ function buy(d: Deal) {
 button.group-head { border: none; background: none; justify-content: flex-start; width: 100%; text-align: left; cursor: pointer; }
 .list > .group-head { padding-top: 6px; }
 .grow { flex: 1; min-width: 0; }
-.price { font-weight: 600; white-space: nowrap; text-align: right; }
+.price { font-weight: 700; white-space: nowrap; text-align: right; }
 .price.up { color: var(--danger); }
 .price.down { color: var(--good, #3d7a3a); }
-.qty { font-weight: 600; color: var(--accent-2); }
+.qty { font-weight: 700; color: var(--accent-2); }
 .effect { color: var(--accent); }
 .num { width: 58px; }
 .glut { color: var(--danger); font-size: 0.78rem; }

@@ -98,11 +98,11 @@ function free(id: string) {
 .nego-body { display: grid; gap: 8px; }
 h4 { margin: 6px 0 0; color: var(--accent-2); display: flex; align-items: center; gap: 4px; }
 table { width: 100%; border-collapse: collapse; }
-.kv th { text-align: left; font-weight: 600; white-space: nowrap; width: 1%; padding: 5px 14px 5px 0; color: var(--muted); vertical-align: top; }
+.kv th { text-align: left; font-weight: 700; white-space: nowrap; width: 1%; padding: 5px 14px 5px 0; color: var(--muted); vertical-align: top; }
 .kv td { padding: 5px 0; vertical-align: top; }
 .kv tr + tr > * { border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .tbl th, .tbl td { padding: 5px 8px; text-align: left; vertical-align: middle; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-.tbl thead th { font-weight: 600; color: var(--muted); }
+.tbl thead th { font-weight: 700; color: var(--muted); }
 .results th { width: 1%; white-space: nowrap; font-weight: 400; }
 .nowrap { white-space: nowrap; }
 .act { width: 1%; text-align: right; white-space: nowrap; }

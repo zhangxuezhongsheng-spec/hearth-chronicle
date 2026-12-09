@@ -47,5 +47,5 @@ watch(key, (k) => k && void portraits.load(k))
 .avatar.has-pool { background: #f8f3eb; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .avatar img.pool-head { object-position: center; }
-.seal { font-weight: 900; color: var(--seal); text-shadow: 0 1px 0 #000, 0 0 8px color-mix(in srgb, var(--seal) 40%, transparent); line-height: 1; }
+.seal { font-weight: 800; color: var(--seal); text-shadow: 0 1px 0 #000, 0 0 8px color-mix(in srgb, var(--seal) 40%, transparent); line-height: 1; }
 </style>

@@ -46,6 +46,9 @@
   --fs-xl: 1.35rem;
   --font-body: 'Noto Serif TC', 'Noto Serif SC', 'Noto Serif CJK TC', 'PMingLiU', 'Microsoft JhengHei', serif;
   --font-story: 'LXGW WenKai TC', 'Noto Serif TC', 'Noto Serif SC', 'Noto Serif CJK TC', serif;
+  /* 功能面板（設定、存檔…）用系統字體：Noto CJK 每個字重一百多個 unicode 切片，
+     面板文字雜、字形多，一打開就一次拉四十幾片 woff2，實測慢上將近一秒 */
+  --font-ui: 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans CJK TC', 'Noto Sans TC', system-ui, sans-serif;
 
   /* 金框的四個角（像素風的 L 形紋飾） */
   --corner-tl: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' shape-rendering='crispEdges'><path fill='%23c99a45' d='M0 0h10v2H2v8H0z'/><path fill='%23f0d083' d='M4 4h2v2H4z'/></svg>");
@@ -62,6 +65,7 @@
 :root:lang(zh-Hans) {
   --font-body: 'Noto Serif SC', 'Noto Serif TC', 'Noto Serif CJK SC', 'Microsoft YaHei', serif;
   --font-story: 'LXGW WenKai TC', 'Noto Serif SC', 'Noto Serif TC', 'Noto Serif CJK SC', serif;
+  --font-ui: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC', system-ui, sans-serif;
 }
 
 /* 羊皮紙：對話框、敘事正文、提示框。同一組變數換成淺色 */
@@ -120,6 +124,11 @@ html, body {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
+/* 功能對話框（設定、存檔、行囊、關係、筆記…）用系統字體：
+   Noto CJK 每個字重一百多個 unicode 切片，這些面板字多、字雜，一打開就一次拉幾十片 woff2 */
+.app-dialog {
+  font-family: var(--font-ui);
+}
 body {
   background-color: #0f0b08;
   background-image:
@@ -140,7 +149,7 @@ html[data-tabletop='on'], html[data-tabletop='on'] body { overflow: hidden; heig
 html[data-tabletop='on'] #app { max-width: none; padding: 0; margin: 0; }
 
 h1, h2, h3 { margin: 0 0 8px; font-weight: 700; }
-h2 { font-size: var(--fs-lg); color: var(--title); font-weight: 900; letter-spacing: 0.06em; }
+h2 { font-size: var(--fs-lg); color: var(--title); font-weight: 800; letter-spacing: 0.06em; }
 h3 { font-size: var(--fs-md); color: var(--title); letter-spacing: 0.04em; }
 .panel > h2, .panel > h3 { text-shadow: 0 1px 0 #000; }
 .parchment .panel > h2, .parchment .panel > h3 { text-shadow: none; }
@@ -262,7 +271,7 @@ button.menu-row:hover:not(:disabled)::before {
 }
 .menu-row .ic { color: var(--accent); }
 .menu-row .text { display: grid; min-width: 0; }
-.menu-row .t { font-weight: 600; }
+.menu-row .t { font-weight: 700; }
 .menu-row .d { font-size: var(--fs-xs); color: var(--muted); }
 .menu-row .chev { color: var(--muted); transition: transform 0.15s; }
 .menu-row .tag.gold { color: var(--gold-hi); border-color: var(--gold-lo); }

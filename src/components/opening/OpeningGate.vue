@@ -882,7 +882,7 @@ onBeforeUnmount(() => {
 .crest-title {
   font-family: 'Noto Serif TC', 'Noto Serif SC', Georgia, serif;
   font-size: 1.85rem;
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.36em;
   padding-left: 0.36em;
   background: linear-gradient(180deg, #fff6d6 0%, #ebbe62 56%, #a66c22 100%);
@@ -953,7 +953,7 @@ onBeforeUnmount(() => {
 .start-main {
   font-family: 'Noto Serif SC', 'Source Han Serif SC', Georgia, serif;
   font-size: clamp(1.38rem, 2.4vw, 2.05rem);
-  font-weight: 900;
+  font-weight: 800;
   letter-spacing: 0.34em;
   padding-left: 0.34em;
   background: linear-gradient(180deg, #fff5d4 0%, #e9ba62 54%, #a86c22 100%);
@@ -1025,7 +1025,7 @@ onBeforeUnmount(() => {
   border: 1.5px solid rgba(208, 86, 72, 0.72);
   color: rgba(226, 108, 92, 0.88);
   font-size: 0.7rem;
-  font-weight: 900;
+  font-weight: 800;
   background: rgba(10, 6, 4, 0.72);
   cursor: help;
 }

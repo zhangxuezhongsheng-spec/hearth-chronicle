@@ -112,7 +112,7 @@ function startFrom(id: string) {
 .mark-picker { display: grid; gap: 6px; }
 .scroll { overflow-x: auto; }
 .marks { width: 100%; border-collapse: collapse; }
-.marks thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); cursor: help; white-space: nowrap; }
+.marks thead th { font-size: var(--fs-xs); color: var(--muted); font-weight: 700; text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); cursor: help; white-space: nowrap; }
 .marks td, .marks tbody th { padding: 5px 6px; text-align: left; vertical-align: top; }
 .marks tbody th { white-space: nowrap; }
 .marks tbody tr { cursor: pointer; }
@@ -127,7 +127,7 @@ function startFrom(id: string) {
 .custom label { display: grid; gap: 2px; }
 .custom textarea { width: 100%; }
 .form { border-collapse: collapse; width: 100%; }
-.form th { text-align: left; font-weight: 600; white-space: nowrap; padding: 3px 8px 3px 0; width: 1%; vertical-align: top; }
+.form th { text-align: left; font-weight: 700; white-space: nowrap; padding: 3px 8px 3px 0; width: 1%; vertical-align: top; }
 .form td { padding: 3px 6px 3px 0; }
 .form.nums { width: auto; }
 .form.nums thead th { font-size: var(--fs-xs); color: var(--muted); }

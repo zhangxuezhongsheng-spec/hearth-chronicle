@@ -598,7 +598,7 @@ onBeforeUnmount(() => {
 }
 .logo { display: flex; align-items: center; gap: 10px; color: var(--accent); }
 .logo h1 {
-  margin: 0; font-size: 1.4rem; font-weight: 900; letter-spacing: 0.22em;
+  margin: 0; font-size: 1.4rem; font-weight: 800; letter-spacing: 0.22em;
   background: linear-gradient(180deg, #fff1c6, #e2b45a 55%, #a87528); -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 1px 0 #000);
 }
@@ -608,7 +608,7 @@ onBeforeUnmount(() => {
 .tabs button.active { color: var(--gold-hi); border-bottom-color: var(--accent); }
 .hud { display: flex; gap: 4px; flex-wrap: wrap; }
 .hud .cell { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; background: #0006; border: 1px solid #ffffff12; border-radius: 2px; color: var(--accent); }
-.hud .cell b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hud .cell b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 .hud .cell .label { letter-spacing: 0.04em; }
 .hud .money b { color: var(--gold-hi); }
 .hud .night { color: #8ab6ef; }

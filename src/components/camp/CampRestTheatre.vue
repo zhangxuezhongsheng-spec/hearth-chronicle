@@ -1184,7 +1184,7 @@ function enterCampSpace() {
   gap: 6px;
   font-size: 0.78rem;
   color: #e5c482;
-  font-weight: 600;
+  font-weight: 700;
 }
 .reply-input-row {
   display: flex;

@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
   font-size: var(--fs-sm); white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .status .cell { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); min-width: 0; }
-.status .cell b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.status .cell b { color: var(--text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
 .status .time-btn {
   padding: 2px 6px; min-height: 30px; border-radius: 6px; border: 1px solid transparent; background: transparent;
   box-shadow: none; flex: none;
@@ -362,7 +362,7 @@ onBeforeUnmount(() => {
   width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 40px; text-align: left;
   background: none; border: none; border-radius: 0; box-shadow: none; box-sizing: border-box; min-width: 0;
 }
-.map-head b { color: var(--gold-hi); font-weight: 900; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.map-head b { color: var(--gold-hi); font-weight: 800; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .map-head .sub { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-head .toggle { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: var(--fs-sm); white-space: nowrap; flex: none; }
 .map-body { padding: 8px 8px 0; }
