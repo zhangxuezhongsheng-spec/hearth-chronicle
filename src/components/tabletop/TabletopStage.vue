@@ -42,6 +42,7 @@ import WorldMapHud from '@/components/worldmap/WorldMapHud.vue'
 import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonModels'
 import { useFastTravelController } from '@/components/worldmap/useFastTravelController'
 import { seedWorldNpcJourneys, worldNpcTravelers } from '@/engine/worldNpcTravel'
+import { storyMarks } from '@/engine/story'
 import type { CharTab } from '@/components/party/memberInfo'
 
 defineProps<{
@@ -110,6 +111,8 @@ const inCombat = computed(() => !!s.value?.combat)
 const combatProjection = shallowRef<CombatProjection | null>(null)
 provide(combatProjectionKey, combatProjection)
 const loc = computed(() => locationById(s.value.location))
+/** 有任務點在地點牌上的地點（近郊／地下城／官道／特殊地圖）：世界地圖的地點牌會亮 ★ */
+const storyLocations = computed(() => (s.value ? [...storyMarks(s.value).locations] : []))
 const regionName = computed(() => geography.regions.find((r) => r.id === loc.value.region)?.name ?? '')
 const pos = computed(() => position(s.value))
 
@@ -547,6 +550,7 @@ onBeforeUnmount(() => {
       :region-labels="atlasFrame.regionLabels"
       :realm-labels="atlasFrame.realmLabels"
       :npc-traveler-labels="atlasFrame.npcTravelerLabels"
+      :story-locations="storyLocations"
       :active-diorama-node="atlasFrame.activeDioramaNode"
       :cam-dist="atlasFrame.camDist"
       :cam-yaw="atlasFrame.camYaw"

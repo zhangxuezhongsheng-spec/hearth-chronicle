@@ -166,14 +166,18 @@ function storyStarts(): StartIndex {
  * cells 是現在有任務點的設施種類（進行中、沒暫停、條件成立的任務點寫在這座城的設施或地標上；也包括接得到公會任務時的公會），
  * npcs 是和任務有關的人（任務點是「這個人在身邊」，或現在找他就能接任務）。people 是畫面算好的這一區的人
  */
-export function storyMarks(state: GameState, people: { rec: { id: string } }[] = []): { cells: Set<string>; npcs: Set<string> } {
+export function storyMarks(state: GameState, people: { rec: { id: string } }[] = []): { cells: Set<string>; npcs: Set<string>; locations: Set<string> } {
   const cells = new Set<string>()
   const npcs = new Set<string>()
+  // 近郊、地下城、官道、臨時地圖、特殊地圖這些任務點沒有格子可以標，
+  // 記在人身上（世界地圖的地點牌會亮 ★），否則玩家只看到筆記寫「★」卻找不到
+  const locations = new Set<string>()
   const here = state.location
   for (const n of activeNodes(state)) {
     const at = n.node.at
     if (at.where === 'cell' && at.cell && (!at.location || at.location === here)) cells.add(at.cell)
     else if (at.where === 'npc' && at.npc && (!at.location || at.location === here)) npcs.add(at.npc)
+    else if (at.location && (at.where === 'outskirts' || at.where === 'dungeon' || at.where === 'road' || at.where === 'side' || at.where === 'special' || at.where === 'settlement')) locations.add(at.location)
   }
   const area = currentArea(state)
   const { guild, byNpc } = storyStarts()
@@ -199,7 +203,7 @@ export function storyMarks(state: GameState, people: { rec: { id: string } }[] =
       }
     }
   }
-  return { cells, npcs }
+  return { cells, npcs, locations }
 }
 
 /**

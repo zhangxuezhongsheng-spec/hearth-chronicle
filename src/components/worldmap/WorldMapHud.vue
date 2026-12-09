@@ -24,6 +24,8 @@ const props = defineProps<{
   regionLabels: RegionScreenLabel[]
   realmLabels?: RealmScreenLabel[]
   npcTravelerLabels?: NpcTravelerScreenLabel[]
+  /** 有進行中任務點（近郊／地下城／官道／特殊地圖）的地點 id：這些點沒有格子可標，只能標在地點牌上 */
+  storyLocations?: string[]
   activeDioramaNode: WorldNode | null
   camDist: number
   camYaw: number
@@ -222,6 +224,7 @@ function onLabelClick(node: WorldNode) {
           @click.stop="onLabelClick(nodeMap.get(lb.id)!)"
         >
           <i class="pin-dot" />
+          <span v-if="storyLocations?.includes(lb.id)" class="story-star" title="這裡有進行中的任務目標">★</span>
           <span>{{ lb.name }}</span>
           <em v-if="lb.isHere" class="here-pill">當前</em>
         </button>
@@ -529,6 +532,18 @@ function onLabelClick(node: WorldNode) {
 .pin-label.village .pin-dot { background: #4ea352; }
 .pin-label.fort .pin-dot { background: #9c7e66; }
 .pin-label.dungeon .pin-dot { background: #b174e0; }
+.story-star {
+  color: #ffd04a;
+  font-size: 0.72rem;
+  line-height: 1;
+  text-shadow: 0 0 6px rgba(255, 208, 74, 0.85), 0 1px 2px rgba(0, 0, 0, 0.9);
+  animation: story-star-pulse 1.8s ease-in-out infinite;
+}
+@keyframes story-star-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
 .here-pill {
   font-style: normal;
   font-size: 0.6rem;

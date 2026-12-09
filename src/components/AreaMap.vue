@@ -664,10 +664,15 @@ function sameStringSet(a: Set<string>, b: Set<string>): boolean {
   for (const v of a) if (!b.has(v)) return false
   return true
 }
-let cachedMarks: { cells: Set<string>; npcs: Set<string> } | null = null
+let cachedMarks: { cells: Set<string>; npcs: Set<string>; locations: Set<string> } | null = null
 const marks = computed(() => {
   const next = storyMarks(game.state!, game.hereBase)
-  if (cachedMarks && sameStringSet(cachedMarks.cells, next.cells) && sameStringSet(cachedMarks.npcs, next.npcs)) {
+  if (
+    cachedMarks &&
+    sameStringSet(cachedMarks.cells, next.cells) &&
+    sameStringSet(cachedMarks.npcs, next.npcs) &&
+    sameStringSet(cachedMarks.locations, next.locations)
+  ) {
     return cachedMarks
   }
   cachedMarks = next
