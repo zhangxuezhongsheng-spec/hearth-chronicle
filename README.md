@@ -1,6 +1,6 @@
 # Hearthfire Legends — 埃隆迪亚大陆（炉火传说）
 
-> 当前版本：**Hearthfire Legends v0.5.1** ｜ 🌐 **[在线直接游玩](https://zhangxuezhongsheng-spec.github.io/hearth-chronicle/)** ｜ 📦 **[下载 Windows 桌面本体](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/releases)**
+> 当前版本：**Hearthfire Legends v0.5.9** ｜ 🌐 **[在线直接游玩](https://zhangxuezhongsheng-spec.github.io/hearth-chronicle/)** ｜ 📦 **[下载 Windows 桌面本体](https://github.com/zhangxuezhongsheng-spec/hearth-chronicle/releases)**
 
 以 UI 操作数值、探索世界与战术战棋为核心的奇幻 RPG 游戏。所有规则、数值、骰子与战斗结算均由游戏引擎严格处理；每次行动、事件或战斗结束后，引擎会生成结构化战报，可选交给 AI 改写成细腻的剧情经过（**AI 完全可选，关闭后也能完整游玩**）。游戏支持桌面端独立运行、浏览器端游玩与手机端局域网自适应畅玩，整个世界的怪物、物品、装备、NPC、技能、任务与世界书都可以在游戏内自由定制，或打包为「世界包」分享。
 
