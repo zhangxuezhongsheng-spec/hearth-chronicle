@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
 
       <!-- 劇情 CG 模式（綁架後自動揭曉，並已同步寫入冒險日誌） -->
       <Transition name="stage-fade" mode="out-in">
-        <div v-if="showCg" key="cg" class="cg-showcase">
+        <div v-if="showCg" key="cg" class="cg-showcase" :style="{ '--cg-url': `url(${LEIA_CAPTIVE_CG_URL})` }">
           <img :src="LEIA_CAPTIVE_CG_URL" alt="女百夫長蕾婭被俘捆綁 CG" class="cg-img" />
           <div class="cg-caption">✨ 劇情 CG「地牢受縛的百夫長」已收錄至冒險日誌</div>
         </div>
@@ -816,23 +816,51 @@ onBeforeUnmount(() => {
   filter: brightness(0.95) blur(1px);
 }
 
+/* 劇情 CG：整張鋪滿舞台（全屏 fixed 的 .gal-stage），不再縮成中間一張小卡 */
 .cg-showcase {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 3;
-  height: 100%;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 52px 24px 16px;
+  display: block;
+  padding: 0;
+  background: #0c0d12;
 }
 .cg-img {
-  max-height: 100%;
-  max-width: min(920px, 92vw);
-  border-radius: 12px;
-  border: 2px solid rgba(226, 184, 108, 0.62);
-  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.82);
-  object-fit: contain;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  /* cover：不留黑邊、不變形；object-position 讓人物（臉偏上）不被切到 */
+  object-fit: cover;
+  object-position: center 38%;
+  user-select: none;
+}
+@media (max-width: 768px) {
+  /* 竖屏放不下這張橫圖：同一張圖先糊一層鋪滿當背景（不留黑邊），前景完整不裁 */
+  .cg-showcase { overflow: hidden; isolation: isolate; }
+  .cg-showcase::before {
+    content: '';
+    position: absolute;
+    inset: -6%;
+    background-image: var(--cg-url);
+    background-size: cover;
+    background-position: 42% 30%;
+    filter: blur(22px) brightness(0.42) saturate(0.9);
+    z-index: 0;
+  }
+  .cg-img {
+    position: relative;
+    z-index: 1;
+    object-fit: contain;
+    object-position: center 42%;
+    /* 上下缘淡出，让清晰圖和模糊背景自然衔接，不出硬边 */
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  }
 }
 .cg-caption {
   position: absolute;
