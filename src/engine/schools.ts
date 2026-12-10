@@ -37,9 +37,14 @@ export function hasSchool(c: Pick<Character, 'perks' | 'customPerks' | 'race'>, 
   return schoolsOf(c).includes(id)
 }
 
-/** 流派給的戰鬥技能（慾望戰鬥與流派技能已移除） */
-export function schoolAbilities(_c: Character): string[] {
-  return []
+/** 流派與孵化給的戰鬥技能，不佔攜帶上限。 */
+export function schoolAbilities(c: Character): string[] {
+  const perks = new Set(perksOf(c).map((p) => p.id))
+  const ids = schoolsOf(c).flatMap((id) => {
+    const d = schoolDef(id)!
+    return (d.abilities ?? []).filter((a) => (!a.advanced || perks.has(d.advanced)) && c.level >= (a.level ?? 1)).map((a) => a.id)
+  })
+  return [...new Set([...ids, ...(hasSchool(c, 'beast') ? c.hatched ?? [] : [])])]
 }
 
 /** 獸蟲派的宿主加成：身上每有一隻活著、沒有沉睡的寄生物或苗床，host.mods 再一份，每項最多 max（有進階特質時 advanced_max） */
@@ -245,9 +250,44 @@ export interface TwoFace {
   custody?: CustodyCaps
 }
 
-/** 雙面效應的戰鬥增益（慾望戰鬥已移除） */
-export function twoFaceCombat(_c: Character, _state?: Pick<GameState, 'options'> | null): TwoFace {
-  return { mods: {}, initiative: 0, immune: [], active: [], raw: {}, rawInitiative: 0, caps: { stat: 0, ap: 0, init: 0 }, keyCaps: {} }
+/** 雙面效應：每件先向下取整，合計後按存檔上限封頂。 */
+export function twoFaceCombat(c: Character, state?: Pick<GameState, 'options'> | null): TwoFace {
+  // 舊存檔仍可能有這些選項；目前規則表不再宣告它們。
+  const options = state?.options as (Record<string, unknown> | undefined)
+  const cap = (key: string, fallback: number, max: number) => {
+    const value = options?.[key]
+    return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : fallback
+  }
+  const caps = { stat: cap('bindCapStat', 3, 20), ap: cap('bindCapAp', 1, 5), init: cap('bindCapInit', 5, 20) }
+  const result: TwoFace = { mods: {}, initiative: 0, immune: [], active: [], raw: {}, rawInitiative: 0, caps, keyCaps: {} }
+  const schools = schoolsOf(c)
+  if (!schools.length) return result
+  for (const b of bindsOf(c)) {
+    if (!b.lock) continue
+    const mult = bindMult(c, b, schools)
+    const kind = lewdRules.two_face.kinds[b.kind]
+    result.active.push({ name: b.name, kind: b.kind, mult })
+    for (const [key, value] of Object.entries(kind.combat[b.bind - 1] ?? {})) {
+      const n = Math.floor((value ?? 0) * mult)
+      if (!n) continue
+      if (key === 'initiative') result.rawInitiative += n
+      else result.raw[key as keyof Mods] = (result.raw[key as keyof Mods] ?? 0) + n
+    }
+    if (b.bind >= 3) for (const status of kind.immune ?? []) if (!result.immune.includes(status)) result.immune.push(status)
+  }
+  const custody = custodyCaps(c)
+  for (const [key, raise] of Object.entries(custody.raise)) {
+    const base = key === 'initiative' ? caps.init : key === 'ap_regen' ? caps.ap : caps.stat
+    if (base && raise) result.keyCaps[key] = base + raise
+  }
+  if (Object.keys(result.keyCaps).length) result.custody = custody
+  for (const [key, value] of Object.entries(result.raw)) {
+    const limit = result.keyCaps[key] ?? (key === 'ap_regen' ? caps.ap : caps.stat)
+    const n = Math.min(value ?? 0, limit)
+    if (n) result.mods[key as keyof Mods] = n
+  }
+  result.initiative = Math.min(result.rawInitiative, result.keyCaps.initiative ?? caps.init)
+  return result
 }
 
 // ---- 淫服的雙面效應（docs/LEWD_STATS.md 第 24 節；lewd.json 的 outfit_two_face） ----

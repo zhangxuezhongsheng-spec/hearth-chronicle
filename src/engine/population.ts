@@ -8,7 +8,7 @@
 
 import { contentRevision, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, specialMaps, tagsExclusive, type Haunt, type Location, type NpcKind } from './data'
 import {
-  areaKeyName, currentArea, DUNGEON_LAYERS, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
+  areaKeyName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
 } from './grid'
 import { effectiveNpcRecord, flagsSignature, generateNpc, hashString, inLeadEvent, npcKind, npcRecord, npcRecordFast, npcSpot, occupationFor, pickNpcClass, weightedPick } from './npcs'
 import { buildNpcHaunts, createNpcGenBatch, generateWorldNpc, pickNpcTags, type NpcGenBatch } from './npcGenerator'
@@ -134,15 +134,27 @@ export function initializeWorldPopulation(state: GameState): void {
   for (const loc of geography.locations) createRoster(state, loc.id, batch)
 }
 
-/** 只使用既有居民修復舊檔缺失的名單，不生成或覆蓋人物。 */
+/**
+ * 進入聚落、讀取存檔時確保這座城的名單存在。
+ * 原版（state-D72YlfcK.js 的 createRoster，呼叫點在進城與查冒險者的地方）就是「沒有就建一份」：
+ * 名單是「聚落第一次進入時建立」（見本檔開頭）。舊存檔已經有這座城的居民時先拿他們補名單，不另外生人。
+ */
 export function ensureRoster(state: GameState, locId: string): Roster | undefined {
   const loc = locationById(locId)
   if (!rosterSize(loc)) return undefined
   const rosters = (state.rosters ??= {})
   if (rosters[locId]) return rosters[locId]
   const assigned = new Set(Object.values(rosters).flatMap((r) => r.members))
-  const members = allNpcs(state).filter((r) => r.location === locId && !assigned.has(r.id)).map((r) => r.id)
-  return (rosters[locId] = { members, day: state.time.day })
+  // 既有居民＝已經實際生成、存在 state.npcs 的人（具名 NPC 是資料、不算這座城已經有人住）
+  const existing = Object.values(state.npcs ?? {}).filter((r) => r.location === locId && !assigned.has(r.id)).map((r) => r.id)
+  // 舊存檔已經有這座城的居民時只拿他們補名單，不另外生人（fixedWorldPopulation.spec 要求存檔內容不變）
+  if (existing.length) {
+    const members = [...existing]
+    for (const n of namedNpcs.filter((x) => x.location === locId)) if (!members.includes(n.id)) members.push(n.id)
+    return (rosters[locId] = { members, day: state.time.day })
+  }
+  // 沒有任何居民（新局）才依原版名額建一份，含老鴇與娼妓
+  return createRoster(state, locId, createNpcGenBatch(state))
 }
 
 function createRoster(state: GameState, locId: string, batch?: NpcGenBatch): Roster | undefined {
@@ -312,6 +324,7 @@ function pickScheduledBlock(
   day: number,
   loc: Location,
   venue: ScheduleVenue,
+  preferredZone?: Zone,
 ): string | undefined {
   const blocks = settlementBlocks(loc)
   if (!blocks.length) return undefined
@@ -321,6 +334,25 @@ function pickScheduledBlock(
   const outdoorTown = blocks.filter((b) => !b.indoor && b.zone === 'town')
   const outdoorAll = blocks.filter((b) => !b.indoor)
   const outdoorNoblePalace = blocks.filter((b) => !b.indoor && (b.zone === 'noble' || b.zone === 'palace'))
+
+  // 貴族／皇族等僅在 noble／palace 活動的角色：限制在所屬高端區內，不跑去平民街區或雜貨鋪
+  if (preferredZone === 'noble' || preferredZone === 'palace') {
+    const zonePool = blocks.filter((b) => b.zone === preferredZone)
+    if (zonePool.length) {
+      if (venue === 'temple') {
+        const zTemple = zonePool.filter((b) => b.kinds.has('temple'))
+        if (zTemple.length) return pickOne(zTemple, 'zone_temple')
+      } else if (venue === 'tavern') {
+        const zTavern = zonePool.filter((b) => b.kinds.has('tavern'))
+        if (zTavern.length) return pickOne(zTavern, 'zone_tavern')
+      } else if (venue === 'shop') {
+        const zShop = zonePool.filter((b) => SHOP_VENUE_KINDS.some((k) => b.kinds.has(k)))
+        if (zShop.length) return pickOne(zShop, 'zone_shop')
+      }
+      const zOut = zonePool.filter((b) => !b.indoor)
+      return pickOne(zOut.length ? zOut : zonePool, `zone_${preferredZone}`)
+    }
+  }
 
   // 依照比例在「室內設施」與「對應室外主街／露天市集」之間分流，讓室內外都充滿煙火氣
   const pickIndoorOrOutdoor = (
@@ -346,8 +378,9 @@ function pickScheduledBlock(
     }
     case 'tavern': {
       const indoor = blocks.filter((b) => b.indoor && b.kinds.has('tavern'))
+      if (indoor.length) return pickOne(indoor, 'tavern_in')
       const outPrefer = outdoorAll.filter((b) => b.kinds.has('tavern') || b.zone === 'town')
-      return pickIndoorOrOutdoor(indoor, outPrefer, 55, 'tavern')
+      return pickOne(outPrefer.length ? outPrefer : outdoorAll, 'tavern_out')
     }
     case 'inn': {
       const indoor = blocks.filter((b) => b.indoor && (b.kinds.has('inn') || b.kinds.has('bed')))
@@ -475,6 +508,22 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
   if (fixed) return fixed.area
   // 跨城旅途中的固定 NPC 不出現在任何城內區塊
   if (day === state.time.day && validNpcJourney(state.npcJourneys?.[rec.id])) return undefined
+  // 功能性建築駐守職員（公會接待員／各商店店主／旅店／神殿／酒館／娼館／浴場／錢莊／馬廄／城門等）：
+  // 穩定駐守在所屬設施崗位，不被閒逛移動或夜間歸寢帶離建築
+  if (isFixedFacilityStaff(rec) && !state.party.some((m) => m.id === rec.id)) {
+    const staffSpot = npcSpot(rec)
+    if (staffSpot) {
+      const loc = locationById(rec.location)
+      const blocks = settlementBlocks(loc)
+      const curKey = state.position?.area
+      const curBlock = curKey ? blocks.find((b) => b.key === curKey && b.kinds.has(staffSpot as CellKind)) : undefined
+      const indoorMatch = blocks.find((b) => b.indoor && b.kinds.has(staffSpot as CellKind))
+      if (curBlock && (curBlock.indoor || !indoorMatch)) return curBlock.key
+      if (indoorMatch) return indoorMatch.key
+      const outdoorMatch = blocks.find((b) => b.kinds.has(staffSpot as CellKind))
+      if (outdoorMatch) return outdoorMatch.key
+    }
+  }
   // 已接管的居民只以持久化的實際位置為準；日程與 Boss 流動不再重置位置。
   // 若已真實走回室內旅店／休息點且當前確屬夜間歸寢時段，則回客房歇息（從大廳與街頭消失，天亮再出門）。
   const movement = state.npcMovement?.[rec.id]
@@ -496,6 +545,8 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
     const loc = locationById(today.location)
     const schedule = resolveNpcSchedule(rec, { day, hour: state.time.hour ?? 9, minute: state.time.minute ?? 0 })
 
+    const preferredZone = today.zone === 'noble' || today.zone === 'palace' ? today.zone : undefined
+
     // 夜晚已進入房間歸寢休息：從室外／大廳消失
     if (schedule.venue === 'sleep') return undefined
 
@@ -508,25 +559,33 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
         ? locationById(rec.location)
         : locationById(neighbors(loc.id).find(isSettlement) ?? rec.location)
       if (!isSettlement(homeSettlement.id)) return undefined
-      return pickScheduledBlock(rec, day, homeSettlement, schedule.venue)
+      return pickScheduledBlock(rec, day, homeSettlement, schedule.venue, preferredZone)
     }
 
     // 郊外活動：貴族／皇族／娼妓／商人／孩童在日程引擎裡已排除 outskirts；只設 zone:'town' 的城內角色亦留在城內
     if (schedule.venue === 'outskirts') {
       if (allowsOutskirts(rec)) return outskirtsKey(loc.id)
       const fallbackVenue: ScheduleVenue = rec.tags?.includes('merchant') ? 'shop' : 'street'
-      return pickScheduledBlock(rec, day, loc, fallbackVenue)
+      return pickScheduledBlock(rec, day, loc, fallbackVenue, preferredZone)
     }
 
     // 城內各場所（冒險者公會、酒館、旅店、商店、娼館、神殿、貴族街區、城市街道）
-    return pickScheduledBlock(rec, day, loc, schedule.venue)
+    return pickScheduledBlock(rec, day, loc, schedule.venue, preferredZone)
   }
 
   // 沒有活躍地點：職員在自己的設施所在的區塊；其他人（舊資料、入住旅館時認識的人……）要認識才找得到
   const loc = locationById(rec.location)
   const blocks = settlementBlocks(loc)
   const spot = npcSpot(rec)
-  if (spot) return (blocks.find((b) => b.indoor && b.kinds.has(spot as CellKind)) ?? blocks.find((b) => b.kinds.has(spot as CellKind)))?.key
+  if (spot) {
+    if (state.position?.area?.startsWith(`${rec.location}/`)) {
+      const cur = currentArea(state)
+      if (cur.kind === 'settlement' && (effectiveKind(currentCell(state)) === spot || cur.cells.some((c) => c.kind === spot))) {
+        return cur.key
+      }
+    }
+    return (blocks.find((b) => b.indoor && b.kinds.has(spot as CellKind)) ?? blocks.find((b) => b.kinds.has(spot as CellKind)))?.key
+  }
   if (!state.relationships?.[rec.id]) return undefined
   return pickBlock(rec, day, blocks.filter((b) => b.zone === 'town'))
 }
@@ -666,6 +725,9 @@ export function activeDialogueNpcOf(state: GameState): string | null {
 
 /** NPC 在區域裡的格子：職員在自己的設施，暫時待著的人在指定的格子，其他人依日期與時段（每 6 小時）分佈 */
 export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: AllyPlacements): { x: number; y: number } | null {
+  if (area.kind === 'settlement') {
+    try { area = getArea(state, area.key) } catch { /* 特殊或無對應區塊時保留傳入地圖 */ }
+  }
   const pinned = liveNpcCells.get(state)?.get(rec.id)
   if (pinned && pinned.area === area.key && pinned.x >= 0 && pinned.y >= 0 && pinned.x < area.width && pinned.y < area.height) {
     return { x: pinned.x, y: pinned.y }
@@ -693,6 +755,12 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
     return at ? besideCell(area, at, rec.id) : null
   }
   if (validNpcJourney(state.npcJourneys?.[rec.id])) return null
+  // 功能性建築駐守 NPC 優先站在其對應設施格旁，不被一般居民移動覆蓋
+  const spot = (rec.facilityStaff || rec.keeper || !rec.haunts?.length) ? npcSpot(rec) : undefined
+  if (spot && isFixedFacilityStaff(rec)) {
+    const pos = findKind(area, spot as CellKind)
+    if (pos) return pos
+  }
   const movement = state.npcMovement?.[rec.id]
   if (validNpcMovement(movement) && !rec.tags?.includes('slave')) {
     if (isSleepingInRestArea(state, movement, rec)) return null
@@ -700,7 +768,6 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
       ? { x: Math.floor(movement.position.x), y: Math.floor(movement.position.y) }
       : null
   }
-  const spot = !rec.haunts?.length ? npcSpot(rec) : undefined
   if (spot) return findKind(area, spot as CellKind)
   if (area.kind === 'special' && worldBossByMap(area.special)) {
     const wbPos = worldBossFlowCell(state, rec, area)
@@ -1680,9 +1747,29 @@ export function peopleHere(state: GameState): PresentNpc[] {
  * 沒有活躍地點的固定 NPC 預設待在酒館（npcSpot），但待在地標或固定格子的冒險者不是職員：
  * 和其他冒險者一樣可以雇用、偷襲（玩家回報：待在地標的角色明明能雇用，卻沒有雇用與偷襲的按鈕）
  */
-export function isStaffNpc(rec: NpcRecord): boolean {
+function isFixedFacilityStaff(rec: NpcRecord): boolean {
+  if (rec.facilityStaff || rec.keeper) return true
+  if (rec.id.startsWith('keeper_') || rec.id.startsWith('clerk_') || rec.id.startsWith('staff_')) return true
   if (rec.haunts?.length) return false
-  if (npcKind(rec) === 'adventurer' && !rec.keeper && fixedCell(rec)) return false
+  // AI 偶遇（如旅店同住旅客）生成的非職員冒險者不鎖定為固定駐守職員，保留其偶遇位置與可招募性
+  if (rec.generated && npcKind(rec) === 'adventurer') return false
+  return !!rec.spot
+}
+
+/** 真正綁定於特定設施崗位駐守（店主／公會接待／設施管理／明確指定 spot）的職員，供 areaOf 鎖定崗位用 */
+function isFacilityStaffNpc(rec: NpcRecord): boolean {
+  return isFixedFacilityStaff(rec)
+}
+
+/**
+ * 職員：店主、公會職員這類固定待在自己設施的人（不能雇用、偷襲，名單上列在「店主與職員」）。
+ * 沒有活躍地點的固定 NPC 預設待在酒館（npcSpot），但待在地標或固定格子的冒險者不是職員：
+ * 和其他冒險者一樣可以雇用、偷襲（玩家回報：待在地標的角色明明能雇用，卻沒有雇用與偷襲的按鈕）
+ */
+export function isStaffNpc(rec: NpcRecord): boolean {
+  if (rec.facilityStaff || rec.keeper) return true
+  if (rec.haunts?.length) return false
+  if (npcKind(rec) === 'adventurer' && !rec.keeper && (fixedCell(rec) || rec.generated)) return false
   return !!npcSpot(rec)
 }
 

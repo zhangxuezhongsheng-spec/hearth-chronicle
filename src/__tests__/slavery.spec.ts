@@ -10,6 +10,7 @@ import { applyEffects } from '@/engine/effects'
 import { enterLocation, goOutskirts, move, standOn } from '@/engine/grid'
 import { isBound, isEnslaved, isFugitive, isNoncombatant, leaderOf } from '@/engine/party'
 import { characterFor, generateNpc, registerNpc, npcRecord } from '@/engine/npcs'
+import { ensureRoster } from '@/engine/population'
 import { Rng } from '@/engine/rng'
 import {
   answerMasterEvent, chooseMark, contractTerms, markSummary, masterCandidates, maybeMasterEvent, permitDc, sanitizeTerms, startAsSlave,
@@ -24,6 +25,8 @@ const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema)
 
 function game(seed = 3, location = 'rhineburg'): GameState {
   const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed, birthplace: location })
+  // 商店開新遊戲時由 stores/game.ts 呼叫，測試只補當地居民（整份世界人口要 2000+ 人，太慢）
+  ensureRoster(state, location)
   enterLocation(state)
   return state
 }
@@ -471,8 +474,7 @@ describe('who becomes the new master depends on who they are', () => {
 
 describe('奴隸市場', () => {
   it('市場的奴隸帶奴隸標籤', () => {
-    const state = newGame({ name: '莉雅', race: 'human', classId: 'bard', seed: 3, birthplace: 'albena' })
-    enterLocation(state)
+    const state = game(3, 'albena')
     const stock = marketStock(state, 'public')
     expect(stock.length).toBeGreaterThan(0)
     for (const l of stock) expect(npcRecord(state, l.npc)?.tags).toContain('slave')

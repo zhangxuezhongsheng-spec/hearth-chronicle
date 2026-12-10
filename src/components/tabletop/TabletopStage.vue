@@ -6,7 +6,7 @@ import mapUrl from '../../../assets/map/elondia-map.webp'
 import eastMapUrl from '../../../assets/map/yanhua-map.webp'
 import worldOverviewUrl from '../../../assets/map/world-overview.webp'
 import { attrName, geography, locationById } from '@/engine/data'
-import { cellName, effectiveKind, linkTargetName, position } from '@/engine/grid'
+import { cellName, effectiveKind, linkTargetName, position, type CellKind } from '@/engine/grid'
 import { sceneSpots } from '@/engine/landmarks'
 import { formatTime } from '@/engine/state'
 import { DAY_PHASE_LABEL, resolveDayPhase } from '@/engine/atmosphere'
@@ -199,18 +199,60 @@ const atlasNpcTravelers = computed(() => {
   void st.time.hour
   void st.time.minute
   void st.npcJourneys
-  const extraDays = fastTravel.journey.value?.onWorldMap
+  // 將子步進時間量化至 0.04 天步階，避免 60fps 每一幀重算全大陸旅人陣列引發卡頓
+  const rawExtraDays = fastTravel.journey.value?.onWorldMap
     ? fastTravel.journey.value.subElapsedDays
     : 0
+  const extraDays = Math.round(rawExtraDays * 25) / 25
   return worldNpcTravelers(st, extraDays)
 })
 
+let lastAtlasUiUpdateAt = 0
 function onAtlasFrame(payload: AtlasFramePayload) {
-  atlasFrame.value = payload
   if (atlasPhase.value === 'open') {
     fastTravel.tickFastTravel(payload.dt ?? 0.016, payload.travelerWorld)
   }
+  // 2D 投影標籤與鏡頭數值以 ~30fps 節流刷新，大幅降低大世界移動時的 Vue DOM 重繪壓力
+  const now = performance.now()
+  if (
+    now - lastAtlasUiUpdateAt >= 32
+    || payload.activeDioramaNode !== atlasFrame.value.activeDioramaNode
+    || payload.screenLabels.length !== atlasFrame.value.screenLabels.length
+  ) {
+    lastAtlasUiUpdateAt = now
+    atlasFrame.value = payload
+  }
 }
+
+/** 大世界快速旅行期間若觸發了需玩家操作的事件（路途事件／主人／寄生／懷孕／對峙／俘虜／待入隊），自動打開事件面板避免旅途默默停住 */
+const roadBlockingEvent = computed(() => {
+  if (!onWorldRoad.value) return false
+  const st = game.state
+  if (!st) return false
+  return !!(
+    st.roadEvent
+    || st.pendingMasterEvent
+    || st.parasiteEvent
+    || st.pregnancyEvent
+    || st.pendingBirth
+    || st.pendingChildNaming
+    || st.pendingBroodBirth
+    || st.pendingMark
+    || st.pendingDefeat
+    || st.pendingCutscene
+    || st.trapLure
+    || st.leadEvent
+    || st.dungeonEvent
+    || st.standoff
+    || st.captives?.npcs.length
+    || st.pendingJoins?.length
+  )
+})
+watch([roadBlockingEvent, worldMapMode], ([blocked, inWorld]) => {
+  if (blocked && inWorld) {
+    emit('openEvents')
+  }
+}, { immediate: true })
 
 function onEngageEncounter() {
   fastTravel.chooseEngage()
@@ -247,8 +289,18 @@ const drawerTab = ref<'place' | 'people' | null>(null)
 const showRestDialog = ref(false)
 const showCampNotebook = ref(false)
 function openDrawer(tab: 'place' | 'people') {
+  if (tab === 'place') game.focusedFacilityKind = null
   drawerTab.value = drawerTab.value === tab ? null : tab
 }
+
+function openFacilityFromNpc(kind: CellKind) {
+  game.focusedFacilityKind = kind
+  drawerTab.value = 'place'
+}
+
+watch(drawerTab, (tab) => {
+  if (tab !== 'place') game.focusedFacilityKind = null
+})
 const DESKTOP_PEOPLE_PAUSE_TOKEN = 'desktop-people-drawer'
 watch(
   () => !inCombat.value && drawerTab.value === 'people',
@@ -626,8 +678,14 @@ onBeforeUnmount(() => {
               @open-world-map="openWorldMap"
               @open-notebook="emit('openNotebook')"
               @open-rest-more="showRestDialog = true"
+              @open-place="openDrawer('place')"
+              @focus-world-node="focusNpcOnWorldMap"
             />
-            <TabletopNpcDialogue />
+            <TabletopNpcDialogue
+              @open-facility="openFacilityFromNpc"
+              @open-rest="showRestDialog = true"
+              @open-travel="openWorldMap"
+            />
           </div>
         </div>
 

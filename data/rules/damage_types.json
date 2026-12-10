@@ -66,6 +66,11 @@
       "id": "psychic",
       "name": "心靈",
       "group": "arcane"
+    },
+    {
+      "id": "lust",
+      "name": "魅惑",
+      "group": "lust"
     }
   ],
   "groups": {

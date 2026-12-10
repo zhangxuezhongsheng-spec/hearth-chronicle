@@ -81,7 +81,10 @@ describe('npc activity table', () => {
     const rec = withRng(state, (rng) => generateNpc(state, rng, { spot: 'tavern' }))
     rec.tags = [...(rec.tags ?? []), 'traveler']
     const i = town.cells.findIndex((c) => c.kind === 'floor')
-    const p = { ...peopleHere(state).find((x) => x.rec.id === rec.id)!, x: i % town.width, y: Math.floor(i / town.width) }
+    const x = i % town.width
+    const y = Math.floor(i / town.width)
+    rec.at = { area: town.key, x, y, until: state.time.day }
+    const p = { ...peopleHere(state).find((entry) => entry.rec.id === rec.id)!, x, y }
     // 街上的活動（站在路上的規則）與只寫了城鎮的規則
     const townOnly = new Set(npcActivities.rules.filter((r) => r.at?.includes('floor') || (r.area?.length === 1 && r.area[0] === 'settlement')).flatMap((r) => r.list))
     for (const kind of ['dungeon', 'wild', 'road'] as const) {

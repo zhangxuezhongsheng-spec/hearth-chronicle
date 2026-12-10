@@ -92,6 +92,9 @@ describe('fixed NPC squads', () => {
     const state = nearMira()
     act(state, 'invite', 'npc_mira', 20)
     const ael = state.party.find((m) => m.id === 'npc_ael')!
+    const miraMember = state.party.find((m) => m.id === 'npc_mira')!
+    ael.bond = 'hired'
+    miraMember.bond = 'hired'
     setAffinity(state, 'npc_ael', -50)
     ael.affinity = -50
     const lines = restChecks(state, blank(state), 'short')

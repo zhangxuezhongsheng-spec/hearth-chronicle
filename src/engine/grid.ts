@@ -363,7 +363,10 @@ export function settlementBlocks(loc: Location): { key: string; zone: Zone; kind
 function kindsOfBlock(loc: Location, b: BlockDef): Set<CellKind> {
   const key = settlementKey(loc.id, b.id)
   let kinds = blockKinds.get(key)
-  if (!kinds) blockKinds.set(key, (kinds = new Set(buildBlock(loc, b).cells.map((c) => c.kind))))
+  if (!kinds) {
+    kinds = new Set(buildBlock(loc, b).cells.map((c) => c.kind))
+    blockKinds.set(key, kinds)
+  }
   return kinds
 }
 
@@ -754,7 +757,8 @@ export function cellAt(area: Area, x: number, y: number): Cell | undefined {
 }
 
 export function findKind(area: Area, kind: CellKind): { x: number; y: number } | null {
-  const i = area.cells.findIndex((c) => c.kind === kind)
+  let i = area.cells.findIndex((c) => c.kind === kind)
+  if (i < 0) i = area.cells.findIndex((c) => c.doorKind === kind)
   return i < 0 ? null : { x: i % area.width, y: Math.floor(i / area.width) }
 }
 
@@ -1296,13 +1300,33 @@ export function clearQuestMarkers(state: GameState) {
   }
 }
 
-/** 城內委託要站在指定設施上，近郊委託要站在委託地點上。 */
-export function questRunnableHere(state: GameState, quest: { id: string; area: string; giver: string; spot?: string }): boolean {
+/** 城內委託要站在指定設施／地標上（或已身處該設施室內區塊），近郊委託要站在委託地點上或緊鄰 1 格。 */
+export function questRunnableHere(
+  state: GameState,
+  quest: { id: string; area: string; giver: string; spot?: string; landmark?: string; template?: string },
+): boolean {
   if (quest.giver !== state.location) return false
   const area = currentArea(state)
   const cell = currentCell(state)
-  if (quest.area === 'town') return area.kind === 'settlement' && effectiveKind(cell) === (quest.spot ?? 'guild')
-  if (quest.area === 'outskirts') return area.kind === 'wild' && cell.kind === 'quest' && cell.questId === quest.id
+  if (quest.area === 'town') {
+    const sp = quest.spot
+      ?? (quest.landmark && landmarkDef(quest.landmark) ? quest.landmark : undefined)
+      ?? (quest.template ? townQuestTemplates[quest.template]?.spot : undefined)
+      ?? 'guild'
+    if (area.kind === 'special' && landmarkDef(sp)?.interior === area.special) return true
+    if (area.kind !== 'settlement') return false
+    if (cell.kind !== 'bldg' && effectiveKind(cell) === sp) return true
+    // 已走進該設施對應的室內區塊（例如已進酒館室內做酒館地窖委託）即可執行
+    if (area.indoor && area.cells.some((c) => c.kind !== 'bldg' && effectiveKind(c) === sp)) return true
+    // 若目標設施／地標格本身不可直接踩上（例如櫃檯／雕像），緊鄰 1 格即可執行
+    if (findAdjacentTriggerCell(state, (c) => !walkable(c) && c.kind !== 'bldg' && effectiveKind(c) === sp)) return true
+    return false
+  }
+  if (quest.area === 'outskirts') {
+    if (area.kind !== 'wild') return false
+    if (cell.kind === 'quest' && cell.questId === quest.id) return true
+    return !!findAdjacentTriggerCell(state, (c) => c.kind === 'quest' && c.questId === quest.id && !c.done)
+  }
   return false
 }
 

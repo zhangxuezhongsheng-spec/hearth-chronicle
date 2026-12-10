@@ -9484,6 +9484,11 @@
               {
                 "type": "restrain",
                 "item": "絲繩龜甲縛"
+              },
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_bind_stance"
               }
             ]
           },
@@ -11723,6 +11728,11 @@
                 "type": "lewd",
                 "stat": "lewdness",
                 "delta": 2
+              },
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_kiss"
               }
             ]
           },
@@ -11779,6 +11789,11 @@
                 "type": "lewd",
                 "stat": "lewdness",
                 "delta": 2
+              },
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_surge"
               }
             ]
           },
@@ -11823,6 +11838,11 @@
               {
                 "type": "xp",
                 "amount": 60
+              },
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_aura"
               }
             ]
           },
@@ -11862,6 +11882,11 @@
               {
                 "type": "xp",
                 "amount": 60
+              },
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_pure_mind"
               }
             ]
           },
@@ -12372,7 +12397,13 @@
           },
           "success": {
             "text": "你照著書裡的圖練習了一個晚上，學會了一招。",
-            "effects": []
+            "effects": [
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_tease"
+              }
+            ]
           },
           "fail": {
             "text": "你練著練著就忘了在練習。",
@@ -12396,7 +12427,13 @@
           "label": "收起來帶走",
           "success": {
             "text": "你把書收進行囊，回城可以賣個好價錢——或者自己留著。",
-            "effects": []
+            "effects": [
+              {
+                "type": "item",
+                "name": "《媚術入門》",
+                "qty": 1
+              }
+            ]
           }
         },
         {
@@ -16533,7 +16570,13 @@
           },
           "success": {
             "text": "你用煙把蜂趕走，取下一大塊蜜。這種蜜在城裡能賣個好價錢。",
-            "effects": []
+            "effects": [
+              {
+                "type": "item",
+                "name": "媚藥瓶",
+                "qty": 1
+              }
+            ]
           },
           "fail": {
             "text": "蜂沒被燻走，在你身上螫了好幾下。被螫的地方又紅又熱，碰一下都受不了。",
@@ -16561,7 +16604,13 @@
           },
           "success": {
             "text": "你趁著蜂群出巢，挖了一小塊。",
-            "effects": []
+            "effects": [
+              {
+                "type": "item",
+                "name": "媚藥瓶",
+                "qty": 1
+              }
+            ]
           },
           "fail": {
             "text": "蜂群回來了，你逃得狼狽，衣服被刮破了好幾處。",
@@ -16635,7 +16684,13 @@
           },
           "success": {
             "text": "你沒有理會倒影，裝了一瓶水。這水泛著淡淡的粉紅色。",
-            "effects": []
+            "effects": [
+              {
+                "type": "item",
+                "name": "媚藥瓶",
+                "qty": 1
+              }
+            ]
           },
           "fail": {
             "text": "倒影伸出手，把你拉近水面。你看見了自己最不想承認的慾望，久久回不過神。",
@@ -18948,6 +19003,11 @@
                 "type": "lewd",
                 "stat": "exposure",
                 "delta": 4
+              },
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_hymn"
               }
             ]
           },
@@ -19382,7 +19442,13 @@
           },
           "success": {
             "text": "她教了你一個眼神。只是一個眼神，就讓你明白了很多事。",
-            "effects": []
+            "effects": [
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_glance"
+              }
+            ]
           },
           "fail": {
             "text": "她說你學得太慢，要你看她示範——你看得臉紅心跳。",
@@ -20189,6 +20255,11 @@
                 "type": "lewd",
                 "stat": "exposure",
                 "delta": 1
+              },
+              {
+                "type": "ability",
+                "target": "pc",
+                "ability": "lust_meditate"
               }
             ]
           },

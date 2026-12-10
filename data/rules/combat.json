@@ -63,19 +63,23 @@
         "minions": {
           "wild": {
             "hp": 0.6,
-            "damage": 0.55
+            "damage": 0.55,
+            "lust": 0.6
           },
           "outskirts": {
             "hp": 0.6,
-            "damage": 0.55
+            "damage": 0.55,
+            "lust": 0.6
           },
           "shallow": {
             "hp": 0.6,
-            "damage": 0.55
+            "damage": 0.55,
+            "lust": 0.6
           },
           "deep": {
             "hp": 0.6,
-            "damage": 0.55
+            "damage": 0.55,
+            "lust": 0.6
           }
         },
         "desc": "看故事用的：怪物又脆又不痛，同級的層主幾乎不會輸。"
@@ -88,19 +92,23 @@
         "minions": {
           "wild": {
             "hp": 0.85,
-            "damage": 0.85
+            "damage": 0.85,
+            "lust": 0.85
           },
           "outskirts": {
             "hp": 0.85,
-            "damage": 0.85
+            "damage": 0.85,
+            "lust": 0.85
           },
           "shallow": {
             "hp": 0.85,
-            "damage": 0.85
+            "damage": 0.85,
+            "lust": 0.85
           },
           "deep": {
             "hp": 0.85,
-            "damage": 0.85
+            "damage": 0.85,
+            "lust": 0.85
           }
         },
         "desc": "留點餘裕：同級的層主九成以上能過。"
@@ -120,19 +128,23 @@
         "minions": {
           "wild": {
             "hp": 1.15,
-            "damage": 1.01
+            "damage": 1.01,
+            "lust": 1.15
           },
           "outskirts": {
             "hp": 1.15,
-            "damage": 1.05
+            "damage": 1.05,
+            "lust": 1.15
           },
           "shallow": {
             "hp": 1.15,
-            "damage": 1.33
+            "damage": 1.33,
+            "lust": 1.15
           },
           "deep": {
             "hp": 1.15,
-            "damage": 1.87
+            "damage": 1.87,
+            "lust": 1.15
           }
         },
         "desc": "怪物更耐打：同級的層主大約四場輸一場，小怪也開始有機會翻車。"
@@ -145,19 +157,23 @@
         "minions": {
           "wild": {
             "hp": 1.3,
-            "damage": 1.02
+            "damage": 1.02,
+            "lust": 1.3
           },
           "outskirts": {
             "hp": 1.3,
-            "damage": 1.11
+            "damage": 1.11,
+            "lust": 1.3
           },
           "shallow": {
             "hp": 1.3,
-            "damage": 1.76
+            "damage": 1.76,
+            "lust": 1.3
           },
           "deep": {
             "hp": 1.3,
-            "damage": 3
+            "damage": 3,
+            "lust": 1.3
           }
         },
         "desc": "每一場都可能翻車：任何一種小怪都可能讓隊伍全倒，同級的層主大約六成能過。"
@@ -571,8 +587,8 @@
       "fail": 0.1,
       "fumble": 0.15
     },
-    "climax_dc": 0,
-    "climax_max": 0,
+    "climax_dc": 1,
+    "climax_max": 4,
     "lewd": {
       "$comment": "回應的結果對主角五項指標的加減（docs/LEWD_STATS.md 第 18 節）",
       "critical": {
@@ -705,5 +721,28 @@
       "fail",
       "fumble"
     ]
+  },
+  "lust": {
+    "$comment": "慾望戰鬥（docs/COMBAT_SYSTEM.md 第 8.5 節）。慾望上限 = max_base + max_per_level × 等級。每回合開始消退上限的 decay。我方慾望滿了高潮：停止行動一回合、失去最大生命的 party_climax_hp（最多扣到剩 1），之後 afterglow_turns 回合受到的慾望減半、不會再高潮；一場戰鬥高潮 down_after 次就倒下。敵方高潮：受到最大生命的真實傷害（可以致死），小怪與 NPC 是 enemy_climax_hp、頭目（BOSS 格的主角、層主、有低血大招的特殊任務頭目）是 boss_climax_hp；這三個比例都可以用存檔規則改（climaxHpParty、climaxHpMinion、climaxHpBoss），用高潮收尾算慾望勝利。開戰的初始慾望：發情的角色 aroused_start、有 rut 特徵的怪物 rut_start（上限的比例）。戰後慾望至少 aroused_after 的人得到「發情」，高潮過的人得到「餘韻」。burst_cap：引爆算進去的慾望最多到同等級基本慾望上限（max_base + max_per_level × 等級）的這個倍數，忍耐、狀態把上限堆得很高時不會線性放大引爆傷害（0 表示不封頂）。kind_resist：依怪物種類的預設慾望抗性（個別怪物的 resist.lust 覆寫）。aoe_bonus：打全體或隨機敵人的能力與媚毒這類持續的魅惑傷害，魅惑傷害的固定加值（曝露名聲、眾目睽睽、敏感、淫紋、淫服……）只算這個比例；攻擊加成（寬衣、蟲巢共生……）只乘骰子、不乘固定加值，減弱照乘。",
+    "max_base": 30,
+    "max_per_level": 3,
+    "decay": 0.05,
+    "party_climax_hp": 0.33,
+    "afterglow_turns": 2,
+    "down_after": 3,
+    "enemy_climax_hp": 0.33,
+    "boss_climax_hp": 0.33,
+    "aroused_start": 0.2,
+    "rut_start": 0.3,
+    "burst_cap": 1.5,
+    "aoe_bonus": 0.5,
+    "aroused_after": 0.5,
+    "kind_resist": {
+      "undead": -1,
+      "construct": -1,
+      "elemental": -0.75,
+      "spirit": -0.5,
+      "fey": 0.25
+    }
   }
 }

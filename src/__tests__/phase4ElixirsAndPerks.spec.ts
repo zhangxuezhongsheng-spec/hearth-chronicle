@@ -245,7 +245,8 @@ describe('Phase 4: 秘藥體系 + 特質四大經歷產出 + 行為熟練度自�
 
     migrate(s)
     expect(s.schema).toBe(SAVE_SCHEMA)
-    expect(SAVE_SCHEMA).toBe(18)
+    // 本條測的是 18 的清洗規則；之後的版本（19，慾望值系統）沿用同一套遷移，版本號守衛跟著更新
+    expect(SAVE_SCHEMA).toBe(19)
     // 永久秘藥應被壓縮至單項 <= 2、總計 <= 5
     expect(permElixirUsage(pc).total).toBe(5)
     expect(pc.permElixirs?.str).toBe(2)

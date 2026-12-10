@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { isMobile } from './mobile/mobile'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { cellAt, CELL_ICON, cellName, effectiveKind, findAdjacentTriggerCell, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, SEARCHABLE_PROPS, sight, walkable, type Cell, type NearbyDungeonEncounter, type PreCombatCrushInfo } from '@/engine/grid'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
+import { cellAt, CELL_ICON, cellName, effectiveKind, findAdjacentTriggerCell, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, questRunnableHere, SEARCHABLE_PROPS, sight, walkable, type Cell, type NearbyDungeonEncounter, type PreCombatCrushInfo } from '@/engine/grid'
+import { questPortalCoordsInArea } from '@/engine/buildingLocator'
 import AppDialog from './AppDialog.vue'
 import { isCampAreaKey } from '@/engine/campMaps'
 import { forCostumeShops, isCustomShopId, itemDef, landmarkDef, locationById, townQuestTemplates } from '@/engine/data'
@@ -689,8 +690,13 @@ const activeQuestTargets = computed(() => {
   const targetMonsters = new Set<string>()
   const targetSpots = new Set<string>()
   const targetItems = new Set<string>()
-  if (!s) return { huntEncounters, questTitles, targetMonsters, targetSpots, targetItems }
+  let needOutskirtsGate = false
+  if (!s) return { huntEncounters, questTitles, targetMonsters, targetSpots, targetItems, needOutskirtsGate, portalCoords: new Set<string>() }
   for (const q of s.quests) {
+    if (q.status === 'ready') {
+      if (q.giver === s.location && a.kind === 'settlement') targetSpots.add('guild')
+      continue
+    }
     if (q.status !== 'accepted') continue
     questTitles.set(q.id, q.title)
     if (q.area === 'outskirts' && (q.kind === 'hunt' || q.kind === 'pest')) {
@@ -698,6 +704,9 @@ const activeQuestTargets = computed(() => {
       if (tpl?.encounter?.length) {
         huntEncounters.set(q.id, tpl.encounter.map(([id, n]) => [id, n] as [string, number]))
       }
+    }
+    if (q.area === 'outskirts' && q.target === s.location && a.kind === 'settlement') {
+      needOutskirtsGate = true
     }
     if (q.monster && q.target === a.location) {
       targetMonsters.add(q.monster)
@@ -708,16 +717,20 @@ const activeQuestTargets = computed(() => {
     if (q.area === 'town' && q.giver === s.location && a.kind === 'settlement') {
       const sp = questSpot(q)
       if (sp) targetSpots.add(sp)
+      if (q.landmark) targetSpots.add(q.landmark)
     }
   }
-  return { huntEncounters, questTitles, targetMonsters, targetSpots, targetItems }
+  const portalCoords = a.kind === 'settlement'
+    ? questPortalCoordsInArea(toRaw(s), targetSpots, needOutskirtsGate)
+    : new Set<string>()
+  return { huntEncounters, questTitles, targetMonsters, targetSpots, targetItems, needOutskirtsGate, portalCoords }
 })
 
 function resolveHuntQuestGroup(questId: string): [string, number][] | undefined {
   return activeQuestTargets.value.huntEncounters.get(questId)
 }
 
-function cellHasQuestPlumbob(cell: Cell): boolean {
+function cellHasQuestPlumbob(cell: Cell, x?: number, y?: number): boolean {
   if (cell.done) return false
   if (questHere(cell)) return true
   if (cell.kind === 'quest' && cell.storyNode) return true
@@ -734,6 +747,8 @@ function cellHasQuestPlumbob(cell: Cell): boolean {
       // 城內建築：優先掛在正門（doorKind）或室內對應功能格，避免重複掛滿牆體
       if (cell.kind !== 'bldg') return true
     }
+    if (activeQuestTargets.value.needOutskirtsGate && eff === 'gate') return true
+    if (x !== undefined && y !== undefined && activeQuestTargets.value.portalCoords.has(`${x},${y}`)) return true
   }
   return false
 }
@@ -2024,7 +2039,7 @@ const rows = computed(() => {
         || (isRhineburgOutdoorArea(area.value.key) && !!cell.bldg && !!RHINEBURG_BUILDING_SPRITES[cell.bldg.id] && cell.kind !== 'lot')
       ) && !questHere(cell)
       const portal = seen ? portalBadgeForCell(cell, x, y) : null
-      const questPlumbob = seen ? cellHasQuestPlumbob(cell) : false
+      const questPlumbob = seen ? cellHasQuestPlumbob(cell, x, y) : false
       return { x, y, cell, seen, here, who, sprite, wbIcon, wbTip, portal, questPlumbob, bg: cachedBg.bg, bgSize: cachedBg.size, bgPosition: cachedBg.position, bgRepeat: cachedBg.repeat, hideDoorIcon, spot: spotMap.get(`${x},${y}`), canStep: adjacent && (!seen || !blocked), canWalk, canEnter, canInteract, canOpenBoard, canOpenChest, canSearchProp }
     })
   })
@@ -2171,25 +2186,37 @@ const liveNpcs = ref<LiveNpcView[]>([])
 const liveMonsters = ref<LiveMonsterView[]>([])
 const overviewMonsters = ref<OverviewMonsterPin[]>([])
 
+const elPosCache = new WeakMap<HTMLElement, { tf: string; z: string }>()
+
+function writeCachedElPos(el: HTMLElement, tf: string, z: string) {
+  const prev = elPosCache.get(el)
+  if (prev && prev.tf === tf && prev.z === z) return
+  if (!prev || prev.tf !== tf) el.style.transform = tf
+  if (!prev || prev.z !== z) el.style.zIndex = z
+  if (prev) {
+    prev.tf = tf
+    prev.z = z
+  } else {
+    elPosCache.set(el, { tf, z })
+  }
+}
+
 function writeNpcElPos(el: HTMLElement, id: string, a: NpcSimAgent) {
   const tf = formatCellTranslate(a.fx - 0.5, a.fy - 0.5)
-  if (el.style.transform !== tf) el.style.transform = tf
   const z = String(20 + Math.round(a.fy * 10) + (id === game.focusedNpcId || id === game.dialogueNpcId ? 400 : 0))
-  if (el.style.zIndex !== z) el.style.zIndex = z
+  writeCachedElPos(el, tf, z)
 }
 
 function writeMonsterElPos(el: HTMLElement, m: MonsterSimAgent) {
   const tf = formatCellTranslate(m.fx - 0.5, m.fy - 0.5)
-  if (el.style.transform !== tf) el.style.transform = tf
   const z = String(20 + Math.round(m.fy * 10))
-  if (el.style.zIndex !== z) el.style.zIndex = z
+  writeCachedElPos(el, tf, z)
 }
 
 function writeFollowerElPos(el: HTMLElement, fx: number, fy: number) {
   const tf = formatCellTranslate(fx - 0.5, fy - 0.5)
-  if (el.style.transform !== tf) el.style.transform = tf
   const z = String(20 + Math.round(fy * 10))
-  if (el.style.zIndex !== z) el.style.zIndex = z
+  writeCachedElPos(el, tf, z)
 }
 
 function bindNpcEl(id: string, el: HTMLElement | null) {
@@ -3252,26 +3279,58 @@ function cancelDungeonEngage() {
   dismissedDungeonEngageUntil = performance.now() + 1400
 }
 
-/** 玩家主動點擊活體怪物立繪卡牌或「⚔ 支援」標籤：近距離立刻開戰，遠處則平滑走過去接戰 */
+/** 玩家主動點擊活體怪物立繪卡牌、像素精靈、委託水晶或「⚔ 支援」標籤：近距離立刻開戰，遠處則平滑走過去接戰 */
 function engageMonsterById(id: string) {
-  if (!isFreeWorld.value || !game.canFreeMove()) return
+  if (!isFreeWorld.value) return
+  if (game.worldPaused) game.setWorldPaused(false)
+  if (!game.canFreeMove()) {
+    const s = game.state
+    if (s?.townEvent && area.value.kind !== 'settlement') delete s.townEvent
+    if (!game.canFreeMove()) {
+      game.blockedOnMap('目前有待處理事件或對話未完成，請先處理後再開戰')
+      return
+    }
+  }
   const m = monsterAgents.get(id)
   if (!m) return
-  const d = Math.hypot(m.fx - pcPos.value.x, m.fy - pcPos.value.y)
-  if (d <= 1.35) {
+  if (hasCameraFocus.value) clearCameraFocus()
+  if (game.activeAutoRoute) game.cancelAutoRoute()
+  const dLive = Math.hypot(m.fx - pcPos.value.x, m.fy - pcPos.value.y)
+  const dCell = Math.hypot((m.cellX + 0.5) - pcPos.value.x, (m.cellY + 0.5) - pcPos.value.y)
+  if (Math.min(dLive, dCell) <= 1.75) {
     pendingEngageMonsterId.value = null
     pcPath.value = []
     walking.value = false
+    const s = game.state
+    if (s?.townEvent && area.value.kind !== 'settlement') delete s.townEvent
     requestEngageMonster(m)
+    // 若非聚集／碾壓彈窗且未進戰鬥，且目標是近郊委託格，改走 doTownQuest 兜底開戰，避免靜默點擊無效
+    if (!pendingDungeonEngage.value && !game.state?.combat && m.questId && game.state) {
+      freeSyncing = true
+      game.syncFreeCell(m.cellX, m.cellY, 0.25)
+      freeSyncing = false
+      const q = game.state.quests.find((x) => x.id === m.questId && x.status === 'accepted')
+      if (q) {
+        game.doTownQuest(q.id)
+      }
+    }
     return
   }
   pendingEngageMonsterId.value = m.id
   lastMonsterRepathTs = performance.now()
   const path = findSmoothPath(area.value, pcPos.value, { x: m.fx, y: m.fy })
+    ?? findApproachPathToNpc(area.value, pcPos.value, { x: m.fx, y: m.fy })
   if (path && path.length) {
     pcPath.value = path
     showClickBeacon(m.fx, m.fy)
+  } else {
+    game.blockedOnMap('暫時找不到走向該怪物的可行道路')
   }
+}
+
+function onMonsterPointerDown(id: string) {
+  lastPointerMoveAt = performance.now()
+  engageMonsterById(id)
 }
 
 /** 走到目標 NPC 互動範圍內（2 格內，含隔著吧台／櫃檯或 NPC 貼牆站立時自動尋找周邊可達落點） */
@@ -3407,14 +3466,21 @@ function handleFreeCellPoint(e: MouseEvent, cx: number, cy: number) {
   // 1. 若點中近處可互動設施或腳下傳送門，直接觸發互動
   if (handleNearbyCellInteraction(gx, gy)) return
 
-  // 2. 若點中地圖上正在漫遊／守位的活體怪物立繪卡牌：走向該怪物並開戰（激戰中則加入支援）
+  // 2. 若點中地圖上正在漫遊／守位的活體怪物立繪卡牌（含精靈向上延伸的身軀與委託水晶區，或直接點到該怪物所在格）：走向該怪物並開戰
   let hitMonster: MonsterSimAgent | undefined
-  let bestMonD = 0.68
+  let bestMonD = Infinity
   for (const m of monsterAgents.values()) {
+    if (!isRevealed(area.value, Math.floor(m.fx), Math.floor(m.fy))) continue
+    const sameCell = m.cellX === gx && m.cellY === gy
+    const dx = Math.abs(m.fx - wx)
+    const inBodyBox = dx <= 0.78 && wy >= m.fy - 1.35 && wy <= m.fy + 0.55
     const d = Math.hypot(m.fx - wx, m.fy - wy)
-    if (d < bestMonD && isRevealed(area.value, Math.floor(m.fx), Math.floor(m.fy))) {
-      bestMonD = d
-      hitMonster = m
+    if (sameCell || inBodyBox || d < 0.78) {
+      const score = sameCell ? d * 0.5 : d
+      if (score < bestMonD) {
+        bestMonD = score
+        hitMonster = m
+      }
     }
   }
   if (hitMonster) {
@@ -3757,7 +3823,15 @@ function onAutoRouteSegmentReached() {
   const destLabel = route.label
   game.cancelAutoRoute()
   showClickBeacon(step.x + 0.5, step.y + 0.5)
-  game.flash(`🧭 已抵達：${destLabel}`, 2200)
+  const s = game.state
+  const runnable = s
+    ? s.quests.find((q) => q.status === 'accepted' && q.area !== 'dungeon' && questRunnableHere(s, { ...q, spot: questSpot(q) }))
+    : undefined
+  if (runnable) {
+    game.flash(`🧭 已抵達：${destLabel}（可打開「場所」或點擊執行委託「${runnable.title}」）`, 3600)
+  } else {
+    game.flash(`🧭 已抵達：${destLabel}`, 2200)
+  }
 }
 
 function startAutoRouteSegment() {
@@ -3983,15 +4057,15 @@ function runSimFrame(ts: number) {
     walking.value = false
   }
 
-  // 1.2) 實時世界時鐘（每 0.5 秒 +1 分鐘）：手機端持續步行時放寬為批次結算（停步即補齊），且絕不與跨格或視口切片同幀撞車
+  // 1.2) 實時世界時鐘（維持每秒 +2 分鐘流速，但以 1.5s / 2.5s 批次推進，大幅減少每秒重複觸發 Vue 全頁響應式重算造成的一卡一卡）
   if (game.dialogueNpcId) {
     clockAccumSec = 0
   } else {
     clockAccumSec += dt
-    const activeMobileWalk = isMobile.value && (moved > 1e-4 || walking.value)
-    const clockThreshold = activeMobileWalk ? MOBILE_WALK_CLOCK_INTERVAL_SEC : REALTIME_MIN_INTERVAL_SEC
+    const activeWalk = moved > 1e-4 || walking.value
+    const clockThreshold = activeWalk ? (isMobile.value ? MOBILE_WALK_CLOCK_INTERVAL_SEC : 2.5) : 1.5
     if (!didCrossCell && !didShiftView && clockAccumSec >= clockThreshold) {
-      const minutesToTick = Math.min(activeMobileWalk ? 4 : 2, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
+      const minutesToTick = Math.min(activeWalk ? 6 : 4, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
       if (minutesToTick > 0) {
         clockAccumSec -= minutesToTick * REALTIME_MIN_INTERVAL_SEC
         game.tickRealtimeClock(minutesToTick)
@@ -4381,7 +4455,14 @@ onBeforeUnmount(() => {
             :class="[m.tier, { moving: m.moving, fighting: m.fighting, stationary: m.stationary, flip: !m.pixelSpriteUrl && m.facingLeft, pixel: !!m.pixelSpriteUrl, 'quest-target': m.questTarget }]"
             :title="m.title"
           >
-            <span v-if="m.questTarget" class="sims-plumbob monster-plumbob" title="委託討伐目標" aria-label="委託討伐目標">
+            <span
+              v-if="m.questTarget"
+              class="sims-plumbob monster-plumbob"
+              title="委託討伐目標（點擊前往開戰）"
+              aria-label="委託討伐目標"
+              @pointerdown.stop.prevent="onMonsterPointerDown(m.id)"
+              @click.stop="engageMonsterById(m.id)"
+            >
               <svg class="sims-plumbob-svg" viewBox="0 0 24 34" aria-hidden="true">
                 <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
                 <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
@@ -4402,13 +4483,25 @@ onBeforeUnmount(() => {
             >
               ⚔ 支援{{ m.tier === 'elite' ? '・精英' : '' }}
             </button>
-            <span v-if="m.pixelSpriteUrl" class="m-pixel-wrap" :class="[m.tier, { 'quest-target': m.questTarget }]">
+            <span
+              v-if="m.pixelSpriteUrl"
+              class="m-pixel-wrap"
+              :class="[m.tier, { 'quest-target': m.questTarget }]"
+              @pointerdown.stop.prevent="onMonsterPointerDown(m.id)"
+              @click.stop="engageMonsterById(m.id)"
+            >
               <b v-if="m.questTarget" class="quest-target-badge">◆ 委託</b>
               <b v-else-if="m.tier === 'elite'" class="elite-badge">★ 精英</b>
               <img class="m-pixel-sprite" :src="m.pixelSpriteUrl" :alt="m.name" draggable="false" />
               <span class="m-pixel-tag" :class="[m.tier, { 'quest-target': m.questTarget }]">{{ m.name }}<em v-if="m.count > 1">×{{ m.count }}</em></span>
             </span>
-            <span v-else class="m-card" :class="[m.tier, { 'quest-target': m.questTarget }]">
+            <span
+              v-else
+              class="m-card"
+              :class="[m.tier, { 'quest-target': m.questTarget }]"
+              @pointerdown.stop.prevent="onMonsterPointerDown(m.id)"
+              @click.stop="engageMonsterById(m.id)"
+            >
               <b v-if="m.questTarget" class="quest-target-badge">◆ 委託</b>
               <b v-else-if="m.tier === 'elite'" class="elite-badge">★ 精英</b>
               <img v-if="m.img" class="m-art" :src="m.img" :alt="m.name" />
@@ -5460,6 +5553,11 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   border: 1.5px solid #c25747;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 200, 175, 0.16);
   overflow: visible;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.m-card:hover {
+  filter: brightness(1.12);
 }
 .live-monster.moving .m-card {
   animation: monster-bob 0.34s ease-in-out infinite;
@@ -5548,6 +5646,15 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   height: 118%;
   transform: translateY(-6%);
   overflow: visible;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.m-pixel-wrap:hover .m-pixel-sprite {
+  filter: drop-shadow(0 0 5px rgba(255, 214, 92, 0.9)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.75));
+}
+.monster-plumbob {
+  pointer-events: auto;
+  cursor: pointer;
 }
 .m-pixel-wrap.elite {
   width: 130%;

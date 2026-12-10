@@ -127,6 +127,12 @@ function walkToBuilding(entry: BuildingLocatorEntry) {
     return
   }
   if (!entry.route.length) return
+  if (entry.inCurrentArea && entry.dist === 0) {
+    game.panCameraToSpot(entry.coords.x, entry.coords.y, entry.name)
+    game.flash(`🧭 你已經就在「${entry.name}」旁，可直接互動或打開場所面板`, 2600)
+    emit('located')
+    return
+  }
   game.walkSmoothToBuilding(entry.name, entry.route)
   emit('located')
 }

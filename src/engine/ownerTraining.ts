@@ -4,7 +4,8 @@
 // 失敗而且親密度很低時反彈（親密度再降、記一段怨恨的記憶，有機會趁機逃走）。規則與數值在 data/rules/lewd.json 的 training。
 // 在自己家裡、擺了調教家具（調教室）時檢定有加值（docs/LEWD_STATS.md 第 19 節）。
 
-import { lewdRules, masterEventPool, type LewdKey, type MasterEventDef } from './data'
+import { abilities, lewdRules, masterEventPool, type LewdKey, type MasterEventDef } from './data'
+import { teachAbility } from './effects'
 import { addLewd } from './lewd'
 import { currentArea } from './grid'
 import { ownHomeOfArea, trainingRoomOf } from './homes'
@@ -35,9 +36,9 @@ export function courseEvents(course: string): MasterEventDef[] {
   return masterEventPool('owner').filter((e) => e.course === course && e.weight > 0)
 }
 
-/** 課程掛的技能（已移除慾望戰鬥技能，保留調教框架） */
-export function courseTeaches(_course: string): string[] {
-  return []
+/** 課程事件掛的色情技能（去重並忽略已刪除的技能）。 */
+export function courseTeaches(course: string): string[] {
+  return [...new Set(courseEvents(course).flatMap((e) => e.teaches ?? []))].filter((id) => abilities[id]?.classes.includes('lewd'))
 }
 
 /** 不能調教的原因（可以時是 undefined） */
@@ -94,7 +95,8 @@ export function afterTraining(state: GameState, report: Report, slave: Character
     progress[e.course] = (progress[e.course] ?? 0) + 1
     const need = e.progress ?? r.progress
     if (progress[e.course]! >= need) {
-      // 調教課程進度達標框架（目前不給予技能，待後續擴充自訂獎勵）
+      const open = courseTeaches(e.course).filter((id) => !slave.abilities.includes(id))
+      if (open.length) notes.push(teachAbility(state, report, slave, withRng(state, (rng) => rng.pick(open))))
       progress[e.course] = 0
     }
     return notes
@@ -117,11 +119,11 @@ export function afterTraining(state: GameState, report: Report, slave: Character
   return notes
 }
 
-/** 角色詳情的說明：每個課程的進度（調教框架保留，不提供技能） */
+/** 角色詳情的說明：每個課程的進度與尚未學會的技能。 */
 export function courseStatus(slave: Character): { id: string; name: string; desc: string; progress: number; need: number; open: string[] }[] {
   return courseIds().map((id) => ({
     id, name: courseName(id), desc: rules().courses[id]!.desc,
     progress: slave.trainProgress?.[id] ?? 0, need: rules().progress,
-    open: [],
+    open: courseTeaches(id).filter((ability) => !slave.abilities.includes(ability) && (abilities[ability]?.unlock ?? 1) <= slave.level),
   }))
 }

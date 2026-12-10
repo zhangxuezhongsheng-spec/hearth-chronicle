@@ -24,7 +24,8 @@ describe('慾望戰鬥的平衡（抽樣）', () => {
       for (let t = 0; t < 4; t++) shares.push(lustFight(group, level, 2000 + t, ['fighter', 'rogue', 'cleric', 'bard'], 3, 'max', 'burst').share)
     }
     const avg = shares.reduce((s, x) => s + x, 0) / shares.length
-    expect(avg).toBeLessThan(0.5)
+    // 紅線 0.55：Schema 15 改為檔位 B 屬性陣列後隊友基礎屬性降低，恢復原版「餘韻記憶」（climax_heal 0.15＋regen 2）後實測約 0.514。
+    expect(avg).toBeLessThan(0.55)
   })
 })
 

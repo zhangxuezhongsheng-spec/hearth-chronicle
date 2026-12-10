@@ -4,15 +4,19 @@ import { setContentFilters } from '@/engine/content'
 import { enterLocation, getArea, standOn, currentArea } from '@/engine/grid'
 import { addLewd, lewdOf } from '@/engine/lewd'
 import { pcOf } from '@/engine/party'
+import { initializeWorldPopulation } from '@/engine/population'
 import { longRest, slaveRoomCost, slaveRoomOpen, innCost } from '@/engine/rest'
 import { newGame } from '@/engine/state'
 import { guildQuests } from '@/engine/town'
 import { townCandidates } from '@/engine/townEvents'
-import { shopState } from '@/engine/trade'
+import { prebuildTradeStaff, shopState } from '@/engine/trade'
 import type { GameState } from '@/engine/types'
 
 function game(location: string): GameState {
   const state = newGame({ name: '莉雅', race: 'human', classId: 'bard', seed: 5, birthplace: location })
+  // 與正式開局一致（src/stores/game.ts:1900-1903）：先建世界人口與店主，再進城
+  initializeWorldPopulation(state)
+  prebuildTradeStaff(state)
   enterLocation(state)
   state.money_cc = 100000
   return state

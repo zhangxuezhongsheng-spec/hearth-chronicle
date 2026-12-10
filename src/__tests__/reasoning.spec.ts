@@ -45,6 +45,10 @@ describe('reasoning parameters', () => {
     expect(geminiThinking(cfg({ model: 'gemini-flash-latest' }))).toEqual({ includeThoughts: true })
     expect(geminiThinking(cfg({ model: 'gemini-2.5-flash', reasoning: 'off' }))).toEqual({ thinkingBudget: 0 })
     expect(geminiThinking(cfg({ model: 'gemini-3-pro', reasoning: 'high', showThinking: false }))).toEqual({ thinkingLevel: 'high' })
+    expect(geminiThinking(cfg({ model: 'gemini-4-pro', reasoning: 'medium', showThinking: true }))).toEqual({ includeThoughts: true, thinkingLevel: 'medium' })
+    expect(geminiThinking(cfg({ model: 'gemini4', reasoning: 'medium', showThinking: true }))).toEqual({ includeThoughts: true, thinkingLevel: 'medium' })
+    expect(geminiThinking(cfg({ model: 'publishers/google/models/gemini-4.0-pro', reasoning: 'medium', showThinking: false }))).toEqual({ thinkingLevel: 'medium' })
+    expect(geminiThinking(cfg({ model: 'gemini-4-flash', reasoning: 'low', showThinking: false }))).toEqual({ thinkingLevel: 'low' })
   })
 })
 

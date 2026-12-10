@@ -17,9 +17,12 @@ import type { GameState, GearSlot, Report } from './types'
 
 export const arenaRules = () => lewdRules.arena
 
-/** 淫鬥場（慾望戰鬥）已移除 */
-export function arenaBlocked(_state: GameState): string | undefined {
-  return '慾望戰鬥系統已移除'
+/** 只有站在淫鬥場地標且慾望戰鬥開啟時才能報名。 */
+export function arenaBlocked(state: GameState): string | undefined {
+  if (!landmarkDef(currentCell(state).kind)?.arena) return '這裡沒有淫鬥場'
+  if (gameRule(state, 'lustMult') <= 0) return '慾望戰鬥關閉，不能報名'
+  if (state.combat || state.pendingAction || state.pendingMasterEvent || state.pendingMark || state.standoff) return '現在不能報名'
+  return undefined
 }
 
 export function arenaHere(state: GameState): boolean {
@@ -83,6 +86,7 @@ export function startArena(state: GameState, ring: string, opts: { restraint?: s
   return startCombat(state, arenaOpponent(ring, tier), {
     scene: `${locationById(state.location).name}的淫鬥場・${def.name}`,
     arena: { ring, tier, fee, ...(opts.wager ? { wager: true } : {}), ...(restraint ? { restraint } : {}) },
+    lustOnly: !!def.lust_only,
     deploy: true,
   })
 }

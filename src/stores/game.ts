@@ -222,10 +222,10 @@ function modCount(m: ContentMods): number {
 
 /** 移動之後：附近有敵對的冒險者時開始對峙 */
 function afterMove(s: GameState, r: grid.StepResult): grid.StepResult {
-  // 僅在聚落室內區塊需要確保店主已在櫃檯待命，室外與特殊事件地圖略過避免每步掃描
+  // 進入或移動在聚落（含室外街區與室內大廳）時，確保區塊內所有功能性建築都有駐守 NPC（內建 WeakMap 快取，每區僅掃一次）
   try {
     const curArea = grid.currentArea(s)
-    if (curArea.indoor) trade.ensureAreaKeepers(s, curArea)
+    if (curArea.kind === 'settlement' || curArea.indoor) trade.ensureAreaKeepers(s, curArea)
   } catch {
     // 略過尚未建立的區域
   }
@@ -676,8 +676,9 @@ export const useGame = defineStore('game', () => {
   const controllers = new Map<string, AbortController>()
 
   const pc = computed(() => (state.value ? player(state.value) : null))
-  // hereTick：非純同分鐘平地步行時遞增，觸發整區名單重算；stepTick：每步遞增供 freeMoveAllowed 快速追蹤
+  // hereTick：非純平地步行（或累計滿 10 分鐘）時遞增，觸發整區名單重算；stepTick：每步遞增供 freeMoveAllowed 快速追蹤
   const hereTick = ref(0)
+  let lastHereSyncMin = -999999
   const stepTick = ref(0)
   // 兩階段 here 計算：同分鐘、同區域內連續走路只對本區 ~25 位 NPC 重算距離與排序（<0.05ms），
   // 徹底避免每走一格都重掃整座大城 170+ 人造成掉幀！
@@ -865,7 +866,10 @@ export const useGame = defineStore('game', () => {
         archiveOldReports(state.value, useSettings().logKeepLimit(), narrations.value, usage.value)
       }
       stepTick.value++
-      if (!lightWalkStep || curMin !== beforeMin) hereTick.value++
+      if (!lightWalkStep || Math.abs(curMin - lastHereSyncMin) >= 10) {
+        lastHereSyncMin = curMin
+        hereTick.value++
+      }
       if (before) recordTurn(before, lastReport)
       else if (firstNewReport(state.value, lastReport) && turnStart) recordTurn(turnStart, lastReport)
       saveSoon(opts.saveDelayMs ?? (opts.fastWalk ? 2800 : 0))
@@ -897,9 +901,9 @@ export const useGame = defineStore('game', () => {
       // 自動存檔：長休、抵達目的地
       if (report?.kind === 'rest' && report.outcome.tags?.includes('長休')) void autoSave('長休')
       if (report?.kind === 'travel' && report.outcome.result === 'arrived') void autoSave('抵達')
-      // 旅途中遭遇的事件、戰鬥與探索先全部收進旅途紀事懸浮框，暫不逐一呼叫 AI，待旅行結束抵達時統一彙整交給 AI 寫正文
+      // 旅途中遭遇的事件、戰鬥、分步趕路與探索先全部收進旅途紀事懸浮框，暫不逐一呼叫 AI 阻塞行進，待旅行結束抵達（state.road 已清除）時統一彙整交給 AI 寫正文
       const isInteractiveDefeat = report?.narration?.mode === 'defeat_cliffhanger' || report?.narration?.mode === 'defeat_event'
-      const deferForJourneyEnd = !!state.value.road && report?.kind !== 'travel' && !isInteractiveDefeat
+      const deferForJourneyEnd = !!state.value.road && !isInteractiveDefeat
       if (opts.narrate !== false && report && !deferForJourneyEnd && settings.autoNarrates(report) && settings.ready(settings.narrationFeature(report))) {
         void narrate(report)
       } else if (opts.narrate !== false && report) {
@@ -1356,6 +1360,23 @@ export const useGame = defineStore('game', () => {
   /** 地圖選中／對話中的 NPC（選中後 NPC 停步面向主角，頭頂顯示名字＋「對話」氣泡；點擊氣泡展開頂部魔獸3鐵鏈垂降行動框） */
   const focusedNpcId = ref<string | null>(null)
   const dialogueNpcId = ref<string | null>(null)
+  /** 從功能性建築駐守 NPC 對話面板點進場所服務時指定的設施格型（避免玩家離建築 1~2 格時場所面板只顯示空地） */
+  const focusedFacilityKind = ref<grid.CellKind | null>(null)
+  // 讀檔、換城或切換區塊時自動為聚落所有功能性建築補齊駐守 NPC（相容舊存檔，絕不新造人）
+  watch(
+    () => [state.value?.location, state.value?.position?.area] as const,
+    () => {
+      const s = state.value
+      if (!s) return
+      try {
+        const curArea = grid.currentArea(s)
+        if (curArea.kind === 'settlement' || curArea.indoor) trade.ensureAreaKeepers(s, curArea)
+      } catch {
+        // 區域尚未初始化時忽略
+      }
+    },
+    { immediate: true },
+  )
   /** 左側查找器發給大地圖的指令：pan=把鏡頭直接移到該 NPC 所在處；walk=用大世界自由連續步行正常走過去 */
   let npcMapCmdSeq = 0
   const npcMapCommand = ref<{ kind: 'pan' | 'walk'; npcId: string; seq: number } | null>(null)
@@ -3121,7 +3142,7 @@ export const useGame = defineStore('game', () => {
       stopWalk()
       return move(dx, dy)
     },
-    walkTo, stopWalk, walkTarget, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove,
+    walkTo, stopWalk, walkTarget, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove, blockedOnMap,
     worldPaused, setWorldPaused, toggleWorldPause, acquireWorldPause, releaseWorldPause, tickRealtimeClock,
     focusedNpcId, dialogueNpcId, npcMapCommand, panCameraToNpc, walkSmoothToNpc, placeMapCommand, activeAutoRoute, panCameraToSpot, walkSmoothToBuilding, cancelAutoRoute, focusNpc, openNpcDialogue, closeNpcDialogue, pinNpcPosition,
     // NPC 自己的日子：關注、手動請 AI 寫近況
@@ -3364,6 +3385,7 @@ export const useGame = defineStore('game', () => {
     editMemory: (id: string, patch: social.MemoryPatch) => run((s) => social.editMemory(s, id, patch)),
     deleteMemory: (id: string) => run((s) => social.deleteMemory(s, id)),
     dismissCutscene: () => { if (state.value) { state.value.pendingCutscene = null; stepTick.value++; save() } },
+    focusedFacilityKind,
   }
 })
 

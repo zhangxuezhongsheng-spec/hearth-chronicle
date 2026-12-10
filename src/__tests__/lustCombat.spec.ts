@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { act, chooseAction, currentActor, defenseMult, effectiveLustMax, finishCombat, lustFloor, lustMaxFor, purityPotency, startCombat, unusableReason, type Combatant } from '@/engine/combat'
 import { Rng } from '@/engine/rng'
 import { setContentFilters } from '@/engine/content'
-import { abilityDef, enemies } from '@/engine/data'
+import { abilityDef, DUNGEON_LAYER_IDS, dungeonEncounters, enemies, geography, isLayerBoss, wildEncounters, type EnemyDef } from '@/engine/data'
+import { isWorldBossEnemy } from '@/engine/worldBoss'
 import { useItem } from '@/engine/inventory'
 import { pcOf } from '@/engine/party'
 import { addItem, newGame } from '@/engine/state'
@@ -14,9 +15,11 @@ function fight(abilities: string[], group: [string, number][] = [['goblin', 1]],
   const state = newGame({ name: '莉雅', race: 'human', classId: 'bard', seed: 11 })
   const pc = pcOf(state)
   pc.abilities.push(...abilities)
+  pc.loadout = undefined
   pc.level = 5
   pc.hp = pc.maxHp = 200
-  if (lustMult !== undefined) state.options = { ...state.options!, lustMult }
+  // 這組測試只驗證慾望規則；測試注入的技能都視為已攜帶。
+  state.options = { ...state.options!, skillLoadout: 0, ...(lustMult !== undefined ? { lustMult } : {}) }
   const combat = startCombat(state, group)
   const me = combat.combatants.find((c) => c.id === pc.id)!
   const foe = combat.combatants.find((c) => c.side === 'enemy')!
@@ -26,6 +29,26 @@ function fight(abilities: string[], group: [string, number][] = [['goblin', 1]],
 /** 讓主角的回合開始（敵人先動完）；主角必須在場 */
 function myTurn(state: GameState, me: Combatant) {
   for (let i = 0; i < 20 && state.combat?.status === 'ongoing' && currentActor(state.combat)?.id !== me.id; i++) act(state, { type: 'end_turn' })
+}
+
+/** 讓敵人在這個測試裡不行動（暈眩夠久），避免 act() 推進敵方回合時敵人的攻擊／慾望攻擊改掉斷言前的數值 */
+function freeze(foe: Combatant, source: string) {
+  foe.statuses.push({ id: 'stunned', turns: 99, source })
+}
+
+/**
+ * 頭目慾望上限用的「同等級一般怪物參考生命」：遭遇表裡的非層主／非世界頭目怪物，
+ * 取最接近該等級的那一批（找不到就整批）的中位數生命，再按等級比例換算。
+ * 與 combat.ts 的 startCombat 同一套規則，用來獨立推算頭目上限的期望值。
+ */
+function typicalHpFor(level: number): number {
+  const ids = new Set<string>()
+  for (const region of geography.regions) for (const group of wildEncounters(region.id)) for (const [id] of group) ids.add(id)
+  for (const table of Object.values(dungeonEncounters)) for (const layer of DUNGEON_LAYER_IDS) for (const group of table[layer] ?? []) for (const [id] of group) ids.add(id)
+  const ordinary = [...ids].map((id) => enemies[id]).filter((e): e is EnemyDef => !!e && !isLayerBoss(e.id) && !isWorldBossEnemy(e.id))
+  const nearest = ordinary.reduce((lv, e) => (Math.abs(e.level - level) < Math.abs(lv - level) ? e.level : lv), ordinary[0]?.level ?? level)
+  const peers = ordinary.filter((e) => e.level === nearest).map((e) => e.hp).sort((a, b) => a - b)
+  return Math.max(1, Math.round((peers[Math.floor(peers.length / 2)] ?? 1) * Math.max(1, level) / Math.max(1, nearest)))
 }
 
 afterEach(() => setContentFilters({ pc_unwilling: true }))
@@ -102,12 +125,20 @@ describe('慾望戰鬥：高潮', () => {
   })
 
   it('我方高潮不會致死（最多扣到剩 1）；第三次高潮倒下', () => {
-    const { state, me } = fight(['lust_self_tease'])
+    const { state, me, foe } = fight(['lust_self_tease'])
     myTurn(state, me)
+    // 敵人暈眩：高潮後 act() 會推進敵方回合，不凍住的話哥布林的普攻會把剩 1 的主角打倒，hp 就不是高潮本身留下的值
+    freeze(foe, me.id)
     me.lust = effectiveLustMax(me) - 5
     me.hp = 3
+    const n0 = state.combat!.timeline.length
     act(state, { type: 'ability', ability: 'lust_self_tease' })
+    expect(me.climaxes).toBe(1)
     expect(me.hp).toBe(1)
+    expect(state.combat!.status).toBe('ongoing')
+    // 高潮本身只扣到剩 1（3 − 1 = 2），不是 33% 的 66
+    const climaxHit = state.combat!.timeline.slice(n0).flatMap((t) => t.effects ?? []).find((e) => e.type === 'damage' && e.target === me.id && e.text === '高潮')
+    expect((climaxHit as { amount: number } | undefined)?.amount).toBe(2)
 
     const second = fight(['lust_self_tease'])
     myTurn(second.state, second.me)
@@ -185,13 +216,26 @@ describe('慾望戰鬥：技能', () => {
   it('痛即是悅：受到的生命傷害三成改成慾望；肉盾侍奉：攻擊由侍奉者承受', () => {
     const { state, me, foe } = fight([], [['goblin', 2]])
     myTurn(state, me)
-    addItem(state.inventory, '法術卷軸（普通）', 2)
+    // 循環最多重試 6 次、後面肉盾那段再用 1 次，所以給足 8 張（卷軸 2d6，擲到 3 時 floor(3×0.3)=0 要重試）
+    addItem(state.inventory, '法術卷軸（普通）', 8)
     foe.hp = foe.maxHp = 500
-    foe.statuses.push({ id: 'pain_pleasure', turns: 3, source: foe.id })
-    act(state, { type: 'item', item: '法術卷軸（普通）', target: foe.id })
-    const lost = 500 - foe.hp
-    expect(foe.lust).toBeGreaterThan(0)
-    expect(Math.abs((foe.lust ?? 0) - (lost + (foe.lust ?? 0)) * 0.3)).toBeLessThanOrEqual(1)
+    // 每次重試都會推進敵方回合讓狀態 -1 turn，給多了才不會在重試途中過期
+    foe.statuses.push({ id: 'pain_pleasure', turns: 99, source: foe.id })
+    // 卷軸傷害是 2d6：平均傷害不夠大時 floor(傷害 × 0.3) = 0（例如擲到 3），不是「痛即是悅」壞了。
+    // 所以重複使用，直到確實擲到會轉換的傷害（總傷害 ≥ 4），再精確檢查轉換量。
+    let checked = false
+    for (let i = 0; i < 6 && !checked; i++) {
+      myTurn(state, me)
+      me.ap = me.apMax
+      foe.hp = 500
+      foe.lust = 0
+      act(state, { type: 'item', item: '法術卷軸（普通）', target: foe.id })
+      const total = 500 - foe.hp + (foe.lust ?? 0)
+      if (total < 4) continue
+      expect(foe.lust).toBe(Math.floor(total * 0.3))
+      checked = true
+    }
+    expect(checked).toBe(true)
 
     myTurn(state, me)
     const other = state.combat!.combatants.find((c) => c.side === 'enemy' && c !== foe)!
@@ -289,10 +333,13 @@ describe('慾望戰鬥的修正', () => {
     const boss = combat.combatants.find((c) => c.defId === 'lp_boss_queen')!
     const minion = combat.combatants.find((c) => c.defId === 'lp_succ_dancer')!
     expect(boss.boss).toBe(true)
-    // 1170 HP 對同等級一般怪物（約 87 HP）：生命比例約 13 倍，開根號約 3.6 倍
+    // 期望值不寫死：用同一套參考 HP 規則算出「base × sqrt(實際最大生命 / 同級一般怪參考生命)」。
+    // 舊註解的「1170 HP 對約 87 HP、開根號 3.6 倍」是舊資料留下的；現版資料裡 lp_boss_queen 的生命
+    // 只有同級一般怪參考值的約 5 倍，開根號約 2.2 倍，所以上限只放大到 base 的兩倍多。
     const base = lustMaxFor(enemies.lp_boss_queen!.level)
-    expect(boss.lustMax!).toBeGreaterThan(base * 3)
-    expect(boss.lustMax!).toBeLessThan(base * 4.5)
+    const expected = Math.round(base * Math.max(1, Math.sqrt(boss.maxHp / typicalHpFor(boss.level))))
+    expect(Math.abs(boss.lustMax! - expected)).toBeLessThanOrEqual(1) // 允許一次取整誤差
+    expect(boss.lustMax!).toBeGreaterThan(base)
     expect(minion.lustMax).toBe(lustMaxFor(minion.level))
     const state = newGame({ name: '莉雅', race: 'human', classId: 'bard', seed: 11 })
     state.options = { ...state.options!, bossLustPct: 50 }
@@ -306,7 +353,7 @@ describe('慾望戰鬥的修正', () => {
     pc.abilities.push('lust_whisper', 'lust_self_tease')
     pc.level = 5
     pc.hp = pc.maxHp = 9999
-    state.options = { ...state.options!, climaxHpParty: 0, climaxHpMinion: 50, climaxHpBoss: 10 }
+    state.options = { ...state.options!, skillLoadout: 0, climaxHpParty: 0, climaxHpMinion: 50, climaxHpBoss: 10 }
     const combat = startCombat(state, [['lp_boss_queen', 1], ['lp_succ_dancer', 1]])
     expect(combat.climaxHp).toEqual({ party: 0, minion: 0.5, boss: 0.1 })
     const me = combat.combatants.find((c) => c.id === pc.id)!
@@ -325,15 +372,19 @@ describe('慾望戰鬥的修正', () => {
     p2.abilities.push('lust_self_tease')
     p2.level = 5
     p2.hp = p2.maxHp = 200
-    solo.options = { ...solo.options!, climaxHpParty: 0 }
+    solo.options = { ...solo.options!, skillLoadout: 0, climaxHpParty: 0 }
     const c2 = startCombat(solo, [['goblin', 1]])
     const me2 = c2.combatants.find((c) => c.id === p2.id)!
     myTurn(solo, me2)
+    // 敵人暈眩：高潮後 act() 會推進敵方回合，不凍住的話哥布林的普攻會讓 hp 少掉，和「高潮不扣生命」無關
+    freeze(c2.combatants.find((c) => c.side === 'enemy')!, me2.id)
     me2.lust = effectiveLustMax(me2) - 5
     const hp2 = me2.hp
+    const n2 = solo.combat!.timeline.length
     act(solo, { type: 'ability', ability: 'lust_self_tease' })
     expect(me2.climaxes).toBe(1)
     expect(me2.hp).toBe(hp2)
+    expect(solo.combat!.timeline.slice(n2).flatMap((t) => t.effects ?? []).some((e) => e.type === 'damage' && e.target === me2.id && e.text === '高潮')).toBe(false)
     // 都是預設時不記在戰鬥上
     expect(startCombat(newGame({ name: '莉雅', race: 'human', classId: 'bard', seed: 11 }), [['goblin', 1]]).climaxHp).toBeUndefined()
   })
@@ -385,6 +436,8 @@ describe('慾望的下限（流派特質的 floor）', () => {
     me.lust = effectiveLustMax(me) - 1
     me.ap = me.apMax
     const foe = combat.combatants.find((c) => c.side === 'enemy')!
+    // 敵人暈眩：引爆結束回合後 act() 會推進敵方回合，哥布林（發情）的慾望攻擊會把慾望從下限再往上加，不屬於「引爆回到下限」
+    freeze(foe, me.id)
     act(state, { type: 'ability', ability: 'burst_flame', target: foe.id })
     expect(me.lust).toBe(floor)
   })

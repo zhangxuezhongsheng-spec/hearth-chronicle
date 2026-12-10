@@ -106,7 +106,7 @@
               "type": "object",
               "required": ["type"],
               "properties": {
-                "type": { "enum": ["damage", "heal", "status_add", "status_remove", "move", "item", "flag", "note"] },
+                "type": { "enum": ["damage", "lust", "heal", "status_add", "status_remove", "move", "item", "flag", "note"] },
                 "target": { "type": "string" },
                 "amount": { "type": "number" },
                 "element": { "type": "string" },

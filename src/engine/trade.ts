@@ -17,7 +17,7 @@ import { COSTUME_SHOPS,
 } from './data'
 import { applyEffects, type RewardEffect } from './effects'
 import { formatMoney } from './money'
-import { settlementBlocks } from './grid'
+import { settlementArea, settlementBlocks, type CellKind } from './grid'
 import { gearName, gearPrice, gearRules, gearSellCap, gearSpecOf, randomGear, registerGear, sanitizeGearSpec, shiftRarity } from './gear'
 import { askingPrice, npcRecord, npcSpot, slavePrice, weightedPick } from './npcs'
 import { addAffinity, pcOf } from './party'
@@ -122,6 +122,33 @@ export function fixedKeeper(state: GameState, type: ShopType, placeId = shopPlac
   return undefined
 }
 
+/** 所有需要安排駐守 NPC 的非商店類功能性建築格型（商店類由 shopTypeForCell 自動涵蓋） */
+export const EXTRA_FACILITY_SPOTS = [
+  'inn', 'brothel', 'bathhouse', 'bank', 'stable', 'gate', 'tattoo', 'carver',
+  'apothecary', 'bakery', 'butcher', 'cobbler', 'stall',
+] as const
+
+const EXTRA_FACILITY_SPOT_SET = new Set<string>(EXTRA_FACILITY_SPOTS)
+
+/** 判斷角色是否為某座功能性建築的駐守 NPC，回傳其駐守設施格型 */
+export function facilityKindOfNpc(rec: NpcRecord): CellKind | undefined {
+  const isDedicated = !!(
+    rec.facilityStaff
+    || rec.keeper
+    || /^keeper_.+?_(shop_[a-z0-9]+|[a-z]+)$/.test(rec.id)
+    || rec.id.startsWith('clerk_')
+    || rec.id.startsWith('staff_')
+  )
+  if (!isDedicated && rec.haunts?.length) return undefined
+  if (!isDedicated && !rec.spot) return undefined
+  const spot = npcSpot(rec)
+  if (!spot) return undefined
+  if (spot === 'guild' || EXTRA_FACILITY_SPOT_SET.has(spot) || shopTypeForCell(spot)) {
+    return spot as CellKind
+  }
+  return undefined
+}
+
 /** 僅供新遊戲初始化：從既有居民分配設施職員，不造人、不改位置、不推進主遊戲亂數。 */
 export function prebuildTradeStaff(state: GameState): void {
   const assigned = new Set<string>()
@@ -139,7 +166,11 @@ export function prebuildTradeStaff(state: GameState): void {
     if (!list) return false
     return list.some((r) => !r.dead && !inParty.has(r.id)
       && npcSpot(r) === spot && (!r.at || r.at.area === state.position?.area)
-      && (spot === 'guild' ? r.id.startsWith('clerk_') || r.spot === 'guild' : !!r.keeper || r.id.startsWith('keeper_') || !!r.tags?.includes('merchant')))
+      && (spot === 'guild'
+        ? r.id.startsWith('clerk_') || r.spot === 'guild'
+        : EXTRA_FACILITY_SPOT_SET.has(spot)
+          ? r.spot === spot
+          : !!r.keeper || r.id.startsWith('keeper_') || !!r.tags?.includes('merchant')))
   }
   const poolByLoc = new Map<string, NpcRecord[]>()
   const getPool = (location: string): NpcRecord[] => {
@@ -149,7 +180,7 @@ export function prebuildTradeStaff(state: GameState): void {
       pool = members.map((npcId) => npcRecord(state, npcId)).filter((r): r is NpcRecord => !!r
         && !namedIds.has(r.id)
         && r.location === location && !r.dead && !inParty.has(r.id)
-        && !r.keeper && r.spot !== 'guild'
+        && !r.keeper && !r.spot
         && !r.id.startsWith('keeper_') && !r.id.startsWith('clerk_')
         && !r.tags?.includes('slave') && !r.tags?.includes('child') && !r.tags?.includes('prostitute')
         && !r.tags?.includes('royal') && !r.tags?.includes('noble'))
@@ -158,24 +189,28 @@ export function prebuildTradeStaff(state: GameState): void {
     }
     return pool
   }
-  const add = (id: string, location: string, role: ShopType | 'guild', spot?: string) => {
+  const add = (id: string, location: string, role: ShopType | 'guild' | 'facility', spot?: string) => {
     if (npcRecord(state, id)) return
     const pool = getPool(location)
     let resident: NpcRecord | undefined
     let bestRank = Infinity
     for (const r of pool) {
       if (assigned.has(r.id)) continue
-      const rank = (r.kind === 'commoner' ? 0 : 2) + (role !== 'guild' && r.tags?.includes('merchant') ? -1 : 0)
+      const rank = (r.kind === 'commoner' ? 0 : 2) + (role !== 'guild' && role !== 'facility' && r.tags?.includes('merchant') ? -1 : 0)
       if (rank < bestRank) {
         bestRank = rank
         resident = r
-        if (rank === -1 || (role === 'guild' && rank === 0)) break
+        if (rank === -1 || ((role === 'guild' || role === 'facility') && rank === 0)) break
       }
     }
     if (!resident) return
     assigned.add(resident.id)
+    resident.facilityStaff = true
+    delete resident.haunts
     if (role === 'guild') {
       resident.spot = 'guild'
+    } else if (role === 'facility') {
+      if (spot) resident.spot = spot
     } else {
       resident.keeper = role
       if (spot) resident.spot = spot
@@ -190,7 +225,15 @@ export function prebuildTradeStaff(state: GameState): void {
   }
   for (const loc of [...geography.locations].sort((a, b) => a.id.localeCompare(b.id))) {
     const blocks = settlementBlocks(loc)
-    const kinds = new Set(blocks.flatMap((b) => [...b.kinds]))
+    const kinds = new Set<string>(blocks.flatMap((b) => [...b.kinds]))
+    for (const b of blocks) {
+      if (b.indoor) continue
+      const area = settlementArea(b.key)
+      if (!area) continue
+      for (const c of area.cells) {
+        if (c.doorKind) kinds.add(c.doorKind)
+      }
+    }
     for (const kind of [...kinds].sort()) {
       const type = shopTypeForCell(kind)
       if (type) addKeeper(loc.id, loc.id, type)
@@ -198,6 +241,13 @@ export function prebuildTradeStaff(state: GameState): void {
     if (kinds.has('guild') && !hasLocalStaff('guild', loc.id)) {
       // 新局只預建一位；舊檔若已有兩位，查詢時保留原有 id。
       add(`clerk_${loc.id}`, loc.id, 'guild', 'guild')
+    }
+    // 為所有其餘功能性建築（旅店／娼館／浴場／錢莊／馬廄／城門／紋身等）分配一位當地駐守 NPC
+    for (const kind of EXTRA_FACILITY_SPOTS) {
+      if (!kinds.has(kind)) continue
+      if (shopTypeForCell(kind)) continue
+      if (hasLocalStaff(kind, loc.id)) continue
+      add(`staff_${loc.id}_${kind}`, loc.id, 'facility', kind)
     }
     addKeeper(`ws_${loc.id}`, loc.id, 'general', true)
   }
@@ -220,7 +270,30 @@ function existingStaff(state: GameState, spot: string, location = state.location
     .sort((a, b) => a.id.localeCompare(b.id))[0]?.id
 }
 
-/** 不生成角色；沒有合適店員時讓介面顯示服務不可用。 */
+/** 從當地既有閒置居民中挑選一位擔任設施職員（不造人、不改位置、不推進亂數） */
+function claimIdleLocalResident(state: GameState, location: string, preferMerchant: boolean): NpcRecord | undefined {
+  const allNpcs = Object.values(state.npcs ?? {})
+  if (!allNpcs.length) return undefined
+  const inParty = new Set(state.party.map((m) => m.id))
+  const namedIds = new Set(namedNpcs.map((n) => n.id))
+  let best: NpcRecord | undefined
+  let bestRank = Infinity
+  for (const r of allNpcs) {
+    if (r.location !== location || r.dead || inParty.has(r.id)) continue
+    if (namedIds.has(r.id)) continue
+    if (r.keeper || r.spot || r.facilityStaff) continue
+    if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_') || r.id.startsWith('staff_')) continue
+    if (r.tags?.includes('slave') || r.tags?.includes('child') || r.tags?.includes('prostitute') || r.tags?.includes('royal') || r.tags?.includes('noble')) continue
+    const rank = (r.kind === 'commoner' ? 0 : 2) + (preferMerchant && r.tags?.includes('merchant') ? -1 : 0)
+    if (rank < bestRank || (rank === bestRank && best && r.id < best.id)) {
+      bestRank = rank
+      best = r
+    }
+  }
+  return best
+}
+
+/** 不生成角色；若當地有閒置既有居民則直接指派駐守，否則讓介面顯示服務不可用。 */
 export function availableKeeper(state: GameState, type: ShopType): string | undefined {
   const place = shopPlace(state)
   const fixed = place.waystation ? undefined : fixedKeeper(state, type, place.id)
@@ -230,7 +303,18 @@ export function availableKeeper(state: GameState, type: ShopType): string | unde
   if (place.waystation) return record?.at?.area === WAYSTATION_AREA ? id : undefined
   if (record) return id
   const spot = type === 'general' ? 'shop' : type
-  return existingStaff(state, spot)
+  const existing = existingStaff(state, spot, place.id)
+  if (existing) return existing
+  const resident = claimIdleLocalResident(state, place.id, true)
+  if (resident) {
+    resident.keeper = type
+    resident.spot = spot
+    resident.facilityStaff = true
+    delete resident.haunts
+    delete state.npcMovement?.[resident.id]
+    return resident.id
+  }
+  return undefined
 }
 
 /** 店主：固定 NPC 優先；缺人時不生成。 */
@@ -270,11 +354,24 @@ export function shopTypeOfNpc(rec: { id: string; keeper?: string }): ShopType | 
   return null
 }
 
-/** 回傳既有接待員，缺人時讓介面顯示服務不可用。 */
+/** 回傳既有接待員；若當地有閒置既有居民則直接指派駐守，缺人時讓介面顯示服務不可用。 */
 export function availableGuildClerk(state: GameState): string | undefined {
-  const id = `clerk_${shopPlace(state).id}_guild`
+  const place = shopPlace(state)
+  const id = `clerk_${place.id}_guild`
   if (npcRecord(state, id)) return id
-  return existingStaff(state, 'guild')
+  const existing = existingStaff(state, 'guild', place.id)
+  if (existing) return existing
+  if (!place.waystation) {
+    const resident = claimIdleLocalResident(state, place.id, false)
+    if (resident) {
+      resident.spot = 'guild'
+      resident.facilityStaff = true
+      delete resident.haunts
+      delete state.npcMovement?.[resident.id]
+      return resident.id
+    }
+  }
+  return undefined
 }
 
 /** 冒險者公會統一接待員。 */
@@ -289,22 +386,100 @@ export function isGuildClerk(rec: { id: string; spot?: string }): boolean {
   return /^clerk_.+_guild$/.test(rec.id) || rec.spot === 'guild'
 }
 
-/** 進入或身處室內區塊時，確保該室內對應的店主與公會接待員已經登錄在存檔中（方便隔著櫃檯直接對話交易） */
-export function ensureAreaKeepers(state: GameState, area?: { indoor?: boolean; cells: { kind: string }[] }): void {
-  if (!area?.indoor) return
-  const seen = new Set<ShopType>()
+const ensuredAreaKeys = new WeakMap<GameState, Set<string>>()
+
+/** 進入或身處城鎮／室內區塊時，確保該區塊內所有功能性建築（商店／公會／旅店／神殿／酒館／娼館／浴場／錢莊／馬廄／城門等）都有當地既有居民駐守；絕不憑空造人 */
+export function ensureAreaKeepers(state: GameState, area?: { key?: string; indoor?: boolean; kind?: string; cells: { kind: string; doorKind?: string }[] }): void {
+  if (!area || (area.kind && area.kind !== 'settlement' && !area.indoor)) return
+  const cacheKey = area.key ? `${state.location}:${area.key}` : undefined
+  if (cacheKey) {
+    let seen = ensuredAreaKeys.get(state)
+    if (seen?.has(cacheKey)) return
+    if (!seen) {
+      seen = new Set()
+      ensuredAreaKeys.set(state, seen)
+    }
+    seen.add(cacheKey)
+  }
+  const locId = state.location
+  const allNpcs = Object.values(state.npcs ?? {})
+  if (!allNpcs.length) return
+  const inParty = new Set(state.party.map((m) => m.id))
+  const namedIds = new Set(namedNpcs.map((n) => n.id))
+  const localNpcs = allNpcs.filter((r) => r.location === locId && !r.dead && !inParty.has(r.id))
+  if (!localNpcs.length) return
+
+  const pickIdleResident = (preferMerchant = false): NpcRecord | undefined => {
+    let best: NpcRecord | undefined
+    let bestRank = Infinity
+    for (const r of localNpcs) {
+      if (namedIds.has(r.id)) continue
+      if (r.keeper || r.spot) continue
+      if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_')) continue
+      if (r.tags?.includes('slave') || r.tags?.includes('child') || r.tags?.includes('prostitute') || r.tags?.includes('royal') || r.tags?.includes('noble')) continue
+      const rank = (r.kind === 'commoner' ? 0 : 2) + (preferMerchant && r.tags?.includes('merchant') ? -1 : 0)
+      if (rank < bestRank || (rank === bestRank && best && r.id < best.id)) {
+        bestRank = rank
+        best = r
+      }
+    }
+    return best
+  }
+
+  const seenShops = new Set<ShopType>()
+  const seenFacilities = new Set<string>()
   let hasGuild = false
   for (const c of area.cells) {
-    if (c.kind === 'guild') {
+    const k = c.doorKind ?? c.kind
+    if (k === 'guild') {
       hasGuild = true
       continue
     }
-    const type = CELL_TO_SHOP[c.kind] ?? (shopRules.types[c.kind as ShopType] ? (c.kind as ShopType) : undefined)
-    if (!type || seen.has(type)) continue
-    seen.add(type)
-    if (availableKeeper(state, type)) keeperFor(state, type)
+    const type = CELL_TO_SHOP[k] ?? (shopRules.types[k as ShopType] ? (k as ShopType) : undefined)
+    if (type) {
+      if (seenShops.has(type)) continue
+      seenShops.add(type)
+      if (availableKeeper(state, type)) {
+        keeperFor(state, type)
+      } else {
+        const resident = pickIdleResident(true)
+        if (resident) {
+          resident.keeper = type
+          resident.spot = type === 'general' ? 'shop' : type
+          resident.facilityStaff = true
+          delete resident.haunts
+          delete state.npcMovement?.[resident.id]
+        }
+      }
+      continue
+    }
+    if (EXTRA_FACILITY_SPOT_SET.has(k) && !seenFacilities.has(k)) {
+      seenFacilities.add(k)
+      const hasStaff = localNpcs.some((r) => npcSpot(r) === k && (r.facilityStaff || r.keeper || !r.haunts?.length))
+      if (!hasStaff) {
+        const resident = pickIdleResident(false)
+        if (resident) {
+          resident.spot = k
+          resident.facilityStaff = true
+          delete resident.haunts
+          delete state.npcMovement?.[resident.id]
+        }
+      }
+    }
   }
-  if (hasGuild && availableGuildClerk(state)) guildClerkFor(state)
+  if (hasGuild) {
+    if (availableGuildClerk(state)) {
+      guildClerkFor(state)
+    } else {
+      const resident = pickIdleResident(false)
+      if (resident) {
+        resident.spot = 'guild'
+        resident.facilityStaff = true
+        delete resident.haunts
+        delete state.npcMovement?.[resident.id]
+      }
+    }
+  }
 }
 
 /** 物品的價值（目錄或 AI 自創物品） */

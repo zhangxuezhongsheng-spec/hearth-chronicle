@@ -10086,6 +10086,2529 @@
       ],
       "desc": "超越凡俗生命層級的震魂咆哮，動搖心智並撕開防禦破綻。",
       "range": 5
+    },
+    {
+      "id": "lust_glance",
+      "range": 4,
+      "name": "媚眼",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "mod": true,
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          }
+        }
+      ],
+      "desc": "勾人的眼神：1d6 + 魅力調整值慾望（每 4 級再 +1d6）。"
+    },
+    {
+      "id": "lust_tease",
+      "range": 4,
+      "name": "撩撥",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "sensitized",
+          "turns": 2
+        }
+      ],
+      "desc": "若有似無的觸碰：1d4 + 魅力調整值慾望，命中後敏感 2 回合（受到的慾望 ×1.25）。"
+    },
+    {
+      "id": "lust_whisper",
+      "range": 4,
+      "name": "淫語",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "auto",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust"
+        }
+      ],
+      "apply": [
+        {
+          "status": "silenced",
+          "turns": 1,
+          "if_lust": 0.5
+        }
+      ],
+      "desc": "貼在耳邊的低語：1d4 慾望；目標慾望達一半以上時沉默 1 回合。"
+    },
+    {
+      "id": "lust_perfume",
+      "range": 0,
+      "name": "魅香",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 2,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "fai",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "mod": true,
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          }
+        }
+      ],
+      "desc": "甜膩的香氣：所有敵人信仰豁免，1d6 + 魅力調整值慾望（每 4 級再 +1d6，成功減半）。"
+    },
+    {
+      "id": "lust_venom_touch",
+      "range": 1,
+      "name": "媚毒之觸",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust"
+        }
+      ],
+      "apply": [
+        {
+          "status": "aphrodisiac",
+          "turns": 3
+        }
+      ],
+      "desc": "指尖抹上媚藥：1d4 慾望，命中後媚毒 3 回合（每回合 1d6 慾望）。"
+    },
+    {
+      "id": "lust_kiss",
+      "range": 1,
+      "name": "魅惑之吻",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "mod": true,
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          }
+        }
+      ],
+      "lifesteal": 0.5,
+      "desc": "奪走呼吸的一吻：2d6 + 魅力調整值慾望（每 4 級再 +1d6），回復造成的慾望一半的生命。"
+    },
+    {
+      "id": "lust_smile",
+      "range": 0,
+      "name": "傾國一笑",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 13,
+      "ap": 3,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "confused",
+          "turns": 1,
+          "if_lust": 0.75
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "慾望達四分之三以上的敵人全部困惑 1 回合。每場戰鬥一次。"
+    },
+    {
+      "id": "burst_flame",
+      "range": 5,
+      "name": "情焰",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "auto",
+      "burst": {
+        "type": "fire",
+        "mult": 0.8
+      },
+      "desc": "引爆：消耗全部的慾望（最多算同級基本上限的 1.5 倍），造成慾望 × 0.8 + 魅力調整值的火焰傷害。用了立刻結束回合，下一回合脫力（不能行動）。"
+    },
+    {
+      "id": "burst_lightning",
+      "range": 5,
+      "name": "戰慄電光",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 2,
+      "attr": "cha",
+      "target": "random_enemies",
+      "count": 2,
+      "resolve": "auto",
+      "burst": {
+        "type": "lightning",
+        "mult": 0.5
+      },
+      "desc": "引爆：消耗全部的慾望（最多算同級基本上限的 1.5 倍），兩道電光各造成慾望 × 0.5 + 魅力調整值的閃電傷害（隨機目標）。用了立刻結束回合，下一回合脫力。"
+    },
+    {
+      "id": "burst_impact",
+      "range": 5,
+      "name": "肉體衝擊",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "auto",
+      "burst": {
+        "type": "bludgeoning",
+        "mult": 0.7
+      },
+      "apply": [
+        {
+          "status": "prone",
+          "turns": 1
+        }
+      ],
+      "desc": "引爆：消耗全部的慾望（最多算同級基本上限的 1.5 倍），造成慾望 × 0.7 + 魅力調整值的鈍擊傷害並擊倒。用了立刻結束回合，下一回合脫力。"
+    },
+    {
+      "id": "burst_bliss",
+      "range": 0,
+      "name": "極樂之光",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 13,
+      "ap": 3,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "auto",
+      "burst": {
+        "type": "radiant",
+        "mult": 0.4,
+        "min_ratio": 0.5
+      },
+      "desc": "引爆（慾望至少一半）：消耗全部的慾望（最多算同級基本上限的 1.5 倍），所有敵人受到慾望 × 0.4 + 魅力調整值的神聖傷害。用了立刻結束回合，下一回合脫力。"
+    },
+    {
+      "id": "burst_tide",
+      "range": 0,
+      "name": "墮落之潮",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 13,
+      "ap": 3,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "auto",
+      "burst": {
+        "type": "necrotic",
+        "mult": 0.4,
+        "min_ratio": 0.5
+      },
+      "apply": [
+        {
+          "status": "sensitized",
+          "turns": 2
+        }
+      ],
+      "desc": "引爆（慾望至少一半）：消耗全部的慾望（最多算同級基本上限的 1.5 倍），所有敵人受到慾望 × 0.4 + 魅力調整值的暗影傷害並敏感 2 回合。用了立刻結束回合，下一回合脫力。"
+    },
+    {
+      "id": "burst_release",
+      "range": 0,
+      "name": "解放",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 2,
+      "attr": "cha",
+      "target": "all_allies",
+      "resolve": "auto",
+      "burst": {
+        "heal": true,
+        "mult": 0.5
+      },
+      "desc": "引爆：消耗全部的慾望（最多算同級基本上限的 1.5 倍），全體友軍回復慾望 × 0.5 + 魅力調整值的生命。用了立刻結束回合，下一回合脫力。"
+    },
+    {
+      "id": "lust_self_tease",
+      "range": 0,
+      "name": "自我挑逗",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 0,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "lust_gain": {
+        "flat": 15
+      },
+      "uses": {
+        "per_turn": 1
+      },
+      "desc": "自己的慾望 +15。每回合一次。"
+    },
+    {
+      "id": "lust_disrobe",
+      "range": 0,
+      "name": "寬衣",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "lust_gain": {
+        "flat": 20
+      },
+      "apply": [
+        {
+          "status": "disrobed",
+          "turns": 1,
+          "to": "self"
+        }
+      ],
+      "exposure": 1,
+      "uses": {
+        "per_turn": 1
+      },
+      "desc": "自己的慾望 +20，這回合技能骰出的慾望 ×1.5（曝露名聲、淫紋這類固定加值不乘）；戰後在這一帶的曝露名聲 +1。每回合一次。"
+    },
+    {
+      "id": "lust_meditate",
+      "range": 0,
+      "name": "淫念冥想",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "lust_gain": {
+        "flat": 30
+      },
+      "ap_gain": 1,
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "沉進慾念裡：自己的慾望 +30，行動點 +1。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_ally_tease",
+      "range": 4,
+      "name": "挑逗隊友",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "lust_gain": {
+        "flat": 20
+      },
+      "apply": [
+        {
+          "status": "guided",
+          "turns": 2
+        }
+      ],
+      "desc": "一位友軍慾望 +20，下一次攻擊或豁免 +1d4。"
+    },
+    {
+      "id": "lust_surge",
+      "range": 0,
+      "name": "情慾高漲",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 13,
+      "ap": 2,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "concentration": true,
+      "apply": [
+        {
+          "status": "lust_surge",
+          "turns": 3,
+          "to": "allies"
+        }
+      ],
+      "desc": "專注：全體友軍 3 回合內每回合慾望 +8、武器傷害 +1。"
+    },
+    {
+      "id": "lust_dance",
+      "range": 0,
+      "name": "渴望之舞",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 2,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "longing_dance",
+          "turns": 3,
+          "to": "allies"
+        }
+      ],
+      "desc": "全體友軍 3 回合：慾望每 10%，武器傷害 +1（最多 +5）。"
+    },
+    {
+      "id": "lust_spread",
+      "range": 0,
+      "name": "情熱傳染",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "lust_transfer": {
+        "ratio": 0.3,
+        "mode": "spread",
+        "shield_per": 5
+      },
+      "desc": "把自己 30% 的慾望平分給其他友軍，每分出 5 點給對方 1 點臨時生命。"
+    },
+    {
+      "id": "lust_resonance",
+      "range": 4,
+      "name": "縱慾共鳴",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "ap_give": 1,
+      "requires_lust": 0.3,
+      "desc": "自己的慾望至少 30% 時：一位友軍行動點 +1。"
+    },
+    {
+      "id": "lust_temper",
+      "range": 4,
+      "name": "欲火淬鍊",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 2,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "lust_cost": 20,
+      "apply": [
+        {
+          "status": "guided",
+          "turns": 2
+        },
+        {
+          "status": "inspired",
+          "turns": 2
+        }
+      ],
+      "desc": "消耗自己 20 慾望：一位友軍下一次攻擊或豁免 +1d4，並受到鼓舞。"
+    },
+    {
+      "id": "lust_aura",
+      "range": 0,
+      "name": "魅惑光環",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 13,
+      "ap": 2,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "concentration": true,
+      "apply": [
+        {
+          "status": "charm_veil",
+          "turns": 3,
+          "to": "allies"
+        },
+        {
+          "status": "charm_glow",
+          "turns": 3,
+          "to": "self"
+        }
+      ],
+      "desc": "專注：3 回合內敵人攻擊友軍時劣勢；自己每回合慾望 +5。"
+    },
+    {
+      "id": "lust_hymn",
+      "range": 0,
+      "name": "悅樂讚歌",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 2,
+      "attr": "cha",
+      "target": "all_allies",
+      "resolve": "auto",
+      "lust_relief": 10,
+      "heal": {
+        "dice": "1d6",
+        "mod": true
+      },
+      "desc": "全體友軍消退 10 慾望，回復 1d6 + 魅力調整值生命。"
+    },
+    {
+      "id": "lust_calm",
+      "range": 4,
+      "name": "清心",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "lust_relief": 30,
+      "desc": "一位友軍消退 30 慾望。"
+    },
+    {
+      "id": "lust_pain",
+      "range": 0,
+      "name": "痛即是悅",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "pain_pleasure",
+          "turns": 3,
+          "to": "self"
+        }
+      ],
+      "desc": "3 回合內受到的生命傷害三成改成慾望。"
+    },
+    {
+      "id": "lust_guard",
+      "range": 4,
+      "name": "肉盾侍奉",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "guarded",
+          "turns": 2
+        }
+      ],
+      "desc": "替一位友軍承受下一次攻擊（2 回合內），承受的傷害一半改成慾望。"
+    },
+    {
+      "id": "lust_devote",
+      "range": 0,
+      "name": "獻身",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "lust_transfer": {
+        "amount": 20,
+        "mode": "take"
+      },
+      "desc": "從其他每位友軍身上各吸走 20 慾望到自己身上。"
+    },
+    {
+      "id": "lust_endure",
+      "range": 0,
+      "name": "忍耐",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "enduring",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "2 回合內慾望上限 +50%，慾望不會消退。"
+    },
+    {
+      "id": "lust_grovel",
+      "range": 0,
+      "name": "跪伏乞憐",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "taunted",
+          "turns": 1,
+          "to": "enemies"
+        },
+        {
+          "status": "groveling",
+          "turns": 1,
+          "to": "self"
+        }
+      ],
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "所有敵人被嘲諷 1 回合，自己減傷 +2。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_pure_mind",
+      "range": 4,
+      "name": "淨念",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "fai",
+      "target": "ally",
+      "resolve": "auto",
+      "lust_relief": 20,
+      "apply": [
+        {
+          "status": "pure_mind",
+          "turns": 2
+        }
+      ],
+      "desc": "一位友軍消退 20 慾望，2 回合內受到的慾望減半。"
+    },
+    {
+      "id": "lust_bind_stance",
+      "range": 0,
+      "name": "縛身",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 5,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "lust_gain": {
+        "flat": 10
+      },
+      "apply": [
+        {
+          "status": "bind_stance",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "收緊身上的繩結：自己的慾望 +10，2 回合內減傷 +2、豁免 +2。"
+    },
+    {
+      "id": "lust_pour_charm",
+      "range": 4,
+      "name": "斟酒的媚態",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 6,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "ap_give": 1,
+      "lust_gain": {
+        "flat": 10
+      },
+      "desc": "替一位友軍斟一杯酒，順勢貼上去：對方行動點 +1、慾望 +10。"
+    },
+    {
+      "id": "lust_arcane_stim",
+      "range": 5,
+      "name": "魔導刺激",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 7,
+      "ap": 2,
+      "attr": "int",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "mod": true,
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          },
+          "pierce": true
+        }
+      ],
+      "desc": "魔導的電流直接刺激神經：2d6 + 智力調整值慾望（每 4 級再 +1d6）。對不死、構裝也有效（魅惑的受傷倍率至少 ×0.5）。"
+    },
+    {
+      "id": "lust_dealer_gamble",
+      "range": 0,
+      "name": "莊家的賭局",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "gamble": {
+        "status": "dealer_luck",
+        "turns": 3,
+        "lust": 20
+      },
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "擲一次骰：一半機會全體友軍 3 回合幸運一擊的閾值 −2，否則全體友軍慾望 +20。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_center_stage",
+      "range": 0,
+      "name": "萬眾矚目",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 6,
+      "ap": 1,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "fai",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "taunted",
+          "turns": 1,
+          "on": "fail"
+        }
+      ],
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "站到所有人面前：所有敵人信仰豁免，失敗被嘲諷 1 回合；並受到 1d4 + 魅力調整值慾望（成功減半）。曝露名聲越高，慾望越多（打全體的技能，魅惑的固定加值只算一半）。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_back_scrub",
+      "range": 4,
+      "name": "搓背的手藝",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 8,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "lust_relief": 30,
+      "heal": {
+        "dice": "1d8",
+        "mod": true
+      },
+      "desc": "澡堂練出來的手藝：一位友軍消退 30 慾望，回復 1d8 + 魅力調整值生命。"
+    },
+    {
+      "id": "lact_milking",
+      "range": 4,
+      "name": "擠奶",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "lust_relief": 15,
+      "heal": {
+        "dice": "1d6",
+        "mod": true
+      },
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "泌乳的時候才有：擠出溫熱的乳汁餵一位友軍，回復 1d6 + 魅力調整值生命、消退 15 慾望。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_hot_spring",
+      "range": 0,
+      "name": "熱泉的耐性",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 0,
+      "attr": "str",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "hot_spring",
+          "turns": 99,
+          "to": "self"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "像泡在熱泉裡一樣：這場戰鬥慾望不會自然消退，但慾望上限 +30%。每場戰鬥一次，不花行動點。"
+    },
+    {
+      "id": "lust_ten_fingers",
+      "range": 4,
+      "name": "十指的特別服務",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 8,
+      "ap": 1,
+      "attr": "dex",
+      "target": "ally",
+      "resolve": "auto",
+      "cleanse": true,
+      "lust_gain": {
+        "flat": 15
+      },
+      "desc": "十根手指的特別服務：解除一位友軍身上的負面狀態，對方慾望 +15。"
+    },
+    {
+      "id": "lust_frozen_pose",
+      "range": 0,
+      "name": "定格的姿態",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 7,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "frozen_pose",
+          "turns": 1,
+          "to": "self"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "擺出模特兒的姿勢一動也不動：到下一個自己的回合結束前不能行動，但完全不受傷害（慾望照收，高潮照常扣生命）。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_spoils",
+      "range": 0,
+      "name": "戰利品的覺悟",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 10,
+      "ap": 1,
+      "attr": "str",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "spoils_resolve",
+          "turns": 3,
+          "to": "self"
+        }
+      ],
+      "desc": "打輸的就是戰利品：3 回合內，生命低於 30% 時受到的傷害全部改成慾望。"
+    },
+    {
+      "id": "lust_sacrifice_sigil",
+      "range": 0,
+      "name": "獻祭的契紋",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 11,
+      "ap": 1,
+      "attr": "fai",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "sacrifice_sigil",
+          "turns": 99,
+          "to": "self"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "讓魔神的契紋浮現：這場戰鬥每次高潮或引爆，對所有敵人造成 6 + 等級的暗影傷害。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_courtship_mark",
+      "range": 5,
+      "name": "求偶紋",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 10,
+      "ap": 1,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "courtship_mark",
+          "turns": 3
+        }
+      ],
+      "desc": "在一個敵人身上畫下求偶紋：3 回合內它受到的魅惑 ×1.5。"
+    },
+    {
+      "id": "lust_tide_bride",
+      "range": 0,
+      "name": "潮之新娘",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 11,
+      "ap": 1,
+      "attr": "cha",
+      "target": "self",
+      "resolve": "auto",
+      "lust_transfer": {
+        "mode": "take",
+        "amount": 999,
+        "dump": true
+      },
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "像退潮一樣收下所有人的慾望：吸走其他每位友軍全部的慾望（自己不會因此高潮），下一個自己的回合開始時全部消退。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_red_sleeve",
+      "range": 4,
+      "name": "紅袖添香",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 6,
+      "ap": 1,
+      "attr": "int",
+      "target": "ally",
+      "resolve": "auto",
+      "lust_gain": {
+        "flat": 10
+      },
+      "apply": [
+        {
+          "status": "guided",
+          "turns": 2
+        },
+        {
+          "status": "inspired",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "貼著一位友軍研墨添香，在耳邊念一句艷詩：對方慾望 +10，下一次攻擊或豁免 +1d4，並受到激勵。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_boat_song",
+      "range": 0,
+      "name": "船頭的小曲",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 7,
+      "ap": 1,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "fai",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "mod": true,
+          "scale": {
+            "dice": "1d4",
+            "per": 4
+          }
+        }
+      ],
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "搖著櫓唱一段葷曲：所有敵人信仰豁免，1d6 + 魅力調整值慾望（每 4 級再 +1d4，成功減半）。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_breath_share",
+      "range": 4,
+      "name": "渡氣",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 8,
+      "ap": 1,
+      "attr": "cha",
+      "target": "ally",
+      "resolve": "auto",
+      "heal": {
+        "dice": "1d8",
+        "mod": true
+      },
+      "cleanse": true,
+      "lust_gain": {
+        "flat": 15
+      },
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "采珠女在水底教人的那一口氣：嘴對嘴渡給一位友軍，回復 1d8 + 魅力調整值生命、解除負面狀態，對方慾望 +15。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_warm_kang",
+      "range": 0,
+      "name": "熱炕頭",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 1,
+      "attr": "cha",
+      "target": "all_allies",
+      "resolve": "auto",
+      "heal": {
+        "dice": "1d6",
+        "mod": true
+      },
+      "lust_gain": {
+        "flat": 10
+      },
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "像把人拉上燒熱的大炕：全體友軍回復 1d6 + 魅力調整值生命、慾望 +10。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_two_tongues",
+      "range": 5,
+      "name": "兩邊的話",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 10,
+      "ap": 1,
+      "attr": "int",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "int",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "confused",
+          "turns": 1,
+          "on": "fail"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "對著一個敵人，兩種話一起說，說得又甜又亂：智力豁免，1d4 + 智力調整值慾望（成功減半），失敗困惑 1 回合。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_play_pearl",
+      "range": 0,
+      "name": "戲珠",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 7,
+      "ap": 1,
+      "attr": "dex",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "taunted",
+          "turns": 1,
+          "to": "enemies"
+        },
+        {
+          "status": "blur",
+          "turns": 1,
+          "to": "self"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "像上元夜的龍珠一樣在敵人面前晃：所有敵人被嘲諷 1 回合，自己 1 回合內被攻擊時對方劣勢。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_dragon_seed",
+      "range": 5,
+      "name": "借種",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 8,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d8",
+          "type": "lust",
+          "mod": true,
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          }
+        }
+      ],
+      "lifesteal": 1,
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "照龍母祠的規矩向對方「借」：1d8 + 魅力調整值慾望（每 4 級再 +1d6），回復和造成的慾望一樣多的生命。每場戰鬥兩次。"
+    },
+    {
+      "id": "lust_magpie_bridge",
+      "range": 0,
+      "name": "鵲橋相會",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 9,
+      "ap": 1,
+      "attr": "cha",
+      "target": "all_allies",
+      "resolve": "auto",
+      "lust_relief": 20,
+      "apply": [
+        {
+          "status": "guided",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "一年一次的相會：全體友軍消退 20 慾望，下一次攻擊或豁免 +1d4。每場戰鬥一次。"
+    },
+    {
+      "id": "school_abst_calm",
+      "range": 0,
+      "name": "靜心",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "fai",
+      "target": "self",
+      "resolve": "auto",
+      "lust_relief": 15,
+      "uses": {
+        "per_turn": 1
+      },
+      "desc": "（禁慾派）閉上眼調息，把翻上來的慾念壓回去：自己的慾望 −15。每回合一次。"
+    },
+    {
+      "id": "school_abst_mend",
+      "range": 4,
+      "name": "聖療",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "fai",
+      "target": "ally",
+      "resolve": "auto",
+      "heal": {
+        "dice": "2d8",
+        "mod": true,
+        "level": true
+      },
+      "desc": "（禁慾派）以無垢之身祈求治癒：一位友軍回復 2d8 + 信仰調整值 + 等級生命。（慾望在上限的 40% 以下才能用，越接近零越強，零時效果 ×2；用完自己的慾望 +上限的 30%）",
+      "purity": {
+        "max": 0.4,
+        "backlash": 0.3
+      }
+    },
+    {
+      "id": "school_abst_ward",
+      "range": 0,
+      "name": "禁語結界",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "fai",
+      "target": "all_allies",
+      "resolve": "auto",
+      "lust_relief": 10,
+      "apply": [
+        {
+          "status": "chaste_ward",
+          "turns": 2
+        }
+      ],
+      "desc": "（禁慾派，3 級）張開禁語的結界：全體友軍消退 10 慾望，2 回合內受到的慾望 −30%、豁免 +1。（慾望在上限的 40% 以下才能用，越接近零越強，零時效果 ×2；用完自己的慾望 +上限的 35%）",
+      "purity": {
+        "max": 0.4,
+        "backlash": 0.35
+      }
+    },
+    {
+      "id": "school_abst_purify",
+      "range": 4,
+      "name": "淨化之觸",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 1,
+      "attr": "fai",
+      "target": "ally",
+      "resolve": "auto",
+      "cleanse": true,
+      "lust_relief": 25,
+      "desc": "（禁慾派，5 級）按住一位友軍的額頭：移除負面狀態（媚毒、敏感、束縛這類），消退 25 慾望。（慾望在上限的 50% 以下才能用，越接近零越強，零時效果 ×2；用完自己的慾望 +上限的 25%）",
+      "purity": {
+        "max": 0.5,
+        "backlash": 0.25
+      }
+    },
+    {
+      "id": "school_abst_break",
+      "range": 5,
+      "name": "破慾",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "fai",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "fai",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "radiant",
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          },
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "desire_broken",
+          "turns": 2
+        }
+      ],
+      "desc": "（禁慾派進階）斬斷對方的慾念：信仰豁免，2d6 + 信仰調整值光耀傷害（每 4 級 +1d6，成功減半）；失敗時 2 回合內造成的魅惑傷害減半、命中 −1。（慾望在上限的 40% 以下才能用，越接近零越強，零時效果 ×2；用完自己的慾望 +上限的 30%）",
+      "purity": {
+        "max": 0.4,
+        "backlash": 0.3
+      }
+    },
+    {
+      "id": "school_abst_aegis",
+      "range": 0,
+      "name": "護法之盾",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "fai",
+      "target": "all_allies",
+      "resolve": "auto",
+      "shield": {
+        "flat": 4,
+        "level": 1
+      },
+      "desc": "（禁慾派進階，7 級）把清淨的氣息鋪在隊伍身上：全體友軍得到 4 + 等級的臨時生命。（慾望在上限的 30% 以下才能用，越接近零越強，零時效果 ×2；用完自己的慾望 +上限的 45%）",
+      "purity": {
+        "max": 0.3,
+        "backlash": 0.45
+      }
+    },
+    {
+      "id": "school_abst_hymn",
+      "range": 0,
+      "name": "清淨頌",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 3,
+      "attr": "fai",
+      "target": "all_allies",
+      "resolve": "auto",
+      "cleanse": true,
+      "lust_relief": 30,
+      "heal": {
+        "dice": "2d8",
+        "mod": true
+      },
+      "apply": [
+        {
+          "status": "blessed",
+          "turns": 2
+        }
+      ],
+      "desc": "（禁慾派進階，11 級）全體友軍移除負面狀態、消退 30 慾望、回復 2d8 + 信仰調整值生命，2 回合內攻擊與豁免 +1d4。（慾望在上限的 25% 以下才能用，越接近零越強，零時效果 ×2；用完自己的慾望 +上限的 55%）",
+      "purity": {
+        "max": 0.25,
+        "backlash": 0.55
+      }
+    },
+    {
+      "id": "school_abst_return",
+      "range": 0,
+      "name": "歸魂之禱",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 4,
+      "attr": "fai",
+      "target": "all_allies",
+      "resolve": "auto",
+      "revive": 0.3,
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "（禁慾派進階，15 級）以近乎無慾的心向上祈禱：倒下的友軍全部站起來，回復最大生命的 30%。每場戰鬥一次。（慾望在上限的 10% 以下才能用，越接近零越強，零時效果 ×2；用完自己的慾望 +上限的 80%）",
+      "purity": {
+        "max": 0.1,
+        "backlash": 0.8
+      }
+    },
+    {
+      "id": "beast_wasp_swarm",
+      "range": 0,
+      "name": "蜂群",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "dex",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "2d4",
+          "type": "poison",
+          "scale": {
+            "dice": "1d4",
+            "per": 4
+          },
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "aphrodisiac",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "（獸蟲派・孵化認主的蜂）放出認你為主的蜂群：所有敵人靈巧豁免，2d4 + 魅力調整值毒傷害（每 4 級 +1d4，成功減半），失敗者中媚毒 2 回合。每場戰鬥一次。"
+    },
+    {
+      "id": "beast_spider_web",
+      "range": 4,
+      "name": "蛛網",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "dex",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "poison",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "restrained",
+          "turns": 1
+        }
+      ],
+      "uses": {
+        "per_combat": 2
+      },
+      "desc": "（獸蟲派・孵化認主的蜘蛛）小蜘蛛吐出黏網：一個敵人靈巧豁免，1d6 + 魅力調整值毒傷害，失敗時被束縛 1 回合。每場戰鬥兩次。"
+    },
+    {
+      "id": "beast_snake_fang",
+      "range": 1,
+      "name": "蛇牙",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "poison",
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          },
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "poisoned",
+          "turns": 2
+        }
+      ],
+      "desc": "（獸蟲派・孵化認主的蛇）纏在手臂上的小蛇咬下去：2d6 + 魅力調整值毒傷害（每 4 級 +1d6），命中後中毒 2 回合。"
+    },
+    {
+      "id": "lust_bridal_chamber",
+      "range": 0,
+      "name": "鬧洞房",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 10,
+      "ap": 1,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "auto",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "sensitized",
+          "turns": 1
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "把所有人都拉進洞房裡起鬨：所有敵人 1d4 + 魅力調整值慾望，敏感 1 回合。每場戰鬥一次。"
+    },
+    {
+      "id": "lust_steppe_prize",
+      "range": 0,
+      "name": "草原的彩頭",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 11,
+      "ap": 1,
+      "attr": "str",
+      "target": "self",
+      "resolve": "auto",
+      "apply": [
+        {
+          "status": "taunted",
+          "turns": 1,
+          "to": "enemies"
+        },
+        {
+          "status": "deflecting",
+          "turns": 2,
+          "to": "self"
+        },
+        {
+          "status": "pain_pleasure",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "站到場中央當彩頭，讓所有人來搶：所有敵人被嘲諷 1 回合；自己下一次受到的傷害減少，2 回合內受到的生命傷害三成改成慾望。每場戰鬥一次。"
+    },
+    {
+      "id": "para_lingerie_bind",
+      "range": 4,
+      "name": "魔導衣的纏縛",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          },
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "restrained",
+          "turns": 1,
+          "on": "hit"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "（獸蟲派・馴服的魔導衣）黑色的蕾絲從身上延伸出去，把敵人纏住：2d6 + 魅力調整值慾望（每 4 級再 +1d6），命中後束縛 1 回合。每場戰鬥一次。"
+    },
+    {
+      "id": "para_mark_surge",
+      "range": 0,
+      "name": "主宰之紋・解放",
+      "type": "skill",
+      "classes": [
+        "lewd"
+      ],
+      "unlock": 1,
+      "ap": 2,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "fai",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          },
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "sensitized",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "（獸蟲派・主宰之紋）點亮小腹上的紋樣，熱流一口氣放出去：所有敵人信仰豁免，2d6 + 魅力調整值慾望（每 3 級再 +1d6，成功減半），失敗敏感 2 回合。每場戰鬥一次。"
+    },
+    {
+      "id": "m_lust_gaze",
+      "range": 5,
+      "name": "魅惑凝視",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "fai",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "desc": "攝人心魄的目光：信仰豁免，2d6 慾望、每 3 級再 +1d6（成功減半）。"
+    },
+    {
+      "id": "m_lust_kiss",
+      "range": 5,
+      "name": "吸精之吻",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "lifesteal": 0.5,
+      "desc": "魅魔的吻：2d6 慾望、每 3 級再 +1d6，回復造成的一半的生命。"
+    },
+    {
+      "id": "h_aphro_incense",
+      "range": 0,
+      "name": "催情術",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "fai",
+      "damage": [
+        {
+          "dice": "1d8",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          }
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "念出一段催情的咒文，不用香也不用藥：所有敵人信仰豁免，1d8 慾望（每 4 級再 +1d6，成功減半）。每場戰鬥一次。"
+    },
+    {
+      "id": "h_slave_drive",
+      "range": 1,
+      "name": "驅奴術",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "fai",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 4
+          }
+        }
+      ],
+      "vs_slave": 2,
+      "apply": [
+        {
+          "status": "stunned",
+          "turns": 1,
+          "if_slave": true
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "對著奴隸印記喊出驅使的口令：信仰豁免，1d6 慾望（每 4 級再 +1d6，成功減半）；身上有奴隸印記的人慾望加倍，失敗時還被口令定住 1 回合。每場戰鬥一次。"
+    },
+    {
+      "id": "rut_mount",
+      "range": 1,
+      "name": "發情撲上",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "prone",
+          "turns": 1,
+          "on": "hit"
+        }
+      ],
+      "desc": "發情的野獸整個撲上來磨蹭：1d6 慾望（每 3 級再 +1d6），命中後倒地 1 回合。"
+    },
+    {
+      "id": "m_aphro_grip",
+      "range": 1,
+      "name": "媚液纏繞",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "aphrodisiac",
+          "turns": 3
+        }
+      ],
+      "desc": "滲出媚液的觸手纏上來：1d6 慾望、每 3 級再 +1d6，命中後媚毒 3 回合。"
+    },
+    {
+      "id": "lp_pounce",
+      "range": 1,
+      "name": "撲上來舔",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "dex",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "exposed",
+          "turns": 1,
+          "on": "hit"
+        }
+      ],
+      "desc": "從藏身處撲到人身上：武器傷害加 1d6 慾望（每 3 級再 +1d6），命中後破綻 1 回合。"
+    },
+    {
+      "id": "lp_monkey_raid",
+      "range": 5,
+      "name": "從天而降",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "dex",
+      "target": "random_enemies",
+      "count": 2,
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "desc": "從頭頂的圍欄撲下來扯衣服：隨機兩個目標各 1d4 慾望（每 3 級再 +1d6）。"
+    },
+    {
+      "id": "lp_sniff",
+      "range": 4,
+      "name": "嗅出發情",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "sensitized",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "desc": "聞出誰最想要就撲誰：武器傷害加 1d4 慾望，命中後敏感 2 回合。"
+    },
+    {
+      "id": "lp_rut_charge",
+      "range": 4,
+      "name": "發情衝撞",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d8",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "prone",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "desc": "發情的衝撞：武器傷害加 1d8 慾望，命中後力量豁免，失敗倒地 1 回合。"
+    },
+    {
+      "id": "lp_scale_powder",
+      "range": 0,
+      "name": "媚粉",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "dex",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "str",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "aphrodisiac",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "撒下一片粉紅色的鱗粉：所有敵人力量豁免，1d4 慾望（成功減半）並媚毒 2 回合。"
+    },
+    {
+      "id": "lp_slime_engulf",
+      "range": 1,
+      "name": "包覆",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d8",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "restrained",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "brood": {
+        "chance": 0.15
+      },
+      "desc": "黏糊糊地把人裹住：1d8 慾望，命中後力量豁免，失敗束縛 1 回合。"
+    },
+    {
+      "id": "lp_ovipositor",
+      "range": 4,
+      "name": "產卵管",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "dex",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "aphrodisiac",
+          "turns": 2,
+          "on": "hit"
+        },
+        {
+          "status": "sensitized",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "brood": {
+        "chance": 0.15
+      },
+      "desc": "把產卵管扎進來：武器傷害加 1d6 慾望，命中後媚毒、敏感 2 回合。"
+    },
+    {
+      "id": "lp_constrict",
+      "range": 1,
+      "name": "絞縛",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "restrained",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        },
+        {
+          "status": "aphrodisiac",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "brood": {
+        "chance": 0.15
+      },
+      "desc": "纏住身體慢慢收緊：武器傷害加 1d6 慾望，命中後媚毒 2 回合，力量豁免失敗再束縛 1 回合。"
+    },
+    {
+      "id": "lp_long_tongue",
+      "range": 4,
+      "name": "長舌",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d8",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "exposed",
+          "turns": 1,
+          "on": "hit"
+        }
+      ],
+      "desc": "黏答答的長舌頭捲過來：1d8 慾望，命中後破綻 1 回合。"
+    },
+    {
+      "id": "lp_many_legs",
+      "range": 5,
+      "name": "百足",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "dex",
+      "target": "random_enemies",
+      "count": 3,
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "desc": "幾十隻腳一起爬上身：隨機三次，每次 1d4 慾望（每 3 級再 +1d6）。"
+    },
+    {
+      "id": "lp_glue",
+      "range": 4,
+      "name": "噴膠",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "dex",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "dex",
+      "damage": [
+        {
+          "dice": "1d4",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "glued",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "噴出一大團甜膩的膠：靈巧豁免，失敗被膠膜黏住不能行動 2 回合（隊友可以撕開），1d4 慾望（成功減半）。"
+    },
+    {
+      "id": "lp_vine_pull",
+      "range": 4,
+      "name": "拉入",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "restrained",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "brood": {
+        "chance": 0.15
+      },
+      "desc": "觸手藤把人拖進花叢：武器傷害加 1d6 慾望，命中後力量豁免，失敗束縛 1 回合。"
+    },
+    {
+      "id": "lp_honey",
+      "range": 0,
+      "name": "蜜壺",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "str",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "fai",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "sensitized",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "壺口噴出溫熱的花蜜：所有敵人信仰豁免，1d6 慾望（成功減半）並敏感 2 回合。"
+    },
+    {
+      "id": "lp_swallow",
+      "range": 1,
+      "name": "吞入",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "swallowed",
+          "turns": 2,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "整朵花把人吞進花苞：2d6 慾望（每 3 級再 +1d6），命中後力量豁免，失敗被困在花苞裡不能行動 2 回合、受到的慾望 +25%（隊友可以撕開）。"
+    },
+    {
+      "id": "lp_dream",
+      "range": 5,
+      "name": "春夢侵蝕",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "cha",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "int",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "psychic"
+        },
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "confused",
+          "turns": 1
+        }
+      ],
+      "desc": "把春夢灌進腦袋：智力豁免，1d6 心靈與 1d6 慾望（成功減半），失敗困惑 1 回合。"
+    },
+    {
+      "id": "lp_tongue_lash",
+      "range": 1,
+      "name": "菌舌捲纏",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "str",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "restrained",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "desc": "寶箱裡伸出長滿菌絲的舌頭：武器傷害加 1d6 慾望，命中後力量豁免，失敗束縛 1 回合。"
+    },
+    {
+      "id": "lp_lust_tide",
+      "range": 0,
+      "name": "極樂狂潮",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 3,
+      "attr": "cha",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "fai",
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 2
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "aphrodisiac",
+          "turns": 2
+        }
+      ],
+      "uses": {
+        "per_combat": 1
+      },
+      "desc": "層主的低血大招：所有敵人信仰豁免，2d6 慾望（每 2 級再 +1d6，成功減半）並媚毒 2 回合。"
+    },
+    {
+      "id": "hd_buzz",
+      "range": 4,
+      "name": "震動",
+      "type": "skill",
+      "classes": [
+        "monster"
+      ],
+      "ap": 2,
+      "attr": "dex",
+      "target": "enemy",
+      "resolve": "attack",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d8",
+          "type": "lust",
+          "scale": {
+            "dice": "1d6",
+            "per": 3
+          }
+        }
+      ],
+      "apply": [
+        {
+          "status": "sensitized",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "desc": "貼在身上嗡嗡地震個不停：武器傷害加 1d8 慾望（每 3 級再 +1d6），命中後敏感 2 回合。"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  act, applyTraits, chooseAction, combatant, rollTraits, startCombat, unusableReason, wantsToFlee, type Combatant,
+  act, applyTraits, chooseAction, combatant, isInRange, rollTraits, startCombat, unusableReason, wantsToFlee, weaponRangeOf, type Combatant,
 } from '@/engine/combat'
 import { abilities, dungeonEncounters, enemies, geography, itemDef, monsterTraits, wildEncounters } from '@/engine/data'
 import { afterCombat, cellAt, currentArea, descend } from '@/engine/grid'
@@ -156,6 +156,34 @@ describe('enemy AI', () => {
   })
 })
 
+/**
+ * 走近目標：把 PC 移到離目標最近的相鄰空格。
+ * 手動用普攻的測試不能假設 PC 一直貼著怪——敵人的擊退、遠程射程都會把距離拉開。
+ */
+function closeIn(state: GameState, pc: Combatant): boolean {
+  const combat = state.combat!
+  const target = combat.combatants.find((c) => c.side === 'enemy' && c.hp > 0 && !c.fled)
+  if (!target?.pos || !pc.pos) return false
+  const cands: [number, number][] = []
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue
+      cands.push([target.pos.x + dx, target.pos.y + dy])
+    }
+  }
+  const from = pc.pos
+  cands.sort((a, b) => (Math.abs(a[0] - from.x) + Math.abs(a[1] - from.y)) - (Math.abs(b[0] - from.x) + Math.abs(b[1] - from.y)))
+  for (const [x, y] of cands) {
+    try {
+      act(state, { type: 'move', x, y })
+      return true
+    } catch {
+      // 這一格走不過去或移動力不夠：試下一格
+    }
+  }
+  return false
+}
+
 describe('every encounter', () => {
   it('fights to the end without errors or stalls', () => {
     const groups: [string, number][][] = []
@@ -173,7 +201,13 @@ describe('every encounter', () => {
       for (let i = 0; i < 400 && combat.status === 'ongoing'; i++) {
         const target = combat.combatants.find((c) => c.side === 'enemy' && c.hp > 0 && !c.fled)
         const me = combatant(combat, 'pc')
-        if (target && me.ap >= 2) act(state, { type: 'attack', target: target.id })
+        if (!target) {
+          act(state, { type: 'end_turn' })
+          continue
+        }
+        const reachable = !combat.grid || !me.pos || !target.pos || isInRange(combat, me, target, weaponRangeOf(me))
+        if (reachable && me.ap >= 2) act(state, { type: 'attack', target: target.id })
+        else if (!reachable && closeIn(state, me)) continue
         else act(state, { type: 'end_turn' })
       }
       expect(combat.status, JSON.stringify(group)).not.toBe('ongoing')

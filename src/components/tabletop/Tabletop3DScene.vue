@@ -1990,12 +1990,12 @@ onMounted(() => {
       return Math.min(raw, 1.5)
     }
     if (props.combatActive || combatProgress > 0.05) {
-      return Math.min(raw, isTouchOrCompact ? 1.75 : 2)
-    }
-    if (atlasPhase !== 'idle') {
       return Math.min(raw, isTouchOrCompact ? 1.5 : 1.75)
     }
-    return Math.min(raw, isTouchOrCompact ? 1.5 : 2)
+    if (atlasPhase !== 'idle') {
+      return Math.min(raw, isTouchOrCompact ? 1.35 : 1.5)
+    }
+    return Math.min(raw, isTouchOrCompact ? 1.35 : 1.5)
   }
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -2483,8 +2483,8 @@ onMounted(() => {
     const inAtlasOrTransition = atlasPhase !== 'idle' || !!props.worldMapActive
     const inCombatOrTransition = !!props.combatActive || combatProgress > 0 || previousProgress > 0 || orbitMoving || cameraMoving || inAtlasOrTransition
 
-    // 非戰鬥且非世界地圖模式且視角平穩時：2D 沙盒地圖展開覆蓋桌面時降頻至 ~4fps（260ms），自由賞桌模式維持 ~12fps（84ms），把 GPU 充分讓給 2D 地圖漫遊
-    const bgThrottleMs = props.interactive ? 84 : 260
+    // 非戰鬥且非世界地圖模式且視角平穩時：2D 沙盒地圖展開覆蓋桌面時降頻至 1fps（1000ms），自由賞桌模式維持 ~12fps（84ms），把 GPU 充分讓給 2D 地圖漫遊
+    const bgThrottleMs = props.interactive ? 84 : 1000
     if (!inCombatOrTransition && now - lastBgRenderTs < bgThrottleMs) return
     lastCombatTime = now
     lastBgRenderTs = now

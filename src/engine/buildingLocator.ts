@@ -10,6 +10,7 @@ import {
   locationById,
   shopRules,
   specialMaps,
+  townQuestTemplates,
   type ShopType,
 } from './data'
 import {
@@ -23,17 +24,19 @@ import {
   isRevealed,
   landmarkHidden,
   position,
+  questRunnableHere,
   settlementKey,
   walkable,
   type Area,
   type Cell,
   type CellKind,
 } from './grid'
+import { canTurnIn } from './materialQuests'
 import { homeById } from './homes'
 import { toSimplifiedText } from './script'
 import { zoneEntryBlock } from './security'
 import { shopTitle, type NamedShop } from './shopNames'
-import type { GameState } from './types'
+import type { GameState, Quest } from './types'
 
 export type BuildingCategory = 'all' | 'service' | 'shop' | 'landmark'
 
@@ -218,6 +221,8 @@ function classifyCell(
   adultContent: boolean,
   isFieldArea: boolean,
 ): { category: Exclude<BuildingCategory, 'all'>; kind: CellKind } | null {
+  // 多格建築的不可通行牆體格不單獨當成入口目標（以正門 link+doorKind 或室內服務格為準，避免貼牆誤判已抵達）
+  if (cell.kind === 'bldg') return null
   const kind = effectiveKind(cell)
 
   if (!adultContent && kind === 'adult_shop') return null
@@ -696,4 +701,230 @@ export function searchBuildings(
     total: filtered.length,
     items: filtered.slice(0, limit),
   }
+}
+
+export type QuestNavPlan =
+  | { kind: 'here'; label: string; runnable: boolean; turnIn?: boolean; questId: string }
+  | { kind: 'walk'; label: string; route: BuildingRouteStep[]; hint?: string }
+  | { kind: 'world_map'; locationId: string; locationName: string; label: string }
+  | { kind: 'blocked'; reason: string }
+
+function questSpotId(quest: Quest): string {
+  if (quest.landmark && landmarkDef(quest.landmark)) return quest.landmark
+  const directSpot = (quest as { spot?: string }).spot
+  if (directSpot) return directSpot
+  return (quest.template ? townQuestTemplates[quest.template]?.spot : undefined) ?? 'guild'
+}
+
+/** 幫任何進行中或可交付的委託規劃精確導航（同城跨區／進門／近郊目標格／城門／跨城世界地圖） */
+export function planQuestNavigation(state: GameState, quest: Quest): QuestNavPlan {
+  const curArea = currentArea(state)
+  const p = position(state)
+  const ready = canTurnIn(state, quest)
+  const targetLocId = (ready ? quest.giver : quest.target) || quest.giver || state.location
+  const targetLoc = locationById(targetLocId)
+
+  if (curArea.kind === 'road') {
+    return { kind: 'blocked', reason: '目前正在旅途中，抵達目的地後再自動尋路' }
+  }
+
+  // 目標不在目前所在城鎮 → 導向世界地圖聚焦目標點
+  if (state.location !== targetLocId) {
+    return {
+      kind: 'world_map',
+      locationId: targetLocId,
+      locationName: targetLoc.name,
+      label: ready ? `${targetLoc.name}・冒險者公會（交付）` : `${targetLoc.name}・${quest.title}`,
+    }
+  }
+
+  // 輔助：在同城所有區塊尋找符合條件的最近目標格並生成跨區步進路線
+  const planTownSpot = (match: (c: Cell) => boolean, label: string): QuestNavPlan | null => {
+    const loc = locationById(state.location)
+    if (!inSettlementArea(state) || !isSettlement(loc)) return null
+    const routeMap = buildTownRouteMap(state, curArea, p)
+    const areas: Area[] = []
+    const seen = new Set<string>()
+    const addArea = (a: Area) => {
+      if (seen.has(a.key)) return
+      seen.add(a.key)
+      areas.push(a)
+    }
+    // 優先室外正門與同區，再掃室內區塊
+    for (const blk of blocksFor(loc)) {
+      if (blk.indoor) continue
+      try { addArea(getArea(state, settlementKey(loc.id, blk.id))) } catch { /* ignore */ }
+    }
+    addArea(curArea)
+    for (const blk of blocksFor(loc)) {
+      if (!blk.indoor) continue
+      try { addArea(getArea(state, settlementKey(loc.id, blk.id))) } catch { /* ignore */ }
+    }
+
+    let best: { route: BuildingRouteStep[]; dist: number; blocked?: string } | null = null
+    for (const area of areas) {
+      const rInfo = routeMap.get(area.key)
+      if (!rInfo) continue
+      const inCurrent = area.key === curArea.key
+      for (let y = 0; y < area.height; y++) {
+        for (let x = 0; x < area.width; x++) {
+          const c = area.cells[y * area.width + x]
+          if (!c || !match(c)) continue
+          const stand = resolveStandableCoords(area, x, y, inCurrent ? p.x : Math.floor(area.width / 2), inCurrent ? p.y : Math.floor(area.height / 2))
+          const dist = inCurrent
+            ? Math.abs(stand.x - p.x) + Math.abs(stand.y - p.y)
+            : rInfo.hops * 24 + Math.abs(stand.x - Math.floor(area.width / 2)) + Math.abs(stand.y - Math.floor(area.height / 2))
+          const route: BuildingRouteStep[] = [
+            ...rInfo.steps,
+            { areaKey: area.key, areaName: area.name, x: stand.x, y: stand.y, crossAfter: false },
+          ]
+          if (!best || dist < best.dist) {
+            best = { route, dist, blocked: rInfo.blockedReason }
+          }
+        }
+      }
+    }
+    if (!best) return null
+    if (best.blocked) return { kind: 'blocked', reason: best.blocked }
+    return { kind: 'walk', label, route: best.route }
+  }
+
+  // 1. 可交付委託：已在公會 → 直接提示交付；否則尋路到公會（若在近郊則先回城）
+  if (ready) {
+    if (curArea.kind === 'settlement' && (effectiveKind(curArea.cells[p.y * curArea.width + p.x]!) === 'guild' || (curArea.indoor && curArea.cells.some((c) => effectiveKind(c) === 'guild')))) {
+      return { kind: 'here', label: '冒險者公會（可交付委託）', runnable: false, turnIn: true, questId: quest.id }
+    }
+    if (inSettlementArea(state)) {
+      const plan = planTownSpot((c) => c.kind !== 'bldg' && effectiveKind(c) === 'guild', `${targetLoc.name}・冒險者公會`)
+      if (plan) return plan
+    } else if (curArea.kind === 'wild') {
+      // 在近郊時找返回城鎮的入口
+      for (let y = 0; y < curArea.height; y++) {
+        for (let x = 0; x < curArea.width; x++) {
+          const c = curArea.cells[y * curArea.width + x]
+          if (c && (c.kind === 'exit' || c.kind === 'gate')) {
+            return {
+              kind: 'walk',
+              label: `返回${targetLoc.name}交付委託`,
+              route: [{ areaKey: curArea.key, areaName: curArea.name, x, y, crossAfter: false }],
+            }
+          }
+        }
+      }
+    }
+    return { kind: 'blocked', reason: `請返回${targetLoc.name}的冒險者公會交付委託` }
+  }
+
+  // 2. 城內委託（例如酒館地窖的巨鼠）
+  if (quest.area === 'town') {
+    const sp = questSpotId(quest)
+    if (questRunnableHere(state, { ...quest, spot: sp })) {
+      return { kind: 'here', label: quest.title, runnable: true, questId: quest.id }
+    }
+    const spotLabel = (quest.landmark ? landmarkDef(quest.landmark)?.name : undefined) || cellName(sp as CellKind) || sp
+    if (inSettlementArea(state)) {
+      const plan = planTownSpot((c) => c.kind !== 'bldg' && effectiveKind(c) === sp, `${spotLabel}（${quest.title}）`)
+      if (plan) return plan
+    } else if (curArea.kind === 'wild') {
+      for (let y = 0; y < curArea.height; y++) {
+        for (let x = 0; x < curArea.width; x++) {
+          const c = curArea.cells[y * curArea.width + x]
+          if (c && (c.kind === 'exit' || c.kind === 'gate')) {
+            return {
+              kind: 'walk',
+              label: `回城前往${spotLabel}`,
+              route: [{ areaKey: curArea.key, areaName: curArea.name, x, y, crossAfter: false }],
+            }
+          }
+        }
+      }
+    }
+    return { kind: 'blocked', reason: `請前往${targetLoc.name}的${spotLabel}` }
+  }
+
+  // 3. 近郊委託（清剿巨鼠、採集等）
+  if (quest.area === 'outskirts') {
+    if (curArea.kind === 'wild') {
+      if (questRunnableHere(state, { ...quest, spot: questSpotId(quest) })) {
+        return { kind: 'here', label: quest.title, runnable: true, questId: quest.id }
+      }
+      // 優先找該委託的 quest 格，其次找採集資源格或目標怪物格
+      let targetPt: { x: number; y: number; dist: number } | null = null
+      for (let y = 0; y < curArea.height; y++) {
+        for (let x = 0; x < curArea.width; x++) {
+          const c = curArea.cells[y * curArea.width + x]
+          if (!c || c.done) continue
+          const isQuestCell = c.kind === 'quest' && c.questId === quest.id
+          const isItemCell = !!quest.item && c.kind === 'resource' && c.item === quest.item
+          const isMonCell = !!quest.monster && (c.kind === 'encounter' || c.kind === 'elite') && c.group?.some(([id]) => id === quest.monster)
+          if (!isQuestCell && !isItemCell && !isMonCell) continue
+          const stand = resolveStandableCoords(curArea, x, y, p.x, p.y)
+          const d = Math.abs(stand.x - p.x) + Math.abs(stand.y - p.y) - (isQuestCell ? 1000 : 0)
+          if (!targetPt || d < targetPt.dist) targetPt = { x: stand.x, y: stand.y, dist: d }
+        }
+      }
+      if (targetPt) {
+        return {
+          kind: 'walk',
+          label: `${quest.title}（近郊目標）`,
+          route: [{ areaKey: curArea.key, areaName: curArea.name, x: targetPt.x, y: targetPt.y, crossAfter: false }],
+        }
+      }
+      return { kind: 'blocked', reason: '請在近郊探索尋找委託目標（地圖上的黃色菱形標記）' }
+    }
+    // 還在城內 → 先尋路去城門（gate）出城到近郊
+    const gatePlan = planTownSpot((c) => effectiveKind(c) === 'gate', `${targetLoc.name}城門（出城往近郊）`)
+    if (gatePlan && gatePlan.kind === 'walk') {
+      return { ...gatePlan, hint: '抵達城門後點擊「前往近郊」即可看到委託目標' }
+    }
+    return { kind: 'blocked', reason: `請從${targetLoc.name}城門出城前往近郊` }
+  }
+
+  // 4. 地下城／其他區域委託
+  return {
+    kind: 'world_map',
+    locationId: targetLocId,
+    locationName: targetLoc.name,
+    label: `${targetLoc.name}（${quest.title}）`,
+  }
+}
+
+/** 找出當前城鎮區塊中，通往包含目標設施／地標的其他區塊的第一道跨區出入口座標（供地圖亮起委託指引水晶） */
+export function questPortalCoordsInArea(
+  state: GameState,
+  targetSpots: Set<string>,
+  needOutskirtsGate: boolean,
+): Set<string> {
+  const out = new Set<string>()
+  const curArea = currentArea(state)
+  const loc = locationById(state.location)
+  if (!inSettlementArea(state) || !isSettlement(loc)) return out
+
+  // 若需要前往近郊，且本區已有城門，城門本身會亮；若本區沒城門，指引通往有城門區塊的路口
+  const wantedSpots = new Set<string>(targetSpots)
+  if (needOutskirtsGate) wantedSpots.add('gate')
+  if (!wantedSpots.size) return out
+
+  const hasDirectly = (a: Area, sp: string) => a.cells.some((c) => c.kind !== 'bldg' && effectiveKind(c) === sp)
+  const missingSpots = [...wantedSpots].filter((sp) => !hasDirectly(curArea, sp))
+  if (!missingSpots.length) return out
+
+  const routeMap = buildTownRouteMap(state, curArea, position(state))
+  for (const blk of blocksFor(loc)) {
+    const key = settlementKey(loc.id, blk.id)
+    if (key === curArea.key) continue
+    const rInfo = routeMap.get(key)
+    if (!rInfo?.steps.length) continue
+    let area: Area
+    try {
+      area = getArea(state, key)
+    } catch {
+      continue
+    }
+    if (missingSpots.some((sp) => hasDirectly(area, sp))) {
+      const first = rInfo.steps[0]!
+      if (first.areaKey === curArea.key) out.add(`${first.x},${first.y}`)
+    }
+  }
+  return out
 }

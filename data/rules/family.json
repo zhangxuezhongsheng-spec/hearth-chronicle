@@ -136,6 +136,7 @@
     }
   },
   "lactation": {
+    "ability": "lact_milking",
     "after_birth_days": 30,
     "milk": {
       "item": "母乳",

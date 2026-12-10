@@ -1,12 +1,13 @@
 // 委託與特殊任務追蹤系統：
 // 玩家可在冒險筆記或頂部桌屏左卡指定追蹤某一條進行中的委託或特殊任務（存於 GameState.trackedTask，隨存檔保存）。
 // 若尚未手動指定，或追蹤中的項目已完成／放棄，則自動優先顯示可交付委託 → 進行中委託 → 收藏中的特殊任務 → 進行中特殊任務。
-import { locationById } from './data'
+import { landmarkDef, locationById } from './data'
 import { deadlineText, hoursLeft, storyDeadline } from './deadlines'
+import { cellName, type CellKind } from './grid'
 import { examsFirst } from './guild'
 import { canTurnIn, layerName, questProgressText } from './materialQuests'
 import { activeNodes, placeText, storyDef, storyHints, storyPaused } from './story'
-import { questScene, questTemplate } from './town'
+import { questScene, questSpot, questTemplate } from './town'
 import type { GameState, Quest } from './types'
 
 export type TrackedTaskRef = { kind: 'quest' | 'story'; id: string }
@@ -29,9 +30,17 @@ export interface TrackedTaskView {
 }
 
 function questWhere(q: Quest): string {
-  if (q.area === 'dungeon') return `${locationById(q.target).name}${q.layer ? `・${layerName(q.layer)}` : ''}`
-  if (q.area === 'outskirts') return `${locationById(q.target).name}近郊`
-  return questTemplate(q) ? questScene(q) : `${locationById(q.target).name}・城內`
+  const townName = locationById(q.target).name
+  if (q.area === 'dungeon') return `${townName}${q.layer ? `・${layerName(q.layer)}` : ''}`
+  if (q.area === 'outskirts') return `${townName}・近郊`
+  const scene = questTemplate(q) ? questScene(q).trim() : ''
+  const sp = questSpot(q)
+  const lm = q.landmark ? landmarkDef(q.landmark)?.name : undefined
+  const spotLabel = lm || cellName(sp as CellKind) || ''
+  if (scene && spotLabel && !scene.includes(spotLabel)) return `${scene}（${spotLabel}）`
+  if (scene) return scene
+  if (spotLabel) return `${townName}・${spotLabel}`
+  return `${townName}・城內`
 }
 
 function isSameRef(a: TrackedTaskRef | undefined, b: TrackedTaskRef): boolean {

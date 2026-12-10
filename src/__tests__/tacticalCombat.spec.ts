@@ -205,6 +205,8 @@ describe('Tactical 7x12 grid combat system', () => {
 
   it('executes movement abilities: teleport (misty_step), charge (fighter_charge), and shove', () => {
     const state = makeTestState('fighter', 88)
+    // 這條測的是移動技能的規則，不該被攜帶上限（1 級主技能只有 4 格）擠掉技能
+    state.options = { ...(state.options ?? {}), skillLoadout: 10 }
     const pcChar = pcOf(state)
     for (const id of ['fighter_charge', 'misty_step']) if (!pcChar.abilities.includes(id)) pcChar.abilities.push(id)
     const combat = startCombat(state, [['goblin', 1]], { tactical: true, surprise: 'party' })
@@ -255,7 +257,8 @@ describe('Tactical 7x12 grid combat system', () => {
   it('orders opportunity attack strictly before movement in timeline so replay keeps mover at origin during OA', () => {
     const state = makeTestState('fighter', 505)
     const combat = startCombat(state, [['goblin', 1]], { tactical: true, surprise: 'party' })
-    combat.grid!.tiles.fill('ground')
+    // 連高低差一起攤平：只填 tiles 的話，爬升限制會讓目標格變成不可達
+    flattenGrid(combat)
     const pc = combatant(combat, 'pc')
     const gob = combat.combatants.find((c) => c.side === 'enemy')!
     pc.pos = { x: 3, y: 3 }

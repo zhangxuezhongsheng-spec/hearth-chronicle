@@ -4,10 +4,10 @@
 // - charm：寬衣加成之後，用魅惑攻擊把敵人的慾望堆到高潮（高潮扣最大生命的百分比）
 // 平常的測試只抽樣（lustBalance.spec.ts），完整的報告用 LUST_REPORT=路徑 跑。
 import { abilityDef, combatRules, dungeonEncounters, enemies, type EncounterGroup } from '@/engine/data'
-import { act, chooseAction, currentActor, effectiveLustMax, isActive, lustMaxFor, startCombat, usableAbilities, type Combatant } from '@/engine/combat'
+import { act, abilityRangeOf, actorReachable, chooseAction, currentActor, effectiveLustMax, isActive, isInRange, lustMaxFor, startCombat, usableAbilities, weaponRangeOf, type Combatant } from '@/engine/combat'
 import { Rng } from '@/engine/rng'
 import { newGame } from '@/engine/state'
-import type { Character, Difficulty, GameOptions } from '@/engine/types'
+import type { Character, Difficulty, GameOptions, GameState } from '@/engine/types'
 import type { CombatState } from '@/engine/combat'
 import { AREA_PARTIES, bossIds, minionArea, simParty } from './balanceSim'
 
@@ -49,6 +49,25 @@ const apOf = (id: string) => abilityDef(id).ap ?? 1
 function safeGain(me: Combatant, flat: number) {
   const self = me.lustMods?.self ?? 1
   return (me.lust ?? 0) + Math.round(flat * self) < effectiveLustMax(me)
+}
+
+/** 目標不在射程內時往目標走：走到本回合移動力內離目標最近、真的能縮短距離的格子。走不動回傳 false */
+function walkToward(state: GameState, combat: CombatState, actor: Combatant, target: Combatant): boolean {
+  if (!combat.grid || !actor.pos || !target.pos) return false
+  const dist = (x: number, y: number) => Math.max(Math.abs(x - target.pos!.x), Math.abs(y - target.pos!.y))
+  const current = dist(actor.pos.x, actor.pos.y)
+  let best: { x: number; y: number } | undefined
+  let bestDist = current
+  for (const cell of actorReachable(combat, actor).values()) {
+    const d = dist(cell.x, cell.y)
+    if (d < bestDist) {
+      bestDist = d
+      best = cell
+    }
+  }
+  if (!best) return false
+  act(state, { type: 'move', x: best.x, y: best.y })
+  return true
 }
 
 /** 慾望路線的一步：回傳要做的事（null 交給一般 AI） */
@@ -129,13 +148,26 @@ export function lustFight(group: EncounterGroup, level: number, seed: number, cl
     if (!target) break
     const step = actor.id === lustId ? lustStep(combat, actor, policy, foes) : null
     if (step) {
+      // 腳本指定的目標不在技能射程內就先走位，下一輪再出手
+      const aim = step.target ? combat.combatants.find((c) => c.id === step.target) : undefined
+      if (aim && combat.grid && !isInRange(combat, actor, aim, abilityRangeOf(actor, abilityDef(step.ability)))) {
+        if (!walkToward(state, combat, actor, aim)) act(state, { type: 'end_turn' })
+        continue
+      }
       act(state, { type: 'ability', ...step })
       continue
     }
     const plan = chooseAction(combat, rng, actor, target, false)
     if (plan) act(state, { type: 'ability', ability: plan.ability.id, ...(plan.target ? { target: plan.target } : plan.ability.target === 'enemy' ? { target: target.id } : {}) })
-    else if (actor.ap >= 2) act(state, { type: 'attack', target: target.id })
-    else act(state, { type: 'end_turn' })
+    else {
+      // 我方是手動操作：打不到目標就先走位（遊戲裡玩家自己走；敵人才有自動走位）
+      const inReach = combat.grid ? foes.find((c) => isInRange(combat, actor, c, weaponRangeOf(actor))) : target
+      if (inReach && actor.ap >= 2) act(state, { type: 'attack', target: inReach.id })
+      else if (!walkToward(state, combat, actor, target)) {
+        if (actor.ap >= 2 && (!combat.grid || isInRange(combat, actor, target, weaponRangeOf(actor)))) act(state, { type: 'attack', target: target.id })
+        else act(state, { type: 'end_turn' })
+      }
+    }
   }
   const members = combat.combatants.filter((c) => c.side === 'party')
   const enemyIds = new Set(combat.combatants.filter((c) => c.side === 'enemy').map((c) => c.id))

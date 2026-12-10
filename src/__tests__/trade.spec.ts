@@ -10,9 +10,10 @@ import { enterLocation, standOn } from '@/engine/grid'
 import { equipItem, useItem } from '@/engine/inventory'
 import { abandonNegotiation, applyAiOptions, canNegotiate, chooseOption, startNegotiation } from '@/engine/negotiation'
 import { setAffinity } from '@/engine/social'
+import { initializeWorldPopulation } from '@/engine/population'
 import { newGame } from '@/engine/state'
 import { doTownQuest, guildQuests, recruit } from '@/engine/town'
-import { applyAiDeals, buyDeal, dealMoney, sellItem, sellPrice, shopKey, shopState } from '@/engine/trade'
+import { applyAiDeals, buyDeal, dealMoney, prebuildTradeStaff, sellItem, sellPrice, shopKey, shopState } from '@/engine/trade'
 import type { GameState, Report } from '@/engine/types'
 import { buildPrompt } from '@/narrator/prompt'
 import { buildNegotiationPrompt, buildShopPrompt } from '@/narrator/judge'
@@ -25,6 +26,8 @@ function expectValid(report: Report) {
 
 function game(seed = 1): GameState {
   const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed })
+  initializeWorldPopulation(state)
+  prebuildTradeStaff(state)
   enterLocation(state)
   return state
 }

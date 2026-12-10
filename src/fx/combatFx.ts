@@ -29,7 +29,9 @@ export function elementColor(element?: string): string {
 }
 
 export type CombatCue =
-  | { kind: 'damage'; target: string; amount: number; color: string; crit: boolean; area: boolean }
+  | { kind: 'damage'; target: string; amount: number; color: string; crit: boolean; area: boolean; climax?: boolean }
+  | { kind: 'lust'; target: string; amount: number }
+  | { kind: 'climax'; target: string; name: string }
   | { kind: 'heal'; target: string; amount: number }
   | { kind: 'miss'; target: string; text: string }
   | { kind: 'fumble'; actor: string }
@@ -46,26 +48,33 @@ export function cuesFor(t: TimelineEntry): CombatCue[] {
   const area = hitTargets.size > 1
   const crit = t.result === 'critical'
   // 一個目標受到好幾種傷害時合成一個數字，顏色取最大的那一種
-  const sums = new Map<string, { amount: number; top: number; element?: string }>()
+  const sums = new Map<string, { amount: number; top: number; element?: string; climax?: boolean }>()
   for (const e of effects) {
     if (e.type !== 'damage' || !e.target) continue
     const s = sums.get(e.target) ?? { amount: 0, top: -1 }
     s.amount += e.amount ?? 0
+    if (e.text?.includes('高潮')) s.climax = true
     if ((e.amount ?? 0) > s.top) { s.top = e.amount ?? 0; s.element = e.element }
     sums.set(e.target, s)
   }
-  for (const [target, s] of sums) cues.push({ kind: 'damage', target, amount: s.amount, color: elementColor(s.element), crit, area })
+  for (const [target, s] of sums) cues.push({ kind: 'damage', target, amount: s.amount, color: elementColor(s.element), crit, area, ...(s.climax ? { climax: true } : {}) })
+  for (const e of effects) if (e.type === 'lust' && e.target && (e.amount ?? 0) > 0) cues.push({ kind: 'lust', target: e.target, amount: e.amount! })
+  const climaxes = new Set<string>()
+  for (const e of effects) {
+    if (e.target && ((e.type === 'damage' && e.text?.includes('高潮')) || (e.type === 'status_add' && e.status === '高潮'))) climaxes.add(e.target)
+  }
+  for (const target of climaxes) cues.push({ kind: 'climax', target, name: '高潮' })
   for (const e of effects) {
     if (e.type === 'heal' && e.target && (e.amount ?? 0) > 0) cues.push({ kind: 'heal', target: e.target, amount: e.amount! })
   }
   if (crit && t.target && sums.size) cues.push({ kind: 'crit', target: t.target })
-  const landed = sums.size > 0 || effects.some((e) => e.type === 'heal' || e.type === 'status_add')
+  const landed = sums.size > 0 || effects.some((e) => e.type === 'heal' || e.type === 'lust' || e.type === 'status_add')
   if (t.target && t.target !== t.actor && !landed && !t.roll?.save && (t.result === 'fail' || t.result === 'fumble')) {
     cues.push({ kind: 'miss', target: t.target, text: '失手' })
   }
   if (t.result === 'fumble') cues.push({ kind: 'fumble', actor: t.actor })
   for (const e of effects) {
-    if (e.type !== 'status_add' || !e.target || !e.status) continue
+    if (e.type !== 'status_add' || !e.target || !e.status || e.status === '高潮') continue
     if (DOWN.has(e.status)) cues.push({ kind: 'down', target: e.target, enemy: e.status === '死亡' })
     else cues.push({ kind: 'status', target: e.target, name: e.status, buff: Object.values(statuses).find((x) => x.name === e.status)?.kind === 'buff' })
   }

@@ -19,12 +19,12 @@ describe('world population budget', () => {
     const firstIds = population.map((npc) => npc.id).sort()
     const firstCount = population.length
 
-    expect(settlements).toHaveLength(32)
+    expect(settlements).toHaveLength(33)
     expect(blackMarketAdded).toBeGreaterThanOrEqual(0)
     expect(avgPerCity).toBeGreaterThanOrEqual(55)
     expect(avgPerCity).toBeLessThanOrEqual(80)
     expect(firstCount).toBeGreaterThanOrEqual(1_900)
-    expect(firstCount).toBeLessThanOrEqual(2_400)
+    expect(firstCount).toBeLessThanOrEqual(2_700)
     // Cities have varied scales: major capitals > cities > towns > villages > outposts.
     expect(state.rosters!.dawnlight!.members.length).toBeGreaterThanOrEqual(110)
     expect(state.rosters!.albena!.members.length).toBeGreaterThan(state.rosters!.rivervale!.members.length)

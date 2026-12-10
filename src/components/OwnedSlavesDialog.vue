@@ -3,7 +3,7 @@
 // 調教（成人向，課程格子＋進度），以及能對他做的事（送回家、角色詳情、解除契約……）。
 // 留在房子裡的奴隸也列出來，但調教、送回家這類要在隊伍裡才能做的寫原因。
 import { computed, ref, watch } from 'vue'
-import { className, raceName, slaveryRules } from '@/engine/data'
+import { abilities, className, raceName, slaveryRules } from '@/engine/data'
 import { homeLabel, homesHere, sendHomeRefusal } from '@/engine/away'
 import { lewdOf } from '@/engine/lewd'
 import { courseStatus, trainingBlocked } from '@/engine/ownerTraining'
@@ -32,6 +32,7 @@ const submission = computed(() => (m.value ? lewdOf(m.value).submission : 0))
 const affPos = (n: number) => `${Math.max(0, Math.min(100, (n + 100) / 2))}%`
 const contract = computed(() => (m.value ? contractFor(m.value) : null))
 const pct = (n: number) => `${Math.round(n * 100)}%`
+const abilityName = (id: string) => abilities[id]?.name ?? id
 
 // 調教：課程格子；不在隊伍裡時整塊寫原因
 const courses = computed(() => (m.value ? courseStatus(m.value) : []))
@@ -116,7 +117,7 @@ function release() {
 
     <BondStylePicker :npc="m.id" :name="m.name" @done="emit('close')" />
 
-    <h4><GameIcon name="link" :size="14" /> 調教 <Hint text="選一個課程，抽一件調教事件，由你選做法、擲檢定；奴隸越順從越容易，親密度很低時變難。目前保留調教與課程進度框架（不給予技能）；親密度很低時失敗會留下怨恨。" /></h4>
+    <h4><GameIcon name="link" :size="14" /> 調教 <Hint text="選一個課程，抽一件調教事件，由你選做法、擲檢定；奴隸越順從越容易，親密度很低時變難。課程進度累積滿了，會學會一項這個課程還不會的慾望技能；親密度很低時失敗會留下怨恨。" /></h4>
     <div class="courses" :class="{ off: !cur?.inParty }">
       <button
         v-for="c in courses" :key="c.id" class="course" :class="{ on: c.id === course }"
@@ -125,6 +126,7 @@ function release() {
         <span class="n">{{ c.name }}<span class="muted">{{ `${c.progress}/${c.need}` }}</span></span>
         <span class="pg"><i :style="{ width: `${Math.min(100, (c.progress / c.need) * 100)}%` }" /></span>
         <span class="sk small muted">{{ c.desc }}</span>
+        <span class="sk small">可學：<span class="muted">{{ c.open.length ? c.open.map(abilityName).join('、') : '已習得全部' }}</span></span>
       </button>
     </div>
     <div class="start">

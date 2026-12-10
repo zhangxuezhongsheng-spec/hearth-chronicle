@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach } from 'vitest'
 import { arenaBlocked, arenaPurse, arenaRules, arenaTier, startArena } from '@/engine/arena'
-import { act, currentActor, effectiveLustMax, finishCombat, type Combatant } from '@/engine/combat'
+import { act, currentActor, effectiveLustMax, finishCombat, isInRange, weaponRangeOf, type Combatant } from '@/engine/combat'
 import { enterLocation, standOn, type CellKind } from '@/engine/grid'
 import { lewdOf } from '@/engine/lewd'
 import { pcOf } from '@/engine/party'
@@ -14,6 +14,18 @@ function game(location = 'albena'): GameState {
   standOn(state, `lm_uw_arena_${location}` as CellKind)
   state.money_cc = 10000
   return state
+}
+
+/** 戰棋有射程：單挑時兩人可能相隔好幾格，攻擊前先站到對方面前 */
+function standBeside(state: GameState, me: Combatant, foe: Combatant) {
+  const combat = state.combat!
+  if (!combat.grid || !me.pos || !foe.pos) return
+  const [ox, oy] = [me.pos.x, me.pos.y]
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+    me.pos = { x: foe.pos.x + dx, y: foe.pos.y + dy }
+    if (isInRange(combat, me, foe, weaponRangeOf(me))) return
+  }
+  me.pos = { x: ox, y: oy }
 }
 
 function win(state: GameState) {
@@ -89,6 +101,7 @@ describe('淫鬥場', () => {
     const pc = pcOf(state)
     pc.level = 8
     startArena(state, 'lust')
+    if (state.combat?.phase === 'deploy') act(state, { type: 'deploy_confirm' })
     const combat = state.combat!
     expect(combat.lustOnly).toBe(true)
     const me = combat.combatants.find((c) => c.id === pc.id)!
@@ -99,6 +112,7 @@ describe('淫鬥場', () => {
     me.attrs.dex = 40
     const hp = foe.hp
     foe.lust = 0
+    standBeside(state, me, foe)
     act(state, { type: 'attack', target: foe.id })
     expect(foe.hp).toBe(hp)
     expect(foe.lust).toBeGreaterThan(0)
@@ -108,6 +122,7 @@ describe('淫鬥場', () => {
     foe.lust = effectiveLustMax(foe) - 1
     foe.statuses = []
     me.ap = me.apMax
+    standBeside(state, me, foe)
     act(state, { type: 'attack', target: foe.id })
     expect(foe.hp).toBe(0)
     expect(foe.lustDefeated).toBe(true)
@@ -131,6 +146,7 @@ describe('性戰場', () => {
     pc.loadout = undefined
     pc.abilities.push('power_word_kill')
     startArena(state, 'lust')
+    if (state.combat?.phase === 'deploy') act(state, { type: 'deploy_confirm' })
     const me = state.combat!.combatants.find((c) => c.id === pc.id)!
     const foe = state.combat!.combatants.find((c) => c.side === 'enemy')!
     myTurn(state, me)

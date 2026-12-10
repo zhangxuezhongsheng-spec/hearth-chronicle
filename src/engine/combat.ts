@@ -10,13 +10,15 @@
 
 import { settleImplants } from './brood'
 import { carriedChildrenOf, isCarryingChild } from './children'
-import { postpartumMaxHp } from './pregCombat'
+import { lactationAbilities } from './lactation'
+import { postpartumMaxHp, pregnancyTwoFace } from './pregCombat'
 import { noteFight } from './bestiary'
 import { fusedWeapon } from './fusion'
 import { settleArena } from './arena'
 import { checkBonus, perkModifiers } from './perks'
 import {
-  apMaxFor, apRegenFor, attrOf, attrsOf, carriedAbilities, castingAttr, combatBonuses, dexEvadeBonus, evadeFloor, gearAffinities, loadoutCapsOf, luckyThreshold, mod, proficiency, slotMaxFor, slotsLeft, snapshot, weaponFor, type LoadoutArg,
+  apMaxFor, apRegenFor, attrOf, attrsOf, carriedAbilities, castingAttr, combatBonuses, dexEvadeBonus, evadeFloor, gearAffinities, loadoutCapsOf, luckyThreshold, mod, proficiency, slotMaxFor, slotsLeft, snapshot, weaponFor,
+  type BonusKey, type BonusPart, type LoadoutArg,
 } from './character'
 import {
   abilities, abilityDef, armorDef, ATTR_IDS, attrName, PARK_STAMP_PREFIX, townQuestTemplates, classDef, combatRules, companionRules, contractDef, damageType, damageTypeName, damageTypes, dungeonEncounters, DUNGEON_LAYER_IDS, enemies, isLayerBoss, itemDef,
@@ -45,10 +47,10 @@ import { characterFor, npcRecord, registerNpc, weightedPick } from './npcs'
 import { classWeaponBlock, gearBonuses, gearRules, randomGear, registerGear } from './gear'
 import { blueprintName, blueprintRules, grantBlueprint, randomBlueprint } from './blueprints'
 import { rollDefeatEvent } from './defeat'
-import { inPark, parkDefeat, parkStamps } from './park'
+import { inPark, parkDefeat, parkStamps, parkLust, saveParkLust } from './park'
 import { charmRutMult } from './charm'
 import { upcastAbility, upcastLevels, upcastStatusDice } from './upcast'
-import { parasiteAbilities } from './parasites'
+import { parasiteAbilities, parasiteStartLust, parasiteTwoFace } from './parasites'
 import { addAffinity, addCondition, isNoncombatant, pcOf } from './party'
 import { ensureRelationship } from './social'
 import { contractTerms, spellCapFor } from './slavery'
@@ -66,10 +68,11 @@ import { addHours, commitReport, newReportId, player, withRng } from './state'
 import type {
   ActorState, Character, Difficulty, Effect, GameState, GameTime, GearSlot, ItemDelta, NpcRecord, Report, RollPart, RollResult, TimelineEntry,
 } from './types'
-import { contractOf } from './tattoos'
+import { contractOf, tattooLust } from './tattoos'
 import { tagsAllowed } from './content'
 import { flagKey, hasFlag } from './storyFlags'
-import { bindsOf } from './schools'
+import { bindsOf, hostMods, lockedBound, lustTotals, outfitCombat, schoolAbilities, twoFaceCombat, type TwoFace } from './schools'
+import { addLewd, exposureAt, exposureLevel, growLewd, lewdPowerOf } from './lewd'
 import { DIFFICULTY_DEFS, difficultyFor, difficultyOf, difficultyRule, gameRule, rewardMoney, type DifficultyDef } from './gameRules'
 import { grantWorldBossLoot, isWorldBossEnemy, markWorldBossDefeated, worldBossAt, worldBossById, worldBossFlag } from './worldBoss'
 import { rollBossPermanentElixir } from './elixirs'
@@ -123,6 +126,16 @@ export interface Combatant {
   id: string
   name: string
   side: 'party' | 'enemy'
+  lust?: number
+  lustMax?: number
+  climaxes?: number
+  lustDefeated?: boolean
+  lustTouched?: boolean
+  releaseQueued?: number
+  exposureGain?: number
+  lustMods?: { bonus?: number; floor?: number; taken?: number; self?: number; decay?: number; calm?: number; burst?: number; convert?: number; relief?: number; critConvert?: number; regen?: number; climaxHeal?: number; wounded?: Mods; pc?: boolean; affinity?: number; allyDown?: Mods }
+  /** 懷孕後期（lustMods.allyDown）：有同隊的人倒下時才套用；每回合開始時重算 */
+  allyDown?: boolean
   /** 主職業 id（驅動主職業本命核心被動） */
   classId?: string
   /** 當前生效副職業 id（驅動副職業核心機制被動） */
@@ -280,6 +293,9 @@ export type CombatAction =
   | { type: 'item'; item: string; target: string }
 
 export interface CombatState {
+  lustOnly?: boolean
+  lustMult?: number
+  climaxHp?: { party: number; minion: number; boss: number }
   /** 玩家按了「戰敗」：willing＝主角主動認輸，unlucky＝不幸落敗（只影響文字） */
   surrender?: 'willing' | 'unlucky'
   /** 淫鬥場的比賽（arena.ts） */
@@ -358,6 +374,7 @@ export interface ArenaMatch {
 }
 
 export interface CombatOptions {
+  lustOnly?: boolean
   intent?: string
   questId?: string
   story?: CombatState['story']
@@ -402,6 +419,122 @@ export interface CombatOptions {
 
 const COMBAT_MINUTES_PER_ROUND = 1
 const CANTRIP_KEY = '__cantrip'
+
+export function lustMaxFor(level: number): number {
+  return (combatRules.lust?.max_base ?? 30) + (combatRules.lust?.max_per_level ?? 3) * level
+}
+export function effectiveLustMax(c: Combatant): number {
+  return Math.max(1, Math.round((c.lustMax ?? lustMaxFor(c.level)) * Math.max(0, 1 + c.statuses.reduce((n, s) => n + (statusDef(s.id).lust_max ?? 0), 0))))
+}
+export function lustFloor(c: Combatant): number {
+  return Math.round(effectiveLustMax(c) * (c.lustMods?.floor ?? 0))
+}
+/**
+ * 兩人在慾望分擔時的親密度：隊友對主角的那個值；兩位隊友之間取比較低的（lewdRules.combat 的 bond_*）。
+ * 主角自己沒有 affinity，所以「主角 ↔ 隊友」一律看隊友那一邊。
+ */
+function bondBetween(a: Combatant, b: Combatant): number {
+  const aPc = !!a.lustMods?.pc
+  const bPc = !!b.lustMods?.pc
+  const aAff = a.lustMods?.affinity ?? 0
+  const bAff = b.lustMods?.affinity ?? 0
+  if (aPc && bPc) return 0
+  if (aPc) return bAff
+  if (bPc) return aAff
+  return Math.min(aAff, bAff)
+}
+/** 親密度每 bond_step 點，分過去的慾望少 bond_share（最多 bond_max） */
+export function bondShare(a: Combatant, b: Combatant): number {
+  const rules = lewdRules.combat
+  const step = rules.bond_step || 25
+  const share = rules.bond_share ?? 0.1
+  const cap = rules.bond_max ?? 0.4
+  return Math.min(cap, Math.floor(bondBetween(a, b) / step) * share)
+}
+export function purityPotency(c: Combatant, a: AbilityDef): number {
+  if (!a.purity) return 1
+  const threshold = effectiveLustMax(c) * a.purity.max
+  // 原版：效力四捨五入到小數兩位
+  const ratio = threshold > 0 ? Math.min(1, Math.max(0, 1 - (c.lust ?? 0) / threshold)) : 0
+  return Math.round((1 + (a.purity.bonus ?? 1) * ratio) * 100) / 100
+}
+/** 頭目（原版 Bj/zj）：敵方的主角級（headliner）、層主、有低血大招（ability_hp_below）的怪。慾望上限與高潮扣血都用這個判斷 */
+function isLustBossDef(id: string): boolean {
+  return isLayerBoss(id) || Object.keys(enemies[id]?.ability_hp_below ?? {}).length > 0
+}
+function isLustBoss(c: Combatant): boolean {
+  return c.side === 'enemy' && (!!c.headliner || (!!c.defId && isLustBossDef(c.defId)))
+}
+/** 同等級一般怪物的參考生命（原版 Gj）：遭遇表裡的非頭目怪物，取最接近等級的那一批的中位數生命，再按等級比例換算 */
+function typicalHpAtLevel(level: number): number {
+  const ids = new Set<string>()
+  for (const region of geography.regions) for (const group of wildEncounters(region.id)) for (const [id] of group) ids.add(id)
+  for (const table of Object.values(dungeonEncounters)) for (const layer of DUNGEON_LAYER_IDS) for (const group of table[layer] ?? []) for (const [id] of group) ids.add(id)
+  const ordinary = [...ids].map((id) => enemies[id]).filter((e): e is EnemyDef => !!e && !isLustBossDef(e.id))
+  const nearest = ordinary.reduce((lv, e) => (Math.abs(e.level - level) < Math.abs(lv - level) ? e.level : lv), ordinary[0]?.level ?? level)
+  const peers = ordinary.filter((e) => e.level === nearest).map((e) => e.hp).sort((x, y) => x - y)
+  return Math.max(1, Math.round((peers[Math.floor(peers.length / 2)] ?? 1) * Math.max(1, level) / Math.max(1, nearest)))
+}
+function isLustAbility(a: AbilityDef | undefined): boolean {
+  // 原版 Kj：色情技能（慾望戰鬥關閉時不能用，敵人也拿掉）
+  return !!a && (a.classes.includes('lewd') || !!a.burst || !!a.lust_gain || !!a.lust_relief || !!a.lust_cost || !!a.lust_transfer || !!a.requires_lust || !!a.purity || !!a.damage?.some((d) => d.type === 'lust') || !!a.apply?.some((s) => {
+    const st = statusDef(s.status)
+    return st.dot?.type === 'lust' || (st.lust_mult ?? 0) > 0
+  }))
+}
+export function gainLust(combat: CombatState, rng: Rng, target: Combatant, amount: number, effects: Effect[], external = true): number {
+  if (target.lustMax === undefined || amount <= 0) return 0
+  let value = amount * (external ? (combat.lustMult ?? 1) * Math.max(0, target.lustMods?.taken ?? 1) : 1)
+  if (external) value *= Math.max(0, 1 + target.statuses.reduce((n, s) => n + (statusDef(s.id).lust_mult ?? 0), 0))
+  value = Math.max(0, Math.round(value))
+  if (!value) return 0
+  const max = effectiveLustMax(target)
+  const before = target.lust ?? 0
+  target.lust = Math.min(max, before + value)
+  target.lustTouched = true
+  effects.push({ type: 'lust', target: target.id, amount: target.lust - before })
+  if (target.lust < max || target.statuses.some((s) => statusDef(s.id).no_climax)) return value
+  target.lust = Math.max(0, lustFloor(target))
+  target.climaxes = (target.climaxes ?? 0) + 1
+  if ((target.side === 'party' || combat.lustOnly) && target.statuses.some((s) => statusDef(s.id).on_release)) target.releaseQueued = (target.releaseQueued ?? 0) + 1
+  if (combat.lustOnly) {
+    if (target.climaxes >= (combatRules.lust?.down_after ?? 3)) {
+      target.hp = 0
+      if (target.side === 'enemy') target.lustDefeated = true
+      else markDowned(combat, target, effects)
+    } else {
+      addStatus(target, { id: 'climax', turns: 1, source: target.id })
+      addStatus(target, { id: 'afterglow_combat', turns: 2, source: target.id })
+    }
+    return value
+  }
+  const ratio = target.side === 'party' ? combat.climaxHp?.party ?? 0.33 : target.boss || target.headliner ? combat.climaxHp?.boss ?? 0.33 : combat.climaxHp?.minion ?? 0.33
+  const loss = Math.round(target.maxHp * ratio)
+  if (target.side === 'party') {
+    // 第 down_after 次高潮直接倒下；原版在這之前不消耗精力藥
+    const down = target.climaxes >= (combatRules.lust?.down_after ?? 3)
+    // 精力藥（vigor_draught 的 climax_guard）：下一次高潮不扣生命，用掉這個狀態
+    const guard = down ? undefined : target.statuses.find((s) => statusDef(s.id).climax_guard)
+    if (guard) {
+      target.statuses = target.statuses.filter((s) => s !== guard)
+      effects.push({ type: 'status_remove', target: target.id, status: statusDef(guard.id).name, text: '高潮沒有扣生命' })
+    }
+    const actual = guard ? 0 : Math.min(Math.max(0, target.hp - 1), loss)
+    target.hp = Math.max(1, target.hp - actual)
+    if (actual) effects.push({ type: 'damage', target: target.id, amount: actual, text: '高潮' })
+    // 餘韻記憶（climax_heal）：高潮後回復一部分生命（倒下時不回）
+    if (!down && target.lustMods?.climaxHeal) applyHeal(combat, rng, null, target, Math.round(target.maxHp * target.lustMods.climaxHeal), effects)
+    addStatus(target, { id: 'climax', turns: 1, source: target.id })
+    addStatus(target, { id: 'afterglow_combat', turns: 2, source: target.id })
+    if (down) { target.hp = 0; markDowned(combat, target, effects) }
+  } else {
+    const actual = Math.min(target.hp, loss)
+    target.hp -= actual
+    if (loss) effects.push({ type: 'damage', target: target.id, amount: actual, text: '高潮' })
+    if (target.hp <= 0) target.lustDefeated = true
+  }
+  return value
+}
 
 /** 戰鬥全局平衡倍率與瀕死規則（預設全 1.0× / +0 所見即所得，允許存檔「遊戲規則」覆寫） */
 export function glassCannonRules(state?: Pick<GameState, 'options'> | null) {
@@ -721,6 +854,7 @@ export function startCombat(state: GameState, group?: EncounterGroup, opts: Comb
       combatants: fighters,
       timeline: [],
       status: 'ongoing',
+      ...(opts.lustOnly ? { lustOnly: true } : {}),
       grid,
       phase,
       startHp: Object.fromEntries(fighters.map((f) => [f.id, f.hp])),
@@ -768,20 +902,140 @@ export function startCombat(state: GameState, group?: EncounterGroup, opts: Comb
         joinAlly: true,
       })
     }
+    const lustMult = gameRule(state, 'lustMult')
+    combat.lustMult = lustMult
+    const climaxHp = { party: gameRule(state, 'climaxHpParty') / 100, minion: gameRule(state, 'climaxHpMinion') / 100, boss: gameRule(state, 'climaxHpBoss') / 100 }
+    if (Object.values(climaxHp).some((v) => v !== 0.33)) combat.climaxHp = climaxHp
+    if (lustMult > 0) {
+      for (const f of fighters) {
+        const member = state.party.find((m) => m.id === f.id) ?? (f.npcId ? characterFor(state, npcRecord(state, f.npcId)!) : undefined)
+        const stats = member ? lewdPowerOf(member) : undefined
+        const schools = member ? lustTotals(member) : undefined
+        const lc = lewdRules.combat
+        // 順從每 submission_per 點，傷害轉成慾望的比例 + submission_convert（只在有轉換的狀態時才吃到）
+        const submissionConvert = Math.floor((stats?.submission ?? 0) / (lc.submission_per || 20)) * (lc.submission_convert ?? 0)
+        // 造成的慾望：曝露名聲、衣物曝露度、敏感、流派特質，加上淫服、淫紋與寄生物的雙面效應（和原版 state-D72YlfcK.js 一致）
+        const baseExpBonus = member ? Math.floor(exposureAt(state, member.id, locationById(state.location).region) / (lc.exposure_per || 25)) : 0
+        const lustBonus = baseExpBonus + Math.floor(baseExpBonus * (schools?.exposure ?? 0)) + Math.floor((member ? exposureLevel(member) : 0) * (schools?.exposure_level ?? 0)) + Math.floor((stats?.sensitivity ?? 0) / 25) * Math.floor(schools?.sensitivity_bonus ?? 0) + (member ? outfitCombat(member).lustBonus + tattooLust(member).bonus + parasiteTwoFace(member).lustBonus : 0)
+        f.lustMods = { floor: schools?.floor ?? 0, taken: (stats ? (lc.sensitivity_base ?? 0.75) + stats.sensitivity / (lc.sensitivity_div || 200) : 1) * Math.max(0, 1 + (schools?.taken ?? 0)), self: ((stats?.lewdness ?? 0) >= (lc.self_gain_lewd ?? 60) ? 1 + (lc.self_gain_bonus ?? 0.25) : 1) + (schools?.self ?? 0), decay: Math.max(0, 1 - (stats?.lewdness ?? 0) / (lc.lewd_decay_div || 200)), calm: schools?.calm ?? 0, burst: schools?.burst ?? 0, convert: (schools?.convert ?? 0) + submissionConvert, relief: schools?.relief ?? 0, bonus: lustBonus, critConvert: schools?.crit_convert ?? 0, regen: schools?.regen ?? 0, climaxHeal: schools?.climax_heal ?? 0, wounded: schools?.wounded, pc: member?.isPlayer, affinity: member?.affinity }
+        // 奴之誓：主人在同一個戰場上（同陣營、不是自己）才把流派的 master 修正加進戰鬥數值
+        const masterId = member ? contractOf(member)?.master : undefined
+        const masterHere = !!masterId && fighters.some((x) => x.side === f.side && x !== f && (x.id === masterId || x.npcId === masterId))
+        // 戰鬥加值的六大來源（原版 Jj）：流派（奴之誓、有上鎖的拘束具）、宿主、雙面效應、淫服、懷孕、寄生物。
+        // 拘束具要上了鎖、又修了流派才有增益（原版開戰時 Jj 併流的 bound），少了這一項開戰就少一截
+        const twoFace = member ? twoFaceCombat(member, state) : codeTwoFaceNone
+        for (const { mods: m } of combatModSources(member, masterHere, twoFace)) {
+          for (const [k, v] of Object.entries(m) as [keyof Mods, number][]) if (v) f.baseMods[k] = (f.baseMods[k] ?? 0) + v
+        }
+        // 雙面效應的先攻與免疫（原版同一個 g：initiative 加上去、immune 直接蓋掉）
+        f.initiative += twoFace.initiative
+        if (twoFace.immune.length) f.immune = [...new Set([...(f.immune ?? []), ...twoFace.immune])]
+        // 懷孕後期的雙面效應：有隊友倒下時才生效的那一組（pregCombat.ts）
+        const pregnant = member ? pregnancyTwoFace(member) : { allyDown: undefined }
+        if (pregnant.allyDown) f.lustMods.allyDown = pregnant.allyDown
+        let max = lustMaxFor(f.level) + Math.floor((stats?.endurance ?? 0) / (lewdRules.combat.endurance_max_div || 2))
+        if (f.side === 'enemy' && (f.boss || f.headliner)) {
+          const encounterIds = new Set<string>()
+          for (const region of geography.regions) for (const group of wildEncounters(region.id)) for (const [id] of group) encounterIds.add(id)
+          for (const table of Object.values(dungeonEncounters)) for (const layer of DUNGEON_LAYER_IDS) for (const group of table[layer] ?? []) for (const [id] of group) encounterIds.add(id)
+          const ordinary = [...encounterIds].map((id) => enemies[id]).filter((e): e is EnemyDef => !!e && !isLayerBoss(e.id) && !isWorldBossEnemy(e.id))
+          const nearest = ordinary.reduce((level, e) => Math.abs(e.level - f.level) < Math.abs(level - f.level) ? e.level : level, ordinary[0]?.level ?? f.level)
+          const peers = ordinary.filter((e) => e.level === nearest).map((e) => e.hp).sort((a, b) => a - b)
+          const typical = Math.max(1, Math.round((peers[Math.floor(peers.length / 2)] ?? 1) * Math.max(1, f.level) / Math.max(1, nearest)))
+          max = Math.round(max * Math.max(1, Math.sqrt(f.maxHp / typical)) * gameRule(state, 'bossLustPct') / 100)
+        }
+        if (f.defId && !f.boss && !f.headliner) max = Math.round(max * (difficultyFor(diff, f.defId).lust ?? 1))
+        // 壯陽燉肉等狀態（combat_lust_max）：本場戰鬥的慾望上限乘算（原版順序：耐力之後、流派之前）
+        const conditionMax = member ? member.status.reduce((sum, id) => sum + (companionRules.conditions[id]?.combat_lust_max ?? 0), 0) : 0
+        if (conditionMax) max = Math.round(max * (1 + conditionMax))
+        // 流派的慾望上限加成（加算，和原版一樣單獨四捨五入）
+        max += Math.round((schools?.max ?? 0) + Math.floor((stats?.endurance ?? 0) / 20) * (schools?.endurance_max ?? 0) + (member && lockedBound(member) ? schools?.bound_max ?? 0 : 0))
+        // 淫紋：獨立的慾望上限倍率（原版 Di(s).max，乘在流派之後）
+        const tattoo = member ? tattooLust(member) : { max: 0, bonus: 0 }
+        if (tattoo.max) max = Math.round(max * (1 + tattoo.max))
+        f.lustMax = Math.max(1, max)
+        // 淫亂每 lewd_start_per 點，開戰帶上限 lewd_start_ratio 的慾望
+        const lewdStart = Math.round(f.lustMax * Math.floor((stats?.lewdness ?? 0) / (lc.lewd_start_per || 20)) * (lc.lewd_start_ratio ?? 0.05))
+        f.lust = Math.max(lustFloor(f), lewdStart, member?.status.includes('aroused') ? Math.round(f.lustMax * (combatRules.lust?.aroused_start ?? 0.2)) : f.traits?.includes('rut') ? Math.round(f.lustMax * (combatRules.lust?.rut_start ?? 0.3)) : 0)
+        // 失控：還沒馴服的寄生物在高的階段，開戰時帶著慾望（原版 xK(s)）
+        const startLust = member ? parasiteStartLust(member) : 0
+        if (startLust) f.lust = Math.max(f.lust, Math.round(f.lustMax * startLust))
+        if (member && inPark(state)) f.lust = Math.max(f.lust, Math.round(f.lustMax * parkLust(state, member.id)))
+        f.climaxes = 0
+      }
+    }
+    for (const f of fighters) {
+      if (f.defId && f.resist.lust === undefined) f.resist.lust = combatRules.lust?.kind_resist[enemies[f.defId]?.kind ?? ''] ?? 0
+      if (f.traits?.includes('young')) f.resist.lust = -1
+      if (f.side === 'enemy' && (lustMult === 0 || f.traits?.includes('young') || !tagsAllowed(['pc_unwilling']))) f.abilities = f.abilities.filter((id) => !isLustAbility(abilities[id]))
+    }
     state.combat = combat
     if (phase === 'active') {
       triggerCombatStart(combat, triggerHost)
       if (!beginTurn(combat, rng)) nextTurn(combat, rng)
       runEnemyTurns(combat, rng)
+      // 園區的魅氣是下限：開場的回合消退不該把帶進來的魅氣吃掉
+      if (inPark(state)) {
+        for (const c of combat.combatants) {
+          if (c.side !== 'party' || !c.lustMax) continue
+          const m = state.party.find((p) => p.id === c.id)
+          if (m) c.lust = Math.max(c.lust ?? 0, Math.round(c.lustMax * parkLust(state, m.id)))
+        }
+      }
       applyDefeatStamina(state, combat)
     }
     return combat
   })
 }
 
-/** 角色卡、角色詳情、酒館招募預覽的戰鬥加值 */
-export function fieldCombatBonuses(_state: GameState | null | undefined, c: Character): ReturnType<typeof combatBonuses> {
-  return combatBonuses(c)
+/** 沒有角色資料（怪物、現場生成的敵人）時的空雙面效應 */
+const codeTwoFaceNone: TwoFace = { mods: {}, initiative: 0, immune: [], active: [], raw: {}, rawInitiative: 0, caps: { stat: 0, ap: 0, init: 0 }, keyCaps: {} }
+
+/**
+ * 戰鬥加值的來源（原版 Jj）：流派（奴之誓、有上鎖的拘束具）、宿主、雙面效應、淫服、懷孕、寄生物。
+ * 開戰時逐項加進 baseMods，角色卡也列一樣的來源；慾望戰鬥關著時呼叫端不會用。
+ */
+function combatModSources(c: Character | undefined, masterPresent: boolean, twoFace: TwoFace = codeTwoFaceNone): { src: string; mods: Mods }[] {
+  if (!c) return []
+  const totals = lustTotals(c)
+  const school: Mods = {}
+  for (const m of [masterPresent ? totals.master : {}, lockedBound(c) ? totals.bound : {}]) {
+    for (const [k, v] of Object.entries(m) as [keyof Mods, number][]) if (v) school[k] = (school[k] ?? 0) + v
+  }
+  return [
+    { src: '流派', mods: school },
+    { src: '宿主', mods: hostMods(c) },
+    { src: '雙面效應', mods: twoFace.mods },
+    { src: '淫服', mods: outfitCombat(c).mods },
+    { src: '懷孕', mods: pregnancyTwoFace(c).mods },
+    { src: '寄生物', mods: parasiteTwoFace(c).mods },
+  ]
+}
+
+/**
+ * 角色卡、角色詳情、酒館招募預覽的戰鬥加值：和開戰時一樣，除了裝備、特質與狀態，
+ * 再加上精力、玻璃大砲，以及流派、宿主、雙面效應、淫服、懷孕、寄生物（原版 Yj）。
+ */
+export function fieldCombatBonuses(state: GameState | null | undefined, c: Character): ReturnType<typeof combatBonuses> {
+  const base = combatBonuses(c)
+  const extras: { src: string; mods: Mods }[] = []
+  const stamina = staminaCheckBonus(c)
+  if (stamina) extras.push({ src: '精力', mods: { hit: stamina, save: stamina } })
+  const gc = glassCannonRules(state)
+  if (gc.party_hit_bonus) extras.push({ src: '玻璃大砲', mods: { hit: gc.party_hit_bonus } })
+  if (state && gameRule(state, 'lustMult') > 0) {
+    // 奴之誓：主人在隊伍裡（還站著、不是隨行者）才算
+    const master = contractOf(c)?.master
+    const masterHere = !!master && state.party.some((m) => m.id === master && m.hp > 0 && !isNoncombatant(m))
+    extras.push(...combatModSources(c, masterHere, twoFaceCombat(c, state)))
+  }
+  const out = {} as Record<BonusKey, { total: number; parts: BonusPart[] }>
+  for (const k of Object.keys(base) as BonusKey[]) {
+    const parts = [...base[k].parts, ...extras.map(({ src, mods }) => ({ src, v: mods[k] ?? 0 })).filter((p) => p.v)]
+    const total = parts.reduce((sum, p) => sum + p.v, 0)
+    out[k] = { parts, total: k === 'ap_regen' ? Math.max(0, total) : total }
+  }
+  return out
 }
 
 /** circles：魔力封印下最多能施放幾環（slavery.ts 的 spellCapFor，和主人越親近越鬆） */
@@ -815,6 +1069,7 @@ function fromCharacter(c: Character, rng: Rng, loadoutCap: LoadoutArg, circles =
   }
   const gc = glassCannonRules(state)
   if (gc.party_hit_bonus) mods.hit = (mods.hit ?? 0) + gc.party_hit_bonus
+  // 懷孕的雙面效應改由 combatModSources 併入（原版 Jj 的「懷孕」一項），這裡不能重複算
   const abilityOverrides: Record<string, AbilityDef> = {}
   if (c.evolvedSkills) {
     for (const [abId, evo] of Object.entries(c.evolvedSkills)) {
@@ -839,7 +1094,7 @@ function fromCharacter(c: Character, rng: Rng, loadoutCap: LoadoutArg, circles =
     slots: slotsLeft(c).slice(0, circles),
     slotMax: slotMaxFor(c.class, c.level, attrsOf(c), c.activeSubClass).slice(0, circles),
     // 技能攜帶上限：只帶攜帶中的技能與法術（戲法全帶）
-    abilities: [...carriedAbilities(c, loadoutCap), ...parasiteAbilities(c)],
+    abilities: [...new Set([...carriedAbilities(c, loadoutCap), ...parasiteAbilities(c), ...lactationAbilities(c), ...(state && gameRule(state, 'lustMult') > 0 ? schoolAbilities(c) : [])])],
     weapon: weaponFor(c), armorEvade: armor.evade, armorDr: armor.dr + gearDr,
     ...(armor.dex_cap !== undefined ? { armorDexCap: armor.dex_cap } : {}),
     resist: gear.resist, offense: gear.offense, baseMods: mods,
@@ -873,7 +1128,7 @@ function fromEnemy(id: string, defId: string, suffix: string, rng: Rng, bonus = 
   const gcDmg = isBoss ? gc.boss_damage_mult : isEliteUnit ? gc.elite_damage_mult : gc.enemy_damage_mult
   const gcHit = isBoss ? gc.boss_hit_bonus : isEliteUnit ? gc.elite_hit_bonus : gc.enemy_hit_bonus
   const totalDmgMult = coef.damage * gcDmg
-  const enemyOffense: Record<string, number> = { ...(def.offense ?? {}) }
+  const enemyOffense: AffinityMap = { ...(def.offense ?? {}) }
   const eliteMods: Partial<Mods> = isEliteUnit
     ? { hit: 1, damage: Math.max(2, Math.round(def.level * 0.7)) }
     : {}
@@ -1295,6 +1550,13 @@ export function combatAbilityDef(actor: Combatant | undefined, id: string): Abil
 export function unusableReason(combat: CombatState, actor: Combatant, abilityId: string, circle?: number): string | null {
   const a = combatAbilityDef(actor, abilityId)
   if (!actor.abilities.includes(a.id)) return '尚未學會'
+  if ((combat.lustMult ?? 1) === 0 && isLustAbility(a)) return '慾望戰鬥已關閉'
+  if (a.lust_cost && a.lust_cost > (actor.lust ?? 0)) return '慾望不足'
+  const required = a.requires_lust ?? a.burst?.min_ratio ?? (a.burst ? 0.3 : 0)
+  if (required > 0 && required * effectiveLustMax(actor) > (actor.lust ?? 0)) return '慾望不足'
+  if (a.purity && (actor.lust ?? 0) > effectiveLustMax(actor) * a.purity.max) {
+    return `慾望太高（要在 ${Math.round(a.purity.max * 100)}% 以下）`
+  }
   const gate = actor.hpGates?.[a.id]
   if (gate !== undefined && actor.hp * 100 > actor.maxHp * gate) return `生命降到 ${gate}% 以下才能用`
   const control = controls(actor)
@@ -1375,7 +1637,7 @@ function hasSpecial(c: Combatant, special: string) {
   return c.statuses.find((s) => statusDef(s.id).special === special)
 }
 
-function modsOf(c: Combatant): Required<Mods> {
+export function modsOf(c: Combatant): Required<Mods> {
   const total: Required<Mods> = { hit: 0, evade: 0, save: 0, damage: 0, dr: 0, ap_regen: 0, crit: 0, threat: 0, initiative: 0 }
   const add = (m?: Mods) => {
     for (const [k, v] of Object.entries(m ?? {})) total[k as keyof Mods] += v ?? 0
@@ -1384,7 +1646,14 @@ function modsOf(c: Combatant): Required<Mods> {
   for (const s of c.statuses) {
     const def = statusDef(s.id)
     add(def.mods)
+    if (def.lust_scale && c.lust !== undefined) {
+      const steps = Math.floor(((c.lust ?? 0) / effectiveLustMax(c)) * 10)
+      total[def.lust_scale.stat] += Math.min(def.lust_scale.max, steps * def.lust_scale.per)
+    }
   }
+  // 流派特質的受傷時加值（疼痛快感：生命低於一半）
+  if (c.lustMods?.wounded && c.hp / c.maxHp < 0.5) add(c.lustMods.wounded)
+  if (c.allyDown && c.lustMods?.allyDown) add(c.lustMods.allyDown)
   return total
 }
 
@@ -2088,6 +2357,7 @@ export function act(state: GameState, action: CombatAction, opts?: { attackDiceR
       } else {
         perform(combat, actor, action, rng, state)
       }
+      flushReleases(combat, rng)
       checkEnd(combat)
       // 單純移動／疾跑／脫離後若還有 AP 或移動力不強制自動結束（但若被借機擊倒或暈眩或無任何事可做則結束）
       const keepTurn = (action.type === 'move' || action.type === 'dash' || action.type === 'disengage')
@@ -2342,7 +2612,7 @@ export function keyForLevel(level: number): string | undefined {
 // ---- 道具 ----
 
 /** 戰鬥中有效果的用途（useItem 處理的）：吃喝、讀書學技能或特質、冥想用的香與經、乳汁、引子這些不算 */
-const COMBAT_USES = ['heal', 'slot', 'cleanse', 'status', 'temp_hp', 'ap', 'revive', 'damage', 'apply', 'save', 'escape'] as const
+const COMBAT_USES = ['heal', 'slot', 'cleanse', 'status', 'temp_hp', 'ap', 'revive', 'damage', 'apply', 'save', 'escape', 'lust'] as const
 
 /** 戰鬥中可以用的道具（行囊數量扣掉這場已用掉的） */
 export function combatItems(state: GameState): { name: string; qty: number; def: ItemDef }[] {
@@ -2352,16 +2622,25 @@ export function combatItems(state: GameState): { name: string; qty: number; def:
     .filter((i) => i.qty > 0 && !!i.def?.use && COMBAT_USES.some((k) => i.def.use![k] !== undefined))
 }
 
-/** 戰鬥道具的分類（戰鬥選單分組用）：回復、攻擊、增益・解除、逃脫 */
-export type CombatItemKind = 'attack' | 'heal' | 'buff' | 'escape'
+/** 戰鬥道具的分類（戰鬥選單分組用）：回復、攻擊、增益・解除、慾望、逃脫（原版白名單 WM / 分組 KM 的順序） */
+export type CombatItemKind = 'attack' | 'heal' | 'buff' | 'lust' | 'escape'
 export const COMBAT_ITEM_KINDS: { id: CombatItemKind; name: string }[] = [
-  { id: 'heal', name: '回復' }, { id: 'attack', name: '攻擊' }, { id: 'buff', name: '增益・解除' }, { id: 'escape', name: '逃脫' },
+  { id: 'heal', name: '回復' }, { id: 'attack', name: '攻擊' }, { id: 'buff', name: '增益・解除' }, { id: 'lust', name: '慾望' }, { id: 'escape', name: '逃脫' },
 ]
 export function combatItemKind(use: ItemDef['use']): CombatItemKind {
   if (use?.escape) return 'escape'
   if (itemHitsEnemies(use)) return 'attack'
   if (use?.heal || use?.revive || use?.slot || use?.temp_hp) return 'heal'
+  if (use?.lust || lustStatusItem(use)) return 'lust'
   return 'buff'
+}
+
+/** 自己用、狀態跟慾望有關的道具算慾望（原版 JM：媚香精油、冷靜劑、精力藥） */
+function lustStatusItem(use: ItemDef['use']): boolean {
+  const id = use?.status?.id
+  const def = id ? statuses[id] : undefined
+  if (!def) return false
+  return !!(def.lust_tick || def.lust_max || def.lust_mult || def.lust_hold || def.lust_dump || def.climax_guard || def.no_climax || def.resist?.lust || def.lust_scale || def.convert)
 }
 
 /** 道具是對敵人用的（投擲傷害或施加負面狀態） */
@@ -2382,8 +2661,8 @@ export function itemTargets(combat: CombatState, name: string): Combatant[] {
   if (use.revive) return allies.filter((c) => isDowned(c) || isDying(c))
   if (use.heal) return allies.filter((c) => !isDowned(c) && c.hp < c.maxHp)
   if (use.slot) return allies.filter((c) => isActive(c) && restorableCircle(c, use.slot!) !== null)
-  if (use.cleanse && !use.status && !use.temp_hp && !use.ap) return allies.filter((c) => isActive(c) && c.statuses.some((x) => use.cleanse!.includes(x.id)))
-  if (use.status || use.temp_hp || use.ap || use.cleanse) return allies.filter(isActive)
+  if (use.cleanse && !use.status && !use.temp_hp && !use.ap && !use.lust) return allies.filter((c) => isActive(c) && c.statuses.some((x) => use.cleanse!.includes(x.id)))
+  if (use.status || use.temp_hp || use.ap || use.cleanse || use.lust) return allies.filter(isActive)
   return []
 }
 
@@ -2445,6 +2724,18 @@ function useItem(combat: CombatState, rng: Rng, actor: Combatant, name: string, 
       const before = target.ap
       target.ap = Math.min(target.apMax, target.ap + use.ap)
       effects.push({ type: 'note', target: target.id, text: `行動點 +${target.ap - before}` })
+    }
+    // 慾望增減（原版：只有慾望戰鬥開啟、目標有慾望上限時才生效；負數消退到下限為止，正數算自己增加的慾望）
+    if (use.lust && target.lustMax !== undefined && (combat.lustMult ?? 0) > 0) {
+      if (use.lust < 0) {
+        const room = Math.min((target.lust ?? 0) - lustFloor(target), Math.max(0, Math.round(-use.lust)))
+        if (room > 0) {
+          target.lust = (target.lust ?? 0) - room
+          effects.push({ type: 'lust', target: target.id, amount: -room })
+        }
+      } else {
+        gainLust(combat, rng, target, use.lust * (combat.lustMult ?? 1) * (target.lustMods?.self ?? 1), effects, false)
+      }
     }
   }
   combat.itemsUsed = { ...combat.itemsUsed, [name]: (combat.itemsUsed?.[name] ?? 0) + 1 }
@@ -2777,6 +3068,21 @@ function rollParts(rng: Rng, actor: Combatant, a: AbilityDef | undefined, parts:
  * 慾望戰鬥：魅惑屬性不扣生命，改成增加慾望；被侍奉的人受到的攻擊由侍奉者代為承受；
  * 痛即是悅之類的狀態把受到的生命傷害一部分改成慾望。
  */
+function flushReleases(combat: CombatState, rng: Rng) {
+  for (const actor of combat.combatants) {
+    const queued = actor.releaseQueued ?? 0
+    delete actor.releaseQueued
+    const status = actor.statuses.map((s) => statusDef(s.id)).find((s) => s.on_release)
+    if (!status?.on_release) continue
+    for (let i = 0; i < queued; i++) {
+      const effects: Effect[] = []
+      const amount = status.on_release.amount + (status.on_release.level ? actor.level : 0)
+      for (const foe of foesOf(combat, actor)) dealDamage(combat, rng, actor, foe, [{ amount, type: status.on_release.type, weapon: false }], effects, { skipTriggers: true, noFlank: true })
+      if (effects.length) push(combat, { actor: actor.id, action: status.name, result: 'success', effects })
+    }
+  }
+}
+
 function computeFlankFor(combat: CombatState, attacker: Combatant | null, target: Combatant, dot?: boolean, noFlank?: boolean): FlankKind {
   if (dot || noFlank || !combat.grid || !attacker?.pos || !target.pos || !target.facing) return 'front'
   if (attacker.id === target.id || attacker.side === target.side) return 'front'
@@ -2787,8 +3093,25 @@ function dealDamage(
   combat: CombatState, rng: Rng, attacker: Combatant | null, target: Combatant, rolls: DamageRoll[],
   effects: Effect[], opts: { mult?: number; half?: boolean; dot?: boolean; crit?: boolean; aoe?: boolean; noFlank?: boolean; ignorePhysicalDr?: boolean; skipTriggers?: boolean } = {},
 ): number {
+  let guardConvert = 0
+  if (!opts.dot && (!attacker || attacker.side !== target.side)) {
+    const guard = target.statuses.find((s) => (statusDef(s.id).guard ?? 0) > 0)
+    const protector = guard && combat.combatants.find((c) => c.id === guard.source && c.id !== target.id && isActive(c))
+    if (guard && protector) {
+      guardConvert = statusDef(guard.id).guard ?? 0
+      effects.push({ type: 'note', target: target.id, text: `${protector.name}代為承受` })
+      consume(target, [guard])
+      target = protector
+    }
+  }
+  // 性戰場：非魅惑的傷害先改成 lust_convert 比例的慾望，再走魅惑傷害的結算（抗性、倍率、加值照舊）
+  if (combat.lustOnly) {
+    const convert = lewdRules.arena.lust_convert
+    rolls = rolls.map((r) => (r.type === 'lust' ? r : { ...r, type: 'lust', amount: Math.floor(r.amount * convert) }))
+  }
   let physical = 0
   let other = 0
+  let lustTotal = 0
   const parts: { effect: Effect; physical: boolean }[] = []
   // 仙術師【五行相生】：主動傷害屬性與上次不同時 +20% 傷害並凝 1 道御劍劍意
   const xianshiMult = !opts.dot && !opts.skipTriggers && attacker && rolls.length
@@ -2803,6 +3126,14 @@ function dealDamage(
   for (const r of rolls) {
     const off = attacker ? offenseMult(attacker, r.type) : 1
     const def = defenseMult(target, r.type)
+    if (r.type === 'lust') {
+      const bonus = attacker?.lustMods?.bonus ?? 0
+      const scaledBonus = Math.floor(bonus * (opts.aoe || opts.dot ? (combatRules.lust?.aoe_bonus ?? 0.5) : 1))
+      const resist = r.pierce ? Math.max(0.5, def) : def
+      const amount = Math.max(0, Math.floor((r.amount * off + scaledBonus * Math.min(1, off)) * (opts.mult ?? 1) * resist * dmgMult * (opts.half ? 0.5 : 1)))
+      lustTotal += gainLust(combat, rng, target, amount, effects)
+      continue
+    }
     const brokenMult = bossBrokenDamageMult(target)
     let amount = Math.max(0, Math.floor(r.amount * off * (opts.mult ?? 1) * xianshiMult * flankMult * def * dmgMult * brokenMult))
     if (opts.half) amount = Math.floor(amount / 2)
@@ -2882,13 +3213,20 @@ function dealDamage(
       consume(target, [uncanny])
       effects.push({ type: 'note', target: target.id, text: '閃避本能：傷害減半' })
     }
+    const baseConvert = guardConvert + (opts.crit ? target.lustMods?.critConvert ?? 0 : 0) + target.statuses.reduce((n, s) => n + (statusDef(s.id).convert ?? 0) + (target.hp / target.maxHp < (statusDef(s.id).convert_low?.below ?? 0) ? statusDef(s.id).convert_low?.ratio ?? 0 : 0), 0)
+    const convert = baseConvert > 0 ? Math.min(combatRules.lust?.convert_cap ?? 1, baseConvert + (target.lustMods?.convert ?? 0)) : 0
+    const room = target.statuses.some((s) => statusDef(s.id).no_climax) ? Math.max(0, effectiveLustMax(target) - (target.lust ?? 0)) : Infinity
+    const converted = target.lustMax === undefined ? 0 : Math.min(room, Math.floor(total * Math.max(0, convert)))
+    if (converted) total -= converted
     settleDamageParts(parts, [
+      { amount: converted, physical: false, label: '轉成慾望' },
       { amount: deflected, physical: true, label: '偏轉', bdLabel: '偏轉' },
       { amount: armorCut, physical: true, label: '減傷', bdLabel: '防具減傷' },
       { amount: statusCut, physical: false, label: '減傷', bdLabel: '狀態減傷' },
       { amount: halved, physical: false, label: '減半', bdLabel: '閃避本能' },
     ])
     applyHpLoss(combat, rng, target, total, effects)
+    if (converted) gainLust(combat, rng, target, converted, effects, false)
     if (total > 0) {
       syncBloodRage(target, effects)
       if (!opts.skipTriggers) {
@@ -2913,7 +3251,7 @@ function dealDamage(
       triggerOnKill(combat, attacker, target, effects, rng, triggerHost)
     }
   }
-  return total
+  return total + lustTotal
 }
 
 /**
@@ -3519,6 +3857,11 @@ function useAbility(
     }
   }
 
+  const burstValue = a.burst ? Math.min(Math.max(0, actor.lust ?? 0), Math.round(lustMaxFor(actor.level) * (combatRules.lust?.burst_cap ?? 1.5))) : 0
+  const potency = purityPotency(actor, a)
+  if (a.lust_cost) actor.lust = Math.max(lustFloor(actor), (actor.lust ?? 0) - a.lust_cost)
+  if (a.burst) actor.lust = lustFloor(actor)
+  if (a.exposure) actor.exposureGain = (actor.exposureGain ?? 0) + a.exposure
   const targets = pickTargets(combat, rng, actor, a, targetId, tile)
   if (a.concentration) actor.concentration = a.id
   let anyHit = false
@@ -3566,7 +3909,7 @@ function useAbility(
             const wasDying = isDying(target)
             if (a.damage?.length) {
               const rolls = rollParts(rng, actor, a, a.damage, r.lucky)
-              dealt += dealDamage(combat, rng, actor, target, rolls, effects, { mult: a.mult ?? 1, crit: r.lucky })
+              dealt += dealDamage(combat, rng, actor, target, rolls, effects, { mult: a.mult ?? 1, crit: r.lucky, aoe: a.target === 'all_enemies' || a.target === 'random_enemies' })
             }
             if (wasDying && isDying(target)) {
               markDowned(combat, target, effects, '瀕死狀態下再次被命中，直接倒地！（非死亡，下次長休前附帶重傷）')
@@ -3584,7 +3927,7 @@ function useAbility(
             landed = true
             if (a.damage?.length) {
               const rolls = rollParts(rng, actor, a, a.damage, false)
-              dealt += dealDamage(combat, rng, actor, target, rolls, effects, { mult: a.mult ?? 1 })
+              dealt += dealDamage(combat, rng, actor, target, rolls, effects, { mult: a.mult ?? 1, aoe: a.target === 'all_enemies' || a.target === 'random_enemies' })
             }
             applyStatuses(combat, rng, actor, a, target, 'fail', effects, statusDice, appliedOnce)
             effects.push({ type: 'note', target: target.id, text: '友方傷害' })
@@ -3615,6 +3958,7 @@ function useAbility(
             dealt += dealDamage(combat, rng, actor, target, rolls, effects, {
               mult: (a.mult ?? 1) * slaveMult(a, target) * (hitTriumph?.dmgMult ?? 1),
               crit: r.lucky,
+              aoe: a.target === 'all_enemies' || a.target === 'random_enemies',
               ignorePhysicalDr: hitPoise,
             })
           }
@@ -3639,6 +3983,7 @@ function useAbility(
             mult: (a.mult ?? 1) * slaveMult(a, target),
             half: s.success,
             crit: arcaneBurst,
+            aoe: a.target === 'all_enemies' || a.target === 'random_enemies',
             ignorePhysicalDr: hitPoise,
           })
           if (hitPoise) poiseConsumed = true
@@ -3664,6 +4009,19 @@ function useAbility(
         }
       }
 
+      if (landed) {
+        if (a.lust_gain) gainLust(combat, rng, target, a.lust_gain.flat * (target.id === actor.id ? (combat.lustMult ?? 1) * (target.lustMods?.self ?? 1) : 1), effects, target.id !== actor.id)
+        if (a.lust_relief && target.lust !== undefined) {
+          const old = target.lust
+          target.lust = Math.max(lustFloor(target), target.lust - Math.max(0, Math.round(a.lust_relief * potency * (1 + (target.lustMods?.relief ?? 0)))))
+          effects.push({ type: 'lust', target: target.id, amount: target.lust - old })
+        }
+        if (a.burst && burstValue > 0) {
+          const amount = Math.max(0, Math.floor(burstValue * a.burst.mult * (1 + (actor.lustMods?.burst ?? 0))) + mod(actor.attrs[attrFor(actor, a)]))
+          if (a.burst.heal) applyHeal(combat, rng, actor, target, amount, effects)
+          else dealDamage(combat, rng, actor, target, [{ amount, type: a.burst.type ?? 'fire', weapon: false }], effects)
+        }
+      }
       // 命中／豁免失敗後的目標擊退（knockback）或拉近（pull）；層主穩如磐石，免疫 1 格小擊退
       const hitMoves: { id: string; path: BattlePos[] }[] = []
       if (landed && h === 0 && combat.grid && actor.pos && target.pos && target.id !== actor.id && isActive(target) && a.move) {
@@ -3718,6 +4076,43 @@ function useAbility(
     }
   }
 
+  if (a.lust_transfer && actor.lust !== undefined) {
+    const friends = alliesOf(combat, actor).filter((c) => c.id !== actor.id && c.lust !== undefined)
+    const effects: Effect[] = []
+    // 潮之新娘（dump）：吸來的慾望不會讓自己高潮，下一個自己的回合開始時全部消退
+    if (a.lust_transfer.dump) inflict(actor, { id: 'tide_bride', turns: 1, source: actor.id }, effects, { combat, rng, source: actor, ability: a })
+    if (a.lust_transfer.mode === 'take') {
+      let total = 0
+      for (const friend of friends) {
+        const taken = Math.min(Math.max(0, friend.lust ?? 0), a.lust_transfer.amount ?? 0)
+        friend.lust = (friend.lust ?? 0) - taken
+        // 兩人越親密，吸過來的越少（對方吐出去的量不變）
+        total += Math.max(0, Math.round(taken * (1 - bondShare(friend, actor))))
+      }
+      if (total > 0) gainLust(combat, rng, actor, total, effects, false)
+      else effects.push({ type: 'note', target: actor.id, text: '沒有慾望可以吸過來' })
+    } else if (friends.length) {
+      const share = Math.floor(Math.max(0, actor.lust) * (a.lust_transfer.ratio ?? 0) / friends.length)
+      actor.lust = Math.max(lustFloor(actor), actor.lust - share * friends.length)
+      for (const friend of friends) {
+        // 兩人越親密，分過去的越少（自己吐出去的量不變）
+        const amount = Math.max(0, Math.round(share * (1 - bondShare(actor, friend))))
+        gainLust(combat, rng, friend, amount, effects, false)
+        if (a.lust_transfer.shield_per) friend.tempHp = Math.max(friend.tempHp, Math.floor(amount / a.lust_transfer.shield_per))
+      }
+    }
+    if (effects.length) push(combat, { actor: actor.id, action: `${a.name}・慾望轉移`, result: 'none', effects })
+  }
+  if (a.purity?.backlash) {
+    const effects: Effect[] = []
+    gainLust(combat, rng, actor, Math.round(effectiveLustMax(actor) * a.purity.backlash), effects, false)
+    push(combat, { actor: actor.id, action: `${a.name}・反噬`, result: 'none', effects })
+  }
+  if (a.burst) {
+    if (actor.statuses.some((s) => statusDef(s.id).on_release)) actor.releaseQueued = (actor.releaseQueued ?? 0) + 1
+    addStatus(actor, { id: 'spent', turns: 1, source: actor.id })
+    push(combat, { actor: actor.id, action: `${a.name}・脫力`, result: 'none' })
+  }
   // 後置撤退位移（retreat：後躍射擊、花俏步法，不觸發借機攻擊）
   if (combat.grid && actor.pos && isActive(actor) && a.move?.kind === 'retreat' && primaryFoePos) {
     const occ = occupiedSets(combat, actor).all
@@ -3790,19 +4185,25 @@ function resolveAuto(
   opts: { forceCrit?: boolean; ignorePhysicalDr?: boolean } = {},
 ) {
   if (a.kill && a.hp_limit !== undefined) {
+    if (combat.lustOnly && target.hp <= a.hp_limit) {
+      gainLust(combat, rng, target, effectiveLustMax(target) - (target.lust ?? 0), effects, false)
+      return
+    }
     if (target.hp <= a.hp_limit) applyHpLoss(combat, rng, target, target.hp + target.tempHp, effects)
     else effects.push({ type: 'note', target: target.id, text: '生命值過高，無效' })
     return
   }
   const revived = !!a.revive && target.hp <= 0 && target.side === actor.side
   if (revived) {
-    const targetHp = Math.max(1, Math.round(target.maxHp * a.revive!))
+    // 清淨倍率照樣放大復活回血（原版：歸魂之禱 30% × 清淨效力）
+    const targetHp = Math.max(1, Math.round(target.maxHp * a.revive! * purityPotency(actor, a)))
     applyHeal(combat, rng, actor, target, targetHp - Math.min(0, target.hp), effects)
   }
   if (a.damage?.length) {
     dealDamage(combat, rng, actor, target, rollParts(rng, actor, a, a.damage, !!opts.forceCrit), effects, {
       mult: a.mult ?? 1,
       crit: !!opts.forceCrit,
+      aoe: a.target === 'all_enemies' || a.target === 'random_enemies',
       ignorePhysicalDr: !!opts.ignorePhysicalDr,
     })
   }
@@ -3815,7 +4216,7 @@ function resolveAuto(
     const h = a.heal
     const amount = h.full
       ? target.maxHp
-      : Math.round((h.flat ?? 0) + (h.dice ? rollDice(rng, h.dice, 1) : 0) + (h.mod ? mod(actor.attrs[attrFor(actor, a)]) : 0) + (h.level ? actor.level : 0))
+      : Math.round(((h.flat ?? 0) + (h.dice ? rollDice(rng, h.dice, 1) : 0) + (h.mod ? mod(actor.attrs[attrFor(actor, a)]) : 0) + (h.level ? actor.level : 0)) * purityPotency(actor, a))
     applyHeal(combat, rng, actor, target, amount, effects)
     // 治療每場只算一次（不然補師每回合治療就一路加上去）
     if (actor.id === 'pc' && target.id !== 'pc' && !combat.affinity[target.id]?.reasons.includes(HEALED)) noteAffinity(combat, target.id, 1, HEALED)
@@ -3975,6 +4376,11 @@ const LINGERING_CONTROL = new Set(['taunt', 'silence', 'confuse'])
 
 function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
   actor.usedTurn = {}
+  if (actor.lustMods?.allyDown) actor.allyDown = combat.combatants.some((c) => c.side === actor.side && c.id !== actor.id && !c.fled && c.hp <= 0)
+  if (actor.lust !== undefined && !actor.statuses.some((s) => statusDef(s.id).lust_hold)) {
+    if (actor.statuses.some((s) => statusDef(s.id).lust_dump)) actor.lust = Math.max(0, lustFloor(actor))
+    else if (actor.lust > 0) actor.lust = Math.max(0, lustFloor(actor), actor.lust - Math.max(1, Math.round(effectiveLustMax(actor) * ((combatRules.lust?.decay ?? 0.05) * (actor.lustMods?.decay ?? 1) + (actor.lustMods?.calm ?? 0)))))
+  }
   const turnStartEffects: Effect[] = []
   triggerTurnStart(combat, actor, rng, turnStartEffects, triggerHost)
   actor.ap = Math.min(actor.apMax, actor.ap + Math.max(0, actor.apRegen + modsOf(actor).ap_regen))
@@ -4024,6 +4430,11 @@ function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
       push(combat, { actor: actor.id, action: `${def.name}・無法行動`, result: 'none' })
     }
     if (s.turns > 0) s.turns -= 1
+  }
+  if (actor.lustMods?.regen && isActive(actor) && actor.hp < actor.maxHp && (actor.lust ?? 0) >= effectiveLustMax(actor) * 0.5) {
+    const effects: Effect[] = []
+    applyHeal(combat, rng, null, actor, actor.lustMods.regen, effects)
+    push(combat, { actor: actor.id, action: '餘韻記憶', result: 'none', effects })
   }
   for (const s of actor.statuses) {
     if (before.has(s) || statusDef(s.id).control !== 'stun' || !isActive(actor)) continue
@@ -4198,6 +4609,7 @@ function enemyTurn(combat: CombatState, actor: Combatant, rng: Rng) {
         return
       }
     }
+    flushReleases(combat, rng)
     checkEnd(combat)
   }
 }
@@ -4224,6 +4636,14 @@ export function chooseAction(combat: CombatState, rng: Rng, actor: Combatant, ta
   const options: { ability: AbilityDef; target?: string; tile?: BattlePos; score: number }[] = []
   for (const a of usableAbilities(combat, actor.id)) {
     const limited = a.uses?.per_combat !== undefined || a.uses?.per_rest !== undefined || a.type === 'spell' ? 0.3 : 0
+    if (a.lust_relief && !a.damage?.length) {
+      const pool = a.target === 'self' ? [actor] : a.target === 'ally' ? validTargets(combat, actor.id, a) : allies
+      const needy = pool.filter((c) => c.lust !== undefined && c.lust / effectiveLustMax(c) >= 0.5).sort((x, y) => (y.lust ?? 0) / effectiveLustMax(y) - (x.lust ?? 0) / effectiveLustMax(x))
+      if (needy.length) options.push({ ability: a, ...(a.target === 'ally' ? { target: needy[0]!.id } : {}), score: 5 })
+      continue
+    }
+    if (a.damage?.some((d) => d.type === 'lust') && defenseMult(target, 'lust') <= 0 && !a.damage.some((d) => d.pierce)) continue
+    if (a.burst && (actor.lust ?? 0) < effectiveLustMax(actor) * 0.7) continue
     // 復活：有友軍倒下時優先
     if (a.revive) {
       const down = combat.combatants.filter((x) => x.side === actor.side && !x.fled && x.hp <= 0)
@@ -4272,6 +4692,7 @@ export function chooseAction(combat: CombatState, rng: Rng, actor: Combatant, ta
       options.push({ ability: a, target: a.target === 'ally' ? actor.id : undefined, score: 1.6 + (combat.round <= 2 ? 0.8 : 0) - limited })
       continue
     }
+    const lustBonus = actor.ai?.lust && (a.damage?.some((d) => d.type === 'lust') || a.lust_gain || a.apply?.some((x) => statusDef(x.status).dot?.type === 'lust')) ? actor.ai.lust : 1
     if (a.target === 'enemy') {
       const valid = validTargets(combat, actor.id, a)
       const chosen = valid.find((v) => v.id === target.id) ?? (taunted ? undefined : valid[0])
@@ -4279,7 +4700,7 @@ export function chooseAction(combat: CombatState, rng: Rng, actor: Combatant, ta
       // 純減益：對方已經有就不用；威壓這類只對等級低的人有效
       if (!a.damage?.length && !freshStatuses(a, chosen, ['target'])) continue
       if (!a.damage?.length && a.apply?.every((x) => x.if_weaker) && chosen.level >= actor.level) continue
-      const score = (a.damage?.length ? 2.4 : 2) + limited
+      const score = ((a.damage?.length ? 2.4 : 2) + limited) * lustBonus
       if (score > 0) options.push({ ability: a, target: chosen.id, score })
       continue
     }
@@ -4290,11 +4711,11 @@ export function chooseAction(combat: CombatState, rng: Rng, actor: Combatant, ta
       const foeCount = hitUnits.filter((u) => u.side !== actor.side).length
       const allyCount = hitUnits.filter((u) => u.side === actor.side && u.id !== actor.id).length
       if (foeCount === 0 || (allyCount > 0 && foeCount <= allyCount)) continue
-      const score = Math.max(0.5, (foeCount >= 2 ? 2 + 0.7 * (foeCount - 1) : 1.1) - allyCount * 1.4 + limited)
+      const score = Math.max(0.5, (foeCount >= 2 ? 2 + 0.7 * (foeCount - 1) : 1.1) - allyCount * 1.4 + limited) * lustBonus
       options.push({ ability: a, tile: bestTile, score })
       continue
     }
-    const score = (foes.length >= 2 ? 2 + 0.7 * (foes.length - 1) : 1) + limited
+    const score = ((foes.length >= 2 ? 2 + 0.7 * (foes.length - 1) : 1) + limited) * lustBonus
     if (score > 0) options.push({ ability: a, score })
   }
   if (!options.length) return null
@@ -4319,6 +4740,7 @@ export function finishCombat(state: GameState): Report {
   const combat = state.combat
   if (!combat || combat.status === 'ongoing') throw new Error('戰鬥尚未結束')
   const pc = player(state)
+  if (inPark(state)) saveParkLust(state, Object.fromEntries(combat.combatants.filter((c) => c.side === 'party' && c.lust !== undefined).map((c) => [c.id, Math.max(0, (c.lust ?? 0) / effectiveLustMax(c))])))
   const loc = locationById(combat.location)
   const foes = combat.combatants.filter((c) => c.side === 'enemy')
   const defeated = foes.filter((f) => f.hp === 0)
@@ -4363,6 +4785,8 @@ export function finishCombat(state: GameState): Report {
     if (!f) continue
     member.slotsUsed = f.slotMax.map((n, i) => Math.max(0, n - (f.slots[i] ?? 0)))
     member.usesPerRest = { ...f.usedRest }
+    if (f.lust !== undefined && f.lust >= effectiveLustMax(f) * (combatRules.lust?.aroused_after ?? 0.5)) addCondition(member, 'aroused')
+    if ((f.climaxes ?? 0) > 0) addCondition(member, 'afterglow')
     // 戰鬥外施放的護盾只撐這一場
     delete member.tempHp
     if (combat.status === 'victory' || combat.status === 'defeat') {
@@ -4425,6 +4849,9 @@ export function finishCombat(state: GameState): Report {
       const def = enemies[f.defId!]
       if (!def) continue
       if (def.money_cc) money += rng.int(def.money_cc[0], def.money_cc[1])
+      // 慾望勝利的「征服」掉落：在高潮中屈服的怪物依種類多掉一件材料（lewd.json 的 conquest）
+      const conquered = f.lustDefeated && def.kind ? lewdRules.conquest.kinds[def.kind] : undefined
+      if (conquered && rng.chance(lewdRules.conquest.chance)) gain(conquered)
       for (const l of def.loot ?? []) {
         if (rng.chance(l.chance)) gain(l.item, l.qty ?? 1)
       }
@@ -4547,11 +4974,24 @@ export function finishCombat(state: GameState): Report {
     },
     narration: {
       pov: 'second_person', length: 'medium',
+      ...(combat.combatants.some((c) => c.lustTouched || c.lustDefeated || (c.climaxes ?? 0) > 0) ? (() => {
+        const intimate = combat.combatants.some((c) => c.lustDefeated || (c.climaxes ?? 0) > 0)
+        const text = intimate ? '戰鬥中有人高潮或在高潮中屈服。' : '戰鬥中有人被挑起了慾望。'
+        return { adult_scene: text, ...(!intimate ? { tease: text } : {}) }
+      })() : {}),
       ...(combat.intent ? { player_intent: combat.intent } : {}),
       ...(subdued.length ? { focus: [subduedNote(combat, subdued)] } : {}),
     },
     lore_keys: [loc.name, regionById(loc.region).name, ...new Set(foes.map((f) => enemies[f.defId!]?.name ?? f.name))],
   }
+  // 慾望指標：在戰鬥中每次高潮，淫亂與敏感成長；寬衣的曝露名聲；淫鬥場獲勝時忍耐成長
+  for (const member of state.party) {
+    const f = combat.combatants.find((c) => c.id === member.id)
+    if (!f) continue
+    if ((f.climaxes ?? 0) > 0) growLewd(state, member, 'climax', report, f.climaxes)
+    if (f.exposureGain) addLewd(state, member, 'exposure', f.exposureGain, report, loc.region)
+  }
+  if (victory && combat.lustOnly) growLewd(state, pc, 'climax_won', report)
   // 世界 Boss 擊敗：永久記錄不再刷新並宣告專屬固定戰利品與信物（檢閱聖域試煉場不鎖定大世界 Boss 旗標）
   if (defeatedWorldBoss && wbLoot) {
     const inGallery = combat.cell?.area === 'sm/sm_world_boss_gallery'
@@ -4694,6 +5134,7 @@ function settleNpcFoes(state: GameState, combat: CombatState, foes: Combatant[],
     if (!rec) continue
     // 具名 NPC 第一次有變化時複製進存檔
     const stored = state.npcs?.[rec.id] ?? registerNpc(state, { ...rec })
+    if (f.hp === 0 && f.lustDefeated && !capturing) continue
     if (f.hp === 0 && capturing) {
       captured.push(rec.id)
       continue
@@ -4726,6 +5167,7 @@ function settleNpcFoes(state: GameState, combat: CombatState, foes: Combatant[],
  * 要活捉的戰鬥是被制伏、特殊任務的怪物是倒下（死活照任務的結果寫），其他是死亡
  */
 function downStatus(combat: CombatState, f: Combatant, victory: boolean, capturing: boolean): string {
+  if (f.lustDefeated) return f.npcId ? '在高潮中屈服、被制伏' : '在高潮中屈服'
   if (capturing && f.npcId) return '被制伏'
   if (victory && combat.capture) return '被制伏'
   if (combat.story && !f.npcId) return '倒下'
@@ -4749,6 +5191,8 @@ function downNotDead(timeline: TimelineEntry[], ids: Set<string>): TimelineEntry
 
 function tagsFor(combat: CombatState): string[] {
   const tags = new Set<string>()
+  if (combat.combatants.some((c) => (c.climaxes ?? 0) > 0)) tags.add('高潮')
+  if (combat.combatants.some((c) => c.lustDefeated)) tags.add('慾望勝利')
   if (combat.dark) tags.add('黑暗中')
   for (const t of combat.timeline) {
     if (t.result === 'critical') tags.add('幸運一擊')

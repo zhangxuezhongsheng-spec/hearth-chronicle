@@ -6,10 +6,10 @@ import { COEF_KEYS, COEF_NAME, CUSTOM_COEF, customFrom, DIFFICULTY_DEFS, DIFFICU
 import { MINION_TIERS, type MinionTier } from '@/engine/data'
 import type { CustomDifficulty, Difficulty, DifficultyCoefs } from '@/engine/types'
 
-const props = defineProps<{ modelValue: CustomDifficulty }>()
+const props = withDefaults(defineProps<{ modelValue: CustomDifficulty; lustEnabled?: boolean }>(), { lustEnabled: true })
 const emit = defineEmits<{ 'update:modelValue': [value: CustomDifficulty] }>()
 
-const keys = computed(() => COEF_KEYS)
+const keys = computed(() => COEF_KEYS.filter((key) => key !== 'lust' || props.lustEnabled))
 const rows = computed<{ id: 'boss' | MinionTier; name: string; c: DifficultyCoefs }[]>(() => [
   { id: 'boss', name: '頭目', c: props.modelValue },
   ...MINION_TIERS.map((t) => ({ id: t, name: `${TIER_NAME[t].replace('地下城', '')}小怪`, c: props.modelValue.minions[t] })),
@@ -60,7 +60,7 @@ const presets = DIFFICULTY_IDS.filter((id) => id !== 'custom')
       </select>
       複製係數
     </label>
-    <p class="small muted">每一格是倍率（{{ CUSTOM_COEF.min }}～{{ CUSTOM_COEF.max }}），1 是普通難度。生命乘在怪物的最大生命，傷害乘在怪物造成的傷害。小怪依最淺出現的區域分組；層主與有低血大招的特殊任務頭目算頭目。</p>
+    <p class="small muted">每一格是倍率（{{ CUSTOM_COEF.min }}～{{ CUSTOM_COEF.max }}），1 是普通難度。生命乘在怪物的最大生命，傷害乘在怪物造成的傷害，慾望上限乘在怪物的慾望上限。小怪依最淺出現的區域分組；層主與有低血大招的特殊任務頭目算頭目。</p>
   </div>
 </template>
 

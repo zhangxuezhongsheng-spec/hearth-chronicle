@@ -79,7 +79,7 @@ export interface DamageBreakdown {
 }
 
 export interface Effect {
-  type: 'damage' | 'heal' | 'status_add' | 'status_remove' | 'move' | 'item' | 'flag' | 'note'
+  type: 'damage' | 'lust' | 'heal' | 'status_add' | 'status_remove' | 'move' | 'item' | 'flag' | 'note'
   target?: string
   amount?: number
   element?: string
@@ -698,6 +698,8 @@ export interface NpcRecord extends NpcDef {
   background?: string
   /** 平常待的設施（格子種類，例如 tavern、shop、inn）；沒有時在整個聚落都找得到 */
   spot?: string
+  /** 是否為分配駐守在功能性建築（公會／旅店／酒館／神殿／娼館／浴場／錢莊／馬廄／城門等）的專職駐守人員 */
+  facilityStaff?: boolean
   /** 被攻擊後敵對（不再接受雇用與一般互動） */
   hostile?: boolean
   /** 已經死亡（不再出現） */
@@ -1158,6 +1160,7 @@ export type Difficulty = 'story' | 'easy' | 'normal' | 'hard' | 'epic' | 'custom
 export interface DifficultyCoefs {
   hp: number
   damage: number
+  lust: number
 }
 
 /** 自訂難度：頭目一組，小怪依最淺出現的區域各一組（gameRules.ts 的 MINION_TIERS） */
@@ -1227,6 +1230,17 @@ export interface GameOptions {
   /** 每個角色戰鬥時最多攜帶幾個技能與法術（戲法不算）；0 = 不限 */
   skillLoadout?: number
   /** 慾望戰鬥：所有慾望增加的倍率；0 = 關閉 */
+  lustMult?: number
+  /** 高潮傷害佔最大生命的百分比；分別設定我方、小怪與頭目 */
+  climaxHpParty?: number
+  climaxHpMinion?: number
+  climaxHpBoss?: number
+  /** 頭目慾望上限的百分比 */
+  bossLustPct?: number
+  /** 拘束具雙面效應的各項戰鬥增益上限 */
+  bindCapStat?: number
+  bindCapAp?: number
+  bindCapInit?: number
   /** 慾望指標每次下跌幾點（曝露名聲每天淡掉、沒有契約時順從的回落、太久沒有親密場景時淫亂的回落；頻率不變；lewd.ts 的 lewdDaily） */
   exposureDecay?: number
   submissionDecay?: number

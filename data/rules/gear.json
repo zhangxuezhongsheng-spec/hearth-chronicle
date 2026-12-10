@@ -631,7 +631,8 @@
       "price": 1800,
       "series": "pleasure",
       "resist": {
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": -0.25
       },
       "desc": "守園的白蛇蛻下來的皮，軟得像絲，貼著身體會慢慢變暖。"
     },
@@ -645,7 +646,8 @@
       "price": 3000,
       "series": "pleasure",
       "resist": {
-        "fire": -0.5
+        "fire": -0.5,
+        "lust": -0.5
       },
       "desc": "一閃一閃地發著鱗光的皮，誰也說不出是從什麼東西身上來的。"
     },
@@ -742,7 +744,9 @@
       "level": 16,
       "price": 1800,
       "series": "pleasure",
-      "resist": {},
+      "resist": {
+        "lust": -0.5
+      },
       "desc": "禁果之樹的花絲織成的紗，帶著淡淡的果香。"
     },
     "wingweave": {
@@ -755,7 +759,8 @@
       "price": 3000,
       "series": "pleasure",
       "resist": {
-        "psychic": -0.25
+        "psychic": -0.25,
+        "lust": -0.75
       },
       "desc": "像薄翼、像裙裾的紗，輕得幾乎感覺不到。"
     },
@@ -4932,7 +4937,9 @@
       "stats": {
         "save": 1
       },
-      "resist_scale": {},
+      "resist_scale": {
+        "lust": "res"
+      },
       "exclusive": true,
       "adult": true,
       "desc": "最初的魅魔吐出的第一聲嘆息凝成的耳墜，貼著耳垂微微發燙。"

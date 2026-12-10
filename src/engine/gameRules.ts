@@ -56,6 +56,14 @@ export interface RuleDef {
 }
 
 export const RULE_DEFS: Record<NumericRule, RuleDef> = {
+  lustMult: { group: 'lewd', label: '慾望戰鬥倍率', hint: '戰鬥中慾望增加的倍率；0 關閉慾望戰鬥。', default: 1, min: 0, max: 2, step: 0.25, unit: '倍', zero: '關閉慾望戰鬥' },
+  climaxHpParty: { group: 'lewd', label: '我方高潮傷害', hint: '高潮時扣除最大生命的百分比。', default: 33, min: 0, max: 100, step: 1, unit: '%' },
+  climaxHpMinion: { group: 'lewd', label: '普通敵人高潮傷害', hint: '高潮時扣除最大生命的百分比。', default: 33, min: 0, max: 100, step: 1, unit: '%' },
+  climaxHpBoss: { group: 'lewd', label: '頭目高潮傷害', hint: '高潮時扣除最大生命的百分比。', default: 33, min: 0, max: 100, step: 1, unit: '%' },
+  bossLustPct: { group: 'lewd', label: '頭目慾望上限', hint: '頭目慾望上限的百分比。', default: 100, min: 25, max: 400, step: 5, unit: '%' },
+  bindCapStat: { group: 'lewd', label: '拘束具戰鬥增益上限', hint: '命中、迴避、豁免、傷害及減傷分別計算的增益上限。', default: 3, min: 0, max: 20, step: 1, unit: '點', zero: '沒有增益' },
+  bindCapAp: { group: 'lewd', label: '拘束具行動點回復上限', hint: '拘束具帶來的每回合行動點回復上限。', default: 1, min: 0, max: 5, step: 1, unit: '點', zero: '沒有增益' },
+  bindCapInit: { group: 'lewd', label: '拘束具先攻增益上限', hint: '拘束具帶來的先攻增益上限。', default: 5, min: 0, max: 20, step: 1, unit: '點', zero: '沒有增益' },
   xpMult: { group: 'growth', label: '經驗值倍率', hint: '所有經驗值（戰鬥、委託、事件）乘上這個倍率（預設 0.5；2026-11 以前是 1）。', default: 0.5, min: 0.1, max: 5, step: 0.05, unit: '倍' },
   // 多出來的經驗的用途（xpSinks.ts）：第一次的花費與每次的倍率，三種各算各的
   xpPerkBase: { group: 'growth', label: '鑽研特質的起始花費', hint: `用經驗換一次學特質的機會，第一次要多少經驗（預設 ${sinks.perk.base}）；之後每換一次乘上下面的倍率。`, default: sinks.perk.base, min: 100, max: 100000, step: 100, unit: '經驗' },
@@ -147,8 +155,8 @@ const PRESET_IDS = DIFFICULTY_IDS.filter((id) => id !== 'custom')
 
 /** 自訂難度每一格的範圍 */
 export const CUSTOM_COEF = { min: 0.25, max: 5, step: 0.01 }
-export const COEF_KEYS = ['hp', 'damage'] as const
-export const COEF_NAME: Record<(typeof COEF_KEYS)[number], string> = { hp: '生命', damage: '傷害' }
+export const COEF_KEYS = ['hp', 'damage', 'lust'] as const
+export const COEF_NAME: Record<(typeof COEF_KEYS)[number], string> = { hp: '生命', damage: '傷害', lust: '慾望上限' }
 export const TIER_NAME: Record<MinionTier, string> = { wild: '城郊', outskirts: '地下城周邊', shallow: '淺層', deep: '中層以下' }
 
 function presetDef(id: Difficulty): DifficultyDef {
@@ -157,9 +165,9 @@ function presetDef(id: Difficulty): DifficultyDef {
   const damage = d?.damage ?? 1
   const minions = Object.fromEntries(MINION_TIERS.map((t) => {
     const m = d?.minions?.[t]
-    return [t, { hp: m?.hp ?? hp, damage: m?.damage ?? damage }]
+    return [t, { hp: m?.hp ?? hp, damage: m?.damage ?? damage, lust: m?.lust ?? m?.hp ?? 1 }]
   })) as Record<MinionTier, DifficultyCoef>
-  return { id, name: d?.name ?? id, hp, damage, minions, desc: d?.desc ?? '' }
+  return { id, name: d?.name ?? id, hp, damage, lust: d?.lust ?? 1, minions, desc: d?.desc ?? '' }
 }
 
 /** 各難度的係數（照 combat.json 的順序；資料裡沒寫的難度用普通的係數補）。自訂的這裡是普通的係數，存檔裡填的見 difficultyRule */
@@ -188,7 +196,7 @@ function coef(v: unknown, fallback: number): number {
 /** 一組難度係數：從某個難度複製（自訂難度的起點） */
 export function customFrom(id: Difficulty): CustomDifficulty {
   const d = DIFFICULTY_DEFS[id] ?? DIFFICULTY_DEFS.normal
-  const pick = (c: DifficultyCoef): DifficultyCoefs => ({ hp: c.hp, damage: c.damage })
+  const pick = (c: DifficultyCoef): DifficultyCoefs => ({ hp: c.hp, damage: c.damage, lust: c.lust })
   return { ...pick(d), minions: Object.fromEntries(MINION_TIERS.map((t) => [t, pick(d.minions[t])])) as CustomDifficulty['minions'] }
 }
 
@@ -209,7 +217,7 @@ export function difficultyRule(state: Pick<GameState, 'options'> | null | undefi
   const id = difficultyOf(state)
   if (id !== 'custom') return DIFFICULTY_DEFS[id]
   const c = sanitizeCustomDifficulty(state?.options?.customDifficulty)
-  return { ...DIFFICULTY_DEFS.custom, hp: c.hp, damage: c.damage, minions: c.minions }
+  return { ...DIFFICULTY_DEFS.custom, hp: c.hp, damage: c.damage, lust: c.lust, minions: c.minions }
 }
 
 /** 一隻怪物在這個難度的係數：層主與有低血大招的特殊任務頭目用頭目的係數，其他小怪依最淺出現的區域 */
@@ -220,9 +228,9 @@ export function difficultyFor(def: DifficultyDef, enemyId: string): DifficultyCo
 
 /** 選單上的一行說明：頭目與各區域小怪的係數 */
 export function difficultySummary(def: DifficultyDef): string {
-  const f = (c: DifficultyCoef) => `生命 ×${c.hp}、傷害 ×${c.damage}`
+  const f = (c: DifficultyCoef) => `生命 ×${c.hp}、傷害 ×${c.damage}${c.lust !== 1 ? `、慾望上限 ×${c.lust}` : ''}`
   const m = def.minions
-  const same = MINION_TIERS.every((t) => m[t].hp === def.hp && m[t].damage === def.damage)
+  const same = MINION_TIERS.every((t) => m[t].hp === def.hp && m[t].damage === def.damage && m[t].lust === def.lust)
   if (same) return `怪物${f(def)}`
   return `頭目${f(def)}；小怪 郊外${f(m.wild)}・周邊${f(m.outskirts)}・淺層${f(m.shallow)}・中層以下${f(m.deep)}`
 }

@@ -22,6 +22,7 @@ import {
 } from '@/engine/rest'
 import { alertLevel, factionName, isWanted, reputationBand, reputationOf, securityRules } from '@/engine/security'
 import { activeTrackableTasks, resolveTrackedTask } from '@/engine/taskTracker'
+import { planQuestNavigation } from '@/engine/buildingLocator'
 import { fieldAbilities } from '@/engine/fieldCast'
 import { useGame } from '@/stores/game'
 import GameIcon from '@/components/ui/GameIcon.vue'
@@ -35,6 +36,8 @@ const emit = defineEmits<{
   openWorldMap: []
   openNotebook: []
   openRestMore: []
+  openPlace: []
+  focusWorldNode: [locationId: string]
 }>()
 
 const game = useGame()
@@ -60,6 +63,50 @@ const trackedIndex = computed(() => {
   const idx = trackList.value.findIndex((t) => t.ref.kind === tracked.value!.ref.kind && t.ref.id === tracked.value!.ref.id)
   return idx >= 0 ? idx + 1 : 1
 })
+const trackedQuest = computed(() => {
+  const t = tracked.value
+  if (!t || t.ref.kind !== 'quest') return undefined
+  return s.value.quests.find((q) => q.id === t.ref.id)
+})
+const trackedQuestNav = computed(() => {
+  if (!trackedQuest.value) return null
+  void s.value.location
+  void s.value.position?.area
+  void s.value.position?.x
+  void s.value.position?.y
+  return planQuestNavigation(s.value, trackedQuest.value)
+})
+const trackedNavLabel = computed(() => {
+  const plan = trackedQuestNav.value
+  if (!plan) return ''
+  if (plan.kind === 'here') return plan.runnable ? '⚡ 執行委託' : '📜 去交付'
+  if (plan.kind === 'walk') return '🧭 尋路'
+  if (plan.kind === 'world_map') return '🗺 前往'
+  return '🧭 位置'
+})
+function goTrackedQuest() {
+  const q = trackedQuest.value
+  const plan = trackedQuestNav.value
+  if (!q || !plan) return
+  if (plan.kind === 'here') {
+    if (plan.runnable) {
+      game.doTownQuest(q.id)
+    } else {
+      emit('openPlace')
+    }
+    return
+  }
+  if (plan.kind === 'walk') {
+    game.walkSmoothToBuilding(plan.label, plan.route)
+    if (plan.hint) game.flash(plan.hint, 3200)
+    return
+  }
+  if (plan.kind === 'world_map') {
+    emit('focusWorldNode', plan.locationId)
+    return
+  }
+  game.blockedOnMap(plan.reason)
+}
 const promo = computed(() => promotionStatus(s.value))
 
 // ---- 中卡：勢力聲望、買賣折扣、治安與世界地圖 ----
@@ -185,6 +232,15 @@ function doLongRest() {
               </span>
             </div>
             <div class="q-foot">
+              <button
+                v-if="trackedQuestNav"
+                type="button"
+                class="mini-link on"
+                :title="trackedQuestNav.kind === 'here' ? '目前就在委託地點，立即執行或打開場所面板' : '自動尋路或指引前往委託地點'"
+                @click="goTrackedQuest"
+              >
+                {{ trackedNavLabel }}
+              </button>
               <button
                 type="button"
                 class="mini-link"

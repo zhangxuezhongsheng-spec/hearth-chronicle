@@ -243,6 +243,7 @@ function doReset() {
         <CustomDifficultyEditor
           v-if="difficultyOf(game.state) === 'custom'"
           :model-value="sanitizeCustomDifficulty(game.state.options?.customDifficulty)"
+          :lust-enabled="gameRule(game.state, 'lustMult') > 0"
           @update:model-value="game.setCustomDifficulty"
         />
         <label><span class="lab">在地下城戰敗時，這趟探索撿到、還沒帶出去的物品與錢 <span class="badge">存檔</span><Hint text="離開地下城（啟程旅行）就算帶出去了。這個規則存在存檔裡，每個存檔可以不一樣。" /></span>

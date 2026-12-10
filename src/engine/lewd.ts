@@ -419,7 +419,17 @@ function storyLewdSkills(def: { nodes: unknown[] }): string[] {
   return [...out]
 }
 
-/** 慾望戰鬥技能已移除：讀檔時不再補發色情技能 */
-export function backfillLewdSkills(_state: GameState): string[] {
-  return []
+/** 已完成的任務線，補發其中直接給予但尚未學會的色情技能。 */
+export function backfillLewdSkills(state: GameState): string[] {
+  const pc = state.party.find((c) => c.isPlayer)
+  if (!pc) return []
+  const added: string[] = []
+  for (const story of stories) {
+    if (state.stories?.[story.id]?.status !== 'completed') continue
+    for (const id of storyLewdSkills(story)) if (!pc.abilities.includes(id)) {
+      pc.abilities.push(id)
+      added.push(id)
+    }
+  }
+  return added
 }

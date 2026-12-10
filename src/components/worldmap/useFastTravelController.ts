@@ -51,6 +51,7 @@ export function useFastTravelController(options?: {
   let lastJourneyKey = ''
   let focusSentForCell = -1
   let ambientCooldown = 0
+  let stuckMoveCount = 0
   const recentAmbientTexts: string[] = []
 
   const journey = computed<RoadJourneySnapshot | null>(() => {
@@ -158,8 +159,17 @@ export function useFastTravelController(options?: {
       s.parasiteEvent ||
       s.pregnancyEvent ||
       s.pendingBirth ||
+      s.pendingChildNaming ||
       s.pendingBroodBirth ||
+      s.pendingDefeat ||
+      s.pendingMark ||
+      s.pendingCutscene ||
+      s.trapLure ||
+      s.leadEvent ||
+      s.dungeonEvent ||
       s.standoff ||
+      s.captives?.npcs.length ||
+      s.pendingJoins?.length ||
       s.pendingAction ||
       game.judging
     )
@@ -175,11 +185,33 @@ export function useFastTravelController(options?: {
     const s = game.state
     const j = journey.value
     if (!s?.road || !j || !j.onWorldMap) return
+    // 清理旅途中不該殘留的城鎮事件，避免 blockedMove 靜默攔住 roadMove 導致大世界卡死
+    if (s.townEvent) delete s.townEvent
     if (hasExternalBlocker()) return
 
     const curX = j.cellIndex
     if (curX !== lastKnownCellX) {
       lastKnownCellX = curX
+      stuckMoveCount = 0
+    }
+
+    // 若已站在終點格（或超出最後一格）卻尚未結算抵達，直接收尾抵達
+    if (curX >= j.totalCells) {
+      const destBefore = s.road.to
+      try {
+        game.arriveJourney()
+      } catch {
+        // 容錯：結算異常不應拖死 RAF
+      }
+      if (!game.state?.road) {
+        subStep.value = 0
+        slowingForEvent.value = false
+        activeEncounter.value = null
+        encounterCountdownLeft.value = 0
+        stuckMoveCount = 0
+        options?.onArrived?.(destBefore)
+      }
+      return
     }
 
     // 檢查下一格是否有需要停車詢問「參與 / 不參與」的遭遇事件
@@ -240,6 +272,7 @@ export function useFastTravelController(options?: {
     if (subStep.value >= 1.0) {
       subStep.value = Math.max(0, subStep.value - 1.0)
       const destBefore = s.road.to
+      const beforeX = game.state?.position?.x ?? curX
       let forcedArrive = false
       try {
         game.move(1, 0)
@@ -248,6 +281,22 @@ export function useFastTravelController(options?: {
         // 若讓例外往外拋，RAF 每幀都會在 tickFastTravel 炸掉，畫面上就是「進度條不動、整個大世界卡死」
         forcedArrive = true
       }
+
+      // game.move() 內部經由 game.run() 捕獲錯誤並回傳 undefined，不會拋出例外；
+      // 若呼叫後仍留在同一格且沒有新的外部事件攔截，代表被阻擋或已走到終點邊界，必須介入防止永久卡死
+      if (game.state?.road && !hasExternalBlocker() && (game.state.position?.x ?? beforeX) === beforeX) {
+        const roadArea = game.state.areas?.road
+        const nextCell = roadArea?.cells[beforeX + 1]
+        if (!nextCell || nextCell.kind === 'arrive') {
+          forcedArrive = true
+        } else {
+          stuckMoveCount += 1
+          if (stuckMoveCount >= 2) forcedArrive = true
+        }
+      } else {
+        stuckMoveCount = 0
+      }
+
       if (forcedArrive && game.state?.road) {
         try {
           game.arriveJourney()
@@ -261,6 +310,7 @@ export function useFastTravelController(options?: {
         slowingForEvent.value = false
         activeEncounter.value = null
         encounterCountdownLeft.value = 0
+        stuckMoveCount = 0
         options?.onArrived?.(destBefore)
       }
     }
@@ -269,15 +319,20 @@ export function useFastTravelController(options?: {
   /** 玩家點擊右側《魔獸爭霸3》事件窗的【不參與】，或倒計時屆滿自動略過：繞過事件繼續行動 */
   function chooseBypass(reason: 'manual' | 'timeout' = 'manual') {
     if (!game.state?.road) return
+    const destBefore = game.state.road.to
     activeEncounter.value = null
     encounterCountdownLeft.value = 0
     slowingForEvent.value = false
     subStep.value = 0
+    stuckMoveCount = 0
     followTraveler.value = true
     try {
       game.bypassRoadEncounter(reason)
     } catch {
       // 遭遇處理失敗不能讓 RAF 每幀炸掉；下一幀 tick 會依 !road 或行為收尾
+    }
+    if (!game.state?.road) {
+      options?.onArrived?.(destBefore)
     }
   }
 

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { affinityStage } from '@/engine/character'
 import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
 import { actionRules, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
-import { cellAt, cellName, position } from '@/engine/grid'
+import { cellAt, cellName, position, type CellKind } from '@/engine/grid'
 import { affinityTable, itemValue, type InteractionKind } from '@/engine/interactions'
 import { CURRENCY, formatMoney } from '@/engine/money'
 import { npcRecord, npcTitle } from '@/engine/npcs'
@@ -12,7 +12,7 @@ import { npcActivity } from '@/engine/activities'
 import { inActiveSquad } from '@/engine/squads'
 import { jobName, staffInviteDc, staffInviteRefusal } from '@/engine/staff'
 import { cohabitDc, cohabitRefusal } from '@/engine/cohabit'
-import { isGuildClerk, shopPlace, shopTypeOfNpc } from '@/engine/trade'
+import { facilityKindOfNpc, isGuildClerk, shopPlace, shopTypeOfNpc } from '@/engine/trade'
 import { shopTitle } from '@/engine/shopNames'
 import { isBound, partyRoom } from '@/engine/party'
 import { canPlayerConfess, isLover } from '@/engine/campEvents'
@@ -32,9 +32,57 @@ import Avatar from '@/components/ui/Avatar.vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import { classifyNpcSprite, npcCharSpriteUrl } from '@/components/ui/npcSprites'
 
+const emit = defineEmits<{
+  openFacility: [kind: CellKind]
+  openRest: []
+  openTravel: []
+}>()
+
 const game = useGame()
 const settings = useSettings()
 const s = computed(() => game.state!)
+
+/** 依駐守建築類型提供一鍵建築互動按鈕設定（涵蓋非純商店類與複合服務建築） */
+const FACILITY_BUTTONS: Partial<Record<CellKind, { label: string; title: string; icon: 'bed' | 'inn' | 'sparkle' | 'heart' | 'coins' | 'map' | 'compass' | 'store'; action: 'rest' | 'travel' | 'facility' }>> = {
+  inn: { label: '投宿／休息', title: '辦理入住、長休或戰外休整', icon: 'bed', action: 'rest' },
+  tavern: { label: '酒館服務／招人', title: '打聽情報、查看酒館招募與場所互動', icon: 'inn', action: 'facility' },
+  temple: { label: '神殿祈福／治療', title: '向神官請求治療、祈福、淨化或儀式服務', icon: 'sparkle', action: 'facility' },
+  brothel: { label: '進入娼館', title: '查看娼館服務、受訓與相關互動', icon: 'heart', action: 'facility' },
+  bathhouse: { label: '浴場泡澡', title: '進入浴場泡澡放鬆與恢復狀態', icon: 'sparkle', action: 'facility' },
+  bank: { label: '錢莊服務', title: '開啟錢莊存取款與金融服務', icon: 'coins', action: 'facility' },
+  stable: { label: '驛站／啟程旅行', title: '查看大陸路線與出發旅行', icon: 'map', action: 'travel' },
+  gate: { label: '出城／啟程旅行', title: '從城門出發前往其他地區', icon: 'compass', action: 'travel' },
+  tattoo: { label: '紋身／魔紋工坊', title: '進行紋身與魔紋繪製服務', icon: 'sparkle', action: 'facility' },
+  carver: { label: '符紋雕琢', title: '開啟符紋與雕琢服務', icon: 'sparkle', action: 'facility' },
+  adult_shop: { label: '情趣工坊服務', title: '查看店內特殊設施與服務', icon: 'store', action: 'facility' },
+  apothecary: { label: '藥鋪服務', title: '查看藥鋪調配與場所互動', icon: 'store', action: 'facility' },
+  bakery: { label: '烘焙坊服務', title: '查看烘焙坊點心與場所互動', icon: 'store', action: 'facility' },
+  butcher: { label: '肉鋪服務', title: '查看肉鋪食材與場所互動', icon: 'store', action: 'facility' },
+  cobbler: { label: '鞋匠鋪服務', title: '查看鞋匠鋪修補與場所互動', icon: 'store', action: 'facility' },
+  stall: { label: '市集攤位互動', title: '查看攤位商品與場所互動', icon: 'store', action: 'facility' },
+}
+
+const facilityService = computed(() => {
+  const npc = targetNpc.value
+  if (!npc) return null
+  const kind = facilityKindOfNpc(npc.rec)
+  if (!kind || kind === 'guild') return null
+  const meta = FACILITY_BUTTONS[kind]
+  if (!meta) return null
+  return { kind, ...meta }
+})
+
+function triggerFacilityService() {
+  const svc = facilityService.value
+  if (!svc) return
+  if (svc.action === 'rest') {
+    emit('openRest')
+  } else if (svc.action === 'travel') {
+    emit('openTravel')
+  } else {
+    emit('openFacility', svc.kind)
+  }
+}
 
 const targetNpc = computed<PresentNpc | null>(() => {
   const id = game.dialogueNpcId
@@ -427,6 +475,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   @click="openNpcShop(targetNpc)"
                 >
                   <GameIcon name="store" :size="12" />{{ npcShopType(targetNpc.rec) === 'tavern' ? '買酒食／交易' : '購買／交易' }}
+                </button>
+                <button
+                  v-if="facilityService"
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  :title="facilityService.title"
+                  @click="triggerFacilityService"
+                >
+                  <GameIcon :name="facilityService.icon" :size="12" />{{ facilityService.label }}
                 </button>
                 <button
                   type="button"

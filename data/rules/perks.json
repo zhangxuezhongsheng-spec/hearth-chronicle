@@ -1848,6 +1848,481 @@
           }
         }
       ]
+    },
+    {
+      "id": "school_servitude",
+      "name": "隸從派入門",
+      "category": "lewd",
+      "school": "servitude",
+      "desc": "跟著主人一起戰鬥、主人在身邊時特別耐打的流派。效果：受到的傷害有 10% 不扣生命，改成增加慾望；主人在隊伍裡時豁免 +2、減傷 +2。沒有主人時效果減半。",
+      "effects": [],
+      "lust": {
+        "convert": 0.1,
+        "master": {
+          "save": 2,
+          "dr": 2
+        }
+      },
+      "train": {
+        "cells": [
+          "brothel"
+        ],
+        "attr": "cha"
+      }
+    },
+    {
+      "id": "school_punishment",
+      "name": "刑罰派入門",
+      "category": "lewd",
+      "school": "punishment",
+      "desc": "越痛越強、靠拘束具與受傷撐起戰力的流派。效果：上鎖的拘束具（限制行走、束縛雙手、遮住視線、封住嘴巴、全身拘束）在戰鬥中給的增益 ×1.2；受到的傷害有 10% 不扣生命，改成增加慾望；生命低於一半時傷害 +1。",
+      "effects": [],
+      "lust": {
+        "convert": 0.1,
+        "wounded": {
+          "damage": 1
+        }
+      },
+      "train": {
+        "cells": [
+          "brothel",
+          "informant"
+        ],
+        "attr": "str"
+      }
+    },
+    {
+      "id": "school_bondage",
+      "name": "束縛派入門",
+      "category": "lewd",
+      "school": "bondage",
+      "desc": "身上鎖著越多拘束具、防禦越硬的流派。效果：上鎖的拘束具（限制行走、束縛雙手、遮住視線、封住嘴巴、全身拘束）在戰鬥中給的增益 ×1.2；慾望上限 +5（比較晚才會高潮）。",
+      "effects": [],
+      "lust": {
+        "max": 5
+      },
+      "train": {
+        "cells": [
+          "brothel",
+          "tailor"
+        ],
+        "attr": "dex"
+      }
+    },
+    {
+      "id": "school_indulgence",
+      "name": "縱欲派入門",
+      "category": "lewd",
+      "school": "indulgence",
+      "desc": "主動讓自己興奮，再一口氣爆發的流派。效果：用技能（自我挑逗、淫念冥想……）讓自己增加的慾望多 25%，比較快攢到可以引爆的程度。不能和禁慾派同修。",
+      "effects": [],
+      "lust": {
+        "self": 0.25
+      },
+      "exclusive": [
+        "school_abstinence"
+      ],
+      "train": {
+        "cells": [
+          "brothel",
+          "lm_succubus_banquet"
+        ],
+        "attr": "cha"
+      }
+    },
+    {
+      "id": "school_flesh",
+      "name": "肉體派入門",
+      "category": "lewd",
+      "school": "flesh",
+      "desc": "靠身體的耐性長期作戰的流派。效果：上鎖的持續刺激類拘束具在戰鬥中給的增益 ×1.2；忍耐每 20 點，慾望上限 +3；敏感每 25 點，你造成的魅惑傷害 +1。",
+      "effects": [],
+      "lust": {
+        "endurance_max": 3,
+        "sensitivity_bonus": 1
+      },
+      "train": {
+        "cells": [
+          "brothel"
+        ],
+        "attr": "str"
+      }
+    },
+    {
+      "id": "school_beast",
+      "name": "獸蟲派入門",
+      "category": "lewd",
+      "school": "beast",
+      "desc": "和毒、寄生物共存的流派。效果：受到的毒傷害 −25%、受到的慾望 −10%；身上的寄生物在戰鬥中給的增益 ×1.5，馴服的寄生物變成技能；身上每有一隻活著的寄生物或苗床，戰鬥中豁免 +1、減傷 +1（各最多 +2）。苗床產卵時可以孵化認主學技能、產下的幼體可以留下當蟲寵（裝備），寄生的破繭可以共生。",
+      "effects": [
+        {
+          "resist": {
+            "poison": -0.25
+          }
+        }
+      ],
+      "lust": {
+        "taken": -0.1
+      },
+      "train": {
+        "cells": [
+          "magic",
+          "informant"
+        ],
+        "attr": "int"
+      }
+    },
+    {
+      "id": "school_abstinence",
+      "name": "禁慾派入門",
+      "category": "lewd",
+      "school": "abstinence",
+      "desc": "壓低自己的慾望、在慾望低時施展強力輔助的流派。效果：受到的魅惑傷害 −25%；每回合多消退慾望上限的 5%；學會技能「靜心」（自己的慾望 −15）、「聖療」（治療一位友軍），3 級「禁語結界」，5 級「淨化之觸」。輔助技能要在慾望低於門檻時才能用、越接近零越強，用完慾望會暴漲。不能和縱欲派同修。",
+      "effects": [
+        {
+          "resist": {
+            "lust": -0.25
+          }
+        }
+      ],
+      "lust": {
+        "calm": 0.05
+      },
+      "exclusive": [
+        "school_indulgence"
+      ],
+      "train": {
+        "cells": [
+          "temple"
+        ],
+        "attr": "fai"
+      }
+    },
+    {
+      "id": "school_exhibition",
+      "name": "露出派入門",
+      "category": "lewd",
+      "school": "exhibition",
+      "desc": "被看得越多越強的流派。效果：曝露名聲（這一帶的人看過你的程度）讓你造成的魅惑傷害提高的效果加倍。",
+      "effects": [],
+      "lust": {
+        "exposure": 1
+      },
+      "train": {
+        "cells": [
+          "brothel",
+          "tavern"
+        ],
+        "attr": "cha"
+      }
+    },
+    {
+      "id": "servitude_vow",
+      "name": "奴之誓",
+      "category": "lewd",
+      "school": "servitude",
+      "desc": "隸從派進階：主人在身邊時也打得更痛。效果：受到的傷害再多 15% 改成慾望（合計 25%）；主人在隊伍裡時命中 +2、傷害 +2。沒有主人時效果減半。",
+      "effects": [],
+      "lust": {
+        "convert": 0.15,
+        "master": {
+          "hit": 2,
+          "damage": 2
+        }
+      },
+      "requires": {
+        "perks": [
+          "school_servitude"
+        ]
+      },
+      "train": {
+        "cells": [
+          "brothel"
+        ],
+        "attr": "cha"
+      }
+    },
+    {
+      "id": "trained_body",
+      "name": "調教的身體",
+      "category": "lewd",
+      "school": "punishment",
+      "desc": "刑罰派進階：被重擊也不容易倒。效果：被敵人的幸運一擊打中時，那一下的一半傷害不扣生命，改成增加慾望；生命低於一半時減傷 +1。",
+      "effects": [],
+      "lust": {
+        "crit_convert": 0.5,
+        "wounded": {
+          "dr": 1
+        }
+      },
+      "requires": {
+        "perks": [
+          "school_punishment"
+        ]
+      },
+      "train": {
+        "cells": [
+          "brothel",
+          "informant"
+        ],
+        "attr": "str"
+      }
+    },
+    {
+      "id": "rope_strength",
+      "name": "繩縛之力",
+      "category": "lewd",
+      "school": "bondage",
+      "desc": "束縛派進階。效果：身上有上鎖的拘束具時減傷 +1、慾望上限再 +10。",
+      "effects": [],
+      "lust": {
+        "bound": {
+          "dr": 1
+        },
+        "bound_max": 10
+      },
+      "requires": {
+        "perks": [
+          "school_bondage"
+        ]
+      },
+      "train": {
+        "cells": [
+          "brothel",
+          "tailor"
+        ],
+        "attr": "dex"
+      }
+    },
+    {
+      "id": "wanton_blaze",
+      "name": "慾焰",
+      "category": "lewd",
+      "school": "indulgence",
+      "desc": "縱欲派進階。效果：引爆類技能（把攢下來的慾望一次放出去打敵人）的傷害 +20%；戰鬥中慾望不會低於上限的 20%（開戰就帶著，消退、引爆、高潮之後也回到這裡）。",
+      "effects": [],
+      "lust": {
+        "burst": 0.2,
+        "floor": 0.2
+      },
+      "requires": {
+        "perks": [
+          "school_indulgence"
+        ]
+      },
+      "train": {
+        "cells": [
+          "brothel",
+          "lm_succubus_banquet"
+        ],
+        "attr": "cha"
+      }
+    },
+    {
+      "id": "afterglow_memory",
+      "name": "回味",
+      "category": "lewd",
+      "school": "flesh",
+      "desc": "肉體派進階：越興奮越撐得住。效果：慾望在一半以上時，每回合開始回復 2 點生命（每 4 級再 +1）；高潮時回復最大生命的 15%。",
+      "effects": [],
+      "lust": {
+        "regen": 2,
+        "climax_heal": 0.15
+      },
+      "requires": {
+        "perks": [
+          "school_flesh"
+        ]
+      },
+      "train": {
+        "cells": [
+          "brothel"
+        ],
+        "attr": "str"
+      }
+    },
+    {
+      "id": "hive_bond",
+      "name": "蟲巢共生",
+      "category": "lewd",
+      "school": "beast",
+      "desc": "獸蟲派進階。效果：你造成的毒傷害 +25%、魅惑傷害（含媚毒）+10%；受到的毒傷害再 −25%（和入門合計約 −44%）。身上每有一隻活著的寄生物或苗床，戰鬥中的宿主加成再多一級（見入門）。",
+      "effects": [
+        {
+          "offense": {
+            "poison": 0.25,
+            "lust": 0.1
+          }
+        },
+        {
+          "resist": {
+            "poison": -0.25
+          }
+        }
+      ],
+      "requires": {
+        "perks": [
+          "school_beast"
+        ]
+      },
+      "train": {
+        "cells": [
+          "magic",
+          "informant"
+        ],
+        "attr": "int"
+      }
+    },
+    {
+      "id": "brood_symbiote",
+      "name": "蟲巢的共生體",
+      "category": "lewd",
+      "school": "beast",
+      "desc": "獸蟲派。和體內破繭的幼蟲共生：毒傷害 ×0.85。（苗床的寄生破繭時選擇共生得到，docs/FAMILY.md 第 13 節）",
+      "effects": [
+        {
+          "resist": {
+            "poison": -0.15
+          }
+        }
+      ],
+      "requires": {
+        "perks": [
+          "school_beast"
+        ]
+      }
+    },
+    {
+      "id": "symbiote_slug",
+      "name": "蛞蝓的共生",
+      "category": "lewd",
+      "school": "beast",
+      "desc": "獸蟲派。和體內的蛞蝓共生：慾望在一半以上時，每回合開始回復 2 點生命；受到的毒傷害 −10%。（苗床的蛞蝓破繭時選擇共生得到）",
+      "effects": [
+        {
+          "resist": {
+            "poison": -0.1
+          }
+        }
+      ],
+      "lust": {
+        "regen": 2
+      },
+      "requires": {
+        "perks": [
+          "school_beast"
+        ]
+      }
+    },
+    {
+      "id": "symbiote_leech",
+      "name": "水蛭的共生",
+      "category": "lewd",
+      "school": "beast",
+      "desc": "獸蟲派。和體內的水蛭共生：命中 +1、武器傷害 +1。（苗床的水蛭破繭時選擇共生得到）",
+      "effects": [
+        {
+          "combat": {
+            "hit": 1,
+            "damage": 1
+          }
+        }
+      ],
+      "requires": {
+        "perks": [
+          "school_beast"
+        ]
+      }
+    },
+    {
+      "id": "symbiote_spore",
+      "name": "孢子的共生",
+      "category": "lewd",
+      "school": "beast",
+      "desc": "獸蟲派。和體內的孢子共生：你造成的魅惑傷害 +15%。（苗床的孢子破繭時選擇共生得到）",
+      "effects": [
+        {
+          "offense": {
+            "lust": 0.15
+          }
+        }
+      ],
+      "requires": {
+        "perks": [
+          "school_beast"
+        ]
+      }
+    },
+    {
+      "id": "symbiote_worm",
+      "name": "蟲的共生",
+      "category": "lewd",
+      "school": "beast",
+      "desc": "獸蟲派。和體內的蟲共生：減傷 +1、豁免 +1。（苗床的蟲破繭時選擇共生得到）",
+      "effects": [
+        {
+          "combat": {
+            "dr": 1,
+            "save": 1
+          }
+        }
+      ],
+      "requires": {
+        "perks": [
+          "school_beast"
+        ]
+      }
+    },
+    {
+      "id": "pure_heart",
+      "name": "清心寡慾",
+      "category": "lewd",
+      "school": "abstinence",
+      "desc": "禁慾派進階。效果：淫亂與敏感的增加減半；消退慾望的效果 +50%；每回合再多消退慾望上限的 5%；靜心、淨化之觸這類消退慾望的技能可以把自己的慾望壓到零以下（最低上限的 −30%，當作反噬的緩衝；效力照零算）；學會技能「破慾」（光耀傷害，讓敵人的魅惑傷害減半），7 級「護法之盾」（全隊臨時生命），11 級「清淨頌」（全隊淨化、回血、祝福），15 級「歸魂之禱」（倒下的友軍全部站起來）。",
+      "effects": [],
+      "lust": {
+        "growth": {
+          "lewdness": -0.5,
+          "sensitivity": -0.5
+        },
+        "relief": 0.5,
+        "calm": 0.05,
+        "floor": -0.3
+      },
+      "requires": {
+        "perks": [
+          "school_abstinence"
+        ]
+      },
+      "train": {
+        "cells": [
+          "temple"
+        ],
+        "attr": "fai"
+      }
+    },
+    {
+      "id": "center_stage",
+      "name": "眾目睽睽",
+      "category": "lewd",
+      "school": "exhibition",
+      "desc": "露出派進階。效果：身上衣物的曝露度每 1 點，你造成的魅惑傷害 +1。",
+      "effects": [],
+      "lust": {
+        "exposure_level": 1
+      },
+      "requires": {
+        "perks": [
+          "school_exhibition"
+        ]
+      },
+      "train": {
+        "cells": [
+          "brothel",
+          "tavern"
+        ],
+        "attr": "cha"
+      }
     }
   ]
 }

@@ -194,17 +194,6 @@ export function storyMarks(state: GameState, people: { rec: { id: string } }[] =
     })
     if ((hasOffer && npcFree(state, p.rec.id)) || hasOngoing) npcs.add(p.rec.id)
   }
-  // 同時標記任何進行中特殊任務裡尚有未完成對話節點（at.npc）的具名角色
-  for (const def of stories) {
-    const prog = state.stories?.[def.id]
-    if (!prog || prog.status !== 'active' || storyPaused(state, def)) continue
-    for (const node of def.nodes) {
-      if (prog.done.includes(node.id)) continue
-      if (node.at.where === 'npc' && node.at.npc && (!node.at.location || node.at.location === here)) {
-        npcs.add(node.at.npc)
-      }
-    }
-  }
   return { cells, npcs, locations }
 }
 
@@ -1200,7 +1189,12 @@ export function ensureStoryMarkers(state: GameState, area: Area, rng: Rng) {
         continue
       }
     }
-    const free = area.cells.map((c, i) => (c.kind === 'floor' && i !== entry && i !== entry - area.width && !avoid.has(i) ? i : -1)).filter((i) => i >= 0)
+    const OPEN_GROUND_KINDS = new Set<string>(['floor', 'grass', 'road', 'path', 'square', 'sand', 'snow', 'ruins'])
+    const isFreeSpot = (i: number) => i !== entry && i !== entry - area.width && !avoid.has(i)
+    let free = area.cells.map((c, i) => (c.kind === 'floor' && isFreeSpot(i) && !c.storyNode ? i : -1)).filter((i) => i >= 0)
+    if (!free.length) {
+      free = area.cells.map((c, i) => (OPEN_GROUND_KINDS.has(c.kind) && isFreeSpot(i) && !c.storyNode ? i : -1)).filter((i) => i >= 0)
+    }
     if (!free.length) return
     const i = free[rng.int(0, free.length - 1)]!
     area.cells[i] = { kind: 'quest' as CellKind, storyNode: ref }

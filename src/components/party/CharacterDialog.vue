@@ -5,7 +5,7 @@ import {
   abilityQuality, apMaxFor, attrsOf, carriedAbilities, castingAttr, countsForLoadout, evadeFloor, gearAffinities, hasRerollPool, isCantrip, loadoutCapsOf, luckyThreshold, mod, proficiency, rerollsLeft, weaponFor, xpToNext,
 } from '@/engine/character'
 import { currentStamina, maxStamina, staminaCheckBonus, staminaXpMultiplier } from '@/engine/stamina'
-import { fieldCombatBonuses } from '@/engine/combat'
+import { fieldCombatBonuses, lustMaxFor } from '@/engine/combat'
 import { abilityDef, armorDef, attributeRules, attrName, classDef, className, classPassiveDef, damageTypeName, genderName, locationById, progression, slaveryRules, statusDef, subClassRules, tagDef } from '@/engine/data'
 import { subClassMasteryLabel } from '@/engine/subclasses'
 import { evolutionStatusOf, pendingEvolutionsOf, resolvedAbilityOf } from '@/engine/skillEvolution'
@@ -134,6 +134,8 @@ const lewdItems = computed<StatItem[]>(() => {
     value: v[k],
     note: `${bandName(k, v[k], k === 'submission' && forcedSubmission(x))}${gear[k] ? `（裝備 ${signed(gear[k])}）` : ''}${v[k] > 100 ? `・效力 ${lewdPower(v[k])}（超過 100 的部分遞減）` : ''}`,
   }))
+  // 戰鬥慾望上限（combat.ts 的 lustMaxFor）：忍耐、流派與狀態會在開戰時再往上加
+  items.push({ label: '慾望上限', value: lustMaxFor(x.level), note: '戰鬥中的基礎上限；忍耐值、流派與狀態會再往上加' })
   const region = locationById(s.value.location).region
   const exp = exposureAt(s.value, x.id, region)
   const vac = vacuumSides(x)

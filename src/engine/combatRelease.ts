@@ -8,6 +8,7 @@ import { MOD_NAME } from './gear'
 import { parasiteTwoFace } from './parasites'
 import { pregnancyTwoFace } from './pregCombat'
 import { adultOutfitPieces, KEY_CUSTODY_NAME, outfitCombat, schoolsOf, twoFaceCombat } from './schools'
+import { tattooLust } from './tattoos'
 import { statusDef } from './data'
 import type { Character, GameState } from './types'
 
@@ -48,7 +49,33 @@ function rows(value: Record<string, number>, raw: Record<string, number>): Relea
   return keys.map((key) => ({ key, name: nameOf(key), value: value[key] ?? 0, raw: raw[key] ?? 0 }))
 }
 
-/** 慾望戰鬥已移除：不再提供雙面效應戰鬥加成 */
-export function combatRelease(_state: GameState | null | undefined, _c: Character): CombatRelease {
-  return { rows: [], immune: [], lustBonus: 0, allyDown: [], sources: [] }
+/** 合計各種雙面效應，拘束具先依個人上限封頂。 */
+export function combatRelease(state: GameState | null | undefined, c: Character): CombatRelease {
+  const out: CombatRelease = { rows: [], immune: [], lustBonus: 0, allyDown: [], sources: [] }
+  if (gameRule(state, 'lustMult') <= 0) return { ...out, off: '慾望戰鬥關閉' }
+  if (!schoolsOf(c).length) return { ...out, off: '沒有修慾望流派' }
+  const bind = twoFaceCombat(c, state)
+  const outfit = outfitCombat(c)
+  const parasite = parasiteTwoFace(c)
+  const pregnancy = pregnancyTwoFace(c)
+  const value: Record<string, number> = {}
+  const raw: Record<string, number> = {}
+  add(value, bind.mods); add(raw, bind.raw)
+  if (bind.initiative) value.initiative = bind.initiative
+  if (bind.rawInitiative) raw.initiative = bind.rawInitiative
+  for (const mods of [outfit.mods, parasite.mods, pregnancy.mods]) { add(value, mods); add(raw, mods) }
+  out.rows = rows(value, raw)
+  for (const row of out.rows) {
+    const sources = bind.custody?.from.filter((x) => x.keys.includes(row.key)) ?? []
+    if (bind.keyCaps[row.key] && sources.length) row.keyNote = sources.map((x) => `${x.name}的鑰匙${KEY_CUSTODY_NAME[x.custody]}${x.servitude ? '（隸從派）' : ''}`).join('、')
+  }
+  out.immune = bind.immune.map((id) => statusDef(id)?.name ?? id)
+  out.lustBonus = outfit.lustBonus + tattooLust(c).bonus + parasite.lustBonus
+  const ally: Record<string, number> = {}; add(ally, pregnancy.allyDown)
+  out.allyDown = rows(ally, ally)
+  if (bind.active.length) out.sources.push(`拘束具 ${bind.active.length} 件`)
+  if (adultOutfitPieces(c)) out.sources.push(`淫服 ${adultOutfitPieces(c)} 件`)
+  if (parasite.active.length) out.sources.push('寄生')
+  if (Object.keys(pregnancy.mods).length || pregnancy.allyDown) out.sources.push('懷孕')
+  return out
 }

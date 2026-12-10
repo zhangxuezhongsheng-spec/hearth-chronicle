@@ -64,12 +64,17 @@
         "damage": 1,
         "save": -1
       },
-      "resist": {},
+      "resist": {
+        "lust": 0.25
+      },
       "xp_mult": 1.1,
       "ai": {
-        "focus": 0.5
+        "focus": 0.5,
+        "lust": 1.5
       },
-      "abilities": []
+      "abilities": [
+        "rut_mount"
+      ]
     },
     "enraged": {
       "name": "暴怒",

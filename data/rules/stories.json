@@ -65521,6 +65521,11 @@
                     "type": "reputation",
                     "faction": "human_alliance",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_pour_charm"
                   }
                 ],
                 "set_flags": [
@@ -65558,6 +65563,11 @@
                     "type": "reputation",
                     "faction": "human_alliance",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_pour_charm"
                   }
                 ],
                 "set_flags": [
@@ -65977,6 +65987,11 @@
                     "type": "memory",
                     "summary": "在怪人之塔被希爾德加德用魔法構築的「法師之屌」幹了一整夜。她把記錄讀數的魔導項圈給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_arcane_stim"
                   }
                 ],
                 "set_flags": [
@@ -66009,6 +66024,11 @@
                     "type": "memory",
                     "summary": "在怪人之塔被希爾德加德用兩根「法師之屌」前後一起幹了一整夜。她把記錄讀數的魔導項圈給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_arcane_stim"
                   }
                 ],
                 "set_flags": [
@@ -66459,6 +66479,11 @@
                     "type": "memory",
                     "summary": "在黃金骰子賭場的大獎之夜，被贏家帶走了一整晚。維克托把頭牌兔女郎的制服給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_dealer_gamble"
                   }
                 ],
                 "set_flags": [
@@ -66491,6 +66516,11 @@
                     "type": "memory",
                     "summary": "在黃金骰子賭場的大獎之夜選了莊家，被維克托分享給了貴賓室裡所有的大戶。他把頭牌兔女郎的制服給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_dealer_gamble"
                   }
                 ],
                 "set_flags": [
@@ -66939,6 +66969,11 @@
                     "type": "memory",
                     "summary": "在沙堡營地的夜間表演上，一個人侍奉了帳篷裡所有的客人。娜希拉把祖傳的金鈴腳鍊給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_dance"
                   }
                 ],
                 "set_flags": [
@@ -66975,6 +67010,11 @@
                     "type": "memory",
                     "summary": "在沙堡營地的夜間表演上，和娜希拉一起侍奉了帳篷裡所有的客人。她把祖傳的金鈴腳鍊給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_dance"
                   }
                 ],
                 "set_flags": [
@@ -67411,6 +67451,11 @@
                     "type": "memory",
                     "summary": "在克勞澤伯爵府，成年禮的夜晚被伯爵叫進寢室幹了一整夜。管家把繡著家紋的女僕裝給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_grovel"
                   }
                 ],
                 "set_flags": [
@@ -67443,6 +67488,11 @@
                     "type": "memory",
                     "summary": "在克勞澤伯爵府，成年禮的夜晚陪少爺盧卡斯睡了一整夜。管家把繡著家紋的女僕裝給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_grovel"
                   }
                 ],
                 "set_flags": [
@@ -67481,6 +67531,11 @@
                     "type": "memory",
                     "summary": "在克勞澤伯爵府，成年禮的夜晚同時陪伯爵和少爺睡了一整夜。管家把繡著家紋的女僕裝給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_grovel"
                   }
                 ],
                 "set_flags": [
@@ -67920,6 +67975,11 @@
                     "type": "memory",
                     "summary": "穿著一雙網襪走完了索里耶爾的朝聖大道，在聖殿區門口對著整條街脫光。貝托把賭金和那雙網襪給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_center_stage"
                   }
                 ],
                 "set_flags": [
@@ -67947,6 +68007,11 @@
                     "type": "memory",
                     "summary": "在索里耶爾的朝聖大道上被人群拖進巷子輪流侵犯。貝托把賭金和那雙破網襪給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_center_stage"
                   }
                 ],
                 "set_flags": [
@@ -68393,6 +68458,11 @@
                     "type": "memory",
                     "summary": "在潮汐港珍珠澡堂的深池裡被熟客們輪流玩到天亮。老闆娘珊瑚把珍珠胸鍊給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_back_scrub"
                   }
                 ],
                 "set_flags": [
@@ -68423,6 +68493,11 @@
                     "type": "memory",
                     "summary": "在潮汐港珍珠澡堂的深池裡，趴在池邊一次讓兩個熟客上，撐到天亮。老闆娘珊瑚把珍珠胸鍊給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_back_scrub"
                   }
                 ],
                 "set_flags": [
@@ -68894,6 +68969,11 @@
                     "type": "memory",
                     "summary": "在鐵爐堡熔岩溫泉旅館的礦工慶典上，被醉醺醺的礦工們在池子裡輪流上到天亮。老闆葛倫把那件浴衣給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_hot_spring"
                   }
                 ],
                 "set_flags": [
@@ -68924,6 +69004,11 @@
                     "type": "memory",
                     "summary": "在鐵爐堡熔岩溫泉旅館的礦工慶典上，躺在石床上讓礦工們排隊上到天亮。老闆葛倫把那件浴衣給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_hot_spring"
                   }
                 ],
                 "set_flags": [
@@ -69331,6 +69416,11 @@
                     "type": "memory",
                     "summary": "在萊茵堡下城區的按摩店，讓百夫長、副官和師傅漢斯給了「最後一步」，出師了。漢斯把薄紗手套給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_ten_fingers"
                   }
                 ],
                 "set_flags": [
@@ -69358,6 +69448,11 @@
                     "type": "memory",
                     "summary": "在萊茵堡下城區的按摩店，和百夫長、副官、師傅漢斯三個人一起做完了「最後一步」，出師了。漢斯把薄紗手套給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_ten_fingers"
                   }
                 ],
                 "set_flags": [
@@ -69742,6 +69837,11 @@
                     "type": "memory",
                     "summary": "在阿爾貝納河畔的畫室，被畫家巴托羅幹完之後畫成了一張畫，拿到了畫室的模特兒絲袍。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_frozen_pose"
                   }
                 ],
                 "set_flags": [
@@ -69769,6 +69869,11 @@
                     "type": "memory",
                     "summary": "在阿爾貝納河畔的畫室，給巴托羅和三個學徒上了一堂「素描課」，拿到了畫室的模特兒絲袍。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_frozen_pose"
                   }
                 ],
                 "set_flags": [
@@ -70169,6 +70274,11 @@
                     "type": "memory",
                     "summary": "在獸骨荒丘的大戰利品之夜，在整個血角戰團面前當了團長卡格的戰利品，戴上了戰利品的獸骨腰帶。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_spoils"
                   }
                 ],
                 "set_flags": [
@@ -70196,6 +70306,11 @@
                     "type": "memory",
                     "summary": "在獸骨荒丘的大戰利品之夜，當了整支血角戰團的戰利品，腰帶上多了幾十道刻痕。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_spoils"
                   }
                 ],
                 "set_flags": [
@@ -70582,6 +70697,11 @@
                     "type": "memory",
                     "summary": "在血羽城堡侍寢見習館的出師宴上當了主菜，被宮廷的貴客們享用到天亮，拿到了侍寢見習的魅魔絲衣。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_kiss"
                   }
                 ],
                 "set_flags": [
@@ -70612,6 +70732,11 @@
                     "type": "memory",
                     "summary": "在血羽城堡侍寢見習館的出師宴上，把整個大廳的貴客伺候了一遍，拿到了侍寢見習的魅魔絲衣。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_kiss"
                   }
                 ],
                 "set_flags": [
@@ -71025,6 +71150,11 @@
                     "type": "memory",
                     "summary": "在餘燼裂隙深處的獻祭之夜，被魔神的化身在祭壇上佔有，小腹留下了淫紋，拿走了祭品的血紅頸環和一堆錢。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_sacrifice_sigil"
                   }
                 ],
                 "set_flags": [
@@ -71048,6 +71178,11 @@
                     "type": "memory",
                     "summary": "在餘燼裂隙深處的獻祭之夜，反過來騎垮了魔神的化身、接管了儀式，帶走了祭品的血紅頸環。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_sacrifice_sigil"
                   }
                 ],
                 "set_flags": [
@@ -71900,6 +72035,11 @@
                     "type": "memory",
                     "summary": "在河谷鎮的小禮拜堂，讓五座城的神父在祭壇上輪流「結業」，阿嘉莎在旁邊抽成。她把巡禮者的懺悔頭紗給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "burst_release"
                   }
                 ],
                 "set_flags": [
@@ -71942,6 +72082,11 @@
                     "type": "memory",
                     "summary": "在河谷鎮的小禮拜堂，把阿嘉莎也拖上祭壇，和她並排被五座城的神父「結業」。她把巡禮者的懺悔頭紗給了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "burst_release"
                   }
                 ],
                 "set_flags": [
@@ -71984,6 +72129,11 @@
                     "type": "memory",
                     "summary": "在河谷鎮的小禮拜堂，把阿嘉莎推到五座城的神父面前先挨，自己再上。她的錢袋和巡禮者的懺悔頭紗都歸了你。",
                     "importance": 3
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "burst_release"
                   }
                 ],
                 "set_flags": [
@@ -72429,6 +72579,11 @@
                     "type": "memory",
                     "summary": "在銀月城外的祭林，躺在月輝之母的根上當豐饒祭的巫女，一整夜收下了數不清的男人的種子，拿到了豐饒祭的花冠。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "burst_bliss"
                   }
                 ],
                 "set_flags": [
@@ -72459,6 +72614,11 @@
                     "type": "memory",
                     "summary": "在銀月城外的祭林，騎在月輝之母的根上一次應付三個男人，當完了豐饒祭的巫女，拿到了豐饒祭的花冠。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "burst_bliss"
                   }
                 ],
                 "set_flags": [
@@ -72862,6 +73022,11 @@
                     "type": "memory",
                     "summary": "在赤鬃部落的篝火夜被十一個戰士一個一個領走，脖子上串滿了獸牙。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_courtship_mark"
                   }
                 ],
                 "set_flags": [
@@ -72892,6 +73057,11 @@
                     "type": "memory",
                     "summary": "在赤鬃部落的篝火夜讓整群戰士一起上，皮繩上串了十六顆獸牙。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_courtship_mark"
                   }
                 ],
                 "set_flags": [
@@ -73334,6 +73504,11 @@
                     "type": "memory",
                     "summary": "在珊瑚灣鎮潮汐祭的大潮之夜，躺在新娘礁上讓全鎮的漁夫輪流上，一直到潮水漲回來，拿到了潮汐祭的貝殼腰鍊。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_tide_bride"
                   }
                 ],
                 "set_flags": [
@@ -73361,6 +73536,11 @@
                     "type": "memory",
                     "summary": "在珊瑚灣鎮潮汐祭的大潮之夜，跪在新娘礁上一次應付好幾個漁夫，把全鎮的男人都消化完了，拿到了潮汐祭的貝殼腰鍊。",
                     "importance": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_tide_bride"
                   }
                 ],
                 "set_flags": [
@@ -74403,6 +74583,11 @@
                     "type": "memory",
                     "summary": "集滿了緋夢樂園五個園區的章，在貴賓室挑了通行頸環，還拿到了一本《傾國》。",
                     "importance": 2
+                  },
+                  {
+                    "type": "item",
+                    "name": "《傾國》",
+                    "qty": 1
                   }
                 ],
                 "set_flags": [
@@ -74429,6 +74614,11 @@
                     "type": "memory",
                     "summary": "集滿了緋夢樂園五個園區的章，在貴賓室挑了緋夢夫人穿過的吊帶襪，還拿到了一本《傾國》。",
                     "importance": 2
+                  },
+                  {
+                    "type": "item",
+                    "name": "《傾國》",
+                    "qty": 1
                   }
                 ],
                 "set_flags": [
@@ -109718,6 +109908,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 1
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_red_sleeve"
                   }
                 ],
                 "time": {
@@ -109755,6 +109950,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 1
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_red_sleeve"
                   }
                 ],
                 "time": {
@@ -110275,6 +110475,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 1
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_boat_song"
                   }
                 ],
                 "time": {
@@ -110318,6 +110523,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 1
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_boat_song"
                   }
                 ],
                 "time": {
@@ -110825,6 +111035,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_breath_share"
                   }
                 ],
                 "time": {
@@ -110868,6 +111083,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_breath_share"
                   }
                 ],
                 "time": {
@@ -111366,6 +111586,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_warm_kang"
                   }
                 ],
                 "time": {
@@ -111415,6 +111640,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_warm_kang"
                   }
                 ],
                 "time": {
@@ -111916,6 +112146,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_two_tongues"
                   }
                 ],
                 "time": {
@@ -111959,6 +112194,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_two_tongues"
                   }
                 ],
                 "time": {
@@ -112008,6 +112248,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_two_tongues"
                   }
                 ],
                 "time": {
@@ -112917,6 +113162,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_dragon_seed"
                   }
                 ],
                 "time": {
@@ -112960,6 +113210,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_dragon_seed"
                   }
                 ],
                 "time": {
@@ -113001,6 +113256,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_dragon_seed"
                   }
                 ],
                 "time": {
@@ -113516,6 +113776,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 1
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_play_pearl"
                   }
                 ],
                 "time": {
@@ -113565,6 +113830,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 1
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_play_pearl"
                   }
                 ],
                 "time": {
@@ -114098,6 +114368,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_magpie_bridge"
                   }
                 ],
                 "time": {
@@ -114147,6 +114422,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_magpie_bridge"
                   }
                 ],
                 "time": {
@@ -114674,6 +114954,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_bridal_chamber"
                   }
                 ],
                 "time": {
@@ -114723,6 +115008,11 @@
                     "type": "reputation",
                     "faction": "yanye_court",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_bridal_chamber"
                   }
                 ],
                 "time": {
@@ -115280,6 +115570,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_steppe_prize"
                   }
                 ],
                 "time": {
@@ -115329,6 +115624,11 @@
                     "type": "reputation",
                     "faction": "tidan_khanate",
                     "delta": 2
+                  },
+                  {
+                    "type": "ability",
+                    "target": "pc",
+                    "ability": "lust_steppe_prize"
                   }
                 ],
                 "time": {

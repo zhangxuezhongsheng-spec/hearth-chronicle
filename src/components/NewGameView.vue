@@ -585,7 +585,7 @@ const dateText = (t: number) => new Date(t).toLocaleString('zh-TW', { month: 'nu
           <td>
             <select v-model="difficulty"><option v-for="id in DIFFICULTY_IDS" :key="id" :value="id">{{ DIFFICULTY_DEFS[id].name }}</option></select>
             <p class="small muted diff">{{ DIFFICULTY_DEFS[difficulty].desc }}<template v-if="difficulty !== 'custom'">（{{ difficultySummary(DIFFICULTY_DEFS[difficulty]) }}）</template></p>
-            <CustomDifficultyEditor v-if="difficulty === 'custom'" :model-value="customDifficulty" @update:model-value="setCustom" />
+            <CustomDifficultyEditor v-if="difficulty === 'custom'" :model-value="customDifficulty" :lust-enabled="(rules.lustMult ?? RULE_DEFS.lustMult.default) > 0" @update:model-value="setCustom" />
           </td>
         </tr>
         <tr>

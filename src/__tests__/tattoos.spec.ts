@@ -219,6 +219,7 @@ describe('tattoo shops', () => {
   it('recompute max HP when an oath mark changes strength', () => {
     const state = game()
     const pc = pcOf(state)
+    pc.attrs.str = 13
     state.money_cc = 100000
     const hp = pc.maxHp
     const current = pc.hp

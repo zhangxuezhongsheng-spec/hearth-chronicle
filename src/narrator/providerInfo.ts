@@ -249,7 +249,7 @@ export function anthropicThinking(config: ProviderConfig): Record<string, unknow
 
 const GEMINI_BUDGET: Record<ReasoningLevel, number> = { off: 0, low: 1024, medium: 8192, high: 24576 }
 
-/** Gemini：thinkingConfig（includeThoughts 回傳思考摘要；Gemini 3 用 thinkingLevel） */
+/** Gemini：thinkingConfig（includeThoughts 回傳思考摘要；Gemini 3 / 4 及之後的模型用 thinkingLevel） */
 export function geminiThinking(config: ProviderConfig): Record<string, unknown> | undefined {
   const level = config.reasoning
   const show = config.showThinking !== false
@@ -257,8 +257,15 @@ export function geminiThinking(config: ProviderConfig): Record<string, unknown> 
   const out: Record<string, unknown> = {}
   if (show && level !== 'off') out.includeThoughts = true
   if (level) {
-    if (/gemini-3/.test(config.model)) out.thinkingLevel = level === 'high' || level === 'medium' ? 'high' : 'low'
-    else out.thinkingBudget = GEMINI_BUDGET[level]
+    // Gemini 3 / 4+（含 gemini4、Vertex publishers/google/models/gemini-4... 等路徑）不支援 thinkingBudget，改送 thinkingLevel
+    if (/gemini[-_]?([3-9]|\d{2})/i.test(config.model)) {
+      const supportsMedium = /gemini[-_]?([4-9]|\d{2})/i.test(config.model) || /flash/i.test(config.model)
+      if (level === 'high') out.thinkingLevel = 'high'
+      else if (level === 'medium') out.thinkingLevel = supportsMedium ? 'medium' : 'high'
+      else out.thinkingLevel = 'low'
+    } else {
+      out.thinkingBudget = GEMINI_BUDGET[level]
+    }
   }
   return Object.keys(out).length ? out : undefined
 }

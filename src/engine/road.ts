@@ -367,7 +367,8 @@ export function roadMove(state: GameState, dx: number, dy: number): StepResult {
   const p = position(state)
   const x = p.x + 1
   const cell = area.cells[x]
-  if (!cell) throw new Error('已經走到底了')
+  // 若已走到底或越界，直接結算抵達，避免大世界快速旅行因越界報錯而永久卡死在半路
+  if (!cell) return { report: finishJourney(state) }
   spendDay(state, road, cell)
   state.position = { area: area.key, x, y: 0, prev: { x: p.x, y: 0 } }
   reveal(area, x, 0)

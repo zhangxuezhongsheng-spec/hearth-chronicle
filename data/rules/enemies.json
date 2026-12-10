@@ -3264,7 +3264,8 @@
       "dr": 2,
       "abilities": [
         "tidal_crash",
-        "ink_cloud"
+        "ink_cloud",
+        "m_aphro_grip"
       ],
       "resist": {
         "cold": -0.5,
@@ -3307,7 +3308,8 @@
       "abilities": [
         "siren_song",
         "tidal_crash",
-        "eternal_frost"
+        "eternal_frost",
+        "m_lust_gaze"
       ],
       "ability_hp_below": {
         "eternal_frost": 40
@@ -6327,7 +6329,8 @@
       "evade": 1,
       "dr": 0,
       "abilities": [
-        "bone_chill"
+        "bone_chill",
+        "m_lust_kiss"
       ],
       "resist": {
         "necrotic": -0.5,
@@ -6469,7 +6472,8 @@
       "abilities": [
         "dark_mend",
         "curse",
-        "dark_bolt"
+        "dark_bolt",
+        "h_aphro_incense"
       ],
       "resist": {
         "fire": -0.5,
@@ -10882,7 +10886,8 @@
       "abilities": [
         "thorn_volley",
         "siren_song",
-        "regenerate"
+        "regenerate",
+        "m_lust_gaze"
       ],
       "resist": {
         "poison": -0.5,
@@ -11337,7 +11342,8 @@
       "dr": 4,
       "abilities": [
         "drown_grip",
-        "tidal_crash"
+        "tidal_crash",
+        "m_aphro_grip"
       ],
       "resist": {
         "cold": -0.5,
@@ -15612,7 +15618,8 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "rend"
+        "rend",
+        "h_aphro_incense"
       ],
       "resist": {
         "psychic": -0.25,
@@ -16238,11 +16245,14 @@
       "dr": 1,
       "abilities": [
         "siren_song",
-        "blur_veil"
+        "blur_veil",
+        "m_lust_kiss",
+        "m_lust_gaze"
       ],
       "resist": {
         "psychic": -0.5,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": -0.5
       },
       "xp": 560,
       "habitats": [
@@ -16274,7 +16284,8 @@
       "abilities": [
         "charge",
         "dirty_trick",
-        "h_overawe"
+        "h_overawe",
+        "h_slave_drive"
       ],
       "resist": {
         "poison": -0.25,
@@ -16470,7 +16481,9 @@
       "abilities": [
         "charge",
         "battle_roar",
-        "h_overawe"
+        "h_overawe",
+        "h_slave_drive",
+        "h_aphro_incense"
       ],
       "resist": {
         "poison": -0.25,
@@ -16556,11 +16569,14 @@
       "dr": 2,
       "abilities": [
         "siren_song",
-        "curse"
+        "curse",
+        "m_lust_kiss",
+        "m_lust_gaze"
       ],
       "resist": {
         "psychic": -0.5,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": -0.5
       },
       "xp": 900,
       "habitats": [
@@ -16902,7 +16918,8 @@
       "dr": 3,
       "abilities": [
         "charge",
-        "rend"
+        "rend",
+        "h_slave_drive"
       ],
       "resist": {
         "fire": -0.25,
@@ -17867,7 +17884,8 @@
       "abilities": [
         "charge",
         "battle_roar",
-        "h_overawe"
+        "h_overawe",
+        "h_slave_drive"
       ],
       "resist": {
         "poison": -0.25,
@@ -21437,11 +21455,13 @@
       "evade": 2,
       "dr": 1,
       "abilities": [
-        "lp_lurk"
+        "lp_lurk",
+        "lp_pounce"
       ],
       "resist": {
         "cold": 0.25,
-        "psychic": -0.25
+        "psychic": -0.25,
+        "lust": 0.5
       },
       "xp": 365,
       "loot": [
@@ -21478,10 +21498,13 @@
       },
       "evade": 1,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_monkey_raid"
+      ],
       "resist": {
         "fire": 0.25,
-        "piercing": -0.25
+        "piercing": -0.25,
+        "lust": 0.5
       },
       "xp": 465,
       "loot": [
@@ -21518,10 +21541,13 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_sniff"
+      ],
       "resist": {
         "fire": 0.25,
-        "cold": -0.25
+        "cold": -0.25,
+        "lust": 0.5
       },
       "xp": 675,
       "loot": [
@@ -21559,11 +21585,13 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "siren_song"
+        "siren_song",
+        "m_lust_gaze"
       ],
       "resist": {
         "cold": 0.25,
-        "fire": -0.5
+        "fire": -0.5,
+        "lust": 0.5
       },
       "xp": 780,
       "loot": [
@@ -21600,10 +21628,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_rut_charge"
+      ],
       "resist": {
         "fire": 0.25,
-        "bludgeoning": -0.25
+        "bludgeoning": -0.25,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -21642,11 +21673,14 @@
       "evade": 2,
       "dr": 1,
       "abilities": [
-        "siren_song"
+        "siren_song",
+        "m_lust_gaze",
+        "m_lust_kiss"
       ],
       "resist": {
         "cold": 0.25,
-        "fire": -0.5
+        "fire": -0.5,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -21686,11 +21720,14 @@
       "dr": 1,
       "abilities": [
         "battle_roar",
-        "wolf_trip"
+        "wolf_trip",
+        "lp_sniff",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": 0.25,
-        "cold": -0.25
+        "cold": -0.25,
+        "lust": 0.5
       },
       "xp": 740,
       "loot": [
@@ -21726,6 +21763,10 @@
         {
           "item": "絲綢乳牛花紋馬衣",
           "chance": 0.05
+        },
+        {
+          "item": "《斟酒的媚態》",
+          "chance": 0.35
         }
       ],
       "rut": true,
@@ -21754,11 +21795,14 @@
       "dr": 1,
       "abilities": [
         "siren_song",
-        "lp_encore"
+        "lp_encore",
+        "m_lust_gaze",
+        "lp_lust_tide"
       ],
       "resist": {
         "cold": 0.25,
-        "fire": -0.5
+        "fire": -0.5,
+        "lust": 0.5
       },
       "xp": 1265,
       "loot": [
@@ -21794,6 +21838,10 @@
         {
           "item": "月影絲乳牛花紋馬衣",
           "chance": 0.05
+        },
+        {
+          "item": "《戰利品的覺悟》",
+          "chance": 0.5
         }
       ],
       "rut": true,
@@ -21821,11 +21869,15 @@
       "evade": 0,
       "dr": 3,
       "abilities": [
-        "trample"
+        "trample",
+        "lp_rut_charge",
+        "m_lust_kiss",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": 0.25,
-        "bludgeoning": -0.25
+        "bludgeoning": -0.25,
+        "lust": 0.5
       },
       "xp": 1850,
       "loot": [
@@ -21865,6 +21917,10 @@
         {
           "item": "月影絲乳牛花紋馬衣",
           "chance": 0.08
+        },
+        {
+          "item": "《求偶紋》",
+          "chance": 1
         }
       ],
       "rut": true,
@@ -21891,10 +21947,13 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "m_aphro_grip"
+      ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 365,
       "loot": [
@@ -21931,10 +21990,13 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_slime_engulf"
+      ],
       "resist": {
         "fire": 0.5,
-        "bludgeoning": -0.5
+        "bludgeoning": -0.5,
+        "lust": 0.5
       },
       "xp": 465,
       "loot": [
@@ -21971,10 +22033,13 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_scale_powder"
+      ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 675,
       "loot": [
@@ -22010,10 +22075,14 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_slime_engulf",
+        "m_aphro_grip"
+      ],
       "resist": {
         "cold": 0.5,
-        "physical": -0.25
+        "physical": -0.25,
+        "lust": 0.5
       },
       "xp": 780,
       "loot": [
@@ -22051,11 +22120,13 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "web_spit"
+        "web_spit",
+        "m_aphro_grip"
       ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -22093,10 +22164,13 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_ovipositor"
+      ],
       "resist": {
         "fire": 0.5,
-        "piercing": -0.25
+        "piercing": -0.25,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -22135,11 +22209,15 @@
       "evade": 0,
       "dr": 1,
       "abilities": [
-        "regenerate"
+        "regenerate",
+        "lp_slime_engulf",
+        "m_aphro_grip",
+        "lp_lust_tide"
       ],
       "resist": {
         "cold": 0.5,
-        "physical": -0.25
+        "physical": -0.25,
+        "lust": 0.5
       },
       "xp": 740,
       "loot": [
@@ -22175,6 +22253,10 @@
         {
           "item": "絲綢蛛絲薄紗馬衣",
           "chance": 0.05
+        },
+        {
+          "item": "《十指的特別服務》",
+          "chance": 0.35
         }
       ],
       "desc": "蟲之溫室淺層的層主：佔滿整個黏液池的史萊姆，所有的淫蛞蝓都從牠身上分出來；守著往下的溫室門。",
@@ -22202,11 +22284,15 @@
       "evade": 0,
       "dr": 2,
       "abilities": [
-        "acid_spit"
+        "acid_spit",
+        "lp_slime_engulf",
+        "lp_scale_powder",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": 0.5,
-        "bludgeoning": -0.5
+        "bludgeoning": -0.5,
+        "lust": 0.5
       },
       "xp": 1265,
       "loot": [
@@ -22242,6 +22328,10 @@
         {
           "item": "月影絲蛛絲薄紗馬衣",
           "chance": 0.05
+        },
+        {
+          "item": "《熱泉的耐性》",
+          "chance": 0.5
         }
       ],
       "desc": "蟲之溫室中層的層主：比馬車還大的蛞蝓，背上長著一叢叢會噴媚粉的菌傘。",
@@ -22269,11 +22359,15 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "web_spit"
+        "web_spit",
+        "lp_ovipositor",
+        "lp_scale_powder",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 1850,
       "loot": [
@@ -22313,6 +22407,10 @@
         {
           "item": "月影絲蛛絲薄紗馬衣",
           "chance": 0.08
+        },
+        {
+          "item": "《魔導刺激》",
+          "chance": 1
         }
       ],
       "desc": "蟲之溫室的最終層主：溫室深處的蟲后，把打輸的冒險者當成苗床，整座溫室的蟲都是牠生的。",
@@ -22339,10 +22437,13 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_long_tongue"
+      ],
       "resist": {
         "lightning": 0.5,
-        "cold": -0.25
+        "cold": -0.25,
+        "lust": 0.5
       },
       "xp": 365,
       "loot": [
@@ -22378,10 +22479,13 @@
       },
       "evade": 1,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "m_aphro_grip"
+      ],
       "resist": {
         "lightning": 0.5,
-        "physical": -0.25
+        "physical": -0.25,
+        "lust": 0.5
       },
       "xp": 465,
       "loot": [
@@ -22417,10 +22521,13 @@
       },
       "evade": 1,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_constrict"
+      ],
       "resist": {
         "cold": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 675,
       "loot": [
@@ -22457,10 +22564,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_many_legs"
+      ],
       "resist": {
         "lightning": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 780,
       "loot": [
@@ -22496,10 +22606,14 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_constrict",
+        "m_aphro_grip"
+      ],
       "resist": {
         "lightning": 0.5,
-        "cold": -0.5
+        "cold": -0.5,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -22538,11 +22652,14 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "ink_cloud"
+        "ink_cloud",
+        "m_lust_gaze",
+        "lp_constrict"
       ],
       "resist": {
         "lightning": 0.5,
-        "cold": -0.5
+        "cold": -0.5,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -22580,11 +22697,15 @@
       "evade": 0,
       "dr": 1,
       "abilities": [
-        "ink_cloud"
+        "ink_cloud",
+        "lp_constrict",
+        "m_aphro_grip",
+        "lp_lust_tide"
       ],
       "resist": {
         "lightning": 0.5,
-        "cold": -0.25
+        "cold": -0.25,
+        "lust": 0.5
       },
       "xp": 740,
       "loot": [
@@ -22650,11 +22771,15 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "tidal_crash"
+        "tidal_crash",
+        "lp_constrict",
+        "m_lust_kiss",
+        "lp_lust_tide"
       ],
       "resist": {
         "cold": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 1265,
       "loot": [
@@ -22694,6 +22819,10 @@
         {
           "item": "月影絲鰭紗蹄帶",
           "chance": 0.05
+        },
+        {
+          "item": "《搓背的手藝》",
+          "chance": 0.5
         }
       ],
       "desc": "觸手水族館中層的層主：盤在大水槽裡的海蛇，一次能纏住三個人。",
@@ -22721,11 +22850,15 @@
       "evade": 0,
       "dr": 3,
       "abilities": [
-        "tidal_crash"
+        "tidal_crash",
+        "lp_constrict",
+        "m_aphro_grip",
+        "lp_lust_tide"
       ],
       "resist": {
         "lightning": 0.5,
-        "cold": -0.5
+        "cold": -0.5,
+        "lust": 0.5
       },
       "xp": 1850,
       "loot": [
@@ -22769,6 +22902,10 @@
         {
           "item": "月影絲鰭紗蹄帶",
           "chance": 0.08
+        },
+        {
+          "item": "《潮之新娘》",
+          "chance": 1
         }
       ],
       "desc": "觸手水族館的最終層主：最深的水槽裡那一團看不出形狀的肉，整座水族館的觸手都是牠的一部分。",
@@ -22795,10 +22932,13 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_glue"
+      ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 365,
       "loot": [
@@ -22834,10 +22974,13 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "m_lust_gaze"
+      ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 465,
       "loot": [
@@ -22873,10 +23016,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_vine_pull"
+      ],
       "resist": {
         "fire": 0.5,
-        "piercing": -0.25
+        "piercing": -0.25,
+        "lust": 0.5
       },
       "xp": 675,
       "loot": [
@@ -22913,10 +23059,13 @@
       },
       "evade": 0,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_honey"
+      ],
       "resist": {
         "fire": 0.5,
-        "acid": -0.5
+        "acid": -0.5,
+        "lust": 0.5
       },
       "xp": 780,
       "loot": [
@@ -22952,10 +23101,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_swallow"
+      ],
       "resist": {
         "fire": 0.5,
-        "acid": -0.5
+        "acid": -0.5,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -22993,11 +23145,14 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "regenerate"
+        "regenerate",
+        "m_lust_kiss",
+        "m_lust_gaze"
       ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 1020,
       "loot": [
@@ -23035,11 +23190,15 @@
       "evade": 0,
       "dr": 1,
       "abilities": [
-        "acid_spit"
+        "acid_spit",
+        "lp_glue",
+        "m_lust_gaze",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 740,
       "loot": [
@@ -23105,11 +23264,15 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "siren_song"
+        "siren_song",
+        "m_lust_kiss",
+        "lp_honey",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": 0.5,
-        "cold": -0.5
+        "cold": -0.5,
+        "lust": 0.5
       },
       "xp": 1265,
       "loot": [
@@ -23149,6 +23312,10 @@
         {
           "item": "月影絲葉片蹄套",
           "chance": 0.05
+        },
+        {
+          "item": "《萬眾矚目》",
+          "chance": 0.5
         }
       ],
       "desc": "淫植花園中層的層主：花園溫泉裡的蓮花妖，邀人下來一起泡，泡著泡著就出不來了。",
@@ -23174,10 +23341,16 @@
       },
       "evade": 1,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_swallow",
+        "m_lust_kiss",
+        "lp_honey",
+        "lp_lust_tide"
+      ],
       "resist": {
         "fire": 0.5,
-        "poison": -0.5
+        "poison": -0.5,
+        "lust": 0.5
       },
       "xp": 1850,
       "loot": [
@@ -23221,6 +23394,10 @@
         {
           "item": "月影絲葉片蹄套",
           "chance": 0.08
+        },
+        {
+          "item": "《定格的姿態》",
+          "chance": 1
         }
       ],
       "desc": "淫植花園的最終層主：花園的女主人，半人半花，坐在一朵比房子還大的花上；整座花園的花都聽她的。",
@@ -23246,10 +23423,13 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "m_lust_kiss"
+      ],
       "resist": {
         "radiant": 0.5,
-        "fire": -0.25
+        "fire": -0.25,
+        "lust": 0.25
       },
       "xp": 365,
       "loot": [
@@ -23286,11 +23466,13 @@
       "evade": 2,
       "dr": 1,
       "abilities": [
-        "lp_lurk"
+        "lp_lurk",
+        "m_lust_gaze"
       ],
       "resist": {
         "radiant": 0.5,
-        "fire": -0.5
+        "fire": -0.5,
+        "lust": 0.25
       },
       "xp": 465,
       "loot": [
@@ -23326,10 +23508,13 @@
       },
       "evade": 1,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_dream"
+      ],
       "resist": {
         "radiant": 0.5,
-        "physical": -0.25
+        "physical": -0.25,
+        "lust": 0.25
       },
       "xp": 675,
       "loot": [
@@ -23366,11 +23551,13 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "sonic_scream"
+        "sonic_scream",
+        "m_lust_gaze"
       ],
       "resist": {
         "radiant": 0.5,
-        "fire": -0.25
+        "fire": -0.25,
+        "lust": 0.25
       },
       "xp": 780,
       "loot": [
@@ -23406,10 +23593,14 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_dream",
+        "m_lust_kiss"
+      ],
       "resist": {
         "radiant": 0.5,
-        "physical": -0.25
+        "physical": -0.25,
+        "lust": 0.25
       },
       "xp": 1020,
       "loot": [
@@ -23446,10 +23637,14 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "m_lust_kiss",
+        "m_lust_gaze"
+      ],
       "resist": {
         "radiant": 0.5,
-        "fire": -0.25
+        "fire": -0.25,
+        "lust": 0.25
       },
       "xp": 1020,
       "loot": [
@@ -23488,11 +23683,14 @@
       "dr": 1,
       "abilities": [
         "lp_encore",
-        "battle_roar"
+        "battle_roar",
+        "m_lust_gaze",
+        "lp_lust_tide"
       ],
       "resist": {
         "radiant": 0.5,
-        "fire": -0.5
+        "fire": -0.5,
+        "lust": 0.25
       },
       "xp": 740,
       "loot": [
@@ -23558,11 +23756,15 @@
       "evade": 1,
       "dr": 1,
       "abilities": [
-        "lp_encore"
+        "lp_encore",
+        "lp_dream",
+        "m_lust_kiss",
+        "lp_lust_tide"
       ],
       "resist": {
         "radiant": 0.5,
-        "physical": -0.25
+        "physical": -0.25,
+        "lust": 0.25
       },
       "xp": 1265,
       "loot": [
@@ -23602,6 +23804,10 @@
         {
           "item": "魔獸皮魅魔蹄靴",
           "chance": 0.05
+        },
+        {
+          "item": "《莊家的賭局》",
+          "chance": 0.5
         }
       ],
       "desc": "夢魔劇場中層的層主：把春夢排成戲的導演，演員不夠的時候就把闖進後台的人寫進劇本裡。",
@@ -23629,11 +23835,14 @@
       "dr": 1,
       "abilities": [
         "lp_encore",
-        "death_decree"
+        "death_decree",
+        "m_lust_kiss",
+        "lp_lust_tide"
       ],
       "resist": {
         "radiant": 0.5,
-        "fire": -0.5
+        "fire": -0.5,
+        "lust": 0.25
       },
       "xp": 1850,
       "loot": [
@@ -23677,6 +23886,10 @@
         {
           "item": "魔獸皮魅魔蹄靴",
           "chance": 0.08
+        },
+        {
+          "item": "《獻祭的契紋》",
+          "chance": 1
         }
       ],
       "desc": "緋夢樂園的主人、夢魔劇場的最終層主：每晚的壓軸都由她親自上台，被她選中的人會在全場的注視下高潮到天亮。",
@@ -23702,10 +23915,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_tongue_lash"
+      ],
       "resist": {
         "fire": 0.25,
-        "piercing": -0.25
+        "piercing": -0.25,
+        "lust": 0.5
       },
       "xp": 365,
       "money_cc": [
@@ -23745,10 +23961,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_tongue_lash"
+      ],
       "resist": {
         "fire": 0.25,
-        "piercing": -0.25
+        "piercing": -0.25,
+        "lust": 0.5
       },
       "xp": 675,
       "money_cc": [
@@ -23763,6 +23982,10 @@
         {
           "item": "媚香精油",
           "chance": 0.5
+        },
+        {
+          "item": "《極樂秘典》",
+          "chance": 0.05
         }
       ],
       "desc": "長得和園區裡的寶箱一模一樣，打開蓋子的瞬間伸出長滿菌絲的舌頭。魅魔們說這是「驚喜」。",
@@ -23788,10 +24011,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_tongue_lash"
+      ],
       "resist": {
         "fire": 0.25,
-        "piercing": -0.25
+        "piercing": -0.25,
+        "lust": 0.5
       },
       "xp": 1020,
       "money_cc": [
@@ -23806,6 +24032,10 @@
         {
           "item": "媚香精油",
           "chance": 0.5
+        },
+        {
+          "item": "《極樂秘典》",
+          "chance": 0.05
         }
       ],
       "desc": "長得和園區裡的寶箱一模一樣，打開蓋子的瞬間伸出長滿菌絲的舌頭。魅魔們說這是「驚喜」。",
@@ -24903,10 +25133,13 @@
       },
       "evade": 1,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_constrict"
+      ],
       "resist": {
         "cold": 0.25,
-        "poison": -0.25
+        "poison": -0.25,
+        "lust": 0.5
       },
       "xp": 1140,
       "loot": [
@@ -24943,9 +25176,12 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "m_lust_kiss"
+      ],
       "resist": {
-        "psychic": -0.25
+        "psychic": -0.25,
+        "lust": 0.25
       },
       "xp": 1270,
       "money_cc": [
@@ -24986,10 +25222,13 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "hd_buzz"
+      ],
       "resist": {
         "lightning": 0.5,
-        "poison": -1
+        "poison": -1,
+        "lust": -0.5
       },
       "xp": 1270,
       "loot": [
@@ -25025,10 +25264,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_vine_pull"
+      ],
       "resist": {
         "fire": 0.5,
-        "poison": -1
+        "poison": -1,
+        "lust": -0.5
       },
       "xp": 1400,
       "loot": [
@@ -25064,10 +25306,13 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_dream"
+      ],
       "resist": {
         "cold": 0.25,
-        "psychic": -0.25
+        "psychic": -0.25,
+        "lust": 0.5
       },
       "xp": 1400,
       "loot": [
@@ -25104,9 +25349,12 @@
       },
       "evade": 0,
       "dr": 4,
-      "abilities": [],
+      "abilities": [
+        "lp_rut_charge"
+      ],
       "resist": {
-        "radiant": -0.25
+        "radiant": -0.25,
+        "lust": 0.25
       },
       "xp": 1530,
       "loot": [
@@ -25145,10 +25393,16 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "m_lust_gaze",
+        "lp_vine_pull",
+        "h_aphro_incense",
+        "lp_lust_tide"
+      ],
       "resist": {
         "radiant": 0.25,
-        "fire": -0.25
+        "fire": -0.25,
+        "lust": 0.25
       },
       "xp": 2300,
       "loot": [
@@ -25202,10 +25456,16 @@
       },
       "evade": 0,
       "dr": 4,
-      "abilities": [],
+      "abilities": [
+        "lp_swallow",
+        "hd_buzz",
+        "m_aphro_grip",
+        "lp_lust_tide"
+      ],
       "resist": {
         "lightning": 0.5,
-        "poison": -1
+        "poison": -1,
+        "lust": -0.5
       },
       "xp": 2650,
       "loot": [
@@ -25260,11 +25520,15 @@
       "evade": 0,
       "dr": 3,
       "abilities": [
-        "acid_lance"
+        "acid_lance",
+        "lp_honey",
+        "lp_vine_pull",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": 0.25,
-        "bludgeoning": -0.25
+        "bludgeoning": -0.25,
+        "lust": 0.5
       },
       "xp": 3000,
       "loot": [
@@ -25321,10 +25585,13 @@
       },
       "evade": 1,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "m_lust_kiss"
+      ],
       "resist": {
         "necrotic": -0.25,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": 0.25
       },
       "xp": 1660,
       "loot": [
@@ -25360,10 +25627,13 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "m_lust_gaze"
+      ],
       "resist": {
         "fire": -0.25,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": 0.25
       },
       "xp": 1800,
       "loot": [
@@ -25399,7 +25669,9 @@
       },
       "evade": 2,
       "dr": 1,
-      "abilities": [],
+      "abilities": [
+        "lp_dream"
+      ],
       "resist": {
         "psychic": -0.5,
         "radiant": 0.25
@@ -25439,11 +25711,13 @@
       "evade": 0,
       "dr": 3,
       "abilities": [
-        "charge"
+        "charge",
+        "h_aphro_incense"
       ],
       "resist": {
         "radiant": -0.25,
-        "necrotic": 0.25
+        "necrotic": 0.25,
+        "lust": 0.25
       },
       "xp": 1950,
       "loot": [
@@ -25481,11 +25755,13 @@
       "evade": 2,
       "dr": 1,
       "abilities": [
-        "mind_spike"
+        "mind_spike",
+        "m_lust_kiss"
       ],
       "resist": {
         "fire": -0.25,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": 0.25
       },
       "xp": 1950,
       "loot": [
@@ -25566,11 +25842,13 @@
       "abilities": [
         "lp_encore",
         "sonic_scream",
-        "mind_spike"
+        "mind_spike",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": -0.25,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": 0.25
       },
       "xp": 3600,
       "loot": [
@@ -25621,11 +25899,15 @@
       "evade": 2,
       "dr": 1,
       "abilities": [
-        "death_decree"
+        "death_decree",
+        "lp_dream",
+        "m_lust_kiss",
+        "lp_lust_tide"
       ],
       "resist": {
         "psychic": -0.5,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": 0.25
       },
       "xp": 3900,
       "loot": [
@@ -25677,11 +25959,14 @@
       "dr": 2,
       "abilities": [
         "death_decree",
-        "mind_spike"
+        "mind_spike",
+        "m_lust_kiss",
+        "lp_lust_tide"
       ],
       "resist": {
         "fire": -0.5,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": 0.25
       },
       "xp": 4200,
       "loot": [
@@ -25738,10 +26023,13 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_tongue_lash"
+      ],
       "resist": {
         "fire": 0.25,
-        "piercing": -0.25
+        "piercing": -0.25,
+        "lust": 0.5
       },
       "xp": 1400,
       "money_cc": [
@@ -25756,6 +26044,10 @@
         {
           "item": "媚香精油",
           "chance": 0.5
+        },
+        {
+          "item": "《極樂秘典》",
+          "chance": 0.06
         }
       ],
       "desc": "長得和庭園裡的寶箱一模一樣，蓋子上還雕著蘋果；打開的瞬間伸出一條帶著果香的長舌頭。",
@@ -25781,10 +26073,14 @@
       },
       "evade": 0,
       "dr": 2,
-      "abilities": [],
+      "abilities": [
+        "lp_tongue_lash",
+        "m_lust_gaze"
+      ],
       "resist": {
         "fire": -0.25,
-        "radiant": 0.25
+        "radiant": 0.25,
+        "lust": 0.25
       },
       "xp": 1950,
       "money_cc": [
@@ -25799,6 +26095,10 @@
         {
           "item": "媚香精油",
           "chance": 0.5
+        },
+        {
+          "item": "《傾國》",
+          "chance": 0.06
         }
       ],
       "desc": "縮在寶匣裡的魅魔，等著被人打開——她說這是秘宮最古老的玩法。",
@@ -25826,11 +26126,14 @@
       "dr": 2,
       "abilities": [
         "mind_spike",
-        "death_decree"
+        "death_decree",
+        "m_lust_gaze",
+        "lp_lust_tide"
       ],
       "resist": {
         "psychic": -0.25,
-        "necrotic": 0.25
+        "necrotic": 0.25,
+        "lust": -0.5
       },
       "xp": 4200,
       "loot": [],
@@ -32075,7 +32378,7 @@
       "ap": 8,
       "weapon": {
         "dice": "5d10+3",
-        "type": "shadow",
+        "type": "necrotic",
         "attr": "dex",
         "range": 3
       },
@@ -32385,7 +32688,7 @@
       "ap": 8,
       "weapon": {
         "dice": "5d10+3",
-        "type": "arcane",
+        "type": "force",
         "attr": "int",
         "range": 4
       },
@@ -33130,7 +33433,7 @@
       "ap": 8,
       "weapon": {
         "dice": "5d8+4",
-        "type": "arcane",
+        "type": "psychic",
         "attr": "cha",
         "range": 4
       },
@@ -33419,7 +33722,7 @@
       ],
       "loot": [
         {
-          "item": "小型治療藥水",
+          "item": "治療藥劑",
           "chance": 0.6
         }
       ],

@@ -547,7 +547,8 @@
       "name": "吞入",
       "kind": "debuff",
       "control": "stun",
-      "struggle": 2
+      "struggle": 2,
+      "lust_mult": 0.25
     },
     "exposed": {
       "name": "破綻",
@@ -561,7 +562,8 @@
       "kind": "debuff",
       "mods": {
         "save": -1
-      }
+      },
+      "lust_mult": 0.25
     },
     "chilled": {
       "name": "寒霜",
@@ -726,12 +728,14 @@
     },
     "pain_pleasure": {
       "name": "痛即是悅",
-      "kind": "buff"
+      "kind": "buff",
+      "convert": 0.3
     },
     "guarded": {
       "name": "受到侍奉",
       "kind": "buff",
-      "charges": 1
+      "charges": 1,
+      "guard": 0.5
     },
     "groveling": {
       "name": "跪伏",
@@ -766,16 +770,26 @@
     },
     "spoils_resolve": {
       "name": "戰利品的覺悟",
-      "kind": "buff"
+      "kind": "buff",
+      "convert_low": {
+        "below": 0.3,
+        "ratio": 1
+      }
     },
     "sacrifice_sigil": {
       "name": "獻祭的契紋",
       "kind": "buff",
-      "no_cleanse": true
+      "no_cleanse": true,
+      "on_release": {
+        "amount": 6,
+        "level": true,
+        "type": "necrotic"
+      }
     },
     "vigor_draught": {
       "name": "精力充沛",
-      "kind": "buff"
+      "kind": "buff",
+      "climax_guard": true
     },
     "hunter_mark": {
       "name": "獵人標記",
@@ -802,6 +816,106 @@
       "resist": {
         "lust": -0.5
       }
+    },
+    "climax": {
+      "name": "高潮",
+      "kind": "debuff",
+      "control": "stun",
+      "no_cleanse": true
+    },
+    "afterglow_combat": {
+      "name": "高潮餘韻",
+      "kind": "buff",
+      "lust_mult": -0.5,
+      "no_climax": true,
+      "no_cleanse": true
+    },
+    "aphrodisiac": {
+      "name": "媚毒",
+      "kind": "debuff",
+      "dot": {
+        "dice": "1d6",
+        "type": "lust"
+      }
+    },
+    "sensitized": {
+      "name": "敏感",
+      "kind": "debuff",
+      "lust_mult": 0.25
+    },
+    "disrobed": {
+      "name": "寬衣",
+      "kind": "buff",
+      "offense": {
+        "lust": 0.5
+      }
+    },
+    "longing_dance": {
+      "name": "渴望之舞",
+      "kind": "buff",
+      "lust_scale": {
+        "stat": "damage",
+        "per": 1,
+        "max": 5
+      }
+    },
+    "lust_surge": {
+      "name": "情慾高漲",
+      "kind": "buff",
+      "lust_tick": 8,
+      "mods": {
+        "damage": 1
+      }
+    },
+    "enduring": {
+      "name": "忍耐",
+      "kind": "buff",
+      "lust_max": 0.5,
+      "lust_hold": true
+    },
+    "pure_mind": {
+      "name": "淨念",
+      "kind": "buff",
+      "lust_mult": -0.5
+    },
+    "chaste_ward": {
+      "name": "禁語結界",
+      "kind": "buff",
+      "lust_mult": -0.3,
+      "mods": {
+        "save": 1
+      }
+    },
+    "desire_broken": {
+      "name": "破慾",
+      "kind": "debuff",
+      "offense": {
+        "lust": -0.5
+      },
+      "mods": {
+        "hit": -1
+      }
+    },
+    "hot_spring": {
+      "name": "熱泉的耐性",
+      "kind": "buff",
+      "lust_hold": true,
+      "lust_max": 0.3,
+      "no_cleanse": true
+    },
+    "courtship_mark": {
+      "name": "求偶紋",
+      "kind": "debuff",
+      "resist": {
+        "lust": 0.5
+      }
+    },
+    "tide_bride": {
+      "name": "潮之新娘",
+      "kind": "buff",
+      "no_climax": true,
+      "lust_dump": true,
+      "no_cleanse": true
     }
   }
 }

@@ -8,14 +8,19 @@ import { lewdOf } from '@/engine/lewd'
 import { applyCraft, commissionHere, craftTarget, outfitLewdBonus, parseCraftTarget } from '@/engine/craft'
 import { baseReport } from '@/engine/town'
 import { pcOf } from '@/engine/party'
+import { initializeWorldPopulation } from '@/engine/population'
 import { adultOutfitPieces, outfitCombat, outfitModifiers } from '@/engine/schools'
 import { addItem, newGame } from '@/engine/state'
 import { hasFlag } from '@/engine/storyFlags'
 import { townCandidates } from '@/engine/townEvents'
+import { prebuildTradeStaff } from '@/engine/trade'
 import type { GameState } from '@/engine/types'
 
 function game(location = 'albena'): GameState {
   const state = newGame({ name: '莉雅', race: 'human', classId: 'bard', seed: 5, birthplace: location })
+  // 與正式開局一致（src/stores/game.ts:1900-1903）：先建世界人口與店主，再進城
+  initializeWorldPopulation(state)
+  prebuildTradeStaff(state)
   enterLocation(state)
   state.money_cc = 100000
   return state

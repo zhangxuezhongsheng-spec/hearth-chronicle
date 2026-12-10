@@ -8751,7 +8751,16 @@
       "appearance": "四十出頭的魔族女性，身材豐腴，深紫色的頭髮盤成一絲不苟的髻，額頭兩側一對磨圓的小角；總是穿一件高領的黑色長裙，腰間掛著一串鑰匙。",
       "adult_appearance": "長裙底下的頸子上留著一圈淡淡的舊項圈痕，她說那是「畢業的證明」。",
       "background": "年輕時是血羽城堡一位大貴族的寵奴，主人過世前親手解開了她的項圈。她留在侍寢見習館教新人怎麼侍奉、怎麼在侍奉裡保住自己：「把自己交出去，和把自己丟掉，是兩回事。」",
-      "perks": []
+      "perks": [
+        "school_servitude",
+        "servitude_vow"
+      ],
+      "mentor": {
+        "perks": [
+          "school_servitude",
+          "servitude_vow"
+        ]
+      }
     },
     {
       "id": "npc_mentor_punishment",
@@ -8786,7 +8795,16 @@
       "appearance": "三十來歲的高個子女人，肩膀寬、手臂結實，紅褐色短髮剪得像男孩子；穿著皮背心和捲到手肘的白襯衫，右手總是戴著一隻黑皮手套。",
       "adult_appearance": "背上縱橫交錯的舊鞭痕排得很整齊，她說每一道都是自己挑的。",
       "background": "以前是帝國軍的刑訊官，退伍後在下城區的按摩店後間開了一門「生意」：教客人怎麼挨打、怎麼把痛變成別的東西。她說刑罰派的第一課永遠一樣：痛是真的，但你不必被它決定。",
-      "perks": []
+      "perks": [
+        "school_punishment",
+        "trained_body"
+      ],
+      "mentor": {
+        "perks": [
+          "school_punishment",
+          "trained_body"
+        ]
+      }
     },
     {
       "id": "npc_mentor_bondage",
@@ -8820,7 +8838,16 @@
       "personality": "慢條斯理、講究到近乎囉嗦，每一個結都要打三遍才滿意；對繩子比對人溫柔。",
       "appearance": "五十歲上下的瘦高男人，灰白的頭髮往後梳得一絲不亂，戴著一副細框眼鏡；袖口永遠捲到一樣的高度，腰間掛著幾束染成不同顏色的麻繩。",
       "background": "月下拍賣會上，「活拍品」上台前都要經過他的手：綁得好看、綁得安全、綁得讓買家捨不得鬆開。他也收學生，教人怎麼讓繩子成為自己的一部分，而不只是困住自己的東西。",
-      "perks": []
+      "perks": [
+        "school_bondage",
+        "rope_strength"
+      ],
+      "mentor": {
+        "perks": [
+          "school_bondage",
+          "rope_strength"
+        ]
+      }
     },
     {
       "id": "npc_mentor_indulgence",
@@ -8858,7 +8885,16 @@
       "appearance": "看起來二十七八歲的魅魔，身材豐滿，粉金色的捲髮披到腰間，背後收著一對小小的蝙蝠翼，尾巴尖是一顆心的形狀；只披著一件薄得透光的浴衣。",
       "adult_appearance": "小腹上一個淡粉色的紋樣，興致一來就會微微發亮。",
       "background": "赤翼宮廷出身，嫌宮廷的規矩太多，一路玩到潮汐港，在珍珠澡堂泡了三年還不想走。她說縱欲派沒什麼好教的——「想要就說、喜歡就拿，剩下的交給身體。」不過她還是會收學費。",
-      "perks": []
+      "perks": [
+        "school_indulgence",
+        "wanton_blaze"
+      ],
+      "mentor": {
+        "perks": [
+          "school_indulgence",
+          "wanton_blaze"
+        ]
+      }
     },
     {
       "id": "npc_mentor_flesh",
@@ -8893,7 +8929,16 @@
       "appearance": "四十多歲的矮人女性，又矮又壯，手臂比一般男人的腿還粗；火紅的頭髮編成兩條粗辮子，汗水把她的麻布短衫貼在身上。",
       "adult_appearance": "身上滿是溫泉蒸出來的紅暈，肚子上一道舊疤，說是年輕時在礦坑被落石劃的。",
       "background": "做了二十年的搓澡師傅，摸過的身體比鐵匠打過的鐵還多。她教的肉體派很簡單：把身體練得耐得住、受得了、記得住，「高潮之後還站得起來的，才叫本事」。",
-      "perks": []
+      "perks": [
+        "school_flesh",
+        "afterglow_memory"
+      ],
+      "mentor": {
+        "perks": [
+          "school_flesh",
+          "afterglow_memory"
+        ]
+      }
     },
     {
       "id": "npc_mentor_beast",
@@ -8923,7 +8968,16 @@
       "appearance": "三十五歲左右的女人，皮膚曬成深褐色，黑髮亂糟糟地紮在腦後，插著幾根羽毛和乾枯的藤；脖子上掛著一排裝著蟲卵的小玻璃瓶。",
       "adult_appearance": "手臂內側有幾道細細的、像葉脈一樣的淡綠色紋路，她說那是「老朋友」留下的。",
       "background": "在變異藥沼住了十幾年，研究那些會鑽進人身體裡的東西。她不認為寄生物是詛咒：「它們只是想活下去，跟你一樣。」獸蟲派的人來找她，她教怎麼和身上的東西談條件——談成了，它就是你的。",
-      "perks": []
+      "perks": [
+        "school_beast",
+        "hive_bond"
+      ],
+      "mentor": {
+        "perks": [
+          "school_beast",
+          "hive_bond"
+        ]
+      }
     },
     {
       "id": "npc_mentor_abstinence",
@@ -8958,7 +9012,16 @@
       "personality": "溫和、不愛說教，卻一眼看得穿人心裡在燒什麼；從不責備誰有慾望，只問「你想讓它帶你去哪裡」。",
       "appearance": "六十歲上下的老修士，頭髮剃得很短，臉上的皺紋很深，眼神卻清亮；穿著洗得發白的粗麻修士袍，赤腳。",
       "background": "年輕時是個放蕩的貴族次子，在一場荒唐的宴會之後走進了晨曦聖殿，從此再沒有離開。他教的禁慾派不是壓抑，而是看清：「慾望是一匹馬。你可以騎牠，也可以被牠拖著走。」",
-      "perks": []
+      "perks": [
+        "school_abstinence",
+        "pure_heart"
+      ],
+      "mentor": {
+        "perks": [
+          "school_abstinence",
+          "pure_heart"
+        ]
+      }
     },
     {
       "id": "npc_mentor_exhibition",
@@ -8993,7 +9056,16 @@
       "appearance": "二十五六歲的貓族女性，身材修長，銀灰色的短髮下一對豎起的貓耳，尾巴總是懶洋洋地晃；平常只裹著一條畫室的布巾，走到哪裡都不太在意它會不會滑下來。",
       "adult_appearance": "左邊的胸口刺著一朵小小的藍色花，說是第一幅賣出去的畫上就有它。",
       "background": "在巴托羅的畫室當了五年模特兒，阿爾貝納一半的裸體畫上都有她。她說露出派的祕密不是不害羞，而是把害羞變成力量：「他們看你的時候，是你在掌控他們。」",
-      "perks": []
+      "perks": [
+        "school_exhibition",
+        "center_stage"
+      ],
+      "mentor": {
+        "perks": [
+          "school_exhibition",
+          "center_stage"
+        ]
+      }
     },
     {
       "id": "npc_yh_zhaohua",

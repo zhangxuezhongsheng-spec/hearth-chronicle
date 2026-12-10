@@ -29041,7 +29041,9 @@
             "hit": 2,
             "crit": 2
           },
-          "offense": {}
+          "offense": {
+            "lust": 0.25
+          }
         }
       }
     },
@@ -29095,7 +29097,9 @@
           "mods": {
             "save": 2
           },
-          "offense": {}
+          "offense": {
+            "lust": 0.5
+          }
         }
       }
     },
@@ -29318,7 +29322,9 @@
             "save": 2,
             "evade": 2
           },
-          "offense": {}
+          "offense": {
+            "lust": 0.5
+          }
         },
         "unique": {
           "check": {
@@ -30005,7 +30011,9 @@
           "submission": 8
         },
         "enchants": {
-          "offense": {}
+          "offense": {
+            "lust": 0.25
+          }
         }
       }
     },
@@ -30025,7 +30033,9 @@
           "sensitivity": 4
         },
         "enchants": {
-          "resist": {}
+          "resist": {
+            "lust": -0.2
+          }
         }
       }
     },
@@ -30044,7 +30054,9 @@
           "sensitivity": 8
         },
         "enchants": {
-          "offense": {}
+          "offense": {
+            "lust": 0.2
+          }
         }
       }
     },
@@ -30085,7 +30097,9 @@
           "sensitivity": 5
         },
         "enchants": {
-          "offense": {}
+          "offense": {
+            "lust": 0.15
+          }
         }
       }
     },
@@ -30104,7 +30118,9 @@
           "sensitivity": 6
         },
         "enchants": {
-          "resist": {}
+          "resist": {
+            "lust": -0.1
+          }
         }
       }
     },
@@ -30123,7 +30139,9 @@
           "endurance": 6
         },
         "enchants": {
-          "resist": {}
+          "resist": {
+            "lust": -0.15
+          }
         }
       }
     },
@@ -30142,7 +30160,9 @@
           "lewdness": 6
         },
         "enchants": {
-          "offense": {}
+          "offense": {
+            "lust": 0.1
+          }
         }
       }
     },
@@ -30162,7 +30182,9 @@
           "submission": 3
         },
         "enchants": {
-          "offense": {}
+          "offense": {
+            "lust": 0.2
+          }
         }
       }
     },
@@ -33883,6 +33905,643 @@
       ],
       "min_location": "city",
       "desc": "以火山黑曜石切磨而成的異色六面骰，一點那面沒刻圓點，而是雕了一張獰笑的紅金惡魔面具——老賭徒都說它最會替人圓場。長休擲骰時可換上桌。"
+    },
+    {
+      "name": "《媚術入門》",
+      "category": "consumable",
+      "price_cc": 300,
+      "tags": [
+        "tavern"
+      ],
+      "use": {
+        "abilities": [
+          "lust_glance",
+          "lust_tease",
+          "lust_whisper",
+          "lust_self_tease",
+          "lust_spread",
+          "lust_calm"
+        ]
+      },
+      "desc": "酒館裡流傳的小冊子，寫著勾引人的眼神、話術與撫慰自己的方法。每讀一次（約 4 小時）學會下一個還沒學的色情技能：媚眼、撩撥、淫語、自我挑逗、情熱傳染、清心。"
+    },
+    {
+      "name": "《承歡之道》",
+      "category": "consumable",
+      "price_cc": 800,
+      "tags": [
+        "tavern"
+      ],
+      "min_location": "city",
+      "use": {
+        "abilities": [
+          "lust_pain",
+          "lust_guard",
+          "lust_devote",
+          "lust_endure",
+          "lust_grovel",
+          "lust_bind_stance"
+        ]
+      },
+      "desc": "娼館與奴隸主之間傳抄的手冊，教人怎麼承受、怎麼替主人擋下傷害。每讀一次學會下一個：痛即是悅、肉盾侍奉、獻身、忍耐、跪伏乞憐、縛身（5 級起）。"
+    },
+    {
+      "name": "《魅香與媚毒》",
+      "category": "consumable",
+      "price_cc": 800,
+      "tags": [
+        "magic"
+      ],
+      "min_location": "city",
+      "use": {
+        "abilities": [
+          "lust_perfume",
+          "lust_venom_touch",
+          "lust_disrobe",
+          "lust_ally_tease",
+          "lust_resonance",
+          "lust_temper"
+        ]
+      },
+      "desc": "調香師寫的秘方集，從媚香、媚藥到挑起同伴情慾的手法。每讀一次學會下一個：魅香、媚毒之觸、寬衣、挑逗隊友、縱慾共鳴、欲火淬鍊（5 級起）。"
+    },
+    {
+      "name": "《情焰秘法》",
+      "category": "consumable",
+      "price_cc": 1500,
+      "tags": [
+        "magic"
+      ],
+      "min_location": "city",
+      "use": {
+        "abilities": [
+          "burst_flame",
+          "burst_impact",
+          "burst_lightning",
+          "burst_release"
+        ]
+      },
+      "desc": "把慾望轉成魔力的禁忌秘法：引爆積蓄的慾望化為火焰、衝擊與雷光。每讀一次學會下一個：情焰（5 級）、肉體衝擊、戰慄電光、解放（9 級）。"
+    },
+    {
+      "name": "《極樂秘典》",
+      "category": "consumable",
+      "price_cc": 3000,
+      "tags": [
+        "magic"
+      ],
+      "min_location": "capital",
+      "use": {
+        "abilities": [
+          "lust_kiss",
+          "lust_meditate",
+          "lust_dance",
+          "lust_hymn"
+        ]
+      },
+      "desc": "魅魔宮廷流出的抄本。每讀一次學會下一個：魅惑之吻、淫念冥想、渴望之舞、悅樂讚歌（9 級起）。"
+    },
+    {
+      "name": "《傾國》",
+      "category": "consumable",
+      "price_cc": 6000,
+      "tags": [
+        "magic"
+      ],
+      "min_location": "capital",
+      "use": {
+        "abilities": [
+          "lust_smile",
+          "burst_bliss",
+          "burst_tide",
+          "lust_surge",
+          "lust_aura"
+        ]
+      },
+      "desc": "據說只有傳說中的名妓讀得懂的秘典。每讀一次學會下一個：傾國一笑、極樂之光、墮落之潮、情慾高漲、魅惑光環（13 級起）。"
+    },
+    {
+      "name": "《清心訣》",
+      "category": "consumable",
+      "price_cc": 600,
+      "tags": [
+        "temple"
+      ],
+      "use": {
+        "abilities": [
+          "lust_calm",
+          "lust_pure_mind"
+        ]
+      },
+      "desc": "神殿傳給守貞修士的口訣，教人怎麼讓心靜下來、把別人的慾火也一起壓下去。每讀一次學會下一個：清心、淨念（5 級）。"
+    },
+    {
+      "name": "《斟酒的媚態》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_pour_charm"
+        ]
+      },
+      "desc": "銀鱗旅店的看板娘們私下傳抄的筆記：怎麼一邊斟酒一邊讓客人心甘情願地掏錢。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《魔導刺激》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_arcane_stim"
+        ]
+      },
+      "desc": "怪人魔導師的實驗記錄，滿紙公式與讀數，夾著幾張讓人臉紅的示意圖。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《莊家的賭局》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_dealer_gamble"
+        ]
+      },
+      "desc": "黃金骰子賭場的莊家手冊：怎麼讓所有人都覺得自己會贏。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《萬眾矚目》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_center_stage"
+        ]
+      },
+      "desc": "朝聖大道上流傳的小冊子，教人怎麼在所有人的目光裡抬起頭。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《搓背的手藝》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_back_scrub"
+        ]
+      },
+      "desc": "珍珠澡堂的搓背女代代相傳的手法，畫滿了穴位與力道。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《熱泉的耐性》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_hot_spring"
+        ]
+      },
+      "desc": "熔岩溫泉旅館的幫工守則，教人怎麼在熱水裡撐到天亮。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《十指的特別服務》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_ten_fingers"
+        ]
+      },
+      "desc": "下城區按摩店的秘傳手冊，十根手指各有各的用處。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《定格的姿態》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_frozen_pose"
+        ]
+      },
+      "desc": "畫家的模特兒寫生集，每一頁都是一個不能動的姿勢。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《戰利品的覺悟》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_spoils"
+        ]
+      },
+      "desc": "血角戰團的試煉規矩：打輸了，就要有當戰利品的覺悟。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《獻祭的契紋》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_sacrifice_sigil"
+        ]
+      },
+      "desc": "寂墓聖堂流出的祭儀殘卷，契紋的畫法看了會讓人做夢。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《求偶紋》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_courtship_mark"
+        ]
+      },
+      "desc": "赤鬃部落的求偶祭彩繪圖譜，每一道紋路都在邀請人追上來。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《潮之新娘》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_tide_bride"
+        ]
+      },
+      "desc": "珊瑚灣鎮的海靈祠祭文，寫著潮之新娘怎麼收下整片海的慾望。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《紅袖添香》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_red_sleeve"
+        ]
+      },
+      "desc": "狀元客舍的范掌櫃傳給新來的丫頭的小冊子：哪一句詩配哪一種香、研墨時身子要貼多近。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《船頭的小曲》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_boat_song"
+        ]
+      },
+      "desc": "萍江畫舫的船娘們傳唱的葷曲本子，每一首都寫著船艙裡該唱到哪裡停。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《渡氣》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_breath_share"
+        ]
+      },
+      "desc": "珠船上老采珠女口述、船工抄下來的訣竅：在水底怎麼把一口氣渡給別人。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《熱炕頭》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_warm_kang"
+        ]
+      },
+      "desc": "大車店的黃二嫂寫在帳本背面的燒炕心得，最後幾頁跟燒炕已經沒什麼關係了。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《兩邊的話》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_two_tongues"
+        ]
+      },
+      "desc": "通譯行的孫舌頭編的兩國話對照本，只是例句全是床上的話。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《戲珠》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_play_pearl"
+        ]
+      },
+      "desc": "龍安府舞龍隊代代傳下來的步法圖，畫的是龍珠怎麼在龍頭前面晃、晃到哪裡被叼住。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《借種》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_dragon_seed"
+        ]
+      },
+      "desc": "龍母祠的廟祝們私下傳抄的「求子秘法」，寫的全是怎麼向別人借。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《鵲橋相會》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_magpie_bridge"
+        ]
+      },
+      "desc": "萍江繡娘們在七夕夜唱的乞巧歌本，最後幾首唱的是牛郎織女見面以後的事。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《鬧洞房》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_bridal_chamber"
+        ]
+      },
+      "desc": "青丘屯「大了」胡二爺記下來的鬧洞房的花樣，一頁比一頁過分。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "《草原的彩頭》",
+      "category": "consumable",
+      "price_cc": 2500,
+      "tags": [],
+      "adult": true,
+      "use": {
+        "abilities": [
+          "lust_steppe_prize"
+        ]
+      },
+      "desc": "那達慕的司儀烏力吉口述的彩頭規矩：彩頭怎麼站、怎麼讓人搶。讀完學會這個打工線的獨特技能（夥伴也能學）。"
+    },
+    {
+      "name": "清心茶",
+      "category": "consumable",
+      "price_cc": 60,
+      "tags": [
+        "general"
+      ],
+      "adult": true,
+      "use": {
+        "lust": -30,
+        "cleanse": [
+          "aphrodisiac",
+          "sensitized"
+        ]
+      },
+      "desc": "加了薄荷與苦草的冷茶，喝一口就清醒過來：慾望 −30，解除媚毒與敏感。戰鬥中使用。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 3,
+        "inputs": [
+          {
+            "name": "藥草",
+            "qty": 2
+          }
+        ],
+        "cost_cc": 10,
+        "hours": 1
+      }
+    },
+    {
+      "name": "淫癢藥",
+      "category": "consumable",
+      "price_cc": 200,
+      "tags": [
+        "adult_shop"
+      ],
+      "adult": true,
+      "use": {
+        "damage": {
+          "dice": "2d4",
+          "type": "lust"
+        },
+        "apply": {
+          "status": "sensitized",
+          "turns": 3,
+          "save": "str",
+          "dc": 13
+        },
+        "area": "one",
+        "combat_only": true
+      },
+      "desc": "山藥汁加上淫物體液搗成的藥：對一名敵人造成 2d4 慾望傷害；力量豁免 DC 13 失敗時敏感 3 回合（受到的慾望傷害增加）。"
+    },
+    {
+      "name": "媚藥瓶",
+      "category": "consumable",
+      "price_cc": 160,
+      "tags": [
+        "general"
+      ],
+      "adult": true,
+      "use": {
+        "damage": {
+          "dice": "2d6",
+          "type": "lust"
+        },
+        "apply": {
+          "status": "aphrodisiac",
+          "turns": 3,
+          "save": "str",
+          "dc": 13
+        },
+        "area": "all"
+      },
+      "desc": "裝著粉紅色霧氣的薄玻璃瓶，砸碎之後甜膩的媚藥瀰漫開來：所有敵人 2d6 慾望並媚毒 3 回合（力量豁免 DC 13，成功減半、不中媚毒）。不吃魅惑的敵人沒用。",
+      "recipe": {
+        "craft": "alchemy",
+        "level": 3,
+        "inputs": [
+          {
+            "name": "媚液結晶",
+            "qty": 1
+          }
+        ],
+        "cost_cc": 20,
+        "hours": 2
+      }
+    },
+    {
+      "name": "《侍奉之書》",
+      "category": "consumable",
+      "price_cc": 1800,
+      "tags": [
+        "tavern"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_servitude",
+          "servitude_vow"
+        ]
+      },
+      "desc": "侍寢見習館流出來的抄本，寫滿怎麼跪、怎麼等、怎麼在命令裡找到自己的位置。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。",
+      "charm_min": 3
+    },
+    {
+      "name": "《鞭痕錄》",
+      "category": "consumable",
+      "price_cc": 1800,
+      "tags": [
+        "magic"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_punishment",
+          "trained_body"
+        ]
+      },
+      "desc": "一位退伍刑訊官的筆記：每一種痛的名字、它會在身體裡停多久、怎麼讓它變成別的東西。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。",
+      "charm_min": 3
+    },
+    {
+      "name": "《結繩圖譜》",
+      "category": "consumable",
+      "price_cc": 1800,
+      "tags": [
+        "tailor"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_bondage",
+          "rope_strength"
+        ]
+      },
+      "desc": "畫滿繩結與綁法的圖冊，每一頁的邊上都有人用紅筆標了「不會傷到」。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。",
+      "charm_min": 3
+    },
+    {
+      "name": "《魅魔的枕邊書》",
+      "category": "consumable",
+      "price_cc": 2200,
+      "tags": [
+        "magic"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_indulgence",
+          "wanton_blaze"
+        ]
+      },
+      "desc": "赤翼宮廷的魅魔寫給人類的入門書，字跡圓滾滾的，插圖一點都不含蓄。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。",
+      "charm_min": 3
+    },
+    {
+      "name": "《肉身鍛鍊法》",
+      "category": "consumable",
+      "price_cc": 1800,
+      "tags": [
+        "general"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_flesh",
+          "afterglow_memory"
+        ]
+      },
+      "desc": "一本講怎麼把身體練得耐操的小冊子，前半是體操，後半就不太是了。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。",
+      "charm_min": 3
+    },
+    {
+      "name": "《寄生生物考》",
+      "category": "consumable",
+      "price_cc": 2000,
+      "tags": [
+        "magic"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_beast",
+          "hive_bond"
+        ]
+      },
+      "desc": "沼地女巫的研究筆記，記錄各種寄生物的習性，以及怎麼和牠們「談條件」。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。"
+    },
+    {
+      "name": "《清規》",
+      "category": "consumable",
+      "price_cc": 1500,
+      "tags": [
+        "temple"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_abstinence",
+          "pure_heart"
+        ]
+      },
+      "desc": "晨曦聖殿苦修士代代相傳的戒律與冥想法，紙頁被翻得發軟。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。"
+    },
+    {
+      "name": "《模特兒守則》",
+      "category": "consumable",
+      "price_cc": 1600,
+      "tags": [
+        "tailor"
+      ],
+      "adult": true,
+      "use": {
+        "perks": [
+          "school_exhibition",
+          "center_stage"
+        ]
+      },
+      "desc": "河畔畫室的模特兒們傳抄的守則：怎麼站、怎麼被看、怎麼讓看的人移不開眼睛。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。",
+      "charm_min": 3
     }
   ]
 }

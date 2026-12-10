@@ -81,9 +81,15 @@ const showOngoing = computed(() => props.part !== 'place')
 const s = computed(() => game.state!)
 const here = computed(() => locationById(s.value.location))
 const area = computed(() => game.area)
-const PLAIN_WALK_KINDS = new Set<CellKind>(['floor', 'road', 'grass', 'sand', 'snow', 'water', 'forest', 'ruins', 'square', 'path'])
+const PLAIN_WALK_KINDS = new Set<string>(['floor', 'road', 'grass', 'sand', 'snow', 'water', 'ruins', 'plaza', 'alley', 'trail', 'forest', 'square', 'path'])
 const ADJACENT_TRIGGER_KINDS = new Set<CellKind>(['link', 'gate', 'exit', 'stairs_down', 'stairs_up'])
 const cell = computed(() => {
+  const focusKind = game.focusedFacilityKind
+  if (focusKind) {
+    const matched = area.value.cells.find((c) => c.kind === focusKind || c.doorKind === focusKind)
+    if (matched) return matched
+    return { ...game.cell, kind: focusKind }
+  }
   const cur = game.cell
   if (!PLAIN_WALK_KINDS.has(cur.kind)) return cur
   return findAdjacentTriggerCell(s.value, (c) => ADJACENT_TRIGGER_KINDS.has(c.kind))?.cell ?? cur
@@ -169,7 +175,10 @@ function questWhere(q: Quest): string {
   if (q.area === 'dungeon') return `目標：${locationById(q.target).name}${q.layer ? `・${layerName(q.layer)}` : ''}`
   if (isMaterialQuest(q)) return `地點：${locationById(q.target).name}近郊（${isCollectQuest(q) && q.monster ? '打倒牠們' : '採集點'}）`
   if (q.area === 'outskirts') return `地點：${locationById(q.target).name}近郊（地圖上的 ❗）`
-  return `地點：${locationById(q.target).name}的${cellName(questSpot(q) as CellKind) || questSpot(q)}`
+  const sp = questSpot(q)
+  const lm = q.landmark ? landmarkDef(q.landmark)?.name : undefined
+  const spotLabel = lm || cellName(sp as CellKind) || sp
+  return `地點：${locationById(q.target).name}的${spotLabel}`
 }
 
 /** 按鈕上的耗時：驅除、討伐直接開打，時間照戰鬥回合算，不是範本上的小時數 */

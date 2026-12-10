@@ -14,12 +14,13 @@ import { currentStamina, maxStamina, staminaCheckBonus } from '@/engine/stamina'
 import { abilities, abilityDef, className, classPassiveDef, combatRules, damageTypeName, lewdRules, describeStatus, monsterTraits, statusDef, type AbilityDef } from '@/engine/data'
 import { upcastText } from '@/engine/upcast'
 import { describeCombatLine, type CombatLogDamageGroup } from '@/narrator/describe'
-import { banner, fxOn, type BannerKind, flash, floatText, screenFlash, screenShake, shake, shatter } from '@/fx/fx'
+import { banner, climaxBreath, fxOn, type BannerKind, flash, floatText, lustHit, screenFlash, screenShake, shake, shatter } from '@/fx/fx'
 import { BUFF_COLOR, CRIT_COLOR, DEBUFF_COLOR, HEAL_COLOR, MISS_COLOR, PHYSICAL_COLOR, cuesFor, unplayedHpDelta } from '@/fx/combatFx'
 import type { DamageBreakdown, TimelineEntry } from '@/engine/types'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import CombatGrid from './CombatGrid.vue'
+import LustBar from './combat/LustBar.vue'
 import { combatProjectionKey, type CombatProjection } from './tabletop/combatProjection'
 import { entryPlaybackMs } from './combatPlayback'
 import type { DiceRollCue } from './D20Overlay.vue'
@@ -221,10 +222,13 @@ const groups = computed(() => {
   const a = actor.value
   if (!a) return []
   const list = actorAbilities.value.filter(inCat)
+  // 慾望技能獨立成欄（abilityCategory 的 lust）：不留在技能／法術／戲法裡重複出現
+  const notLust = (x: AbilityDef) => abilityCategory(x) !== 'lust'
   return [
-    { name: '技能', items: list.filter((x) => x.type === 'skill') },
-    { name: '法術', items: list.filter((x) => x.type === 'spell').sort((x, y) => (x.circle ?? 0) - (y.circle ?? 0)) },
-    { name: '戲法', items: list.filter((x) => x.type === 'cantrip') },
+    { name: '技能', items: list.filter((x) => x.type === 'skill' && notLust(x)) },
+    { name: '法術', items: list.filter((x) => x.type === 'spell' && notLust(x)).sort((x, y) => (x.circle ?? 0) - (y.circle ?? 0)) },
+    { name: '戲法', items: list.filter((x) => x.type === 'cantrip' && notLust(x)) },
+    { name: '慾望', items: list.filter((x) => abilityCategory(x) === 'lust') },
   ].filter((g) => g.items.length > 0)
 })
 
@@ -345,13 +349,33 @@ async function send(action: Parameters<typeof game.act>[0]) {
   game.act(action)
 }
 
-/** 法術按鈕的滑鼠提示：說明、射程／範圍、升環、不能用的原因 */
+/** 慾望技能的短標籤（滑鼠提示的一行）：加減慾望、清淨反噬、引爆…… */
+function lustTags(a: AbilityDef): string[] {
+  const tags: string[] = []
+  if (a.lust_gain?.flat) tags.push(`慾望 +${a.lust_gain.flat}`)
+  if (a.lust_relief) tags.push(`消退慾望 ${a.lust_relief}`)
+  if (a.lust_cost) tags.push(`耗慾望 ${a.lust_cost}`)
+  if (a.requires_lust) tags.push(`需慾望 ≥ ${Math.round(a.requires_lust * 100)}%`)
+  if (a.lust_transfer) {
+    const t = a.lust_transfer
+    tags.push(t.mode === 'spread' ? `分流 ${Math.round((t.ratio ?? 0) * 100)}% 的慾望` : `吸收隊友慾望 ${t.amount ?? 0}`)
+    if (t.shield_per) tags.push(`每 ${t.shield_per} 點換 1 臨時生命`)
+    if (t.dump) tags.push('不會高潮')
+  }
+  if (a.purity) tags.push(`清淨：需慾望 ≤ ${Math.round(a.purity.max * 100)}%・反噬 ${Math.round(a.purity.backlash * 100)}%`)
+  if (a.burst) tags.push(`引爆${a.burst.heal ? '（轉為治療）' : a.burst.type ? ` ${damageTypeName(a.burst.type)}` : ''} ×${a.burst.mult}`)
+  if (a.brood) tags.push(`苗床 ${Math.round(a.brood.chance * 100)}%`)
+  return tags
+}
+
+/** 法術按鈕的滑鼠提示：說明、慾望標籤、射程／範圍、升環、不能用的原因 */
 function abilityTitle(a: AbilityDef): string {
   const r = reason(a)
   const ffNote = a.aoe && a.damage?.length && a.target !== 'all_allies' && a.target !== 'self'
     ? (isFriendlyFireAoe(a) ? '⚠ 範圍會波及友軍' : '✓ 僅傷敵方（不誤傷隊友）')
     : ''
-  return [a.desc, `戰棋範圍：${rangeTag(a)}`, ffNote, upcastNote(a), r ? `（${r}）` : ''].filter(Boolean).join('\n')
+  const lust = lustTags(a)
+  return [a.desc, lust.length ? `慾望：${lust.join('・')}` : '', `戰棋範圍：${rangeTag(a)}`, ffNote, upcastNote(a), r ? `（${r}）` : ''].filter(Boolean).join('\n')
 }
 
 // 自願戰敗：左邊切換「不幸／主動」（記在這個瀏覽器），右邊的「戰敗」長按一秒才以戰敗結束（避免誤觸）；規則和一般戰敗一樣，只影響交給 AI 的文字
@@ -689,6 +713,12 @@ function play(t: TimelineEntry) {
         flash(el, t.friendlyFire ? '#ff6a2b' : (cue.area || cue.color !== PHYSICAL_COLOR ? cue.color : '#ff5a4a'), cue.crit || !!t.friendlyFire)
         break
       }
+      case 'lust':
+        lustHit(cards.get(cue.target), cue.amount)
+        break
+      case 'climax':
+        climaxBreath(cards.get(cue.target), cue.name)
+        break
       case 'heal': {
         const el = cards.get(cue.target)
         floatText(el, `+${cue.amount}`, { color: HEAL_COLOR })
@@ -1360,6 +1390,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                   <span v-else class="pips ap-num"><i class="on" />{{ c.ap }}/{{ c.apMax }}</span>
                 </span>
               </div>
+              <LustBar :combatant="c" />
               <div v-if="c.slotMax.length" class="l2 slots small muted" :title="slotsText(c)">環 {{ slotsShort(c) }}</div>
               <div v-if="staminaOf(c)" class="l2 stam-row" :title="`體力 ${staminaOf(c)!.cur}/${staminaOf(c)!.max}（戰鬥命中與豁免 ${staminaOf(c)!.mod >= 0 ? '+' : ''}${staminaOf(c)!.mod}）`">
                 <span class="stamina-label">體力</span>
@@ -1406,6 +1437,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                 </span>
                 <span class="tag">{{ damageTypeName(c.weapon.type) }}</span>
               </div>
+              <LustBar :combatant="c" />
               <div class="l3 small">
                 <span v-for="t in affinityTags(c)" :key="t.text" class="tag" :class="t.kind">{{ t.text }}</span>
                 <span v-for="t in c.traits ?? []" :key="t" class="tag trait" :title="monsterTraits.traits[t]?.desc ?? ''">{{ monsterTraits.traits[t]?.name ?? t }}</span>
@@ -1708,6 +1740,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                   <span v-else class="pips ap-num"><i class="on" />{{ c.ap }}/{{ c.apMax }}</span>
                 </span>
               </div>
+              <LustBar :combatant="c" />
               <div v-if="c.slotMax.length" class="l2 slots small muted" :title="slotsText(c)">環 {{ slotsShort(c) }}</div>
               <div v-if="staminaOf(c)" class="l2 stam-row" :title="`體力 ${staminaOf(c)!.cur}/${staminaOf(c)!.max}（戰鬥命中與豁免 ${staminaOf(c)!.mod >= 0 ? '+' : ''}${staminaOf(c)!.mod}）`">
                 <span class="stamina-label">體力</span>
@@ -1754,6 +1787,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                 </span>
                 <span class="tag">{{ damageTypeName(c.weapon.type) }}攻擊</span>
               </div>
+              <LustBar :combatant="c" />
               <div class="l3 small">
                 <span v-for="st in shownStatuses(c)" :key="st.id" class="tag" :class="statusDef(st.id).kind" :title="statusTitle(st.id)">
                   {{ statusDef(st.id).name }}{{ st.turns < 99 ? ` ${st.turns}` : '' }}
@@ -1923,6 +1957,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                 </span>
                 <span class="ap"><span class="pips ap-num"><i class="on" />{{ c.ap }}/{{ c.apMax }}</span></span>
               </div>
+              <LustBar :combatant="c" />
             </div>
           </div>
         </div>
@@ -1949,6 +1984,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                 </span>
                 <span class="tag">{{ damageTypeName(c.weapon.type) }}</span>
               </div>
+              <LustBar :combatant="c" />
             </div>
           </div>
         </div>
@@ -1958,6 +1994,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
     <BottomSheet :open="!!info" :title="infoTitle" @close="info = null">
       <dl v-if="infoFighter" class="m-info">
         <dt>生命</dt><dd>{{ shownHp(infoFighter) }} / {{ infoFighter.maxHp }}<template v-if="infoFighter.tempHp">（臨時 {{ infoFighter.tempHp }}）</template><template v-if="downText(infoFighter)">・{{ downText(infoFighter) }}</template></dd>
+        <template v-if="infoFighter.lustMax"><dt>慾望</dt><dd><LustBar :combatant="infoFighter" /></dd></template>
         <template v-if="infoFighter.side === 'party'">
           <template v-if="staminaOf(infoFighter)"><dt>體力</dt><dd>{{ staminaOf(infoFighter)!.cur }} / {{ staminaOf(infoFighter)!.max }}（檢定 {{ staminaOf(infoFighter)!.mod >= 0 ? '+' : '' }}{{ staminaOf(infoFighter)!.mod }}）</dd></template>
           <dt>行動點</dt><dd>{{ infoFighter.ap }} / {{ infoFighter.apMax }}（每回合 +{{ infoFighter.apRegen }}）</dd>

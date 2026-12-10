@@ -56,7 +56,9 @@ describe('誘惑', () => {
     const c = characterFor(state, rec)
     const base = seduceDcMod(c)
     c.attrs.fai = 20
-    expect(seduceDcMod(c)).toBe(base + 1)
+    // 信仰 20 → 調整值 +5 → 抗性 ×(1−0.05)^5 → resist.lust −0.25 → floor(0.25 / 0.1) = 2 級
+    // （原版 uw() 的算法與現版 seduceDcMod 相同，faith_resist 也同為 −0.05，所以差值是 2 不是 1）
+    expect(seduceDcMod(c)).toBe(base + 2)
     const fixed = npcRecord(state, 'npc_park_greeter')!
     expect(state.npcs?.[fixed.id]).toBeUndefined()
     const before = lewdOf(characterFor(state, fixed)).lewdness

@@ -769,9 +769,10 @@ function forEvent(effects: RewardEffect[] | undefined, roles: EventRoles, pc: Ch
   return out
 }
 
-/** 調教與奴隸事件不給予慾望戰鬥技能（保留框架掛鉤） */
-function learnFromEvent(_state: GameState, _report: Report, _who: Character, _e: MasterEventDef): string | undefined {
-  return undefined
+/** 從事件掛載的技能中學一個尚未學會且等級足夠的。 */
+function learnFromEvent(state: GameState, report: Report, who: Character, e: MasterEventDef): string | undefined {
+  const open = [...new Set(e.teaches ?? [])].filter((id) => abilities[id]?.classes.includes('lewd') && !who.abilities.includes(id) && (abilities[id]?.unlock ?? 1) <= who.level)
+  return open.length ? teachAbility(state, report, who, withRng(state, (rng) => rng.pick(open))) : undefined
 }
 
 const POOL_TAG: Record<MasterEventPool, string> = { master: '主人', owner: '調教', slave: '奴隸', brothel_work: '娼館', brothel_train: '娼館受訓' }

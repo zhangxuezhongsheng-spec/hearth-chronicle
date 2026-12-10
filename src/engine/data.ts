@@ -1127,7 +1127,7 @@ export const combatRules = combatJson as unknown as {
   cantrip: { scale_levels: number[]; known_base: number; known_every_levels: number }
   quality_by_level: { levels: [number, number]; quality: SkillQuality }[]
   quality_by_circle: SkillQuality[]
-  /** 慾望戰鬥已移除（保留可選型別相容舊結構） */
+  /** 慾望戰鬥規則；可選以相容缺少這一段的自訂世界。 */
   lust?: {
     max_base: number; max_per_level: number; decay: number; burst_cap?: number; convert_cap?: number
     aoe_bonus?: number

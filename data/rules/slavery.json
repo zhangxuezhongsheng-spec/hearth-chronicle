@@ -4109,6 +4109,7 @@
         "options": [
           {
             "label": "跪下來說「請主人調教」",
+            "learn": true,
             "adult_scene": "always",
             "result": "{master}滿意地摸了摸你的頭，花了整個下午教你怎麼當一個好奴隸。",
             "effects": [
@@ -4190,6 +4191,9 @@
             ],
             "hours": 3
           }
+        ],
+        "teaches": [
+          "lust_grovel"
         ]
       },
       {
@@ -4445,6 +4449,7 @@
         "options": [
           {
             "label": "認真學",
+            "learn": true,
             "check": {
               "attr": "cha",
               "dc": 13
@@ -4499,6 +4504,10 @@
             ],
             "adult_scene": "fail"
           }
+        ],
+        "teaches": [
+          "lust_guard",
+          "lust_resonance"
         ]
       },
       {
@@ -4519,6 +4528,7 @@
         "options": [
           {
             "label": "大方地展示",
+            "learn": true,
             "check": {
               "attr": "cha",
               "dc": 13
@@ -4575,6 +4585,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_glance",
+          "lust_smile"
         ]
       },
       {
@@ -4598,6 +4612,7 @@
         "options": [
           {
             "label": "順從地去",
+            "learn": true,
             "check": {
               "attr": "cha",
               "dc": 12
@@ -4672,6 +4687,10 @@
             ],
             "adult_scene": "fail"
           }
+        ],
+        "teaches": [
+          "lust_endure",
+          "lust_devote"
         ]
       },
       {
@@ -4693,6 +4712,7 @@
         "options": [
           {
             "label": "全力以赴",
+            "learn": true,
             "check": {
               "attr": "dex",
               "dc": 14
@@ -4761,6 +4781,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_dance",
+          "lust_disrobe"
         ]
       },
       {
@@ -4791,6 +4815,7 @@
         "options": [
           {
             "label": "咬牙承受",
+            "learn": true,
             "check": {
               "attr": "str",
               "dc": 13
@@ -4853,6 +4878,9 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_pain"
         ]
       },
       {
@@ -4881,6 +4909,7 @@
         "options": [
           {
             "label": "用心學",
+            "learn": true,
             "check": {
               "attr": "cha",
               "dc": 14
@@ -4932,6 +4961,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_kiss",
+          "lust_whisper"
         ]
       },
       {
@@ -6232,6 +6265,10 @@
             "label": "隨口吩咐幾句",
             "result": "{actor}照著做了，但看得出還不太懂你的意思。"
           }
+        ],
+        "teaches": [
+          "lust_guard",
+          "lust_resonance"
         ]
       },
       {
@@ -6289,6 +6326,10 @@
             "label": "只說了規矩就算了",
             "result": "{actor}默默記下了規矩。"
           }
+        ],
+        "teaches": [
+          "lust_guard",
+          "lust_devote"
         ]
       },
       {
@@ -6353,6 +6394,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_endure",
+          "lust_devote"
         ]
       },
       {
@@ -6409,6 +6454,10 @@
             "label": "讓{actor}跪一會兒就好",
             "result": "{actor}跪了半個時辰，你就讓他起來了。"
           }
+        ],
+        "teaches": [
+          "lust_endure",
+          "lust_bind_stance"
         ]
       },
       {
@@ -6474,6 +6523,9 @@
             "label": "嚇唬一下就收手",
             "result": "鞭子在空中響了一聲，{actor}嚇得發抖，你收了起來。"
           }
+        ],
+        "teaches": [
+          "lust_pain"
         ]
       },
       {
@@ -6539,6 +6591,9 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_pain"
         ]
       },
       {
@@ -6596,6 +6651,10 @@
             "label": "聽{actor}念一段書就好",
             "result": "{actor}念了一段情詩，念得磕磕絆絆。"
           }
+        ],
+        "teaches": [
+          "lust_whisper",
+          "lust_glance"
         ]
       },
       {
@@ -6653,6 +6712,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_whisper",
+          "lust_tease"
         ]
       },
       {
@@ -6714,6 +6777,9 @@
             "label": "在旅店房間裡練習就好",
             "result": "你讓{actor}在窗邊站了一會兒，就讓他穿回衣服。"
           }
+        ],
+        "teaches": [
+          "lust_disrobe"
         ]
       },
       {
@@ -6771,6 +6837,10 @@
             "label": "脫一件就好",
             "result": "{actor}脫下外衣，你點點頭讓他穿回去。"
           }
+        ],
+        "teaches": [
+          "lust_disrobe",
+          "lust_aura"
         ]
       },
       {
@@ -6829,6 +6899,10 @@
             "label": "只綁住手腕",
             "result": "你綁住了{actor}的手腕，一會兒就解開了。"
           }
+        ],
+        "teaches": [
+          "lust_grovel",
+          "lust_bind_stance"
         ]
       },
       {
@@ -6885,6 +6959,9 @@
             "label": "讓{actor}跪一下就好",
             "result": "{actor}跪了一下，你就讓他起來了。"
           }
+        ],
+        "teaches": [
+          "lust_grovel"
         ]
       },
       {
@@ -6934,6 +7011,10 @@
             "label": "講解要領就好",
             "result": "你講了些要領，{actor}似懂非懂。"
           }
+        ],
+        "teaches": [
+          "lust_kiss",
+          "lust_glance"
         ]
       },
       {
@@ -6991,6 +7072,10 @@
             "label": "讓{actor}自己冥想",
             "result": "{actor}自己冥想了一會兒，看不出有什麼長進。"
           }
+        ],
+        "teaches": [
+          "lust_meditate",
+          "lust_temper"
         ]
       },
       {
@@ -7068,6 +7153,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_guard",
+          "lust_devote"
         ]
       },
       {
@@ -7143,6 +7232,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_whisper",
+          "lust_tease"
         ]
       },
       {
@@ -7231,6 +7324,9 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_pain"
         ]
       },
       {
@@ -7314,6 +7410,10 @@
             ],
             "adult_scene": "success"
           }
+        ],
+        "teaches": [
+          "lust_kiss",
+          "lust_glance"
         ]
       },
       {
@@ -7397,6 +7497,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_tease",
+          "lust_grovel"
         ]
       }
     ]
@@ -8644,6 +8748,10 @@
             "label": "婉拒新花樣",
             "result": "{actor}笑著把話題帶開，客人也沒堅持。"
           }
+        ],
+        "teaches": [
+          "lust_tease",
+          "lust_whisper"
         ]
       },
       {
@@ -8696,6 +8804,9 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_glance"
         ]
       },
       {
@@ -8768,6 +8879,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_pain",
+          "lust_endure"
         ]
       },
       {
@@ -8823,6 +8938,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_spread",
+          "lust_ally_tease"
         ]
       },
       {
@@ -8880,6 +8999,10 @@
             "label": "規規矩矩地跳",
             "result": "{actor}跳了一支普通的舞，客人反應平平。"
           }
+        ],
+        "teaches": [
+          "lust_dance",
+          "lust_disrobe"
         ]
       },
       {
@@ -8932,6 +9055,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_kiss",
+          "lust_perfume"
         ]
       },
       {
@@ -9058,6 +9185,10 @@
               }
             ]
           }
+        ],
+        "teaches": [
+          "lust_smile",
+          "lust_aura"
         ]
       },
       {
@@ -9157,6 +9288,12 @@
             "label": "照本宣科",
             "result": "{actor}把該記的都記下了。"
           }
+        ],
+        "teaches": [
+          "lust_glance",
+          "lust_tease",
+          "lust_whisper",
+          "lust_self_tease"
         ]
       },
       {
@@ -9204,6 +9341,10 @@
             "label": "照本宣科",
             "result": "{actor}學了幾個靜心的口訣。"
           }
+        ],
+        "teaches": [
+          "lust_calm",
+          "lust_pure_mind"
         ]
       },
       {
@@ -9253,6 +9394,11 @@
             "label": "照本宣科",
             "result": "{actor}學了幾個暗號。"
           }
+        ],
+        "teaches": [
+          "lust_spread",
+          "lust_ally_tease",
+          "lust_resonance"
         ]
       },
       {
@@ -9302,6 +9448,11 @@
             "label": "照本宣科",
             "result": "{actor}把規矩背了下來。"
           }
+        ],
+        "teaches": [
+          "lust_guard",
+          "lust_devote",
+          "lust_grovel"
         ]
       },
       {
@@ -9350,6 +9501,10 @@
             "label": "照本宣科",
             "result": "{actor}記下了幾個配方。"
           }
+        ],
+        "teaches": [
+          "lust_perfume",
+          "lust_venom_touch"
         ]
       },
       {
@@ -9399,6 +9554,11 @@
             "label": "照本宣科",
             "result": "{actor}只學了怎麼保護自己。"
           }
+        ],
+        "teaches": [
+          "lust_pain",
+          "lust_endure",
+          "lust_bind_stance"
         ]
       },
       {
@@ -9448,6 +9608,11 @@
             "label": "照本宣科",
             "result": "{actor}學了幾個基本舞步。"
           }
+        ],
+        "teaches": [
+          "lust_disrobe",
+          "lust_dance",
+          "lust_aura"
         ]
       },
       {
@@ -9497,6 +9662,11 @@
             "label": "照本宣科",
             "result": "{actor}記下了頭牌說的要領。"
           }
+        ],
+        "teaches": [
+          "lust_kiss",
+          "lust_meditate",
+          "lust_temper"
         ]
       },
       {
@@ -9546,6 +9716,11 @@
             "label": "照本宣科",
             "result": "{actor}把花魁的話一字一句記下。"
           }
+        ],
+        "teaches": [
+          "lust_smile",
+          "lust_surge",
+          "lust_hymn"
         ]
       }
     ]

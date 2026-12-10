@@ -5,6 +5,7 @@ import ShopPanel from '@/components/ShopPanel.vue'
 import CartPanel from '@/components/items/CartPanel.vue'
 import TavernPanel from '@/components/TavernPanel.vue'
 import { enterLocation, standOn } from '@/engine/grid'
+import { initializeWorldPopulation } from '@/engine/population'
 import { prebuildTradeStaff } from '@/engine/trade'
 import { newGame } from '@/engine/state'
 import { useGame } from '@/stores/game'
@@ -50,6 +51,7 @@ it('酒館缺人時禁用交易且不請求商店清單', () => {
 it('有店員時保留商店交易入口', () => {
   setActivePinia(createPinia())
   const state = newGame({ name: '測試', race: 'human', classId: 'fighter', seed: 3, birthplace: 'rhineburg' })
+  initializeWorldPopulation(state)
   prebuildTradeStaff(state)
   const game = useGame()
   game.state = state

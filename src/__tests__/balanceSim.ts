@@ -4,7 +4,7 @@
 import { abilities, abilityDef, dungeonEncounters, enemies, minionTier, type EncounterGroup } from '@/engine/data'
 import { builtinAbility } from '@/engine/mods'
 import { createNpc } from '@/engine/character'
-import { act, chooseAction, currentActor, isActive, startCombat, usableAbilities, type Combatant } from '@/engine/combat'
+import { act, abilityRangeOf, chooseAction, currentActor, isActive, isInRange, startCombat, usableAbilities, weaponRangeOf, type Combatant } from '@/engine/combat'
 import { Rng } from '@/engine/rng'
 import { newGame } from '@/engine/state'
 import type { Difficulty } from '@/engine/types'
@@ -61,9 +61,12 @@ function trial(monster: string, level: number, seed: number) {
     if (!actor || actor.side !== 'party') break
     for (const p of combat.combatants) if (p.side === 'party') p.hp = p.maxHp
     const best = usableAbilities(combat, actor.id).filter((a) => hitsEnemy(a.id)).sort((a, b) => (b.circle ?? 0) - (a.circle ?? 0))[0]
+    // 緊湊戰場只給雙方各幾列，後排不一定構得到；本測試量的是傷害與耐打度，不模擬走位，打不到就結束回合
+    const canReach = !combat.grid || !actor.pos || !e.pos
+      || isInRange(combat, actor, e, Math.max(weaponRangeOf(actor), best ? abilityRangeOf(actor, best) : 0))
     const before = combat.timeline.length
-    if (best) act(state, { type: 'ability', ability: best.id, target: e.id })
-    else if (actor.ap >= 2) act(state, { type: 'attack', target: e.id })
+    if (best && canReach) act(state, { type: 'ability', ability: best.id, target: e.id })
+    else if (actor.ap >= 2 && canReach) act(state, { type: 'attack', target: e.id })
     else act(state, { type: 'end_turn' })
     for (const t of combat.timeline.slice(before)) {
       if (t.actor !== actor.id) continue

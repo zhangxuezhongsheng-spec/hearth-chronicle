@@ -508,16 +508,34 @@ export function initializeMarketPopulation(state: GameState, budget: number): nu
 }
 
 export function marketStock(state: GameState, kind: MarketKind): SlaveListing[] {
-  marketDef(state, kind)
+  const def = marketDef(state, kind)
   const key = `${state.location}/${kind}`
   const markets = (state.markets ??= {})
+  // 原版（state-D72YlfcK.js 的 marketStock）：當天的名單直接沿用；換日（或第一次來）才重新開一份。
+  // 只在這一帶的名冊已經建好（世界已建世）時開市，不外帶生成沒有名冊背景的人。
+  if (state.rosters?.[state.location] && (!markets[key] || markets[key]!.day !== state.time.day)) {
+    const level = pcOf(state).level
+    const stock = withRng(state, (rng) => Array.from({ length: rng.int(def.stock[0], def.stock[1]) }, (): SlaveListing => {
+      let race = weightedPick(rng, def.races)
+      if (kind === 'public' && slaveryRules.black_market_only.includes(race)) race = 'human'
+      const rec = generateNpc(state, rng, {
+        race,
+        level: Math.max(1, Math.min(20, level + rng.int(-2, 1))),
+        tags: ['slave'],
+        background: rng.pick(npcPool.slave_backgrounds),
+      }, 'slv')
+      const contract = contractKind(weightedPick(rng, slaveryRules.market_contracts[kind]))
+      return { npc: rec.id, contract, price_cc: slavePrice(rec, def.price_mult, rng, slaveValueMult(npcLewd(rec), 0) * sexValueOf(state, rec.id).mult) }
+    }))
+    markets[key] = { day: state.time.day, stock }
+  }
   const cur = markets[key]
-  // 只有既有的本市場掛牌才足以證明可交易；不能把普通居民擅自上架。
+  // 原版直接回傳本市場的名單；這裡只擋掉已經不存在、已經買走或已經不是奴隸的人。
   const seen = new Set<string>()
   const stock = (cur?.stock ?? []).filter((entry) => {
     const rec = state.npcs?.[entry.npc]
-    if (!rec || seen.has(entry.npc) || !rec.tags?.includes('slave') || rec.group
-      || inActiveSquad(state, rec.id) || !availableHere(state, rec.id)) return false
+    if (!rec || seen.has(entry.npc) || rec.dead || !rec.tags?.includes('slave') || rec.group
+      || inActiveSquad(state, rec.id)) return false
     if (rec.character && contractOf(rec.character)) return false
     if (kind === 'public' && slaveryRules.black_market_only.includes(rec.race)) return false
     seen.add(entry.npc)
