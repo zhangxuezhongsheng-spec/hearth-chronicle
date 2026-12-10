@@ -1,0 +1,181 @@
+{
+ "state": {
+  "version": 1,
+  "seed": 20261210,
+  "rngState": 20261210,
+  "time": {
+   "day": 1,
+   "hour": 8,
+   "minute": 0
+  },
+  "location": "dawnlight",
+  "money_cc": 500,
+  "party": [
+   {
+    "id": "pc",
+    "name": "莉雅",
+    "race": "human",
+    "class": "bard",
+    "level": 20,
+    "xp": 0,
+    "attrs": {
+     "str": 10,
+     "dex": 16,
+     "int": 12,
+     "fai": 10,
+     "cha": 20
+    },
+    "attrPoints": 0,
+    "hp": 220,
+    "maxHp": 220,
+    "slotsUsed": [],
+    "usesPerRest": {},
+    "abilities": [
+     "vicious_mockery",
+     "bardic_inspiration",
+     "healing_word",
+     "lust_self_tease",
+     "lust_disrobe",
+     "lust_meditate",
+     "lust_ally_tease",
+     "lust_spread",
+     "lust_resonance",
+     "lust_temper",
+     "lust_hymn",
+     "lust_calm",
+     "lust_devote",
+     "lust_pure_mind",
+     "lust_bind_stance",
+     "lust_pour_charm",
+     "lust_back_scrub",
+     "lust_ten_fingers",
+     "lust_breath_share",
+     "lust_warm_kang",
+     "lust_magpie_bridge",
+     "lust_red_sleeve",
+     "lust_tide_bride",
+     "school_abst_calm",
+     "school_abst_mend",
+     "school_abst_ward",
+     "school_abst_purify",
+     "school_abst_break",
+     "school_abst_aegis",
+     "school_abst_hymn",
+     "school_abst_return",
+     "lact_milking"
+    ],
+    "weapon": "rapier",
+    "armor": "leather",
+    "status": [],
+    "isPlayer": true,
+    "gear": {
+     "main_hand": {
+      "name": "鐵細劍",
+      "spec": {
+       "base": "rapier",
+       "material": "iron"
+      }
+     },
+     "body": {
+      "name": "皮甲",
+      "spec": {
+       "base": "leather_armor",
+       "material": "leather"
+      }
+     },
+     "underwear_top": {
+      "name": "亞麻汗衫",
+      "spec": {
+       "base": "undershirt",
+       "material": "linen"
+      }
+     },
+     "underwear_bottom": {
+      "name": "亞麻貼身短褲",
+      "spec": {
+       "base": "briefs",
+       "material": "linen"
+      }
+     }
+    },
+    "birthplace": "dawnlight",
+    "faction": "dawn_kingdom",
+    "crafts": {
+     "smithing": {
+      "level": 0,
+      "xp": 0
+     },
+     "woodworking": {
+      "level": 0,
+      "xp": 0
+     },
+     "leatherwork": {
+      "level": 0,
+      "xp": 0
+     },
+     "tailoring": {
+      "level": 0,
+      "xp": 0
+     },
+     "jewelcraft": {
+      "level": 0,
+      "xp": 0
+     },
+     "alchemy": {
+      "level": 0,
+      "xp": 0
+     },
+     "cooking": {
+      "level": 0,
+      "xp": 0
+     }
+    },
+    "lewd": {
+     "lewdness": 60,
+     "sensitivity": 55,
+     "endurance": 40,
+     "submission": 20
+    }
+   }
+  ],
+  "inventory": [
+   {
+    "name": "乾糧",
+    "qty": 5
+   }
+  ],
+  "quests": [],
+  "recruited": [],
+  "reputation": {},
+  "flags": {},
+  "reports": [],
+  "nextReportNo": 1,
+  "relationships": {},
+  "memories": [],
+  "memoryRules": 2,
+  "schema": 19,
+  "guild": {
+   "rank": "F",
+   "merit": 0
+  },
+  "homes": {},
+  "options": {
+   "defeatLoot": "half",
+   "skillLoadout": 60
+  },
+  "classRebalance": {
+   "done": "skipped"
+  },
+  "sexRecords": {
+   "pc": {
+    "virgin": true,
+    "partners": 0,
+    "times": 0,
+    "servicePartners": 0,
+    "serviceTimes": 0,
+    "recent": []
+   }
+  }
+ },
+ "narrations": {}
+}
