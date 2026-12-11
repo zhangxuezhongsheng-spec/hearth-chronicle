@@ -4,6 +4,7 @@ import App from './App.vue'
 import { initContent } from './stores/content'
 import { parseSaveFile, preloadCurrent, slotMeta, slotStore } from './stores/saves'
 import { useGame } from './stores/game'
+import { ensureLocalProxy } from './narrator/localProxy'
 // 字型隨遊戲打包（不連 Google Fonts）：依 unicode-range 切片，瀏覽器只下載畫面上用到的字
 // 只留 400 / 700 兩個字重：每多一個字重就多一百多個切片，開設定、開存檔時會一次拉幾十片（實測慢上 1 秒多）
 import '@fontsource/noto-serif-tc/400.css'
@@ -55,6 +56,7 @@ void preloadWithTimeout.finally(() => {
     }
   }
   app.mount('#app')
+  void ensureLocalProxy()
   ;(window as unknown as { __elondiaMounted?: boolean }).__elondiaMounted = true
   // 掛載全接口 API 自測工具，方便在瀏覽器 Console 直接呼叫 window.__elondiaApiSelfTest()
   ;(window as unknown as Record<string, unknown>).__elondiaApiSelfTest = async (includeImage = false) => {

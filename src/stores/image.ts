@@ -8,7 +8,7 @@ import {
   type ImagePreprocessor, type ImageServiceConfig, type ImageServiceId,
 } from '@/narrator/imageInfo'
 import {
-  comfyServer, fetchComfyOptions, newPreset, presetFromLegacy, presetFromWorkflow, presetIssues, sanitizePreset,
+  autoFillEmptyPreset, comfyServer, fetchComfyOptions, newPreset, presetFromLegacy, presetFromWorkflow, presetIssues, sanitizePreset,
   type ComfyMode, type ComfyOptions, type ComfyPreset, type ImportedPreset,
 } from '@/narrator/comfy'
 import { SCENE_COUNTS, type SceneCount } from '@/narrator/sceneInfo'
@@ -277,7 +277,9 @@ export const useImageSettings = defineStore('image', () => {
     comfyLoading.value = true
     comfyError.value = null
     try {
-      comfyOptions.value = await fetchComfyOptions(comfyServer(configs.value.comfyui))
+      const opts = await fetchComfyOptions(comfyServer(configs.value.comfyui))
+      comfyOptions.value = opts
+      autoFillEmptyPreset(preset(), opts)
     } catch (e) {
       comfyError.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -297,10 +299,16 @@ export const useImageSettings = defineStore('image', () => {
     return [...BUILTIN_PREPROCESSORS, ...preprocessors.value]
   }
 
-  /** 這個服務用的預處理指示（不預處理時是 undefined） */
+  /** 這個服務用的預處理指示（不預處理時是 undefined；ComfyUI 在 MOSS 與非 MOSS 設定組合間自動防呆，避免把 <layout> 版面框送給一般模型） */
   function preprocessorFor(id: ImageServiceId = service.value): ImagePreprocessor | undefined {
-    const pick = preprocess.value[id]
-    return pick ? allPreprocessors().find((p) => p.id === pick) : undefined
+    let pick = preprocess.value[id]
+    if (!pick) return undefined
+    if (id === 'comfyui') {
+      const isMoss = preset().mode === 'moss'
+      if (!isMoss && pick === 'moss') pick = 'danbooru'
+      else if (isMoss && pick === 'danbooru') pick = 'moss'
+    }
+    return allPreprocessors().find((p) => p.id === pick)
   }
 
   /** 新增一份自訂的指示；從現有的複製時，原本用那一份的服務改用複製出來的（之後改的才有作用） */

@@ -48,4 +48,21 @@ describe('不用串流傳輸', () => {
     expect(await completeText('openai_compatible', base, prompt)).toBe('串流')
     expect(bodies[0]!.stream).toBe(true)
   })
+
+  it('串流中每個 chunk 都帶累計 usage 時只記最後一份有效用量，不重複加總', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      const chunks = [
+        { choices: [{ index: 0, delta: { content: '{"npcs":' }, finish_reason: null }], usage: { prompt_tokens: 19904, completion_tokens: 1000 } },
+        { choices: [{ index: 0, delta: { content: '[]' }, finish_reason: null }], usage: { prompt_tokens: 19904, completion_tokens: 2500 } },
+        { choices: [{ index: 0, delta: { content: '}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 19904, completion_tokens: 5000 } },
+        { choices: [{ index: 0, delta: {}, finish_reason: null }], usage: { prompt_tokens: 0, completion_tokens: 0 } },
+      ]
+      const sse = chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n'
+      return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }))
+    const usage: unknown[] = []
+    const text = await completeText('openai_compatible', base, prompt, undefined, (u) => usage.push(u))
+    expect(text).toBe('{"npcs":[]}')
+    expect(usage).toEqual([{ input: 19904, output: 5000, cached: 0 }])
+  })
 })

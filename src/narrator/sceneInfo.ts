@@ -244,7 +244,9 @@ function closingBrace(text: string, start: number): number {
  * 多餘的逗號；回覆被截斷（輸出額度用完）時留下寫完的那幾張。都讀不出來時說明回覆是空的還是寫了什麼
  */
 export function extractSceneJson(text: string): unknown {
-  text = text.replace(/<(think[\w-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+  text = text
+    .replace(/<(think|thought)[\w-]*\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(think|thought)[\w-]*\b[^>]*>[\s\S]*$/gi, '')
   const fenced = /```(?:json)?\s*([\s\S]*?)(?:```|$)/.exec(text)
   let body = (fenced ? fenced[1]! : text).trim()
   const start = body.indexOf('{')

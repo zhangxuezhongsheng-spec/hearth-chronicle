@@ -143,7 +143,7 @@ export const PRESET_STYLES: PromptEntry[] = [
     content: `- 語氣：輕快、口語、帶自嘲與吐槽。再嚴肅的場景也留一點「幸福的煩惱」的餘裕。
 - 排版：對白用「」，內心吐槽用【】並各自成段；敘事不夾符號。
 - 雙軌心理：表層用【】寫死鴨子嘴硬的藉口（「這絕對是因為衣服太滑」）；深層用自由間接引語寫身體的背叛（「本來想推開，手卻先抓緊了」）。兩軌交替，理智與肉體撕裂。
-- 節奏：以一件日常小事為單位，短句快切；親密與心動瞬間放慢，不設篇幅上限。
+- 節奏：以一件日常小事為單位，短句快切；親密與心動瞬間放慢拉近細節，總字數仍嚴格遵守本次要求的篇幅上限。
 - 描寫重心：對話佔比高、潛台詞多；小動作特寫（後頸碎髮、耳垂泛紅、腳踝、襪口的勒痕、手指）；環境只當點綴。
 - 比喻：只取日常具象（蘋果般的淡紅、雨點打在樹葉上）；一段內不重複，三到四段輪換一次。
 - 標點：省略號多、驚嘆號少；「～」「♡」只在撒嬌、強勢調情時用，一般社交對話不用，但在色情場景可以多使用。
@@ -305,15 +305,22 @@ export function sanitizeCustomLength(raw: unknown): CustomLength {
   return out
 }
 
-/** version 1 的條目沒有「成人場景」：原本套用到敘事的，成人場景也照舊套用 */
+const LEGACY_UNBOUNDED_LENGTH_LINE = '親密與心動瞬間放慢，不設篇幅上限。'
+const BOUNDED_LENGTH_LINE = '親密與心動瞬間放慢拉近細節，總字數仍嚴格遵守本次要求的篇幅上限。'
+
+/** version 1 的條目沒有「成人場景」：原本套用到敘事的，成人場景也照舊套用；同時平滑遷移舊版預設中會推翻字數上限的條文 */
 function cleanEntry(e: Partial<PromptEntry>, i: number, prefix: string, version = 2): PromptEntry {
   let targets = (Array.isArray(e.targets) ? e.targets : ['narration', 'adult', 'judge']).filter((t): t is PromptTarget => PROMPT_TARGETS.includes(t as PromptTarget))
   if (version < 2 && targets.includes('narration') && !targets.includes('adult')) targets = [...targets, 'adult']
   targets = PROMPT_TARGETS.filter((t) => targets.includes(t))
+  let content = typeof e.content === 'string' ? e.content : ''
+  if (e.preset === 'style-jp-light-pov' && content.includes(LEGACY_UNBOUNDED_LENGTH_LINE)) {
+    content = content.replace(LEGACY_UNBOUNDED_LENGTH_LINE, BOUNDED_LENGTH_LINE)
+  }
   return {
     id: typeof e.id === 'string' && e.id ? e.id : `${prefix}-${Date.now().toString(36)}-${i}`,
     name: typeof e.name === 'string' ? e.name : '未命名',
-    content: typeof e.content === 'string' ? e.content : '',
+    content,
     enabled: e.enabled !== false,
     targets,
     ...(e.position === 'end' || e.position === 'system' ? { position: e.position } : {}),

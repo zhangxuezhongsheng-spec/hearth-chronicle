@@ -152,7 +152,7 @@ function emotePoseFor(c: Combatant, sid: string): HeroPose | string {
 
 function miniAvatar(c: Combatant): string | null {
   const st = game.state
-  const outfitContext = { state: st, area: game.area }
+  const outfitContext = st ? { state: st, area: game.area } : undefined
   if (c.side === 'party') {
     if (c.id === 'pc') {
       const pc = st?.pc

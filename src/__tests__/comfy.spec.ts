@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import {
-  buildWorkflow, comboOptions, newPreset, pickOutputImage, presetFromLegacy, presetFromWorkflow, promptErrorText, resolveLora,
+  autoFillEmptyPreset, buildWorkflow, comboOptions, executionErrorText, newPreset, pickOutputImage, presetFromLegacy, presetFromWorkflow, promptErrorText, resolveLora,
   type ComfyPreset, type ComfyWorkflow,
 } from '@/narrator/comfy'
-import { DEFAULT_COMFY_WORKFLOW, IMAGE_SERVICES, type ImageServiceConfig } from '@/narrator/imageInfo'
+import { cleanPreprocessed, DEFAULT_COMFY_WORKFLOW, IMAGE_SERVICES, type ImageServiceConfig } from '@/narrator/imageInfo'
 import { generateImage } from '@/narrator/imageProviders'
+import { extractSceneJson, parseScenePlan } from '@/narrator/sceneInfo'
 import { useImageSettings } from '@/stores/image'
 import anima from './fixtures/comfy-anima.json'
 import illu from './fixtures/comfy-illu.json'
@@ -69,6 +70,57 @@ describe('importing a workflow into a preset', () => {
     expect(resolveLora('Cyaniji v1', LORAS)).toBe('style/Cyaniji v1.safetensors')
     expect(() => presetFromWorkflow(JSON.stringify({ nodes: [], links: [] }))).toThrow('Export (API)')
     expect(() => presetFromWorkflow('{"1":{"class_type":"VAELoader","inputs":{}}}')).toThrow('KSampler')
+  })
+
+  it('unwraps ComfySwitchNode, ModelPassThrough, VAEDecodeTiled, ResolutionPreset and direct-array LoraManager nodes', () => {
+    const modernWf = JSON.stringify({
+      '76': { class_type: 'ResolutionPreset', inputs: { resolution_json: '{"width":896,"height":1152}' } },
+      '84': { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen_3_06b_base.safetensors', type: 'stable_diffusion' } },
+      '85': { class_type: 'VAELoader', inputs: { vae_name: 'qwen_image_vae.safetensors' } },
+      '100': { class_type: 'Unet Loader (LoraManager)', inputs: { unet_name: 'silvermoonmixAnima_v2329BTurbo.safetensors', weight_dtype: 'default' } },
+      '101': {
+        class_type: 'Lora Loader (LoraManager)',
+        inputs: {
+          model: ['100', 0],
+          clip: ['84', 0],
+          loras: [
+            { name: 'Cyaniji v1', strength: 0.4, clipStrength: 0.4, active: true },
+            { name: 'disabled_lora', strength: 1, clipStrength: 1, active: false },
+          ],
+        },
+      },
+      '200': { class_type: 'PrimitiveBoolean', inputs: { value: true } },
+      '201': { class_type: 'ComfySwitchNode', inputs: { switch: ['200', 0], on_false: ['100', 0], on_true: ['101', 0] } },
+      '202': { class_type: 'ModelPassThrough', inputs: { model: ['201', 0] } },
+      '210': { class_type: 'EmptyLatentImage', inputs: { width: ['76', 0], height: ['76', 1], batch_size: 1 } },
+      '211': { class_type: 'CLIPTextEncode', inputs: { text: '1girl, solo', clip: ['101', 1] } },
+      '212': { class_type: 'CLIPTextEncode', inputs: { text: 'lowres, blurry', clip: ['101', 1] } },
+      '220': {
+        class_type: 'KSampler',
+        inputs: {
+          seed: 42, steps: 12, cfg: 1.5, sampler_name: 'er_sde', scheduler: 'simple', denoise: 1,
+          model: ['202', 0], positive: ['211', 0], negative: ['212', 0], latent_image: ['210', 0],
+        },
+      },
+      '230': { class_type: 'VAEDecodeTiled', inputs: { samples: ['220', 0], vae: ['85', 0], tile_size: 512 } },
+      '231': { class_type: 'SaveImage', inputs: { filename_prefix: 'elondia', images: ['230', 0] } },
+    })
+    const r = presetFromWorkflow(modernWf, LORAS)
+    expect(r.preset).toMatchObject({
+      mode: 'unet',
+      unet: 'silvermoonmixAnima_v2329BTurbo.safetensors',
+      clips: ['qwen_3_06b_base.safetensors'],
+      clipType: 'stable_diffusion',
+      vae: 'qwen_image_vae.safetensors',
+      width: 896,
+      height: 1152,
+      steps: 12,
+      cfg: 1.5,
+      sampler: 'er_sde',
+      scheduler: 'simple',
+      negative: 'lowres, blurry',
+    })
+    expect(r.preset.loras).toEqual([{ name: 'style/Cyaniji v1.safetensors', strength: 0.4, on: true }])
   })
 })
 
@@ -248,5 +300,189 @@ describe('preset storage', () => {
     image.removePreset()
     expect(image.comfyPresets).toHaveLength(1)
     expect(() => image.removePreset()).toThrow('至少要留一組')
+  })
+
+  it('auto-fills placeholder model.safetensors preset when server only has UNet models installed', async () => {
+    const p: ComfyPreset = { ...newPreset('default', '預設'), checkpoint: 'model.safetensors' }
+    const changed = autoFillEmptyPreset(p, {
+      checkpoints: [],
+      unets: ['silvermoonmixAnima_v2329BTurbo.safetensors'],
+      weightDtypes: ['default', 'fp8_e4m3fn'],
+      clips: ['qwen_3_06b_base.safetensors'],
+      clipTypes: ['stable_diffusion', 'flux', 'qwen_image'],
+      dualClipTypes: ['flux'],
+      vaes: ['pixel_space', 'qwen_image_vae.safetensors'],
+      loras: [],
+      samplers: ['euler', 'er_sde'],
+      schedulers: ['normal', 'simple'],
+      upscaleMethods: ['bicubic'],
+    })
+    expect(changed).toBe(true)
+    expect(p).toMatchObject({
+      mode: 'unet',
+      unet: 'silvermoonmixAnima_v2329BTurbo.safetensors',
+      clips: ['qwen_3_06b_base.safetensors'],
+      clipType: 'stable_diffusion',
+      vae: 'qwen_image_vae.safetensors',
+      sampler: 'er_sde',
+      scheduler: 'simple',
+      steps: 12,
+      cfg: 1.5,
+    })
+  })
+
+  it('strips <think> blocks from preprocessed prompts and scene plans, and explains execution_interrupted', () => {
+    const rawTags = '<think>\nLet me pick Danbooru tags: 1boy, wrong_tag, json { "bad": 1 }\n</think>\n```text\n1girl, silver hair, red eyes, cape\n```'
+    expect(cleanPreprocessed(rawTags, 'tags', 'fallback')).toBe('1girl, silver hair, red eyes, cape')
+    expect(cleanPreprocessed('<think>thinking...</think>A silver-haired swordswoman at dusk.', 'text', 'fallback'))
+      .toBe('A silver-haired swordswoman at dusk.')
+
+    const plan = parseScenePlan(
+      extractSceneJson('<think>{"rating":"explicit","scene":"draft"}</think>{"rating":"general","scene":"1girl, campfire, night","characters":[{"id":"p1","position":"center","prompt":"1girl, silver hair"}]}'),
+      [{ id: 'p1', name: '艾琳', player: true, description: '女 人類 戰士' }],
+      true,
+    )
+    expect(plan).toMatchObject({
+      rating: 'general',
+      scene: '1girl, campfire, night',
+      characters: [{ id: 'p1', name: '艾琳', position: 'center', prompt: '1girl, silver hair' }],
+    })
+
+    expect(executionErrorText({
+      status: {
+        status_str: 'error',
+        messages: [['execution_interrupted', { node_id: '277', node_type: 'AaaliceImagePicker' }]],
+      },
+    })).toContain('AaaliceImagePicker')
+  })
+
+  it('auto-binds AI prompt, negative, seed and size into custom Export (API) workflows without %prompt%', () => {
+    // 1. 直接匯出的原生 ComfyUI API JSON（未改寫任何 %prompt% 代號）
+    const rawExport = JSON.stringify({
+      1: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: 'illustrious.safetensors' } },
+      2: { class_type: 'EmptyLatentImage', inputs: { width: 832, height: 1216, batch_size: 1 } },
+      3: { class_type: 'CLIPTextEncode', inputs: { text: 'hardcoded old witch prompt', clip: ['1', 1] }, _meta: { title: 'Positive' } },
+      4: { class_type: 'CLIPTextEncode', inputs: { text: 'old bad hands', clip: ['1', 1] }, _meta: { title: 'Negative' } },
+      5: {
+        class_type: 'KSampler',
+        inputs: {
+          seed: 12345, steps: 24, cfg: 6, sampler_name: 'euler', scheduler: 'normal', denoise: 1,
+          model: ['1', 0], positive: ['3', 0], negative: ['4', 0], latent_image: ['2', 0],
+        },
+      },
+      6: { class_type: 'VAEDecode', inputs: { samples: ['5', 0], vae: ['1', 2] } },
+      7: { class_type: 'SaveImage', inputs: { filename_prefix: 'ComfyUI', images: ['6', 0] } },
+    })
+
+    const preset: ComfyPreset = {
+      ...newPreset('c1', '自訂匯出', 'custom'),
+      prefix: 'masterpiece, best quality',
+      negative: 'lowres, worst quality',
+      workflow: rawExport,
+    }
+    const wf = buildWorkflow(preset, { prompt: '1girl, elf ranger, green cloak', seed: 987654, width: 1216, height: 832 })
+    expect(wf['3']!.inputs.text).toBe('masterpiece, best quality, 1girl, elf ranger, green cloak')
+    expect(wf['4']!.inputs.text).toBe('lowres, worst quality')
+    expect(wf['5']!.inputs.seed).toBe(987654)
+    expect(wf['2']!.inputs.width).toBe(1216)
+    expect(wf['2']!.inputs.height).toBe(832)
+  })
+
+  it('auto-binds complex subgraph custom workflows (PrimitiveStringMultiline + StringConcatenate + OC switch + AaaliceImagePicker)', () => {
+    const complexExport = JSON.stringify({
+      168: { class_type: 'PrimitiveStringMultiline', inputs: { value: 'old_default_prompt' }, _meta: { title: '正面提示词' } },
+      250: { class_type: 'PrimitiveStringMultiline', inputs: { value: 'old_negative' }, _meta: { title: '负面提示词' } },
+      '276:1195': { class_type: 'PromptExpand', inputs: { text: ['168', 0] }, _meta: { title: 'OC替换' } },
+      '276:1198': { class_type: 'ComfySwitchNode', inputs: { switch: true, on_false: ['168', 0], on_true: ['276:1195', 0] }, _meta: { title: '是否替换OC' } },
+      '299:1075': { class_type: 'TriggerWord Toggle (LoraManager)', inputs: { toggle: true }, _meta: { title: '触发词切换器' } },
+      '299:1078': { class_type: 'StringConcatenate', inputs: { string_a: ['299:1075', 0], string_b: ['276:1198', 0], delimiter: ', ' } },
+      '299:52': { class_type: 'CLIPTextEncode', inputs: { text: ['299:1078', 0], clip: ['1', 0] } },
+      '299:53': { class_type: 'CLIPTextEncode', inputs: { text: ['250', 0], clip: ['1', 0] } },
+      '299:93': { class_type: 'ResolutionPreset', inputs: { aspect: '2:3', landscape: false, resolution_json: '{"width": 896, "height": 1152}' } },
+      '299:55': { class_type: 'EmptySD3LatentImage', inputs: { width: ['299:93', 0], height: ['299:93', 1], batch_size: 1 } },
+      '299:59': {
+        class_type: 'KSampler',
+        inputs: {
+          seed: 111, steps: 12, cfg: 1.5, sampler_name: 'er_sde', scheduler: 'simple', denoise: 1,
+          model: ['1', 0], positive: ['299:52', 0], negative: ['299:53', 0], latent_image: ['299:55', 0],
+        },
+      },
+      '691:1460': {
+        class_type: 'AaaliceImagePicker',
+        inputs: { selection_mode: 'multiple', timeout: 300, timeout_action: 'cancel', images: ['299:59', 0] },
+      },
+    })
+
+    const preset: ComfyPreset = { ...newPreset('c2', '整合包自訂', 'custom'), negative: 'bad anatomy', workflow: complexExport }
+    const wf = buildWorkflow(preset, { prompt: '1girl, silver hair, paladin armor', seed: 777, width: 1216, height: 832 })
+
+    // 正面與負面提示詞精準寫入外接文本框，保留觸發詞拼接結構，自動關閉「是否替换OC」，並將互動選圖節點改為 1 秒自動放行
+    expect(wf['168']!.inputs.value).toBe('1girl, silver hair, paladin armor')
+    expect(wf['250']!.inputs.value).toBe('bad anatomy')
+    expect(wf['276:1198']!.inputs.switch).toBe(false)
+    expect(wf['299:1078']!.inputs.string_a).toEqual(['299:1075', 0])
+    expect(wf['299:59']!.inputs.seed).toBe(777)
+    expect(JSON.parse(wf['299:93']!.inputs.resolution_json as string)).toEqual({ width: 1216, height: 832 })
+    expect(wf['691:1460']!.inputs.timeout).toBe(1)
+    expect(wf['691:1460']!.inputs.timeout_action).toBe('submit_all')
+  })
+
+  it('imports and auto-binds SamplerCustomAdvanced + CFGGuider + ImpactWildcardProcessor workflows', () => {
+    const fluxApi = JSON.stringify({
+      1: { class_type: 'UNETLoader', inputs: { unet_name: 'flux1-dev.safetensors', weight_dtype: 'fp8_e4m3fn' } },
+      2: { class_type: 'DualCLIPLoader', inputs: { clip_name1: 'clip_l.safetensors', clip_name2: 't5xxl.safetensors', type: 'flux' } },
+      3: { class_type: 'VAELoader', inputs: { vae_name: 'ae.safetensors' } },
+      4: { class_type: 'ImpactWildcardProcessor', inputs: { wildcard_text: 'old_wild', populated_text: 'old_pop', mode: 'fixed' } },
+      5: { class_type: 'CLIPTextEncode', inputs: { text: ['4', 0], clip: ['2', 0] } },
+      6: { class_type: 'FluxGuidance', inputs: { conditioning: ['5', 0], guidance: 3.5 } },
+      7: { class_type: 'CLIPTextEncode', inputs: { text: 'old_neg', clip: ['2', 0] } },
+      8: { class_type: 'CFGGuider', inputs: { model: ['1', 0], positive: ['6', 0], negative: ['7', 0], cfg: 1 } },
+      9: { class_type: 'KSamplerSelect', inputs: { sampler_name: 'euler' } },
+      10: { class_type: 'BasicScheduler', inputs: { model: ['1', 0], scheduler: 'simple', steps: 20, denoise: 1 } },
+      11: { class_type: 'RandomNoise', inputs: { noise_seed: 42 } },
+      12: { class_type: 'EmptySD3LatentImage', inputs: { width: 1024, height: 1024, batch_size: 1 } },
+      13: {
+        class_type: 'SamplerCustomAdvanced',
+        inputs: { noise: ['11', 0], guider: ['8', 0], sampler: ['9', 0], sigmas: ['10', 0], latent_image: ['12', 0] },
+      },
+      14: { class_type: 'VAEDecode', inputs: { samples: ['13', 0], vae: ['3', 0] } },
+      15: { class_type: 'SaveImage', inputs: { filename_prefix: 'flux', images: ['14', 0] } },
+    })
+
+    const imported = presetFromWorkflow(fluxApi)
+    expect(imported.preset).toMatchObject({
+      mode: 'unet',
+      unet: 'flux1-dev.safetensors',
+      clips: ['clip_l.safetensors', 't5xxl.safetensors'],
+      clipType: 'flux',
+      vae: 'ae.safetensors',
+      steps: 20,
+      cfg: 1,
+      sampler: 'euler',
+      scheduler: 'simple',
+    })
+
+    const customPreset: ComfyPreset = { ...newPreset('c3', 'Flux Custom', 'custom'), negative: 'blurry', workflow: fluxApi }
+    const wf = buildWorkflow(customPreset, { prompt: 'A lone knight standing before an ancient ruin', seed: 2026 })
+    expect(wf['4']!.inputs.wildcard_text).toBe('A lone knight standing before an ancient ruin')
+    expect(wf['4']!.inputs.populated_text).toBe('A lone knight standing before an ancient ruin')
+    expect(wf['7']!.inputs.text).toBe('blurry')
+    expect(wf['11']!.inputs.noise_seed).toBe(2026)
+  })
+
+  it('guards ComfyUI preprocessor from sending MOSS <layout> tags to non-MOSS presets', () => {
+    setActivePinia(createPinia())
+    const image = useImageSettings()
+    image.service = 'comfyui'
+    // 模擬曾經切過 MOSS 導致 preprocess.comfyui 留在 'moss'，但目前啟用的設定組合是一般 Checkpoint / UNet / Custom
+    image.preprocess.comfyui = 'moss'
+    expect(image.preset().mode).toBe('checkpoint')
+    expect(image.preprocessorFor('comfyui')?.id).toBe('danbooru')
+
+    // 切到 MOSS 設定組合時則自動對應回 'moss' 版面預處理
+    const mossPreset = image.addPreset('moss')
+    expect(mossPreset.mode).toBe('moss')
+    image.preprocess.comfyui = 'danbooru'
+    expect(image.preprocessorFor('comfyui')?.id).toBe('moss')
   })
 })

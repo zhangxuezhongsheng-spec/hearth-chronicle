@@ -120,6 +120,7 @@ export function defaultLoreItem(e: WorldbookEntry): LoreItem {
   if (ALWAYS.includes(e.uid)) return { ...base, mode: 'constant', note: '世界觀基礎，預設常駐' }
   if (e.uid === STYLE) return { ...base, mode: 'off', note: '文風改由「文風」條目管理；需要時可以開啟' }
   if (TRAVEL_ONLY.includes(e.uid)) return { ...base, mode: 'travel', note: '只在旅行報告注入' }
+  if (e.uid === 30) return { ...base, mode: 'off', note: '原聊天格式欄（含狀態欄與思考欄）與本遊戲純正文衝突故預設停用；正文字數上限改由「📜 敘事規則 → 正文篇幅」統一送出給 AI' }
   if (EXCLUDED.has(e.uid)) return { ...base, mode: 'off', note: '規則已由遊戲引擎實作，或是聊天用的格式指示' }
   if (ADULT_CONSTANT.has(e.uid)) return { ...base, mode: 'constant', note: '成人向：成人場景時常駐' }
   if (e.uid === DRAGON) return { ...base, mode: 'keyword', keys: DRAGON_KEYS, note: '原本沒有關鍵字，以指巨龍的詞觸發' }

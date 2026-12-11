@@ -290,4 +290,41 @@ describe('import and export', () => {
     expect(prompts.config.customLore.slice(-2).map((x) => x.mode)).toEqual(['constant', 'off'])
     await expect(prompts.importLore('{"a":1}')).rejects.toThrow('世界書')
   })
+
+  it('enforces正文 word-count upper/lower bounds in sent prompts and migrates legacy unbounded style preset', () => {
+    const state = game()
+    const def = composeNarration(state, combat, options()).prompt
+    // system 的硬性規則必須包含上下限約束，且預設開啟的日輕文風不能再寫「不設篇幅上限」
+    expect(def.system).toContain('不可超出上限')
+    expect(def.system).not.toContain('不設篇幅上限')
+    // user 的本次要求必須將正文字數上下限明確送給 AI
+    expect(def.user).toContain('硬性區間：寫滿下限且勿超出上限')
+
+    // 自訂正文字數區間（例如模擬原本世界書 UID 30 的 400～600 字）同樣會被硬性送進 prompt
+    const customCfg = defaultPromptConfig()
+    customCfg.lengthScale = 'custom'
+    customCfg.customLength = { short: [200, 350], medium: [400, 600], long: [800, 1200] }
+    const customPrompt = composeNarration(state, combat, options({ config: customCfg })).prompt
+    expect(customPrompt.user).toContain('約 400～600 字（硬性區間：寫滿下限且勿超出上限）')
+
+    // 自由行動裁判提示（composeJudge）同樣受正文字數硬性上下限約束且無「不設篇幅上限」衝突
+    prepareAction(state, { kind: 'free', text: '在廣場四周觀察來往行人' })
+    const judgePrompt = composeJudge(state, state.pendingAction!, options({ config: customCfg })).prompt
+    expect(judgePrompt.system).not.toContain('不設篇幅上限')
+    expect(judgePrompt.user).toContain('硬性區間：寫滿下限且勿超出上限')
+
+    // 舊存檔裡如果還保存著「不設篇幅上限」，normalizeConfig 載入時應自動平滑遷移
+    const legacyCfg = defaultPromptConfig()
+    const jpStyle = legacyCfg.styles.find((s) => s.preset === 'style-jp-light-pov')!
+    jpStyle.content = jpStyle.content.replace('親密與心動瞬間放慢拉近細節，總字數仍嚴格遵守本次要求的篇幅上限。', '親密與心動瞬間放慢，不設篇幅上限。')
+    const migrated = normalizeConfig(legacyCfg)
+    const migratedJp = migrated.styles.find((s) => s.preset === 'style-jp-light-pov')!
+    expect(migratedJp.content).not.toContain('不設篇幅上限')
+    expect(migratedJp.content).toContain('總字數仍嚴格遵守本次要求的篇幅上限')
+
+    // 世界書 UID 30 預設停用（避免狀態欄污染），但 note 清楚說明正文字數限制已統一由正文篇幅送出
+    const item30 = loreItems(book, {}, []).find((x) => x.uid === 30)!
+    expect(item30.mode).toBe('off')
+    expect(item30.note).toContain('正文篇幅')
+  })
 })

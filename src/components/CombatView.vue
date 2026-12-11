@@ -86,17 +86,17 @@ function zoomMobile3d(delta: number) {
 function resetMobile3dOrbit() {
   tabletopProjection.value?.resetOrbit()
 }
-const combat = computed(() => game.state!.combat!)
+const combat = computed(() => game.state?.combat!)
 // 仇恨值：敵人選目標的機率（不是絕對的）
-const shares = computed(() => threatShares(combat.value))
-const actor = computed(() => currentActor(combat.value))
+const shares = computed(() => (combat.value ? threatShares(combat.value) : {}))
+const actor = computed(() => (combat.value ? currentActor(combat.value) : undefined))
 /** 當前行動者是否處於可由玩家主動操作的活躍狀態（排除瀕死、倒地、綠框自動友軍） */
 const actorCanAct = computed(() => !!actor.value && actor.value.side === 'party' && !actor.value.autoAlly && isActive(actor.value) && !isDying(actor.value))
-const party = computed(() => combat.value.combatants.filter((c) => c.side === 'party'))
-const foes = computed(() => combat.value.combatants.filter((c) => c.side === 'enemy'))
+const party = computed(() => (combat.value ? combat.value.combatants.filter((c) => c.side === 'party') : []))
+const foes = computed(() => (combat.value ? combat.value.combatants.filter((c) => c.side === 'enemy') : []))
 const names = computed(() => Object.fromEntries([
   ...(game.state?.party ?? []).map((m) => [m.id, m.name]),
-  ...combat.value.combatants.map((c) => [c.id, c.name]),
+  ...(combat.value?.combatants ?? []).map((c) => [c.id, c.name]),
 ]))
 function staminaOf(c: Combatant) {
   const member = game.state?.party.find((m) => m.id === c.id)
@@ -111,8 +111,10 @@ const costs = combatRules.action_costs
 
 /** 已選擇、等待指定目標的行動 */
 const pending = ref<{ kind: 'attack' } | { kind: 'shove' } | { kind: 'struggle' } | { kind: 'ability'; ability: AbilityDef; circle?: number } | { kind: 'item'; item: string } | null>(null)
-const isDeploy = computed(() => combat.value.phase === 'deploy')
-const mvpSummary = computed(() => computeCombatSummary(combat.value))
+const isDeploy = computed(() => combat.value?.phase === 'deploy')
+const mvpSummary = computed(() => (combat.value
+  ? computeCombatSummary(combat.value)
+  : { rounds: 0, skipped: false, totalFriendlyFireCount: 0, friendlyFireOffenders: [] }))
 
 // 升環：選要用幾環施放下一個法術（null＝自動，用最低可用的）；施放後、換人時回到自動
 const upcastPick = ref<number | null>(null)
@@ -307,21 +309,43 @@ async function send(action: Parameters<typeof game.act>[0]) {
           stagedHitDiceId = id
           diceCue.value = { id, ...probe.hitRoll }
           await new Promise<void>((resolve) => {
-            stagedHitResolve = resolve
+            let done = false
+            const finishHit = () => {
+              if (done) return
+              done = true
+              clearTimeout(hitGuard)
+              resolve()
+            }
+            const hitGuard = setTimeout(finishHit, 4500)
+            stagedHitResolve = finishHit
           })
           stagedHitDiceId = null
           stagedHitResolve = null
           diceCue.value = null
         }
         if (game.state?.combat !== startCombat || startCombat?.status !== 'ongoing') return
-        const outcome = await roller(probe.diceSpecs, {
-          actorName: probe.actorName,
-          actionName: probe.actionName,
-          formulaText: probe.formulaText,
-          crit: probe.crit,
-          speed: combatSpeed.value,
-          resolveDamage: (values) => game.evaluateAttackDiceOutcome(action, values),
-        })
+        const rollGuardMs = combatSpeed.value >= 2 ? 4200 : 6500
+        let rollGuardTimer: ReturnType<typeof setTimeout> | null = null
+        const outcome = await Promise.race([
+          roller(probe.diceSpecs, {
+            actorName: probe.actorName,
+            actionName: probe.actionName,
+            formulaText: probe.formulaText,
+            crit: probe.crit,
+            speed: combatSpeed.value,
+            resolveDamage: (values) => game.evaluateAttackDiceOutcome(action, values),
+          }).finally(() => {
+            if (rollGuardTimer) { clearTimeout(rollGuardTimer); rollGuardTimer = null }
+          }),
+          new Promise<{ values: number[]; total: number }>((resolve) => {
+            rollGuardTimer = setTimeout(() => {
+              rollGuardTimer = null
+              tabletopProjection?.value?.cancelAttackDice?.()
+              const vals = probe.diceSpecs.map((s) => 1 + Math.floor(Math.random() * Math.max(1, s.sides)))
+              resolve({ values: vals, total: vals.reduce((a, b) => a + b, 0) })
+            }, rollGuardMs)
+          }),
+        ])
         if (game.state?.combat !== startCombat || startCombat?.status !== 'ongoing') return
         const prevLen = combat.value.timeline.length
         game.act(action, { attackDiceRolls: outcome.values })
@@ -463,7 +487,7 @@ function cardRef(id: string, el: unknown) {
   if (el instanceof Element) cards.set(id, el)
   else cards.delete(id)
 }
-const hpDelta = computed(() => unplayedHpDelta(combat.value.timeline.slice(played.value)))
+const hpDelta = computed<Record<string, number>>(() => (combat.value ? unplayedHpDelta(combat.value.timeline.slice(played.value)) : {}))
 /** 畫面上的 HP（還沒播到的傷害先不扣；我方隊員保留負血顯示） */
 const shownHp = (c: Combatant) => {
   const raw = c.hp + (hpDelta.value[c.id] ?? 0)
@@ -482,6 +506,7 @@ const shownDown = (c: Combatant) => {
 /** 依尚未播到的時間軸紀錄倒推每位單位此刻應顯示的真實座標（徹底避免借機攻擊前瞬移、或敵人移動演兩遍！） */
 const shownPosMap = computed(() => {
   const m = new Map<string, BattlePos>()
+  if (!combat.value) return m
   for (const c of combat.value.combatants) {
     if (c.pos) m.set(c.id, c.pos)
   }
@@ -501,9 +526,9 @@ const shownPosMap = computed(() => {
 })
 const shownPos = (c: Combatant): BattlePos | undefined => shownPosMap.value.get(c.id) ?? c.pos
 const inFlightEntry = ref<TimelineEntry | null>(null)
-const isReplaying = computed(() => resolvingAttackDice.value || !!inFlightEntry.value || played.value < combat.value.timeline.length || !!diceCue.value)
+const isReplaying = computed(() => !!combat.value && (resolvingAttackDice.value || !!inFlightEntry.value || played.value < combat.value.timeline.length || !!diceCue.value))
 const playingActorId = computed<string | null>(() => {
-  if (!isReplaying.value) return null
+  if (!combat.value || !isReplaying.value) return null
   if (diceCue.value && pendingDice) {
     const e = pendingDice.entry
     return e.action === '借機攻擊' && e.target ? e.target : e.actor
@@ -610,14 +635,30 @@ function toggleDiceAnim() {
 }
 let diceSeq = 1
 let pendingDice: { id: number; entry: TimelineEntry } | null = null
+let pendingDiceTimer: ReturnType<typeof setTimeout> | null = null
 let lastDiceActionKey = ''
 let timer: ReturnType<typeof setTimeout> | null = null
+
+function clearPendingDiceTimer() {
+  if (pendingDiceTimer) {
+    clearTimeout(pendingDiceTimer)
+    pendingDiceTimer = null
+  }
+}
 
 function finishEntry(t: TimelineEntry) {
   inFlightEntry.value = t
   played.value++
-  gridRef.value?.playEntryFx(t)
-  play(t)
+  try {
+    gridRef.value?.playEntryFx(t)
+  } catch (err) {
+    console.warn('[CombatView] playEntryFx failed; continuing timeline playback:', err)
+  }
+  try {
+    play(t)
+  } catch (err) {
+    console.warn('[CombatView] combat entry FX failed; continuing timeline playback:', err)
+  }
   const backlog = combat.value.timeline.length - played.value
   timer = setTimeout(step, entryPlaybackMs(t, combatSpeed.value, backlog))
 }
@@ -632,16 +673,35 @@ function onDiceDone(id: number) {
     return
   }
   if (!pendingDice || pendingDice.id !== id) return
+  clearPendingDiceTimer()
   const entry = pendingDice.entry
   pendingDice = null
   diceCue.value = null
   finishEntry(entry)
 }
 
+function skipReplayToResult() {
+  if (timer) { clearTimeout(timer); timer = null }
+  clearPendingDiceTimer()
+  if (stagedHitResolve) {
+    const r = stagedHitResolve
+    stagedHitResolve = null
+    stagedHitDiceId = null
+    r()
+  }
+  tabletopProjection?.value?.cancelAttackDice?.()
+  resolvingAttackDice.value = false
+  pendingDice = null
+  diceCue.value = null
+  inFlightEntry.value = null
+  played.value = combat.value.timeline.length
+  drained()
+}
+
 function step() {
   timer = null
   inFlightEntry.value = null
-  if (pendingDice || resolvingAttackDice.value) return
+  if (pendingDice || resolvingAttackDice.value || !combat.value) return
   const list = combat.value.timeline
   if (played.value >= list.length) {
     played.value = list.length
@@ -669,6 +729,10 @@ function step() {
     lastDiceActionKey = actionKey
     const id = diceSeq++
     pendingDice = { id, entry: t }
+    clearPendingDiceTimer()
+    pendingDiceTimer = setTimeout(() => {
+      if (pendingDice?.id === id) onDiceDone(id)
+    }, 5500)
     const actorUnit = combat.value.combatants.find((c) => c.id === t.actor)
     const dcName = t.roll.dc_name ?? (t.roll.save ? '豁免 DC' : '迴避')
     const evadeNatural = !t.roll.save && dcName === '迴避'
@@ -697,7 +761,7 @@ function step() {
   finishEntry(t)
 }
 function pump() {
-  if (!timer && !pendingDice && !resolvingAttackDice.value) step()
+  if (combat.value && !timer && !pendingDice && !resolvingAttackDice.value) step()
 }
 
 function play(t: TimelineEntry) {
@@ -768,6 +832,7 @@ function drained() {
 
 watch(() => combat.value, (next) => {
   if (timer) { clearTimeout(timer); timer = null }
+  clearPendingDiceTimer()
   if (stagedHitResolve) {
     const r = stagedHitResolve
     stagedHitResolve = null
@@ -779,14 +844,15 @@ watch(() => combat.value, (next) => {
   inFlightEntry.value = null
   pendingDice = null
   diceCue.value = null
+  if (!next) return
   played.value = next.timeline.length
   ended = next.status !== 'ongoing'
 })
-watch(() => combat.value.timeline.length, (n) => {
+watch(() => combat.value?.timeline.length ?? 0, (n) => {
   if (n < played.value) played.value = n
   pump()
 })
-watch(() => combat.value.status, () => pump())
+watch(() => combat.value?.status, () => pump())
 onMounted(() => {
   // 剛開戰（不是讀檔回來）：開場橫幅；有以 BOSS 出場或層主時改紅色並震一下
   if (combat.value.timeline.every((t) => t.staminaLog || t.joinAlly) && combat.value.status === 'ongoing') {
@@ -806,6 +872,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (timer) clearTimeout(timer)
+  clearPendingDiceTimer()
   if (cueTimer) clearTimeout(cueTimer)
   if (stagedHitResolve) {
     const r = stagedHitResolve
@@ -1060,7 +1127,7 @@ function tapItem(name: string) {
 }
 const infoFighter = computed(() => {
   const i = info.value
-  return i?.kind === 'fighter' ? combat.value.combatants.find((c) => c.id === i.id) ?? null : null
+  return i?.kind === 'fighter' ? combat.value?.combatants.find((c) => c.id === i.id) ?? null : null
 })
 const infoAbility = computed(() => (info.value?.kind === 'ability' ? combatAbilityDef(actor.value, info.value.id) : null))
 const infoItem = computed(() => {
@@ -1074,7 +1141,7 @@ function pickMenu(what: 'log' | 'party' | 'settings') {
   else emit('open', what)
 }
 /** 結束時的結果與按鈕：特效播完才出現 */
-const showResult = computed(() => combat.value.status !== 'ongoing' && !isReplaying.value)
+const showResult = computed(() => !!combat.value && combat.value.status !== 'ongoing' && !isReplaying.value)
 
 // ── 自動戰鬥開關（不想手動操作時一鍵開啟，AI 接管我方回合；隨時點擊關閉即可無縫收回手操） ──
 const AUTO_BATTLE_KEY = 'elondia.autoBattle'
@@ -1105,7 +1172,7 @@ function toggleAutoBattle() {
 }
 
 watch(
-  [autoBattle, () => combat.value.status, isDeploy, actorCanAct, isReplaying, diceCue, resolvingAttackDice, combatSpeed],
+  [autoBattle, () => combat.value?.status, isDeploy, actorCanAct, isReplaying, diceCue, resolvingAttackDice, combatSpeed],
   ([enabled, status, deploy, canAct, replaying, cue, resolving]) => {
     clearAutoTurnTimer()
     if (!enabled || status !== 'ongoing' || replaying || cue || resolving) return
@@ -1113,7 +1180,7 @@ watch(
     const delayMs = combatSpeed.value >= 2 ? 160 : 300
     autoTurnTimer = setTimeout(() => {
       autoTurnTimer = null
-      if (!autoBattle.value || combat.value.status !== 'ongoing' || isReplaying.value || diceCue.value || resolvingAttackDice.value) return
+      if (!autoBattle.value || !combat.value || combat.value.status !== 'ongoing' || isReplaying.value || diceCue.value || resolvingAttackDice.value) return
       if (!isDeploy.value && !actorCanAct.value) return
       send({ type: 'auto_turn' })
     }, delayMs)
@@ -1125,7 +1192,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
 
 <template>
   <!-- 桌面版：一屏全覽零捲動戰棋佈局（左：完整 7×12 戰場 + 緊湊行動欄；右：隊伍敵人狀態 + 戰鬥紀錄，取代世界小地圖） -->
-  <div v-if="!isMobile" class="combat-desk" :class="{ 'tabletop-hud': tabletopSurface }">
+  <div v-if="combat && !isMobile" class="combat-desk" :class="{ 'tabletop-hud': tabletopSurface }">
     <div class="desk-main">
       <section ref="field" class="panel field desk-field" :class="{ picking: !!pending, lost: showResult && combat.status === 'defeat' }">
         <div class="row field-head">
@@ -1327,8 +1394,8 @@ onBeforeUnmount(() => clearAutoTurnTimer())
         <template v-else-if="showResult">
           <div class="mvp-box">
             <div class="row mvp-head">
-              <h3 style="margin: 0;">{{ resultText[combat.status] }} <span class="small muted">（第 {{ mvpSummary.rounds }} 回合{{ mvpSummary.skipped ? '・等級碾壓跳過' : '' }}）</span></h3>
-              <button class="primary" @click="finish">結束戰鬥並產生戰報</button>
+              <h3 style="margin: 0;">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '敵勢壓倒・被迫撤退' : resultText[combat.status] }} <span class="small muted">（第 {{ mvpSummary.rounds }} 回合{{ mvpSummary.skipped ? '・等級碾壓跳過' : '' }}）</span></h3>
+              <button class="primary" @click="finish">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '結束戰鬥・推進後續劇情' : '結束戰鬥並產生戰報' }}</button>
             </div>
             <div class="mvp-grid small">
               <div v-if="mvpSummary.mvp" class="mvp-item gold">
@@ -1353,6 +1420,17 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                   {{ mvpSummary.friendlyFireOffenders.map((o) => `${o.name}(${o.friendlyFireCount}次/${o.friendlyFireDamage}傷)`).join('、') }}
                 </strong>
                 <strong v-else class="muted">無友軍誤傷</strong>
+              </div>
+            </div>
+          </div>
+        </template>
+        <template v-else-if="combat.status !== 'ongoing'">
+          <div class="mvp-box">
+            <div class="row mvp-head">
+              <h3 style="margin: 0;">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '敵勢壓倒・正在結算劇情演出…' : `${resultText[combat.status]} 正在播放最終結算…` }}</h3>
+              <div class="row" style="gap: 6px;">
+                <button class="ghost small" @click="skipReplayToResult">跳過動畫</button>
+                <button class="primary" @click="finish">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '直接推進後續劇情' : '立即結束戰鬥' }}</button>
               </div>
             </div>
           </div>
@@ -1632,7 +1710,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
   </div>
 
   <!-- 手機版：支援一鍵切換「3D 戰典」與「平面戰場」，並同時適配豎屏與橫屏 -->
-  <div v-else class="m-combat-shell" :class="{ 'mode-3d': mobile3dActive }">
+  <div v-else-if="combat" class="m-combat-shell" :class="{ 'mode-3d': mobile3dActive }">
     <header class="m-top">
       <span class="scene"><GameIcon name="sword" :size="16" />戰鬥<template v-if="combat.scene">・{{ combat.scene }}</template></span>
       <button
@@ -1913,8 +1991,8 @@ onBeforeUnmount(() => clearAutoTurnTimer())
       <template v-else-if="showResult">
         <div class="mvp-box">
           <div class="row mvp-head">
-            <h3 style="margin: 0;">{{ resultText[combat.status] }}</h3>
-            <button class="primary" @click="finish">結束戰鬥並產生戰報</button>
+            <h3 style="margin: 0;">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '敵勢壓倒・被迫撤退' : resultText[combat.status] }}</h3>
+            <button class="primary" @click="finish">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '結束戰鬥・推進後續劇情' : '結束戰鬥並產生戰報' }}</button>
           </div>
           <div class="mvp-grid small">
             <div v-if="mvpSummary.mvp" class="mvp-item gold"><span class="ml">👑 MVP</span><strong>{{ mvpSummary.mvp.name }}</strong></div>
@@ -1925,6 +2003,17 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               <span class="ml">💥 友傷</span>
               <strong v-if="mvpSummary.friendlyFireOffenders.length">{{ mvpSummary.friendlyFireOffenders.map((o) => `${o.name}(${o.friendlyFireCount}次)`).join('、') }}</strong>
               <strong v-else class="muted">無</strong>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template v-else-if="combat.status !== 'ongoing'">
+        <div class="mvp-box">
+          <div class="row mvp-head">
+            <h3 style="margin: 0;">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '敵勢壓倒・正在結算…' : `${resultText[combat.status]} 正在結算…` }}</h3>
+            <div class="row" style="gap: 6px;">
+              <button class="ghost small" @click="skipReplayToResult">跳過動畫</button>
+              <button class="primary" @click="finish">{{ combat.scriptedDefeat && combat.status === 'defeat' ? '推進後續劇情' : '立即結束戰鬥' }}</button>
             </div>
           </div>
         </div>

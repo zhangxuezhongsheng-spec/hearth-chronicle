@@ -180,12 +180,16 @@ const cellPx = ref<number | null>(null)
 let stageRo: ResizeObserver | null = null
 
 function recalcCellSize() {
-  if (!props.fit || !stageEl.value) {
+  if (!props.fit) {
     cellPx.value = null
     return
   }
-  const w = props.tabletopSurface ? 1600 : stageEl.value.clientWidth
-  const h = props.tabletopSurface ? 1000 : stageEl.value.clientHeight
+  if (!props.tabletopSurface && !stageEl.value) {
+    cellPx.value = null
+    return
+  }
+  const w = props.tabletopSurface ? 1600 : stageEl.value!.clientWidth
+  const h = props.tabletopSurface ? 1000 : stageEl.value!.clientHeight
   if (w < 80 || h < 80) return
   const cols = grid.value.width
   const rowsN = grid.value.height
@@ -246,7 +250,16 @@ function popStandeeAnchor(p: DamagePopData) {
   }
 }
 watch(boardTarget, () => nextTick(recalcCellSize))
-watch(() => [props.fit, props.tabletopSurface, grid.value.width, grid.value.height], () => recalcCellSize())
+watch(stageEl, (el) => {
+  stageRo?.disconnect()
+  stageRo = null
+  if (typeof ResizeObserver !== 'undefined' && el) {
+    stageRo = new ResizeObserver(() => recalcCellSize())
+    stageRo.observe(el)
+  }
+  recalcCellSize()
+})
+watch(() => [props.fit, props.tabletopSurface, grid.value.width, grid.value.height], () => recalcCellSize(), { immediate: true })
 
 onMounted(() => {
   recalcCellSize()
@@ -911,7 +924,7 @@ function isUnitDefending(c: Combatant): boolean {
 
 function resolveCombatantSpriteInput(c: Combatant): SpriteResolveInput | undefined {
   const st = game.state
-  const outfitContext = { state: st, area: game.area }
+  const outfitContext = st ? { state: st, area: game.area } : undefined
   if (c.defId && enemies[c.defId]) {
     if (hasCustomCharSprite(c.defId)) {
       return { id: c.defId, role: 'npc', classId: 'fighter', gender: 'male', outfitContext }
@@ -963,7 +976,7 @@ function resolveCombatantSpriteId(c: Combatant): string {
   if (input) return resolveCharSpriteId(input)
   const st = game.state
   const npc = c.npcId ? st?.npcs?.[c.npcId] : undefined
-  if (npc) return classifyNpcSprite(npc, { outfitContext: { state: st, area: game.area } }).spriteId
+  if (npc) return classifyNpcSprite(npc, { outfitContext: st ? { state: st, area: game.area } : undefined }).spriteId
   return resolveCharSpriteId({ role: 'npc', kind: 'adventurer', classId: 'fighter', gender: 'male' })
 }
 

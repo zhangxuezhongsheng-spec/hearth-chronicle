@@ -61,12 +61,15 @@ const clipCount = computed({
 })
 const clipTypes = computed(() => (clipCount.value === 2 ? opts.value?.dualClipTypes : opts.value?.clipTypes) ?? [])
 function setMode(m: ComfyMode) {
+  const wasMoss = p.value.mode === 'moss'
   p.value.mode = m
   // MOSS 只用一個文字編碼器，類型是 moss_image
   if (m === 'moss') {
     p.value.clips = [p.value.clips[0] ?? '']
     if (!p.value.clipType) p.value.clipType = 'moss_image'
     useMossLayout()
+  } else if (wasMoss && image.preprocess.comfyui === 'moss') {
+    image.preprocess.comfyui = 'danbooru'
   }
 }
 
@@ -104,7 +107,7 @@ function doImport() {
     const r = image.importPreset(importText.value)
     const mode = COMFY_MODES.find((m) => m.id === r.added.mode)?.name ?? r.added.mode
     const lines = [`已新增設定「${r.added.name}」：${mode} 模式，${r.added.loras.length} 個 LoRA${r.added.hires.on ? '，含高解析修復' : ''}。`]
-    if (r.skipped.length) lines.push(`內建模式不包含這些節點：${r.skipped.join('、')}。需要它們的話，把這組改成「自訂工作流程」（已經放進工作流程欄位，記得把提示詞換成 %prompt%）。`)
+    if (r.skipped.length) lines.push(`內建模式不包含這些節點：${r.skipped.join('、')}。需要它們的話，把這組改成「自訂工作流程」（已放進工作流程欄位，未手寫 %prompt% 時也會自動將產生的提示詞與種子填入對應節點）。`)
     lines.push(...r.notes)
     // 匯入 MOSS 時和新增 MOSS 組合一樣，ComfyUI 的提示詞寫法換成「MOSS 版面」
     if (r.added.mode === 'moss') {

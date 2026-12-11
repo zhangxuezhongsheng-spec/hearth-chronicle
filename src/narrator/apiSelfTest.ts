@@ -432,7 +432,7 @@ export async function runSingleApiTest(
         const label = sourceLabelOf(src)
         if (!src.ready) return skip(label, '尚未設定「居民潤飾」模型來源')
         const { state } = buildApiTestSandbox()
-        const prompt = buildRosterPrompt(state, state.location)
+        const prompt = buildRosterPrompt(state, state.location, { limit: 6 })
         if (!prompt) return fail(label, new Error('沙盒地點沒有待潤飾居民'))
         const raw = await completeText(src.provider, src.config, prompt, signal)
         const obj = extractJson(raw) as { npcs?: unknown }

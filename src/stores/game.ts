@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { avoidCaveBoss, initDeprivedPrologue, startCaveBossCombat } from '@/engine/deprivedPrologue'
 import { toggleStoryPin } from '@/engine/storyPins'
+import { favoriteLogsOf, isFavoriteLog as isFavoriteLogInState, removeFavoriteLog as removeFavoriteLogInState, toggleFavoriteLog as toggleFavoriteLogInState } from '@/engine/favoriteLogs'
 import { cycleTrackedTask, setTrackedTask, toggleTrackedTask, type TrackedTaskRef } from '@/engine/taskTracker'
 import { toSimplifiedText } from '@/engine/script'
 import { consign, placeBid } from '@/engine/auction'
@@ -51,7 +52,7 @@ import * as slaveEvents from '@/engine/slaveEvents'
 import * as ownerTraining from '@/engine/ownerTraining'
 import * as brothelLife from '@/engine/brothelLife'
 import * as meals from '@/engine/meals'
-import { attrName, classes, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
+import { attrName, classes, locationName, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
 import { templePurify } from '@/engine/purify'
 import { templeRespec } from '@/engine/respec'
 import * as subclasses from '@/engine/subclasses'
@@ -2435,7 +2436,7 @@ export const useGame = defineStore('game', () => {
     }
   }
 
-  /** 地點的名單：AI 開啟時請 AI 潤飾名字、外貌、性格與背景（每個人一次；到了這裡才潤飾還沒潤飾過的人） */
+  /** 地點的名單：AI 開啟時僅潤飾當前在場或酒館可見、還沒潤飾過的居民（分批上限 + 失敗不重複轟炸） */
   async function flavorRoster() {
     const s = state.value
     const settings = useSettings()
@@ -2443,23 +2444,47 @@ export const useGame = defineStore('game', () => {
     const loc = s.location
     const roster = s.rosters?.[loc]
     if (!roster || flavoring.has(loc)) return
-    // 還沒潤飾過的人（第一次來，或名單變動搬來了新居民）
-    const prompt = buildRosterPrompt(s, loc)
+    const src = settings.sourceFor('roster')
+    const srcSig = `${src.provider}|${src.config.model}|${src.config.baseURL ?? ''}`
+    const epoch = gameEpoch
+    const sessionFailKey = `${epoch}|${srcSig}`
+    if (rosterFailedKeys.has(sessionFailKey)) return
+    const excluded = new Set<string>(flavoringIds)
+    const priorityIds = [
+      ...here.value.map((p) => p.rec.id),
+      ...(s.taverns?.[loc]?.candidates.map((c) => c.npc) ?? []),
+    ]
+    const batch = population.selectRosterFlavorBatch(s, loc, {
+      priorityIds,
+      onlyPriority: true,
+      excludeIds: excluded,
+      limit: population.ROSTER_FLAVOR_BATCH_LIMIT,
+    })
+    if (!batch.length) return
+    const sent = batch.map((r) => r.id)
+    const prompt = buildRosterPrompt(s, loc, { ids: sent })
     if (!prompt) return
-    const sent = population.unflavored(s, loc).map((r) => r.id)
     flavoring.add(loc)
+    for (const id of sent) flavoringIds.add(id)
     try {
       const { completeText } = await import('@/narrator/providers')
-      const src = settings.sourceFor('roster')
       const raw = extractJson(await completeText(src.provider, src.config, prompt, undefined, (u) => addUsage(OTHER_USAGE, u, originOf('roster', src)))) as { npcs?: population.NpcFlavor[] }
+      if (epoch !== gameEpoch) return
       run((st) => population.applyRosterFlavor(st, loc, Array.isArray(raw.npcs) ? raw.npcs : [], sent))
     } catch (e) {
-      error.value = `AI 潤飾居民失敗：${e instanceof Error ? e.message : String(e)}（先用預設的名字與設定）`
+      if (epoch === gameEpoch) {
+        if (rosterFailedKeys.size > 200) rosterFailedKeys.clear()
+        rosterFailedKeys.add(sessionFailKey)
+        error.value = `AI 潤飾居民失敗：${e instanceof Error ? e.message : String(e)}（先用預設的名字與設定）`
+      }
     } finally {
+      for (const id of sent) flavoringIds.delete(id)
       flavoring.delete(loc)
     }
   }
   const flavoring = new Set<string>()
+  const flavoringIds = new Set<string>()
+  const rosterFailedKeys = new Set<string>()
 
   /** 商店：AI 開啟時請 AI 生成今天的交易清單（每間店每天一次，失敗時保留規則清單） */
   async function flavorShop(type: ShopType) {
@@ -3115,6 +3140,36 @@ export const useGame = defineStore('game', () => {
     abandonStory: (id: string) => run((s) => story.abandonStory(s, id)),
     /** 冒險筆記收藏特殊任務（不推進時間、不產生日誌） */
     toggleStoryPin: (id: string) => run((s) => toggleStoryPin(s, id)),
+    favoriteLogs: computed(() => favoriteLogsOf(state.value)),
+    isFavoriteLog: (reportId: string) => isFavoriteLogInState(state.value, reportId),
+    toggleFavoriteLog: (report: Report) => {
+      if (!state.value) return false
+      const already = isFavoriteLogInState(state.value, report.report_id)
+      const entry = narrations.value[report.report_id]
+      const story = (!entry?.placeholder && entry?.status === 'done' ? entry.text : '').trim()
+      if (!already && !story) return false
+      const scene = `${locationName(report.location.at)}${report.location.to ? ` → ${locationName(report.location.to)}` : ''}`
+      const saved = toggleFavoriteLogInState(state.value, {
+        id: report.report_id,
+        kind: report.kind,
+        time: report.time.start,
+        scene,
+        summary: report.outcome.summary,
+        story,
+      })
+      save()
+      flash(saved ? '⭐ 已收藏這段 AI 正文' : '已取消收藏')
+      return saved
+    },
+    removeFavoriteLog: (reportId: string) => {
+      if (!state.value) return false
+      const removed = removeFavoriteLogInState(state.value, reportId)
+      if (removed) {
+        save()
+        flash('已從收藏移除')
+      }
+      return removed
+    },
     /** 主動追蹤／取消追蹤某一條委託或特殊任務（顯示於頂部桌屏與 HUD，隨存檔保存） */
     trackTask: (ref: TrackedTaskRef | null) => run((s) => setTrackedTask(s, ref), { narrate: false }),
     toggleTrackedTask: (ref: TrackedTaskRef) => run((s) => toggleTrackedTask(s, ref), { narrate: false }),

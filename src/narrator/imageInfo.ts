@@ -97,7 +97,7 @@ export const IMAGE_SERVICES: ImageServiceInfo[] = [
     },
     keyOptional: true,
     preprocess: 'danbooru',
-    note: '自己架的 ComfyUI：啟動時要加 --enable-cors-header。先在「伺服器」連線讀取清單，再到「設定組合」選模型（Checkpoint、UNet、MOSS-Image 只用 ComfyUI 內建的節點，也可以貼上自己的工作流程）；「匯入」可以把跑得動的工作流程變成一組設定。',
+    note: '自己架的 ComfyUI（桌面版與本機啟動會自動透過內建轉送連線，不需額外設定 --enable-cors-header）。先在「伺服器」連線讀取清單，再到「設定組合」選模型（Checkpoint、UNet、MOSS-Image 只用 ComfyUI 內建的節點，也可以貼上自己的工作流程）；「匯入」可以把跑得動的工作流程變成一組設定。',
     sizes: [[832, 1216], [1024, 1024], [1216, 832], [512, 768]],
   },
 ]
@@ -368,11 +368,19 @@ export function preprocessPrompt(semantic: string, instructions: string): Prompt
   return { system: instructions.trim(), user: `角色形象描述：\n${semantic}` }
 }
 
+/** 剝除推理模型可能直接嵌在回覆正文裡的 <think>...</think> 思考區塊（含輸出額度耗盡未閉合的思考前綴） */
+export function stripThinkBlocks(text: string): string {
+  return text
+    .replace(/<(think|thought)[\w-]*\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(think|thought)[\w-]*\b[^>]*>[\s\S]*$/gi, '')
+}
+
 /**
  * 依整理方式處理模型的回覆。layout：讀成相對版面並修正（框超出範圍、左右寫反、太小）；
  * semantic 是預處理前的描述：形象圖沒有人物框時，照描述的 Composition 補一個
  */
 export function cleanPreprocessed(text: string, output: PreprocessOutput, semantic = ''): string {
+  text = stripThinkBlocks(text)
   if (output === 'tags') return cleanTags(text)
   if (output === 'layout') {
     // 讀不到 JSON（AI 寫壞了）時當錯誤，不要把整段原文當描述送出去
@@ -388,9 +396,9 @@ export function cleanPreprocessed(text: string, output: PreprocessOutput, semant
   return text.replace(/```[a-z]*\n?/gi, '').replace(/```/g, '').trim()
 }
 
-/** 整理模型回傳的標籤：拿掉程式碼框與說明，換行改成逗號，去掉重複 */
+/** 整理模型回傳的標籤：拿掉思考區塊、程式碼框與說明，換行改成逗號，去掉重複 */
 export function cleanTags(text: string): string {
-  const body = text
+  const body = stripThinkBlocks(text)
     .replace(/```[a-z]*\n?/gi, '')
     .split('\n')
     .map((l) => l.trim())

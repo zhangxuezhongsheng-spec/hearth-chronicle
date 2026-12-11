@@ -203,7 +203,8 @@ async function img2img() {
   const base = baseKind.value === 'file' && baseFile.value
     ? { file: baseFile.value, strength: strength.value, ...(mask ? { mask } : {}) }
     : { vkey: baseVkey.value, strength: strength.value, ...(mask ? { mask } : {}) }
-  await done(await portraits.studioGenerate(key.value, { prompt: prompt.value, negative: negative.value, ...(seedOf()), base }))
+  const textReq = prompt.value.trim() ? { prompt: prompt.value } : { semantic: semantic.value }
+  await done(await portraits.studioGenerate(key.value, { ...textReq, negative: negative.value, ...(seedOf()), base }))
 }
 
 // ---- 各版 ----

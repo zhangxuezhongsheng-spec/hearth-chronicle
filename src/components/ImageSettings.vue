@@ -69,11 +69,18 @@ const listSummary = computed(() => {
   const o = image.comfyOptions
   return o ? `Checkpoint ${o.checkpoints.length}、UNet ${o.unets.length}、文字編碼器 ${o.clips.length}、VAE ${o.vaes.length}、LoRA ${o.loras.length}` : ''
 })
-// 用到 ComfyUI 時自動連線一次（讀清單，順便知道連不連得到）
-onMounted(() => {
-  if (image.usedServices().includes('comfyui') && !image.comfyOptions && !image.comfyLoading) void image.loadComfyOptions()
+// 用到 ComfyUI 或切到 ComfyUI 分頁時自動連線一次（讀清單並自動帶入可用模型，順便知道連不連得到）
+function maybeLoadComfy() {
+  if ((tab.value === 'comfyui' || image.usedServices().includes('comfyui')) && !image.comfyOptions && !image.comfyLoading && !image.comfyError) {
+    void image.loadComfyOptions()
+  }
+}
+onMounted(() => maybeLoadComfy())
+watch([() => tab.value, () => image.service, () => image.sceneGeneralService, () => image.sceneAdultService], () => maybeLoadComfy())
+watch(() => image.configs.comfyui.baseURL, () => {
+  image.comfyOptions = null
+  image.comfyError = null
 })
-watch(() => image.configs.comfyui.baseURL, () => { image.comfyOptions = null })
 </script>
 
 <template>

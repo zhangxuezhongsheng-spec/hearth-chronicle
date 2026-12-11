@@ -67,8 +67,8 @@ watch(() => settings.peopleCollapsed, (on) => { expanded.value = !on && canCount
 // 等待判定、或有擋住行動的事件（刻印、主人的要求、戰敗事件）時，互動按鈕停用
 const busy = computed(() => !!s.value.pendingAction || game.judging || !!s.value.pendingMark || !!s.value.pendingMasterEvent || !!s.value.pendingDefeat)
 
-// 換了地點：請 AI 潤飾這裡的居民（AI 判定開啟時，每個地點一次）
-watch(() => s.value.location, () => void game.flavorRoster(), { immediate: true })
+// 換了地點或切換到同城內的新區域：請 AI 潤飾當前區域還沒潤飾過的居民
+watch(() => [s.value.location, game.area.key], () => void game.flavorRoster(), { immediate: true })
 
 const open = ref<string | null>(null)
 // 與店主類 NPC（如酒館老闆娘、雜貨店主、鐵匠）面對面時，直接開商店交易

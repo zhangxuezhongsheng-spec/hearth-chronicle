@@ -637,7 +637,15 @@ function createStandee(kind: 'unit' | 'obstacle'): StandeeHandle {
 watch(() => props.combatActive, () => {
   isDragging = false
   isOrbitDragging = false
-  if (!props.combatActive) resetCombatOrbit()
+  if (!props.combatActive) {
+    resetCombatOrbit()
+    attackDice3D?.cancel()
+    attackDiceTelemetry.value = null
+  } else if (battleBook) {
+    battleBook.root.visible = true
+    battleBook.root.position.y = 0
+    battleBook.root.scale.set(1, 1, 1)
+  }
   lastCombatTime = performance.now()
 })
 
@@ -2005,6 +2013,7 @@ onMounted(() => {
     } catch (err) {
       console.warn('WebGL 無法初始化，3D 桌面已自動切換為 2D 兼容背景：', err)
       webglUnavailable.value = true
+      emit('projection-ready', null)
       emit('webgl-lost')
       return
     }
@@ -2019,14 +2028,19 @@ onMounted(() => {
   renderer.toneMappingExposure = 1.16
   let webglContextLost = false
   let contextLostTimer: ReturnType<typeof setTimeout> | null = null
+  let projectionHandle: CombatProjection | null = null
   const onContextLost = (e: Event) => {
     e.preventDefault()
     webglContextLost = true
+    // WebGL 上下文遺失時立即結算任何進行中的 3D 攻擊骰，避免玩家出招 Promise 永久懸掛
+    attackDice3D?.cancel()
+    attackDiceTelemetry.value = null
     if (contextLostTimer) clearTimeout(contextLostTimer)
     contextLostTimer = setTimeout(() => {
       if (!webglContextLost) return
       console.warn('[Tabletop3DScene] WebGL context lost and did not restore in time; falling back to 2D')
       webglUnavailable.value = true
+      emit('projection-ready', null)
       emit('webgl-lost')
     }, 1500)
   }
@@ -2037,6 +2051,7 @@ onMounted(() => {
     }
     webglContextLost = false
     webglUnavailable.value = false
+    if (projectionHandle) emit('projection-ready', projectionHandle)
     if (container.value && renderer && camera && scene) {
       const nw = container.value.clientWidth
       const nh = container.value.clientHeight
@@ -2105,6 +2120,11 @@ onMounted(() => {
   battleBook.root.add(battleDiorama.root)
   scene.add(battleBook.root)
   const syncBattleGrid = (cfg: BattleDioramaConfig | null) => {
+    if (props.combatActive && battleBook) {
+      battleBook.root.visible = true
+      battleBook.root.position.y = 0
+      battleBook.root.scale.set(1, 1, 1)
+    }
     battleDiorama?.syncGrid(cfg)
     if (battleDiorama) battleDiorama.update(combatProgress, 0)
     for (const entry of standees) updateStandee(entry)
@@ -2133,7 +2153,7 @@ onMounted(() => {
   const rollAttackDice = (specs: readonly AttackDieSpec[], meta: AttackDiceRollMeta) => {
     const surfaceLift = battleDiorama ? battleDiorama.getMaxTileHeight() : 0.36
     const dropSurfaceY = OPEN_SURFACE_Y + surfaceLift + 0.02
-    if (!attackDice3D) {
+    if (!attackDice3D || webglContextLost || webglUnavailable.value || document.hidden) {
       const vals = specs.map((s) => 1 + Math.floor(Math.random() * Math.max(1, s.sides)))
       return Promise.resolve({ values: vals, total: vals.reduce((a, b) => a + b, 0) })
     }
@@ -2146,7 +2166,7 @@ onMounted(() => {
   if (import.meta.env.DEV) {
     ;(window as unknown as Record<string, unknown>).__devRollAttackDice = rollAttackDice
   }
-  emit('projection-ready', {
+  projectionHandle = {
     surface,
     createStandee,
     lunge: lungeStandee,
@@ -2158,7 +2178,8 @@ onMounted(() => {
     syncBattlePath,
     rollAttackDice,
     cancelAttackDice,
-  })
+  }
+  emit('projection-ready', projectionHandle)
   fitCombatCamera(el.clientWidth, el.clientHeight)
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   lastCombatTime = performance.now()

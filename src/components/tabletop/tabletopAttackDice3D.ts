@@ -1066,7 +1066,17 @@ export class TabletopAttackDice3D {
   }
 
   /** 若前一次仍在跑，先立即結算並清理 */
+  private rollWatchdog: ReturnType<typeof setTimeout> | null = null
+
+  private clearRollWatchdog() {
+    if (this.rollWatchdog) {
+      clearTimeout(this.rollWatchdog)
+      this.rollWatchdog = null
+    }
+  }
+
   cancel() {
+    this.clearRollWatchdog()
     if (this.resolvePending) {
       const cb = this.resolvePending
       this.resolvePending = null
@@ -1224,8 +1234,25 @@ export class TabletopAttackDice3D {
       })
     })
 
+    this.clearRollWatchdog()
     return new Promise<AttackDiceRollOutcome>((resolve) => {
-      this.resolvePending = resolve
+      const settle = (outcome: AttackDiceRollOutcome) => {
+        this.clearRollWatchdog()
+        resolve(outcome)
+      }
+      this.resolvePending = settle
+      const maxWaitMs = (meta.speed ?? 1) >= 2 ? 3600 : 5600
+      this.rollWatchdog = setTimeout(() => {
+        if (this.resolvePending !== settle) return
+        const vals = this.activeDice.map((d) => this.readDieFace(d))
+        this.resolvePending = null
+        this.clearRollWatchdog()
+        this.resolvedOutcome = true
+        this.phase = 'idle'
+        this.clearActiveMeshes()
+        this.renderer.clear()
+        settle({ values: vals, total: vals.reduce((a, b) => a + b, 0) })
+      }, maxWaitMs)
     })
   }
 

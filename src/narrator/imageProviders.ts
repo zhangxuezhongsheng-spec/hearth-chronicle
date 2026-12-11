@@ -2,11 +2,12 @@
 // 請求直接從瀏覽器送出，key 只存在這個瀏覽器。
 
 import {
-  buildWorkflow, checkWorkflow, comfyServer, executionErrorText, pickOutputImage, presetFromLegacy, promptErrorText, uploadComfyImage,
+  autoFillEmptyPreset, buildWorkflow, checkWorkflow, comfyServer, executionErrorText, fetchComfyOptions, pickOutputImage, presetFromLegacy, promptErrorText, uploadComfyImage,
   type ComfyHistoryEntry, type ComfyPreset,
 } from './comfy'
 import type { ImageServiceConfig, ImageServiceId } from './imageInfo'
 import { blobToBase64, fitMask } from './imageUtils'
+import { proxyAwareFetch } from './localProxy'
 
 export { fillWorkflow } from './comfy'
 
@@ -226,7 +227,7 @@ async function novelAIImage(cfg: ImageServiceConfig, req: ImageRequest): Promise
   const enc = req.init
     ? { image: await blobToBase64(req.init.image), ...(req.init.mask ? { mask: await blobToBase64(await fitMask(req.init.mask, req.width ?? cfg.width, req.height ?? cfg.height)) } : {}) }
     : {}
-  const res = await fetch(`${trimURL(cfg.baseURL || 'https://image.novelai.net')}/ai/generate-image`, {
+  const res = await proxyAwareFetch(`${trimURL(cfg.baseURL || 'https://image.novelai.net')}/ai/generate-image`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: authValue(cfg) },
     body: JSON.stringify(novelAIBody(cfg, req, enc)),
@@ -282,6 +283,14 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, 
 async function comfyImage(cfg: ImageServiceConfig, req: ImageRequest): Promise<Blob> {
   const preset = req.comfy ?? presetFromLegacy(cfg)
   const server = comfyServer(cfg)
+  // 若設定組合仍是未選模型的預設佔位值（model.safetensors 或空白），送出前先自動探測伺服器實際模型並補齊
+  if (req.check !== false && (
+    (preset.mode === 'checkpoint' && (!preset.checkpoint.trim() || preset.checkpoint === 'model.safetensors'))
+    || ((preset.mode === 'unet' || preset.mode === 'moss') && !preset.unet.trim())
+  )) {
+    const opts = await fetchComfyOptions(server, req.signal)
+    autoFillEmptyPreset(preset, opts)
+  }
   // 以圖生圖：先把底圖（與遮罩）上傳到 ComfyUI
   let image: string | undefined
   let mask: string | undefined
@@ -301,12 +310,12 @@ async function comfyImage(cfg: ImageServiceConfig, req: ImageRequest): Promise<B
   }
   let res: Response
   try {
-    res = await fetch(`${server.base}/prompt`, {
+    res = await proxyAwareFetch(`${server.base}/prompt`, {
       method: 'POST', headers: server.headers, body: JSON.stringify({ prompt, client_id: 'elondia', ...parseExtra(cfg.extra) }), signal: req.signal,
     })
   } catch (e) {
     if (req.signal?.aborted) throw e
-    throw new Error(`連不到 ComfyUI（${server.base}）：確認 ComfyUI 有開、網址正確，並且啟動時加了 --enable-cors-header`)
+    throw new Error(`連不到 ComfyUI（${server.base}）：確認 ComfyUI 有開、網址正確（網頁版直連時啟動需加 --enable-cors-header）`)
   }
   if (res.status === 400) {
     let body: unknown = null
@@ -320,10 +329,17 @@ async function comfyImage(cfg: ImageServiceConfig, req: ImageRequest): Promise<B
   if (!res.ok) throw await failure(res, 'ComfyUI')
   const { prompt_id: id } = (await res.json()) as { prompt_id?: string }
   if (!id) throw new Error('ComfyUI 沒有回傳工作編號')
+  const getHeaders = server.authHeaders ?? Object.fromEntries(Object.entries(server.headers).filter(([k]) => k.toLowerCase() !== 'content-type'))
   // 等它算完（最多 10 分鐘）
   for (let i = 0; i < 400; i++) {
     await sleep(1500, req.signal)
-    const h = await fetch(`${server.base}/history/${id}`, { headers: server.headers, signal: req.signal })
+    let h: Response
+    try {
+      h = await proxyAwareFetch(`${server.base}/history/${id}`, { headers: getHeaders, signal: req.signal })
+    } catch (e) {
+      if (req.signal?.aborted) throw e
+      continue
+    }
     if (!h.ok) continue
     const entry = ((await h.json()) as Record<string, ComfyHistoryEntry>)[id]
     if (!entry) continue
@@ -334,7 +350,7 @@ async function comfyImage(cfg: ImageServiceConfig, req: ImageRequest): Promise<B
       continue
     }
     const q = new URLSearchParams({ filename: image.filename, subfolder: image.subfolder ?? '', type: image.type ?? 'output' })
-    const img = await fetch(`${server.base}/view?${q}`, { headers: server.headers, signal: req.signal })
+    const img = await proxyAwareFetch(`${server.base}/view?${q}`, { headers: getHeaders, signal: req.signal })
     if (!img.ok) throw await failure(img, 'ComfyUI（下載圖片）')
     return img.blob()
   }

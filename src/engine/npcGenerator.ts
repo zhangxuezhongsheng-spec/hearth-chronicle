@@ -38,6 +38,101 @@ function isSettlementId(locId: string): boolean {
 }
 
 /**
+ * 查詢某個聚落周邊（優先 1 跳直連，其次 2–3 跳鄰近城鎮可達，最後同區域）可供冒險者前往的地下城清單。
+ * 讓沒有 1 跳直連地下城的大城市（如王都索瑞爾、河谷鎮、灰燼港、熔爐城等）的冒險者也能穩定前往附近地下城探險。
+ */
+export function nearbyDungeonsFor(
+  locId: string,
+  allowed: (loc: Location) => boolean = (loc) => !loc.requires && !loc.park,
+  maxHops = 3,
+): string[] {
+  const visited = new Set<string>([locId])
+  let frontier: string[] = [locId]
+  const found: string[] = []
+  const seenFound = new Set<string>()
+  for (let hop = 1; hop <= maxHops && frontier.length; hop++) {
+    const nextFrontier: string[] = []
+    for (const cur of frontier) {
+      for (const nb of neighborsOf(cur)) {
+        if (visited.has(nb)) continue
+        visited.add(nb)
+        const loc = findLocation(nb)
+        if (!loc) continue
+        if (loc.type === 'dungeon') {
+          if (allowed(loc) && !seenFound.has(nb)) {
+            seenFound.add(nb)
+            found.push(nb)
+          }
+        } else {
+          nextFrontier.push(nb)
+        }
+      }
+    }
+    // 只要在當前跳數找到最近的可達地下城就停手（不稀釋原本 1 跳已有地下城城鎮的活躍權重）
+    if (found.length >= 1) break
+    frontier = nextFrontier
+  }
+  if (!found.length) {
+    const origin = findLocation(locId)
+    if (origin) {
+      for (const loc of geography.locations) {
+        if (loc.type === 'dungeon' && loc.region === origin.region && allowed(loc)) found.push(loc.id)
+      }
+    }
+  }
+  return found
+}
+
+const dungeonSettlementCache = new Map<string, string[]>()
+
+/**
+ * 查詢會派遣冒險者前來探索這座地下城的周邊各大聚落（1 跳直連聚落優先，再補 2–3 跳鄰近大城）。
+ */
+export function nearbySettlementsForDungeon(dungeonId: string, maxSettlements = 4): string[] {
+  const cached = dungeonSettlementCache.get(dungeonId)
+  if (cached) return cached
+  const visited = new Set<string>([dungeonId])
+  let frontier: string[] = [dungeonId]
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (let hop = 1; hop <= 3 && frontier.length && out.length < maxSettlements; hop++) {
+    const nextFrontier: string[] = []
+    for (const cur of frontier) {
+      for (const nb of neighborsOf(cur)) {
+        if (visited.has(nb)) continue
+        visited.add(nb)
+        const loc = findLocation(nb)
+        if (!loc) continue
+        if (loc.type !== 'dungeon') {
+          if (!seen.has(nb)) {
+            seen.add(nb)
+            out.push(nb)
+          }
+          nextFrontier.push(nb)
+        } else {
+          nextFrontier.push(nb)
+        }
+      }
+    }
+    frontier = nextFrontier
+  }
+  if (!out.length) {
+    const dLoc = findLocation(dungeonId)
+    if (dLoc) {
+      for (const loc of geography.locations) {
+        if (loc.type !== 'dungeon' && loc.region === dLoc.region) {
+          out.push(loc.id)
+          if (out.length >= maxSettlements) break
+        }
+      }
+    }
+  }
+  const res = out.slice(0, maxSettlements)
+  dungeonSettlementCache.set(dungeonId, res)
+  return res
+}
+
+/**
  * 依聚落類型、可用區域與職業抽選標籤：
  * 普通人抽一個主要標籤；冒險者各標籤獨立擲機率（乘上職業倍率）；最後可疊加額外標籤（如旅人）。
  */
@@ -97,7 +192,7 @@ export function buildNpcHaunts(rng: Rng, kind: NpcKind, tags: string[], loc: Loc
   }
 
   const dungeonWeight = weights.dungeon ?? 0
-  const dungeons = neighborsOf(loc.id).filter((id) => !isSettlementId(id) && !findLocation(id)?.requires)
+  const dungeons = nearbyDungeonsFor(loc.id)
   if (kind === 'adventurer' && dungeonWeight > 0 && dungeons.length) {
     const [lo, hi] = kindDef.dungeon_haunts ?? [1, 1]
     const pool = [...dungeons]

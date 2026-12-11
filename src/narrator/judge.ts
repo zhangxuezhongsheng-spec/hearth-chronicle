@@ -537,7 +537,7 @@ ${outcomes || '- 無固定機制結果，依你的 effects 決定'}
       text: (extraField(p) ? `${extraField(p)}\n` : '') + (narrative
         ? `本次要求：
 - narrative 視角：${povHint(opts.pov, undefined, pc.name)}
-- narrative 篇幅：${narrativeLength(p, opts.lengthScale ?? 'standard', opts.customLength)}${opts.variety ? `\n- narrative 這次的寫法：${opts.variety}` : ''}${continuity.judgeNote}
+- narrative 篇幅：${narrativeLength(p, opts.lengthScale ?? 'standard', opts.customLength)}（硬性區間：寫滿下限且勿超出上限）${opts.variety ? `\n- narrative 這次的寫法：${opts.variety}` : ''}${continuity.judgeNote}
 請判定這次行動，只輸出 JSON。`
         : `${continuity.judgeNote ? `${continuity.judgeNote.trim()}\n` : ''}請判定這次行動，只輸出 JSON（narrative 留空）。`),
     },
@@ -555,8 +555,19 @@ function extraField(p: ActionPending): string {
 }
 
 /** 地點名單的潤飾：數值、類型與標籤固定，只請 AI 寫名字、外貌、性格、背景（普通人還有職業描述）。 */
-export function buildRosterPrompt(state: GameState, locId: string): Prompt | null {
-  const list = unflavored(state, locId)
+export function buildRosterPrompt(
+  state: GameState,
+  locId: string,
+  options?: { ids?: readonly string[]; limit?: number },
+): Prompt | null {
+  let list = unflavored(state, locId)
+  if (options?.ids) {
+    const allow = new Set(options.ids)
+    list = list.filter((r) => allow.has(r.id))
+  }
+  if (options?.limit && options.limit > 0) {
+    list = list.slice(0, options.limit)
+  }
   if (!list.length) return null
   const loc = locationById(locId)
   const region = geography.regions.find((r) => r.id === loc.region)?.name ?? ''

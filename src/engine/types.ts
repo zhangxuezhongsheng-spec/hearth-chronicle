@@ -1298,6 +1298,21 @@ export interface LogArchiveEntry {
   tokens?: number
 }
 
+/** 玩家在冒險日誌中收藏的 AI 正文快照（存在 GameState.favoriteLogs） */
+export interface FavoriteLogEntry {
+  id: string
+  kind: Report['kind']
+  time: GameTime
+  /** 地點與場景 */
+  scene: string
+  /** 日誌簡述 */
+  summary: string
+  /** 收藏當時的 AI 正文全文 */
+  story: string
+  /** 收藏的真實時間戳（毫秒） */
+  savedAt: number
+}
+
 export interface GameState {
   version: 1
   /** 存檔格式的版本（見 state.ts 的 SAVE_SCHEMA；舊存檔沒有，視為 1） */
@@ -1317,6 +1332,8 @@ export interface GameState {
   reports: Report[]
   /** 封存的舊日誌：只留簡述與 AI 寫的經過（見 docs/SAVES.md 第 6 節） */
   logArchive?: LogArchiveEntry[]
+  /** 玩家在冒險日誌中收藏的 AI 正文快照（跟隨存檔保存，即使日後封存或重寫仍保留） */
+  favoriteLogs?: FavoriteLogEntry[]
   nextReportNo: number
   /** 進行中的戰鬥 */
   combat?: CombatState

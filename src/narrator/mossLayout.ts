@@ -51,13 +51,16 @@ function span(v: unknown, ratio: boolean): [number, number] | undefined {
   return [Math.round(a * 10) / 10, Math.round(b * 10) / 10]
 }
 
-/** 從 AI 的回覆裡挑出 JSON 物件（容忍程式碼框與前後的說明） */
+/** 從 AI 的回覆裡挑出 JSON 物件（容忍思考區塊、程式碼框與前後的說明） */
 function jsonObject(text: string): Record<string, unknown> | undefined {
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
+  const cleaned = text
+    .replace(/<(think|thought)[\w-]*\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(think|thought)[\w-]*\b[^>]*>[\s\S]*$/gi, '')
+  const start = cleaned.indexOf('{')
+  const end = cleaned.lastIndexOf('}')
   if (start < 0 || end <= start) return undefined
   try {
-    const v = JSON.parse(text.slice(start, end + 1)) as unknown
+    const v = JSON.parse(cleaned.slice(start, end + 1)) as unknown
     return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined
   } catch {
     return undefined

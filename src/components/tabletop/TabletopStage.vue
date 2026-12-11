@@ -588,6 +588,7 @@ onBeforeUnmount(() => {
       :atlas-traveler="atlasTravelerState"
       :atlas-npc-travelers="atlasNpcTravelers"
       @projection-ready="combatProjection = $event"
+      @webgl-lost="combatProjection = null"
       @atlas-phase="atlasPhase = $event"
       @atlas-frame="onAtlasFrame"
       @open-world-map="openWorldMap"
@@ -636,7 +637,7 @@ onBeforeUnmount(() => {
       @engage-encounter="onEngageEncounter"
       @bypass-encounter="fastTravel.chooseBypass()"
     />
-    <div v-if="inCombat" class="combat-orbit-controls" role="group" aria-label="戰典視角控制">
+    <div v-if="inCombat && combatProjection" class="combat-orbit-controls" role="group" aria-label="戰典視角控制">
       <span class="orbit-hint">中鍵拖動旋轉・滾輪縮放</span>
       <button type="button" title="向左旋轉" aria-label="向左旋轉戰典視角" @click="combatProjection?.orbit(-0.24, 0)">↶</button>
       <button type="button" title="抬高視角" aria-label="抬高戰典視角" @click="combatProjection?.orbit(0, 0.14)">↑</button>
@@ -644,9 +645,9 @@ onBeforeUnmount(() => {
       <button type="button" title="向右旋轉" aria-label="向右旋轉戰典視角" @click="combatProjection?.orbit(0.24, 0)">↷</button>
       <button type="button" class="orbit-reset" title="重置視角" aria-label="重置戰典視角" @click="combatProjection?.resetOrbit()">重置</button>
     </div>
-    <!-- Only the ground grid is projected. All battle controls remain screen-facing. -->
-    <div v-if="inCombat" class="combat-floating-hud">
-      <CombatView tabletop-surface />
+    <!-- Only the ground grid is projected when 3D projection is active; otherwise fall back cleanly to full 2D battlefield. -->
+    <div v-if="inCombat" class="combat-floating-hud" :class="{ 'fallback-2d': !combatProjection }">
+      <CombatView :tabletop-surface="!!combatProjection" />
     </div>
 
     <!-- 魔獸爭霸 3 風格鐵鏈吊裝總成：頂部 DM 三欄位＋沙盒世界地圖作為整體，點擊 3D 賞桌或進入戰鬥時由雙鐵鏈垂直拉出畫面，結束／重開時原位垂降歸位 -->
@@ -2177,6 +2178,17 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   color: var(--text);
   pointer-events: none;
+}
+.combat-floating-hud.fallback-2d {
+  pointer-events: auto;
+  background: radial-gradient(ellipse at 50% 42%, rgba(34, 24, 18, 0.94), rgba(14, 11, 9, 0.97));
+  display: flex;
+  flex-direction: column;
+}
+.combat-floating-hud.fallback-2d :deep(.combat-desk) {
+  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
 
 .wm-tabs { display: flex; gap: 4px; margin-bottom: 8px; }

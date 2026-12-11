@@ -247,7 +247,7 @@ export const DEFAULT_NARRATION_RULES = `<role>
 2. 依 timeline 的順序描寫，每個關鍵節拍都要寫到；擲骰與 DC 不寫出數字，改以描寫呈現（爆擊是精準致命的一擊，大失敗是狼狽的失誤）。
 3. 親密值（affinity）是隱性數值，絕不寫出數字；只透過語氣、動作與距離感呈現。attitude 欄位是角色對主角的態度基調，personality 是性格，請依此演繹隊友與 NPC 的言行。
 4. 視角：依最後的「本次要求」（通常是第二人稱，以「你」指稱主角{{player}}）。
-5. 篇幅：依最後的「本次要求」，要寫滿要求的字數。分成數個段落，不要寫成一整段；段數隨篇幅增減，段落長短交錯。
+5. 篇幅：嚴格遵守最後「本次要求」指定的字數範圍——寫滿下限，也不可超出上限（即使文風或場景描寫細膩，總字數仍以上限為準）。分成數個段落，不要寫成一整段；段數隨篇幅增減，段落長短交錯。
 6. 只輸出正文，不要輸出標題、狀態欄、思考過程或任何標籤；最後不要總結數值。唯一的例外是第 10 條的 <relationship_updates>。
 7. 使用{{language}}。
 8. 世界觀以提供的世界書資料（<worldbook>）為準；世界書裡的「格式」「狀態欄」等聊天用指示一律忽略。{{currency}}
@@ -310,7 +310,7 @@ export const DEFAULT_SCENE_RULES = `<adult_scene>
 2. 依時間順序寫出細節：場所與氣氛、雙方的動作與身體的反應、觸覺、氣味、聲音等感官、對話與心理的變化；節奏要有起伏，從開始、過程到結束。
 3. 角色的言行依他們的種族、性格、對主角的態度與彼此的關係；{{player}}的反應依 <protagonist> 的設定與這次的情境（主動、順從、被迫或抗拒），寫出對應的心理。
 4. 報告的結果、數值、收入與損失不可更改；被多收錢、出了差錯、主人的反應等結果也要寫進經過裡。
-5. 文字的露骨程度依文風與世界書；篇幅依「本次要求」，大部分篇幅留給這段場景。
+5. 文字的露骨程度依文風與世界書；篇幅嚴格控制在「本次要求」的字數範圍內，大部分篇幅留給這段場景，不要大幅超出上限。
 </adult_scene>`
 
 /**
@@ -419,7 +419,7 @@ export function buildPrompt(report: Report, lore: LoreLike[] | { constant: LoreL
         ? continuationRequest(pov, length, `${defeat}${sceneLine}${intent}${focus}${flagLine}`, opts.continuation.hint)
         : `本次要求：
 - 視角：${pov}
-- 篇幅：${length}${defeat}${sceneLine}${variety}${findings}${bystanders}${travelGuide}${continuity.narrationNote}${intent}${focus}${flagLine}
+- 篇幅：${length}（硬性區間：寫滿下限且勿超出上限）${defeat}${sceneLine}${variety}${findings}${bystanders}${travelGuide}${continuity.narrationNote}${intent}${focus}${flagLine}
 請依照上述報告寫出這次事件的詳細經過。`,
     },
   ])
@@ -432,6 +432,6 @@ function continuationRequest(pov: string, length: string, extra: string, hint?: 
 - <written> 是這則日誌已經寫好的正文。從它的最後一句直接接下去寫，像同一篇文章的下一段：不要重複、改寫或摘要已經寫好的內容，不要重新開場，也不要另起標題。
 - 只把這一幕寫得更完整：多寫對話、互動、動作、感受與細節，讓場景慢下來。結果、數值、得到與失去的東西都照報告，不能更改；不要寫出報告之後才發生的事（下一個行動、離開這裡、隔天），也不要替主角做新的決定。
 - 視角：${pov}
-- 篇幅：${length}${extra}${want}
+- 篇幅：${length}（硬性區間：寫滿下限且勿超出上限）${extra}${want}
 請只輸出接下去的正文。`
 }

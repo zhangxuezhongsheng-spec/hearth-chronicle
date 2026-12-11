@@ -202,6 +202,11 @@ const chips = computed(() => changes.value.map((text) => {
 }))
 const showRaw = ref(false)
 const copied = ref(false)
+const favorited = computed(() => !!game.state && game.isFavoriteLog(props.report.report_id))
+const canFavorite = computed(() => favorited.value || (!!narration.value && narration.value.status === 'done' && !!narration.value.text.trim()))
+function toggleFavorite() {
+  game.toggleFavoriteLog(props.report)
+}
 
 // 日誌插圖：日誌底下的按鈕一鍵整理分鏡、生圖（交給 AI 自動分段，張數照設定），或打開對話框手動選位置；
 // 插圖插在正文的段落之間（SceneImage）；以前的整則插圖、正文改過對不上的放在最後。設定了自動生成時正文寫完自己畫
@@ -395,6 +400,16 @@ async function copyPrompt() {
         :title="!image.ready() ? '先到「設定 → 插圖生成」設定生圖服務' : '手動分段插圖：自己選要在哪幾段後面插圖'"
         @click="splitOpen = true"
       ><GameIcon name="sliders" :size="15" /></button>
+      <button
+        v-if="canFavorite"
+        type="button"
+        class="small ghost tool"
+        :class="{ favorited }"
+        :aria-pressed="favorited"
+        :aria-label="favorited ? '取消收藏這段正文' : '收藏這段正文'"
+        :title="favorited ? '已收藏這段 AI 正文（點一下取消收藏）' : '收藏這段 AI 正文，可在冒險日誌頂部的「收藏」查看'"
+        @click="toggleFavorite"
+      ><GameIcon :name="favorited ? 'starFilled' : 'star'" :size="15" /></button>
     </div>
     <form v-if="directing" class="continue small" @submit.prevent="startDirect">
       <label>玩家的行動與要求（這次寫經過時當成玩家的行動；可以不填）
@@ -460,6 +475,8 @@ async function copyPrompt() {
 .tools { display: flex; justify-content: flex-end; gap: 2px; margin-top: 4px; }
 .tool { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; color: var(--muted); }
 .tool:hover:not(:disabled) { color: var(--accent); }
+.tool.favorited { color: var(--gold-hi); filter: drop-shadow(0 0 4px rgba(240, 208, 131, 0.45)); }
+.tool.favorited:hover:not(:disabled) { color: #ffe7a3; }
 /* 正在記下性經歷：心形閃動 */
 /* 這則記下的性經歷：粉紅色 */
 .sex-log { flex-wrap: wrap; gap: 4px; margin-top: 4px; }

@@ -5,9 +5,9 @@
 // 2. 錯峰隨機進出：每個 NPC 每日與每個時段切換點都有獨立的確定性分鐘偏移（±25~45 分鐘），絕不會整點同時瞬移出現或同時消失。
 // 3. 冒險者（全職業通用，僅「吟遊詩人」例外）：
 //    - 早上 9 點前後：約 80% 錯峰前往冒險者公會接取委託；
-//    - 接取委託後：分流去郊外打野怪，或去商店（酒館、雜貨鋪、魔法/飾品/鐵匠鋪等）補給；
-//    - 中午：一部分留在郊外，一部分回城在酒館吃飯或到公會提交委託；
-//    - 下午（14:00–17:00）：約 60% 集中在郊外，約 40% 在城內閒逛（娼館、酒館、雜貨鋪等）；
+//    - 接取委託後：分流去郊外打野怪、前往鄰近地下城探險，或去商店（酒館、雜貨鋪、魔法/飾品/鐵匠鋪等）補給；
+//    - 中午：一部分留在郊外或地下城深處探索，一部分回城在酒館吃飯或到公會提交委託；
+//    - 下午（14:00–17:00）：約 55% 集中在郊外、約 16% 深入地下城攻略，其餘在城內閒逛（娼館、酒館、雜貨鋪等）；
 //    - 晚飯（18:00–19:00）：約 80% 集中在酒館吃飯喝酒；
 //    - 夜晚（19:00–24:00）：人數隨時間平滑遞減，或回旅店休息或進房間歸寢消失，到午夜酒館最終只剩約 10% 的冒險者。
 //    - 吟遊詩人（bard）例外：在遵循大循環的同時，大幅提高留駐酒館與城市街道傳唱的比例。
@@ -206,10 +206,11 @@ function resolveAdventurerSchedule(
     if (r < 0.60) return slot('street', '在街頭整裝熱身')
     if (r < 0.74) return slot('inn', '在旅店整理行囊')
     if (r < 0.86) return slot('guild', '早早來公會看委託板')
-    return slot('outskirts', '趁晨光先去郊外巡獵')
+    if (r < 0.93) return slot('outskirts', '趁晨光先去郊外巡獵')
+    return slot('dungeon', '趁晨光動身前往地下城探險')
   }
 
-  // 早上 9 點前後（guildInMin ~ guildOutMin）：大多錯峰前往冒險者公會接取委託，少數早班冒險者已在郊外
+  // 早上 9 點前後（guildInMin ~ guildOutMin）：大多錯峰前往冒險者公會接取委託，少數早班冒險者已在郊外或地下城
   if (nowMin < guildOutMin) {
     const r = detUnit(`${npcId}@${day}:morningGuild`)
     if (isBard) {
@@ -221,10 +222,11 @@ function resolveAdventurerSchedule(
     if (r < 0.78) return slot('guild', '在冒險者公會接取委託')
     if (r < 0.85) return slot('shop', '先去商鋪採買補給')
     if (r < 0.90) return slot('tavern', '在酒館多坐會兒')
-    return slot('outskirts', '一早出城在郊外巡獵野怪')
+    if (r < 0.95) return slot('outskirts', '一早出城在郊外巡獵野怪')
+    return slot('dungeon', '一早動身前往地下城探險')
   }
 
-  // 上午接完委託後（guildOutMin ~ noonInMin）：分流直接去郊外打怪，或去商店（酒館、雜貨鋪、魔法飾品鋪等）補給
+  // 上午接完委託後（guildOutMin ~ noonInMin）：分流前往郊外打怪、深入鄰近地下城探險，或去商店／酒館補給
   if (nowMin < noonInMin) {
     const r = detUnit(`${npcId}@${day}:lateMorning`)
     if (isBard) {
@@ -233,12 +235,13 @@ function resolveAdventurerSchedule(
       if (r < 0.90) return slot('shop', '逛街挑選琴弦與飾品')
       return slot('outskirts', '去郊外散步找靈感')
     }
-    if (r < 0.55) return slot('outskirts', '接完委託前往郊外討伐野怪')
-    if (r < 0.82) return slot('shop', '到雜貨鋪／魔法飾品屋採買補給')
+    if (r < 0.46) return slot('outskirts', '接完委託前往郊外討伐野怪')
+    if (r < 0.60) return slot('dungeon', '接完委託動身前往地下城探險')
+    if (r < 0.84) return slot('shop', '到雜貨鋪／魔法飾品屋採買補給')
     return slot('tavern', '出發前在酒館喝一杯')
   }
 
-  // 中午（noonInMin ~ pmInMin）：一部分仍在郊外，一部分回城在酒館吃午飯或去公會提交委託
+  // 中午（noonInMin ~ pmInMin）：一部分仍在郊外或地下城，一部分回城在酒館吃午飯或去公會提交委託
   if (nowMin < pmInMin) {
     const r = detUnit(`${npcId}@${day}:noon`)
     if (isBard) {
@@ -247,12 +250,13 @@ function resolveAdventurerSchedule(
       if (r < 0.94) return slot('guild', '順路回公會交差')
       return slot('outskirts', '在近郊小憩')
     }
-    if (r < 0.40) return slot('outskirts', '中午繼續在郊外狩獵')
-    if (r < 0.75) return slot('tavern', '回城在酒館吃午飯')
+    if (r < 0.30) return slot('outskirts', '中午繼續在郊外狩獵')
+    if (r < 0.45) return slot('dungeon', '中午繼續在地下城深處探索')
+    if (r < 0.76) return slot('tavern', '回城在酒館吃午飯')
     return slot('guild', '回公會提交委託領賞')
   }
 
-  // 下午 2–5 點（pmInMin ~ pmOutMin）：60% 集中在郊外，其餘 40% 在城內閒逛（娼館、酒館、雜貨鋪等）
+  // 下午 2–5 點（pmInMin ~ pmOutMin）：約 58% 在郊外狩獵、約 11% 深入地下城攻略，其餘在城內閒逛（娼館、酒館、雜貨鋪等）
   if (nowMin < pmOutMin) {
     const r = detUnit(`${npcId}@${day}:afternoon`)
     if (isBard) {
@@ -261,12 +265,13 @@ function resolveAdventurerSchedule(
       if (r < 0.90) return slot('outskirts', '去郊外陪同冒險者採風')
       return slot('shop', '逛逛街上商鋪')
     }
-    if (r < 0.60) return slot('outskirts', '午後在郊外狩獵野怪')
-    // 剩下的 40% 在城內閒逛：酒館、雜貨鋪/魔法飾品屋、娼館、街道
-    const sub = (r - 0.60) / 0.40
+    if (r < 0.58) return slot('outskirts', '午後在郊外狩獵野怪')
+    if (r < 0.69) return slot('dungeon', '午後結伴深入地下城攻略魔物')
+    // 剩下的 31% 在城內閒逛：酒館、雜貨鋪/魔法飾品屋、娼館、街道
+    const sub = (r - 0.69) / 0.31
     if (sub < 0.30) return slot('tavern', '在酒館歇腳閒聊')
     if (sub < 0.58) return slot('shop', '在城內商鋪閒逛採買')
-    if (sub < 0.80) return slot('brothel', '去娼館消遣放鬆')
+    if (sub < 0.82) return slot('brothel', '去娼館消遣放鬆')
     return slot('street', '在城內街道閒逛')
   }
 
@@ -278,8 +283,9 @@ function resolveAdventurerSchedule(
     }
     if (r < 0.45) return slot('tavern', '早點來酒館佔位等晚飯')
     if (r < 0.75) return slot('street', '剛從郊外回城走在街上')
-    if (r < 0.90) return slot('guild', '傍晚順路交完委託')
-    return slot('outskirts', '正從郊外收工折返')
+    if (r < 0.88) return slot('guild', '傍晚順路交完委託')
+    if (r < 0.94) return slot('outskirts', '正從郊外收工折返')
+    return slot('dungeon', '正從地下城收工折返')
   }
 
   // 晚飯 6–7 點（dinnerInMin ~ dinnerOutMin）：80% 集中在酒館吃飯喝酒

@@ -969,6 +969,8 @@ export function startCombat(state: GameState, group?: EncounterGroup, opts: Comb
       if (f.traits?.includes('young')) f.resist.lust = -1
       if (f.side === 'enemy' && (lustMult === 0 || f.traits?.includes('young') || !tagsAllowed(['pc_unwilling']))) f.abilities = f.abilities.filter((id) => !isLustAbility(abilities[id]))
     }
+    // 開戰前清掉任何殘留的全屏過場動畫（例如序章天降龍焰過場），避免遮蓋整個戰鬥介面
+    if (state.pendingCutscene) delete state.pendingCutscene
     state.combat = combat
     if (phase === 'active') {
       triggerCombatStart(combat, triggerHost)

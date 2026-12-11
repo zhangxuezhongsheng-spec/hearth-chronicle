@@ -10,6 +10,7 @@ import { undoConfirmText, UNDO_STEPS } from '@/stores/undo'
 import ActionPanel from './ActionPanel.vue'
 import PendingActionCard from './PendingActionCard.vue'
 import ReportCard from './ReportCard.vue'
+import FavoriteLogsDialog from './FavoriteLogsDialog.vue'
 import GameIcon from './ui/GameIcon.vue'
 import Hint from './ui/Hint.vue'
 import JudgeToggle from './JudgeToggle.vue'
@@ -26,6 +27,8 @@ function undoLast() {
   if (confirm(undoConfirmText(1))) game.undo()
 }
 const hideTrade = ref(false)
+const favoritesOpen = ref(false)
+const favoriteCount = computed(() => game.favoriteLogs.length)
 const shown = ref(PAGE)
 const feed = ref<HTMLElement | null>(null)
 // token 用量分三份：目前的日誌、已封存的日誌、不屬於任何日誌的呼叫（酒館候選人、商店清單、談判方式等）
@@ -94,6 +97,13 @@ onMounted(() => toBottom(true))
     <header class="row log-head">
       <h2><GameIcon name="book" :size="20" />冒險日誌</h2>
       <span class="spacer" />
+      <button
+        type="button"
+        class="small ghost fav-entry"
+        :class="{ has: favoriteCount > 0 }"
+        title="查看已收藏的冒險日誌正文"
+        @click="favoritesOpen = true"
+      ><GameIcon :name="favoriteCount ? 'starFilled' : 'star'" :size="14" /><span>收藏</span><span v-if="favoriteCount" class="fav-count">{{ favoriteCount }}</span></button>
       <button v-if="game.undoReports.length" class="small ghost undo" aria-label="回退" :disabled="game.judging" :title="`回退最近一輪（還可以回退 ${game.undoReports.length} 步，最多 ${UNDO_STEPS} 步；重新整理或讀檔後就不能回退）`" @click="undoLast"><GameIcon name="undo" :size="14" /><span class="long">回退</span></button>
       <JudgeToggle show="narration" />
       <label class="small kind-toggle" :class="{ dim: !settings.aiNarration }" title="AI 細節描述・⚔️ 戰鬥（戰報，不含 BOSS 戰）：與設定頁即時同步">
@@ -151,6 +161,7 @@ onMounted(() => toBottom(true))
       <PendingActionCard />
     </div>
     <ActionPanel />
+    <FavoriteLogsDialog :open="favoritesOpen" @close="favoritesOpen = false" />
   </section>
 </template>
 
@@ -163,6 +174,9 @@ onMounted(() => toBottom(true))
 .ai-missing { gap: 8px; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--gold-lo, var(--border)); border-radius: 4px; background: #3a2a1033; color: var(--accent); flex-wrap: wrap; }
 .ai-missing span { flex: 1; min-width: 0; color: var(--text); }
 .undo { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.fav-entry { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.fav-entry.has { color: var(--gold-hi); border-color: color-mix(in srgb, var(--gold-lo) 70%, transparent); }
+.fav-count { font-size: var(--fs-xs); font-weight: 700; padding: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--gold-lo) 28%, transparent); color: var(--gold-hi); line-height: 1.4; }
 .redo { gap: 8px; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--gold-lo, var(--border)); border-radius: 4px; background: #3a2a1033; flex-wrap: wrap; }
 .redo > span { flex: 1; min-width: 0; }
 .log-head label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }

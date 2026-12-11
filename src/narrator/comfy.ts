@@ -5,6 +5,7 @@
 // 內建的兩種模式只用 ComfyUI 原生的節點，不需要安裝外掛。
 
 import { DEFAULT_COMFY_WORKFLOW, NEGATIVE, type ImageServiceConfig } from './imageInfo'
+import { proxyAwareFetch } from './localProxy'
 import { mossLayoutJson, parseLayout } from './mossLayout'
 
 export type ComfyMode = 'checkpoint' | 'unet' | 'moss' | 'custom'
@@ -237,11 +238,17 @@ export function buildWorkflow(p: ComfyPreset, v: ComfyVars): ComfyWorkflow {
   if (p.mode === 'custom') {
     if (v.image && !p.workflow.includes('%image%')) throw new Error('這組自訂工作流程沒有 %image% 代號，不能以圖生圖（在 LoadImage 節點的圖片欄位填 %image%，KSampler 的 denoise 填 %denoise%）')
     if (v.mask && !p.workflow.includes('%mask%')) throw new Error('這組自訂工作流程沒有 %mask% 代號，不能局部重繪（遮罩用 LoadImageMask 節點，圖片欄位填 %mask%）')
-    return fillWorkflow(p.workflow, {
+    const wf = fillWorkflow(p.workflow, {
       prompt, negative, width, height, seed: v.seed, steps: p.steps, scale: p.cfg,
       sampler: p.sampler, scheduler: p.scheduler, model: p.checkpoint || p.unet,
       image: v.image ?? '', mask: v.mask ?? '', denoise: v.image ? v.denoise ?? 0.6 : 1,
     }) as ComfyWorkflow
+    autoBindCustomWorkflow(wf, {
+      prompt, negative, seed: v.seed,
+      ...(v.width !== undefined ? { width } : {}),
+      ...(v.height !== undefined ? { height } : {}),
+    }, p.workflow)
+    return wf
   }
   const wf: ComfyWorkflow = {}
   let n = 0
@@ -378,20 +385,268 @@ export function fillWorkflow(workflow: string, vars: Record<string, string | num
   return out as Record<string, unknown>
 }
 
+interface AutoBindVars {
+  prompt: string
+  negative: string
+  seed: number
+  width?: number
+  height?: number
+}
+
+interface PromptTargetCandidate {
+  nodeId: string
+  keys: string[]
+  score: number
+}
+
+const isNodeLink = (v: unknown): v is [string, number] =>
+  Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'number'
+
+const POS_TITLE_RE = /正面|正向|positive|pos\b|主提示|prompt/i
+const NEG_TITLE_RE = /负面|負面|反向|negative|neg\b/i
+const AUX_PREFIX_TITLE_RE = /触发词|觸發詞|trigger|质量|品質|quality|前缀|前綴|prefix/i
+const OC_REPLACE_TITLE_RE = /替换\s*oc|替換\s*oc|oc\s*替换|oc\s*替換|replace\s*oc/i
+const SAMPLER_CLASS_RE = /^(KSampler|KSamplerAdvanced|SamplerCustom|SamplerCustomAdvanced|KSampler \(Efficient\)|KSampler Adv\. \(Efficient\)|KSampler \/\/Inspire|KSamplerProgress)$/
+
+/**
+ * 自訂工作流程自動綁定：
+ * 當玩家直接貼上或匯入 ComfyUI「Export (API)」JSON 而未手動改寫 %prompt% / %negative% / %seed% 代號時，
+ * 自動順著取樣器與條件編碼鏈路找到對應的提示詞輸入節點、負面提示詞、隨機種子與畫布尺寸填入，
+ * 並自動繞過整合包常見的「強制替換範例 OC」開關與網頁互動選圖暫停節點（AaaliceImagePicker）。
+ * 若玩家已在工作流程中手寫了對應的 %prompt% / %negative% / %seed% 代號，則完全保留手寫設定不覆蓋。
+ */
+export function autoBindCustomWorkflow(wf: ComfyWorkflow, vars: AutoBindVars, rawTemplate = ''): void {
+  const nodes = Object.entries(wf).filter(([, n]) => n && typeof n === 'object' && typeof n.class_type === 'string' && n.inputs && typeof n.inputs === 'object')
+  if (!nodes.length) return
+
+  // 1. 無頭 API 呼叫保護：避免網頁互動選圖節點（如 AaaliceImagePicker）在背景卡死佇列 300 秒或超時取消
+  for (const [, n] of nodes) {
+    if (n.class_type === 'AaaliceImagePicker') {
+      if (typeof n.inputs.timeout === 'number' && n.inputs.timeout > 1) n.inputs.timeout = 1
+      if (n.inputs.timeout_action === 'cancel') n.inputs.timeout_action = 'submit_all'
+    }
+  }
+
+  const findPromptCandidates = (start: unknown, role: 'positive' | 'negative'): PromptTargetCandidate[] => {
+    const visited = new Set<string>()
+    const found: PromptTargetCandidate[] = []
+
+    const scoreTitle = (title: string, classType: string, keyBias = 0): number => {
+      let s = keyBias
+      if (AUX_PREFIX_TITLE_RE.test(title) || /TriggerWord/i.test(classType)) s -= 80
+      if (OC_REPLACE_TITLE_RE.test(title) || /^oc$/i.test(title.trim())) s -= 100
+      if (role === 'positive') {
+        if (NEG_TITLE_RE.test(title) || /negative/i.test(classType)) s -= 120
+        else if (POS_TITLE_RE.test(title) || /positive/i.test(classType)) s += 90
+      } else {
+        if (NEG_TITLE_RE.test(title) || /negative/i.test(classType)) s += 100
+        else if (/正面|正向|positive/i.test(title) || /positive/i.test(classType)) s -= 120
+      }
+      if (/PrimitiveString|String|Text|Prompt/i.test(classType) && !/CLIPTextEncode/i.test(classType)) s += 15
+      return s
+    }
+
+    const trace = (ref: unknown, branchBias = 0, depth = 0) => {
+      if (depth > 40 || !isNodeLink(ref)) return
+      const id = ref[0]
+      const visitKey = `${id}:${role}`
+      if (visited.has(visitKey)) return
+      visited.add(visitKey)
+      const node = wf[id]
+      if (!node || !node.inputs) return
+      const c = node.class_type
+      const title = node._meta?.title ?? ''
+      const inp = node.inputs
+
+      // 開關節點：若正向鏈路遇到整合包的「是否替換OC」開關，自動切到 false 保留遊戲角色描述
+      if (c === 'ComfySwitchNode') {
+        if (role === 'positive' && OC_REPLACE_TITLE_RE.test(title) && inp.switch === true && inp.on_false !== undefined) {
+          inp.switch = false
+        }
+        const active = inp.switch ? inp.on_true : inp.on_false
+        trace(active ?? inp.on_true ?? inp.on_false, branchBias, depth + 1)
+        return
+      }
+      if (c === 'Any Switch (rgthree)') {
+        for (const k of Object.keys(inp).sort()) {
+          if (/^any_\d+$/.test(k) && isNodeLink(inp[k])) {
+            trace(inp[k], branchBias, depth + 1)
+            return
+          }
+        }
+      }
+
+      // 字串拼接節點（例如 string_a 接 LoRA 觸發詞、string_b 接主體提示詞）：兩邊都探測，靠評分挑出主體提示詞槽位
+      if (/Concatenate|JoinStrings|StringFunction|Text Concatenate/i.test(c)) {
+        const linkKeys = Object.keys(inp).filter((k) => isNodeLink(inp[k]))
+        linkKeys.forEach((k, idx) => {
+          // 常見整合包習慣 string_a 放前置觸發詞、string_b 放主提示詞，給後者微幅平手優先權
+          trace(inp[k], branchBias + (idx > 0 ? 5 : 0), depth + 1)
+        })
+        return
+      }
+
+      // 一體化載入器（如 Efficient Loader / pipeLoader）：本身同時帶 positive 與 negative 字串欄位
+      if (typeof inp.positive === 'string' && typeof inp.negative === 'string') {
+        found.push({ nodeId: id, keys: [role], score: scoreTitle(title, c, branchBias + 40) })
+        return
+      }
+
+      // CLIPTextEncodeSDXL / CLIPTextEncodeFlux 等多欄位編碼器
+      if (c === 'CLIPTextEncodeSDXL' || c === 'CLIPTextEncodeSDXLRefiner') {
+        const strKeys = ['text_g', 'text_l', 'text'].filter((k) => typeof inp[k] === 'string')
+        const linkKeys = ['text_g', 'text_l', 'text'].filter((k) => isNodeLink(inp[k]))
+        for (const k of linkKeys) trace(inp[k], branchBias, depth + 1)
+        if (strKeys.length && !linkKeys.length) found.push({ nodeId: id, keys: strKeys, score: scoreTitle(title, c, branchBias + 30) })
+        return
+      }
+      if (c === 'CLIPTextEncodeFlux') {
+        const strKeys = ['t5xxl', 'clip_l', 'text'].filter((k) => typeof inp[k] === 'string')
+        const linkKeys = ['t5xxl', 'clip_l', 'text'].filter((k) => isNodeLink(inp[k]))
+        for (const k of linkKeys) trace(inp[k], branchBias, depth + 1)
+        if (strKeys.length && !linkKeys.length) found.push({ nodeId: id, keys: strKeys, score: scoreTitle(title, c, branchBias + 30) })
+        return
+      }
+
+      // Impact Pack 通配符節點：同時帶 wildcard_text 與 populated_text（fixed 模式下只讀 populated_text），兩個字串欄位一併更新
+      if (/Wildcard/i.test(c) && (typeof inp.wildcard_text === 'string' || typeof inp.populated_text === 'string')) {
+        const wKeys = ['wildcard_text', 'populated_text'].filter((k) => typeof inp[k] === 'string')
+        found.push({ nodeId: id, keys: wKeys, score: scoreTitle(title, c, branchBias + 35) })
+        return
+      }
+
+      // 一般編碼節點或外部提示詞／多行文字節點：若文字或條件輸入端接了上游節點就繼續往上追，否則寫入自身的字串欄位
+      const KNOWN_UPSTREAM_KEYS = [
+        'text', 'prompt', 'string', 'value', 'wildcard_text', 'populated_text',
+        'conditioning', 'conditioning_to', 'conditioning_from', 'conditioning_1', 'conditioning_2',
+        'source', 'any', 'input_text', 'text_in', role, `text_${role}`,
+      ]
+      const textLinkKeys = KNOWN_UPSTREAM_KEYS.filter((k) => isNodeLink(inp[k]))
+      if (textLinkKeys.length) {
+        for (const k of textLinkKeys) trace(inp[k], branchBias, depth + 1)
+        return
+      }
+
+      if (/TriggerWord/i.test(c)) return
+      const candidateEditKeys = [role, `text_${role}`, 'text', 'value', 'prompt', 'string'] as const
+      const editableKeys = candidateEditKeys.filter((k, i, arr) => arr.indexOf(k) === i && typeof inp[k] === 'string')
+      if (editableKeys.length) {
+        found.push({ nodeId: id, keys: [editableKeys[0]!], score: scoreTitle(title, c, branchBias + 20) })
+        return
+      }
+
+      // 未知的第三方中間轉發／修飾節點（本身沒有提示詞字串欄位）：追蹤除模型／CLIP／VAE／Latent／圖片以外的所有上游連線
+      const NON_TEXT_LINK_KEY = /^(model|clip|vae|latent|latent_image|image|images|pixels|samples|mask|sigmas|sampler|noise)$/i
+      for (const [k, v] of Object.entries(inp)) {
+        if (!NON_TEXT_LINK_KEY.test(k) && isNodeLink(v)) trace(v, branchBias, depth + 1)
+      }
+    }
+
+    trace(start, 0, 0)
+    return found.sort((a, b) => b.score - a.score)
+  }
+
+  // 收集所有取樣器的 positive / negative 入口（支援 KSampler 與 SamplerCustomAdvanced + CFGGuider/BasicGuider）
+  const positiveStarts: unknown[] = []
+  const negativeStarts: unknown[] = []
+  for (const [, n] of nodes) {
+    if (!SAMPLER_CLASS_RE.test(n.class_type) && !/Sampler|FaceDetailer/i.test(n.class_type)) continue
+    if (isNodeLink(n.inputs.positive)) positiveStarts.push(n.inputs.positive)
+    if (isNodeLink(n.inputs.negative)) negativeStarts.push(n.inputs.negative)
+    if (isNodeLink(n.inputs.guider)) {
+      const guider = wf[n.inputs.guider[0]]
+      if (guider?.inputs) {
+        if (isNodeLink(guider.inputs.positive)) positiveStarts.push(guider.inputs.positive)
+        else if (isNodeLink(guider.inputs.conditioning)) positiveStarts.push(guider.inputs.conditioning)
+        if (isNodeLink(guider.inputs.negative)) negativeStarts.push(guider.inputs.negative)
+      }
+    }
+  }
+
+  const applyRoleText = (role: 'positive' | 'negative', starts: unknown[], value: string) => {
+    const candidates: PromptTargetCandidate[] = []
+    for (const st of starts) candidates.push(...findPromptCandidates(st, role))
+    if (candidates.length) {
+      candidates.sort((a, b) => b.score - a.score)
+      const best = candidates[0]!
+      // 若工作流程有多個平行的正向編碼節點（例如主取樣＋獨立編碼的高清修復，分數相同且非負分），一併更新同分最佳節點
+      const topScore = best.score
+      const applied = new Set<string>()
+      for (const c of candidates) {
+        if (c.nodeId !== best.nodeId && (c.score < topScore || c.score < 20)) continue
+        if (applied.has(c.nodeId)) continue
+        applied.add(c.nodeId)
+        const target = wf[c.nodeId]
+        if (!target) continue
+        for (const k of c.keys) target.inputs[k] = value
+      }
+      return
+    }
+    // 兜底：沒有標準取樣器連線時，依節點標題與 CLIPTextEncode 匹配
+    const fallback = nodes
+      .map(([id, n]) => {
+        const title = n._meta?.title ?? ''
+        const key = ([role, 'text', 'value', 'prompt', 'string'] as const).find((k) => typeof n.inputs[k] === 'string')
+        if (!key) return null
+        const isClip = /^CLIPTextEncode/.test(n.class_type)
+        const titleMatch = role === 'positive'
+          ? (POS_TITLE_RE.test(title) && !NEG_TITLE_RE.test(title) && !AUX_PREFIX_TITLE_RE.test(title) && !OC_REPLACE_TITLE_RE.test(title))
+          : NEG_TITLE_RE.test(title)
+        if (!isClip && !titleMatch) return null
+        const score = (titleMatch ? 100 : 0) + (isClip ? 30 : 0) - (role === 'positive' && NEG_TITLE_RE.test(title) ? 200 : 0)
+        return score > 0 ? { id, key, score } : null
+      })
+      .filter((x): x is { id: string; key: 'positive' | 'negative' | 'text' | 'value' | 'prompt' | 'string'; score: number } => !!x)
+      .sort((a, b) => b.score - a.score)
+    if (fallback[0]) wf[fallback[0].id]!.inputs[fallback[0].key] = value
+  }
+
+  if (!rawTemplate.includes('%prompt%')) {
+    applyRoleText('positive', positiveStarts, vars.prompt)
+  }
+  if (!rawTemplate.includes('%negative%') && vars.negative !== undefined) {
+    applyRoleText('negative', negativeStarts, vars.negative)
+  }
+
+  // 隨機種子：未寫 %seed% 時自動替換取樣器與 RandomNoise 的固定 seed
+  if (!rawTemplate.includes('%seed%')) {
+    for (const [, n] of nodes) {
+      if (typeof n.inputs.seed === 'number') n.inputs.seed = vars.seed
+      if (typeof n.inputs.noise_seed === 'number') n.inputs.noise_seed = vars.seed
+    }
+  }
+
+  // 尺寸：明確傳入 width / height（例如場景橫圖）且未手寫 %width% / %height% 時，同步更新空白 Latent 或 ResolutionPreset
+  if (!rawTemplate.includes('%width%') && !rawTemplate.includes('%height%') && vars.width && vars.height) {
+    for (const [, n] of nodes) {
+      if (!/^Empty.*Latent/i.test(n.class_type)) continue
+      if (typeof n.inputs.width === 'number') n.inputs.width = vars.width
+      else if (isNodeLink(n.inputs.width)) {
+        const up = wf[n.inputs.width[0]]
+        if (up && typeof up.inputs.resolution_json === 'string') {
+          up.inputs.resolution_json = JSON.stringify({ width: vars.width, height: vars.height })
+        }
+      }
+      if (typeof n.inputs.height === 'number') n.inputs.height = vars.height
+    }
+  }
+}
+
 // ---- 從玩家的工作流程匯入 ----
 
 /** 內建模式看得懂的節點 */
 const KNOWN = new Set([
   'CheckpointLoaderSimple', 'UNETLoader', 'CLIPLoader', 'DualCLIPLoader', 'TripleCLIPLoader', 'VAELoader',
   'LoraLoader', 'LoraLoaderModelOnly', 'CLIPTextEncode', 'EmptyLatentImage', 'EmptySD3LatentImage',
-  'KSampler', 'LatentUpscaleBy', 'LatentUpscale', 'VAEDecode',
+  'KSampler', 'LatentUpscaleBy', 'LatentUpscale', 'VAEDecode', 'VAEDecodeTiled',
   // MOSS 模式
   'EmptyFlux2LatentImage', 'ModelSamplingAuraFlow', 'SkipLayerGuidanceDiTSimple',
 ])
-/** 省略了也不影響畫面的節點：存圖、預覽、提示詞與文字工具、註解 */
-const HARMLESS = /prompt|string|text|primitive|note|preview|save|show|display/i
+/** 省略了也不影響畫面的節點：存圖、預覽、提示詞與文字工具、註解、開關與透傳輔助 */
+const HARMLESS = /prompt|string|text|primitive|note|preview|save|show|display|notify|vram|groupmanager|triggerword|resolutionpreset|passthrough|reroute/i
 const isUnetLoader = (c: string) => c === 'UNETLoader' || /unet\s*loader/i.test(c)
 const isCheckpointLoader = (c: string) => c === 'CheckpointLoaderSimple' || /checkpoint\s*loader/i.test(c)
+const isVaeDecode = (c: string) => c === 'VAEDecode' || c === 'VAEDecodeTiled'
 
 export interface ImportedPreset {
   preset: Omit<ComfyPreset, 'id' | 'name'>
@@ -429,24 +684,102 @@ export function presetFromWorkflow(text: string, loraNames: string[] = []): Impo
   const skipped = new Set<string>()
   const notes: string[] = []
 
-  // 取樣：第一次（從空白 latent 開始）與高解析修復（從放大的 latent 開始）
-  const samplers = Object.entries(nodes).filter(([, n]) => n.class_type === 'KSampler')
+  const readBool = (v: unknown): boolean | undefined => {
+    if (typeof v === 'boolean') return v
+    const up = node(v)
+    if (!up) return undefined
+    used.add(up[0])
+    return typeof up[1].inputs.value === 'boolean' ? up[1].inputs.value : undefined
+  }
+
+  /** 穿透開關（ComfySwitchNode / Any Switch）與透傳節點（ModelPassThrough / Reroute / ImpactIfNone）找到實際上游節點 */
+  const unwrap = (v: unknown, preferredKeys: string[] = []): [string, ComfyNode] | undefined => {
+    let cur = node(v)
+    for (let guard = 0; cur && guard < 25; guard++) {
+      const [id, n] = cur
+      const c = n.class_type
+      if (c === 'ComfySwitchNode') {
+        used.add(id)
+        const sw = readBool(n.inputs.switch)
+        const nextLink = sw === true
+          ? (n.inputs.on_true ?? n.inputs.on_false)
+          : (n.inputs.on_false ?? n.inputs.on_true)
+        cur = node(nextLink)
+        continue
+      }
+      if (c === 'Any Switch (rgthree)') {
+        used.add(id)
+        const nextLink = ['any_01', 'any_02', 'any_03', 'any_04', 'any_05'].map((k) => n.inputs[k]).find((x) => !!node(x))
+          ?? Object.values(n.inputs).find((x) => !!node(x))
+        cur = node(nextLink)
+        continue
+      }
+      if (c === 'ImpactIfNone' || /passthrough|reroute/i.test(c)) {
+        used.add(id)
+        const nextLink = preferredKeys.map((k) => n.inputs[k]).find((x) => !!node(x))
+          ?? Object.values(n.inputs).find((x) => !!node(x))
+        cur = node(nextLink)
+        continue
+      }
+      return cur
+    }
+    return cur
+  }
+
+  const readNum = (v: unknown, min: number, max: number, fallback: number, dim?: 'width' | 'height'): number => {
+    if (typeof v === 'number' || (typeof v === 'string' && v.trim())) return num(v, min, max, fallback)
+    const up = unwrap(v)
+    if (!up) return fallback
+    used.add(up[0])
+    const inp = up[1].inputs
+    if (dim && typeof inp.resolution_json === 'string') {
+      try {
+        const parsed = JSON.parse(inp.resolution_json) as Record<string, unknown>
+        if (parsed && parsed[dim] !== undefined) return num(parsed[dim], min, max, fallback)
+      } catch {
+        // ignore invalid resolution_json
+      }
+    }
+    if (dim && inp[dim] !== undefined) return num(inp[dim], min, max, fallback)
+    if (inp.value !== undefined) return num(inp.value, min, max, fallback)
+    return fallback
+  }
+
+  type RawLoraEntry = { name?: string; lora?: string; strength?: unknown; model_strength?: unknown; clipStrength?: unknown; clip_strength?: unknown; active?: boolean; on?: boolean }
+  const extractLoraList = (inputs: Record<string, unknown>): RawLoraEntry[] | null => {
+    if (Array.isArray(inputs.loras)) return inputs.loras as RawLoraEntry[]
+    const wrapped = (inputs.loras as { __value__?: unknown } | undefined)?.__value__
+    if (Array.isArray(wrapped)) return wrapped as RawLoraEntry[]
+    return null
+  }
+
+  // 取樣：第一次（從空白 latent 開始）與高解析修復（從放大的 latent 開始），同時支援 KSampler / KSamplerAdvanced / SamplerCustom / SamplerCustomAdvanced
+  const isSupportedSampler = (c: string) => /^(KSampler|KSamplerAdvanced|SamplerCustom|SamplerCustomAdvanced)$/.test(c)
+  const samplers = Object.entries(nodes).filter(([, n]) => isSupportedSampler(n.class_type))
   if (!samplers.length) throw new Error('工作流程裡沒有 KSampler，看不出取樣設定（目前只看得懂一般的 KSampler）')
-  const fromEmpty = ([, n]: [string, ComfyNode]) => /^Empty.*Latent/.test(node(n.inputs.latent_image)?.[1].class_type ?? '')
+  const fromEmpty = ([, n]: [string, ComfyNode]) => /^Empty.*Latent/.test(unwrap(n.inputs.latent_image, ['latent', 'samples'])?.[1].class_type ?? '')
   const [firstId, first] = samplers.find(fromEmpty) ?? samplers[0]!
   used.add(firstId)
+  const guiderNode = first.class_type === 'SamplerCustomAdvanced' ? unwrap(first.inputs.guider) : undefined
+  const sigmasNode = (first.class_type === 'SamplerCustomAdvanced' || first.class_type === 'SamplerCustom') ? unwrap(first.inputs.sigmas) : undefined
+  const samplerSelectNode = (first.class_type === 'SamplerCustomAdvanced' || first.class_type === 'SamplerCustom') ? unwrap(first.inputs.sampler) : undefined
+  if (guiderNode) used.add(guiderNode[0])
+  if (sigmasNode) used.add(sigmasNode[0])
+  if (samplerSelectNode) used.add(samplerSelectNode[0])
+  if (first.class_type !== 'KSampler') skipped.add(first.class_type)
+
   let hires: ComfyHires | undefined
   let finalId = firstId
-  const latentNode = node(first.inputs.latent_image)
+  const latentNode = unwrap(first.inputs.latent_image, ['latent', 'samples'])
   const p = newPreset('', '')
   if (latentNode) {
     used.add(latentNode[0])
-    p.width = num(latentNode[1].inputs.width, 64, 4096, p.width)
-    p.height = num(latentNode[1].inputs.height, 64, 4096, p.height)
+    p.width = readNum(latentNode[1].inputs.width, 64, 4096, p.width, 'width')
+    p.height = readNum(latentNode[1].inputs.height, 64, 4096, p.height, 'height')
   }
   for (const [id, n] of samplers) {
-    const up = node(n.inputs.latent_image)
-    if (!up || !/^LatentUpscale/.test(up[1].class_type) || node(up[1].inputs.samples)?.[0] !== firstId) continue
+    const up = unwrap(n.inputs.latent_image, ['latent', 'samples'])
+    if (!up || !/^LatentUpscale/.test(up[1].class_type) || unwrap(up[1].inputs.samples, ['samples', 'latent'])?.[0] !== firstId) continue
     const scale = up[1].class_type === 'LatentUpscaleBy' ? num(up[1].inputs.scale_by, 1, 4, 1.5) : num(Number(up[1].inputs.width) / p.width, 1, 4, 1.5)
     hires = {
       on: true, scale, method: str(up[1].inputs.upscale_method, 'bicubic'),
@@ -459,12 +792,12 @@ export function presetFromWorkflow(text: string, loraNames: string[] = []): Impo
   }
   for (const [id] of samplers) if (!used.has(id)) skipped.add('KSampler（多的取樣步驟）')
 
-  // 模型：從取樣器往回找，經過 LoRA 直到主模
+  // 模型：從取樣器（或 Guider / BasicScheduler）往回找，經過開關／透傳與 LoRA 直到主模
   const loras: ComfyLora[] = []
   let mode: ComfyMode | undefined
   /** 只有 MOSS 模式重現得了的節點（不是 MOSS 時列進略過的節點） */
   const moss = new Set<string>()
-  let cur = node(first.inputs.model)
+  let cur = unwrap(first.inputs.model ?? guiderNode?.[1].inputs.model ?? sigmasNode?.[1].inputs.model, ['model'])
   for (let guard = 0; cur && guard < 50; guard++) {
     const [id, n] = cur
     used.add(id)
@@ -481,17 +814,17 @@ export function presetFromWorkflow(text: string, loraNames: string[] = []): Impo
       p.weightDtype = str(n.inputs.weight_dtype, 'default') || 'default'
       break
     }
+    const multiLoras = extractLoraList(n.inputs)
     if (c === 'LoraLoader' || c === 'LoraLoaderModelOnly') {
       const s = num(n.inputs.strength_model, -10, 10, 1)
       const cs = c === 'LoraLoader' ? num(n.inputs.strength_clip, -10, 10, s) : 0
       loras.unshift({ name: str(n.inputs.lora_name), strength: s, ...(cs !== s ? { clip: cs } : {}), on: true })
-    } else if (Array.isArray((n.inputs.loras as { __value__?: unknown })?.__value__)) {
-      // LoraManager 等外掛：一個節點放好幾個 LoRA
-      const list = (n.inputs.loras as { __value__: { name?: string; strength?: unknown; clipStrength?: unknown; active?: boolean }[] }).__value__
-      loras.unshift(...list.filter((l) => l && l.name && l.active !== false).map((l) => {
-        const s = num(l.strength, -10, 10, 1)
-        const cs = num(l.clipStrength, -10, 10, s)
-        return { name: l.name!, strength: s, ...(cs !== s ? { clip: cs } : {}), on: true }
+    } else if (multiLoras) {
+      // LoraManager 等外掛：一個節點放好幾個 LoRA（支援新版直接陣列與舊版 __value__ 包裝）
+      loras.unshift(...multiLoras.filter((l) => l && (l.name || l.lora) && l.active !== false && l.on !== false).map((l) => {
+        const s = num(l.strength ?? l.model_strength, -10, 10, 1)
+        const cs = num(l.clipStrength ?? l.clip_strength, -10, 10, s)
+        return { name: (l.name ?? l.lora)!, strength: s, ...(cs !== s ? { clip: cs } : {}), on: true }
       }))
     } else if (c === 'ModelSamplingAuraFlow') {
       p.shift = num(n.inputs.shift, 0, 20, 5)
@@ -503,16 +836,23 @@ export function presetFromWorkflow(text: string, loraNames: string[] = []): Impo
       // 不認得、但會把模型往下傳的節點：內建模式重現不了
       skipped.add(c)
     }
-    cur = node(n.inputs.model)
+    cur = unwrap(n.inputs.model, ['model'])
   }
   if (!mode) throw new Error('找不到工作流程的主模（Checkpoint 或 UNet 的載入節點）')
 
-  // 文字編碼器：從正面提示詞的編碼節點往回找
-  const pos = node(first.inputs.positive)
+  // 文字編碼器：從正面提示詞的編碼節點往回找（穿過 FluxGuidance、ConditioningConcat 等條件修飾節點）
+  const posInput = first.inputs.positive ?? guiderNode?.[1].inputs.positive ?? guiderNode?.[1].inputs.conditioning
+  let pos = unwrap(posInput, ['conditioning', 'positive'])
+  for (let guard = 0; pos && !pos[1].inputs.clip && guard < 20; guard++) {
+    used.add(pos[0])
+    if (pos[1].class_type !== 'CLIPTextEncode') skipped.add(pos[1].class_type)
+    const nextCond = pos[1].inputs.conditioning ?? pos[1].inputs.conditioning_to ?? pos[1].inputs.conditioning_1 ?? pos[1].inputs.positive
+    pos = unwrap(nextCond, ['conditioning', 'positive'])
+  }
   if (pos) {
     used.add(pos[0])
     if (pos[1].class_type !== 'CLIPTextEncode') skipped.add(pos[1].class_type)
-    let c = node(pos[1].inputs.clip)
+    let c = unwrap(pos[1].inputs.clip, ['clip'])
     for (let guard = 0; c && guard < 50; guard++) {
       const [id, n] = c
       used.add(id)
@@ -531,31 +871,33 @@ export function presetFromWorkflow(text: string, loraNames: string[] = []): Impo
         break
       }
       if (isCheckpointLoader(n.class_type)) break
-      const isLora = n.class_type === 'LoraLoader' || Array.isArray((n.inputs.loras as { __value__?: unknown })?.__value__)
+      const isLora = n.class_type === 'LoraLoader' || extractLoraList(n.inputs) !== null
       if (!isLora && !HARMLESS.test(n.class_type)) skipped.add(n.class_type)
-      c = node(n.inputs.clip)
+      c = unwrap(n.inputs.clip, ['clip'])
     }
     if (mode === 'unet' && !p.clips.some(Boolean)) notes.push('找不到文字編碼器的載入節點，請自己選')
   }
 
-  // 負面提示詞：編碼節點的文字（可能接在提示詞外掛的節點上）
-  const neg = node(first.inputs.negative)
+  // 負面提示詞：編碼節點的文字（可能經過開關或接在提示詞外掛的節點上）
+  const negInput = first.inputs.negative ?? guiderNode?.[1].inputs.negative
+  const neg = unwrap(negInput, ['conditioning', 'negative'])
   if (neg) {
     used.add(neg[0])
     const t = neg[1].inputs.text
     if (typeof t === 'string') p.negative = t
     else {
-      const src = node(t)?.[1]
+      const src = unwrap(t)?.[1]
       const value = src && ['text', 'negative', 'positive', 'prompt', 'string', 'value', 'string_a'].map((k) => src.inputs[k]).find((x) => typeof x === 'string' && x.trim())
       if (typeof value === 'string') p.negative = value
     }
   }
 
-  // VAE：解碼最後一次取樣的那個節點
-  const decode = Object.entries(nodes).find(([, n]) => n.class_type === 'VAEDecode' && node(n.inputs.samples)?.[0] === finalId)
+  // VAE：解碼最後一次取樣的那個節點（支援 VAEDecode 與 VAEDecodeTiled）
+  const decodes = Object.entries(nodes).filter(([, n]) => isVaeDecode(n.class_type))
+  const decode = decodes.find(([, n]) => unwrap(n.inputs.samples, ['samples', 'latent'])?.[0] === finalId) ?? decodes[0]
   if (decode) {
     used.add(decode[0])
-    const v = node(decode[1].inputs.vae)
+    const v = unwrap(decode[1].inputs.vae, ['vae'])
     if (v && v[1].class_type === 'VAELoader') {
       used.add(v[0])
       p.vae = str(v[1].inputs.vae_name)
@@ -576,10 +918,10 @@ export function presetFromWorkflow(text: string, loraNames: string[] = []): Impo
     p.slg = { ...p.slg, on: false }
   }
   if (latentNode?.[1].class_type === 'EmptyFlux2LatentImage' && mode !== 'moss') skipped.add('EmptyFlux2LatentImage')
-  p.steps = Math.round(num(first.inputs.steps, 1, 200, p.steps))
-  p.cfg = num(first.inputs.cfg, 0, 30, p.cfg)
-  p.sampler = str(first.inputs.sampler_name, p.sampler) || p.sampler
-  p.scheduler = str(first.inputs.scheduler, p.scheduler) || p.scheduler
+  p.steps = Math.round(readNum(first.inputs.steps ?? sigmasNode?.[1].inputs.steps, 1, 200, p.steps))
+  p.cfg = readNum(first.inputs.cfg ?? guiderNode?.[1].inputs.cfg, 0, 30, p.cfg)
+  p.sampler = str(first.inputs.sampler_name ?? samplerSelectNode?.[1].inputs.sampler_name, p.sampler) || p.sampler
+  p.scheduler = str(first.inputs.scheduler ?? sigmasNode?.[1].inputs.scheduler, p.scheduler) || p.scheduler
   if (hires) p.hires = hires
 
   // LoRA 對到伺服器的檔名
@@ -591,9 +933,10 @@ export function presetFromWorkflow(text: string, loraNames: string[] = []): Impo
   })
   if (!loraNames.length && loras.some((l) => !/\.\w+$/.test(l.name))) notes.push('有些 LoRA 只有名稱，先補上 .safetensors；讀取 ComfyUI 清單後再匯入可以對到正確的檔名')
 
-  // 其他節點：會影響畫面、但內建模式重現不了的
+  // 其他節點：會影響畫面、但內建模式重現不了的（忽略純開關／條件分支輔助節點）
+  const SWITCH_HELPER = /^(ComfySwitchNode|Any Switch \(rgthree\)|ImpactIfNone|ConditioningZeroOut)$/
   for (const [id, n] of Object.entries(nodes)) {
-    if (used.has(id) || KNOWN.has(n.class_type) || HARMLESS.test(n.class_type)) continue
+    if (used.has(id) || KNOWN.has(n.class_type) || HARMLESS.test(n.class_type) || SWITCH_HELPER.test(n.class_type)) continue
     skipped.add(n.class_type)
   }
   p.mode = mode
@@ -633,13 +976,70 @@ export function comboOptions(info: NodeInfo | undefined, key: string): string[] 
 export interface ComfyServer {
   base: string
   headers: Record<string, string>
+  /** 不含 Content-Type 的認證標頭（供 GET 與 multipart/form-data 使用，避免觸發多餘的 CORS OPTIONS 預檢） */
+  authHeaders?: Record<string, string>
 }
 
 export function comfyServer(cfg: Pick<ImageServiceConfig, 'baseURL' | 'apiKey'>): ComfyServer {
+  const authHeaders: Record<string, string> = cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey.trim()}` } : {}
   return {
     base: (cfg.baseURL.trim() || 'http://127.0.0.1:8188').replace(/\/+$/, ''),
-    headers: { 'Content-Type': 'application/json', ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey.trim()}` } : {}) },
+    headers: { 'Content-Type': 'application/json', ...authHeaders },
+    authHeaders,
   }
+}
+
+/**
+ * 當設定組合仍是未選模型的空白狀態或預設佔位檔名（model.safetensors）時，依 ComfyUI 伺服器實際安裝的模型自動補齊：
+ * - 伺服器有 Checkpoint 時自動選第一個 Checkpoint；
+ * - 伺服器沒有 Checkpoint 但裝了 UNet（如 Anima、Flux、Qwen-Image、MOSS）時，自動切換為 UNet／MOSS 並配對文字編碼器、VAE 與取樣參數。
+ * 玩家已自行選過有效設定時絕不覆寫。
+ */
+export function autoFillEmptyPreset(p: ComfyPreset, opts: ComfyOptions): boolean {
+  const isPlaceholderCkpt = p.mode === 'checkpoint'
+    && (!p.checkpoint.trim() || (p.checkpoint === 'model.safetensors' && !opts.checkpoints.includes('model.safetensors')))
+  const isEmptyUnet = (p.mode === 'unet' || p.mode === 'moss') && !p.unet.trim()
+  if (!isPlaceholderCkpt && !isEmptyUnet) return false
+
+  if (isPlaceholderCkpt && opts.checkpoints.length > 0) {
+    p.checkpoint = opts.checkpoints[0]!
+    return true
+  }
+
+  if (opts.unets.length > 0 && ((isPlaceholderCkpt && opts.checkpoints.length === 0) || isEmptyUnet)) {
+    const unet = opts.unets[0]!
+    const isMoss = /moss/i.test(unet) && opts.clipTypes.includes('moss_image')
+    p.mode = isMoss ? 'moss' : 'unet'
+    p.unet = unet
+    if (!p.clips.some((c) => c.trim()) && opts.clips.length > 0) {
+      p.clips = [opts.clips[0]!]
+    }
+    if (!p.clipType.trim()) {
+      if (isMoss) p.clipType = 'moss_image'
+      else if (/anima/i.test(unet) && opts.clipTypes.includes('stable_diffusion')) p.clipType = 'stable_diffusion'
+      else if (/flux2/i.test(unet) && opts.clipTypes.includes('flux2')) p.clipType = 'flux2'
+      else if (/flux/i.test(unet) && opts.clipTypes.includes('flux')) p.clipType = 'flux'
+      else if (/qwen/i.test(unet) && opts.clipTypes.includes('qwen_image')) p.clipType = 'qwen_image'
+      else p.clipType = opts.clipTypes.includes('stable_diffusion') ? 'stable_diffusion' : (opts.clipTypes[0] ?? 'stable_diffusion')
+    }
+    if (!p.vae.trim() && opts.vaes.length > 0) {
+      p.vae = opts.vaes.find((v) => v !== 'pixel_space') ?? opts.vaes[0]!
+    }
+    if (/anima/i.test(unet)) {
+      if (opts.samplers.includes('er_sde')) p.sampler = 'er_sde'
+      if (opts.schedulers.includes('simple')) p.scheduler = 'simple'
+      if (p.steps === 28 && p.cfg === 6) {
+        if (/turbo/i.test(unet)) {
+          p.steps = 12
+          p.cfg = 1.5
+        } else {
+          p.cfg = 5
+        }
+      }
+    }
+    return true
+  }
+  return false
 }
 
 /** 把圖片上傳到 ComfyUI 的 input 資料夾（以圖生圖的底圖、遮罩）；回傳 LoadImage 用的檔名 */
@@ -649,10 +1049,10 @@ export async function uploadComfyImage(server: ComfyServer, blob: Blob, name: st
   form.append('overwrite', 'true')
   form.append('type', 'input')
   // 上傳是 multipart：不要帶 JSON 的 Content-Type
-  const { 'Content-Type': _json, ...headers } = server.headers
+  const headers = server.authHeaders ?? Object.fromEntries(Object.entries(server.headers).filter(([k]) => k.toLowerCase() !== 'content-type'))
   let res: Response
   try {
-    res = await fetch(`${server.base}/upload/image`, { method: 'POST', headers, body: form, signal })
+    res = await proxyAwareFetch(`${server.base}/upload/image`, { method: 'POST', headers, body: form, signal })
   } catch (e) {
     if (signal?.aborted) throw e
     throw unreachable(server.base)
@@ -663,13 +1063,14 @@ export async function uploadComfyImage(server: ComfyServer, blob: Blob, name: st
   return out.subfolder ? `${out.subfolder}/${out.name}` : out.name
 }
 
-const unreachable = (base: string) => new Error(`連不到 ComfyUI（${base}）：確認 ComfyUI 有開、網址正確，並且啟動時加了 --enable-cors-header`)
+const unreachable = (base: string) => new Error(`連不到 ComfyUI（${base}）：確認 ComfyUI 有開、網址正確（網頁版直連時啟動需加 --enable-cors-header）`)
 
 /** 讀一個節點的定義；伺服器沒有這個節點時是 undefined */
 export async function nodeInfo(server: ComfyServer, cls: string, signal?: AbortSignal): Promise<NodeInfo | undefined> {
   let res: Response
+  const headers = server.authHeaders ?? Object.fromEntries(Object.entries(server.headers).filter(([k]) => k.toLowerCase() !== 'content-type'))
   try {
-    res = await fetch(`${server.base}/object_info/${encodeURIComponent(cls)}`, { headers: server.headers, signal })
+    res = await proxyAwareFetch(`${server.base}/object_info/${encodeURIComponent(cls)}`, { headers, signal })
   } catch (e) {
     if (signal?.aborted) throw e
     throw unreachable(server.base)
@@ -771,8 +1172,15 @@ export interface ComfyHistoryEntry {
 /** 執行時出錯的訊息 */
 export function executionErrorText(entry: ComfyHistoryEntry): string {
   const m = entry.status?.messages?.find(([k]) => k === 'execution_error')?.[1]
-  if (!m) return 'ComfyUI 執行工作流程時出錯（看 ComfyUI 的主控台）'
-  return `ComfyUI 執行到「${String(m.node_type ?? '?')}」（#${String(m.node_id ?? '?')}）時出錯：${String(m.exception_message ?? '').trim().slice(0, 300)}`
+  if (m) {
+    return `ComfyUI 執行到「${String(m.node_type ?? '?')}」（#${String(m.node_id ?? '?')}）時出錯：${String(m.exception_message ?? '').trim().slice(0, 300)}`
+  }
+  const intr = entry.status?.messages?.find(([k]) => k === 'execution_interrupted')?.[1]
+  if (intr) {
+    const nodeLabel = intr.node_type ? `在「${String(intr.node_type)}」（#${String(intr.node_id ?? '?')}）` : ''
+    return `ComfyUI 工作流程${nodeLabel}被中斷（若自訂工作流程含有需手動點擊確認／選圖的互動節點，請將它關閉或改用內建模式）`
+  }
+  return 'ComfyUI 執行工作流程時出錯（看 ComfyUI 的主控台）'
 }
 
 /**

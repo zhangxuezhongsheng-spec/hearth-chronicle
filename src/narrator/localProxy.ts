@@ -50,3 +50,54 @@ export async function localProxyAvailable(): Promise<boolean> {
     return false
   }
 }
+
+let cachedProxy: boolean | null = null
+let probingProxy: Promise<boolean> | null = null
+
+/** 重設本機轉送探測快取（供測試或切換環境使用） */
+export function resetLocalProxyCache(value: boolean | null = null) {
+  cachedProxy = value
+  probingProxy = null
+}
+
+/** 查詢（並快取）本機轉送是否可用 */
+export async function ensureLocalProxy(): Promise<boolean> {
+  if (!onLocalhost()) return false
+  if (cachedProxy !== null) return cachedProxy
+  if (!probingProxy) {
+    probingProxy = localProxyAvailable().then((ok) => {
+      cachedProxy = ok
+      probingProxy = null
+      return ok
+    })
+  }
+  return probingProxy
+}
+
+/**
+ * 自動搭配本機轉送送出請求（解決新版 ComfyUI 跨埠 Origin 403 與未加 --enable-cors-header 的瀏覽器 CORS 攔截）：
+ * - 已確認本機轉送可用時直接走 /proxy/，避免瀏覽器主控台出現跨域錯誤；
+ * - 尚未探測時先直連，若遇到瀏覽器 CORS 網路失敗或跨埠 Origin 403 且本機轉送可用，自動切換至 /proxy/ 重試。
+ */
+export async function proxyAwareFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const withProxyHeaders = (): RequestInit => {
+    const h = new Headers(init.headers)
+    h.set(PROXY_HEADER, '1')
+    return { ...init, headers: h }
+  }
+  if (cachedProxy === true && onLocalhost()) {
+    return fetch(proxiedURL(url), withProxyHeaders())
+  }
+  try {
+    const res = await fetch(url, init)
+    if (res.status === 403 && !init.signal?.aborted && onLocalhost() && await ensureLocalProxy()) {
+      return fetch(proxiedURL(url), withProxyHeaders())
+    }
+    return res
+  } catch (err) {
+    if (!init.signal?.aborted && onLocalhost() && await ensureLocalProxy()) {
+      return fetch(proxiedURL(url), withProxyHeaders())
+    }
+    throw err
+  }
+}

@@ -171,21 +171,29 @@ async function* streamOpenAI(provider: ProviderId, config: ProviderConfig, promp
     },
     { signal },
   )
-  for await (const chunk of stream) {
-    if (chunk.usage) {
-      onUsage?.({
-        input: chunk.usage.prompt_tokens,
-        output: chunk.usage.completion_tokens,
-        cached: chunk.usage.prompt_tokens_details?.cached_tokens ?? 0,
-      })
+  let usage: TokenUsage | undefined
+  try {
+    for await (const chunk of stream) {
+      if (chunk.usage) {
+        const next: TokenUsage = {
+          input: chunk.usage.prompt_tokens ?? 0,
+          output: chunk.usage.completion_tokens ?? 0,
+          cached: chunk.usage.prompt_tokens_details?.cached_tokens ?? 0,
+        }
+        // 某些 OpenAI 相容閘道（例如轉接 Gemini 串流）會在每個 chunk 帶上累計的 usage；
+        // 只記最後一份有效累計值、於串流結束時單次上報，避免把同一次請求重複加總幾百倍。
+        if (next.input || next.output || next.cached || !usage) usage = next
+      }
+      const delta = chunk.choices[0]?.delta as { content?: string | null; reasoning_content?: string; reasoning?: string } | undefined
+      // 思考過程：DeepSeek、GLM、千問是 reasoning_content，OpenRouter 是 reasoning
+      const thought = delta?.reasoning_content ?? delta?.reasoning
+      if (thought) onThinking?.(thought)
+      const text = delta?.content
+      if (text) yield text
+      if (chunk.choices[0]?.finish_reason === 'content_filter') throw new NarrationRefusedError('content_filter')
     }
-    const delta = chunk.choices[0]?.delta as { content?: string | null; reasoning_content?: string; reasoning?: string } | undefined
-    // 思考過程：DeepSeek、GLM、千問是 reasoning_content，OpenRouter 是 reasoning
-    const thought = delta?.reasoning_content ?? delta?.reasoning
-    if (thought) onThinking?.(thought)
-    const text = delta?.content
-    if (text) yield text
-    if (chunk.choices[0]?.finish_reason === 'content_filter') throw new NarrationRefusedError('content_filter')
+  } finally {
+    if (usage) onUsage?.(usage)
   }
 }
 
@@ -223,19 +231,29 @@ async function* streamGemini(provider: 'gemini' | 'vertex', config: ProviderConf
   const stream = sa ? streamVertexService(sa, config, vertexBody(config, prompt.system, prompt.user, thinkingConfig), signal)
     : config.stream === false ? once() : await ai!.models.generateContentStream(request)
   let usage: TokenUsage | undefined
-  for await (const chunk of stream) {
-    // 每一段都帶著累計的用量，取最後一段
-    const m = chunk.usageMetadata
-    if (m) usage = { input: m.promptTokenCount ?? 0, output: (m.candidatesTokenCount ?? 0) + (m.thoughtsTokenCount ?? 0), cached: m.cachedContentTokenCount ?? 0 }
-    // 思考摘要是 thought 為 true 的部分，其餘是正文
-    for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
-      if (!part.text) continue
-      if (part.thought) onThinking?.(part.text)
-      else yield part.text
+  try {
+    for await (const chunk of stream) {
+      // 每一段都帶著累計的用量，取最後一段有效值
+      const m = chunk.usageMetadata
+      if (m) {
+        const next: TokenUsage = {
+          input: m.promptTokenCount ?? 0,
+          output: (m.candidatesTokenCount ?? 0) + (m.thoughtsTokenCount ?? 0),
+          cached: m.cachedContentTokenCount ?? 0,
+        }
+        if (next.input || next.output || next.cached || !usage) usage = next
+      }
+      // 思考摘要是 thought 為 true 的部分，其餘是正文
+      for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
+        if (!part.text) continue
+        if (part.thought) onThinking?.(part.text)
+        else yield part.text
+      }
+      if (chunk.promptFeedback?.blockReason) throw new NarrationRefusedError(String(chunk.promptFeedback.blockReason))
     }
-    if (chunk.promptFeedback?.blockReason) throw new NarrationRefusedError(String(chunk.promptFeedback.blockReason))
+  } finally {
+    if (usage) onUsage?.(usage)
   }
-  if (usage) onUsage?.(usage)
 }
 
 /** 向服務查詢可用的模型清單。 */

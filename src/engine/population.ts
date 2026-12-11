@@ -6,12 +6,12 @@
 //   不需要另外存檔，重新整理也不會變。
 // - 店主、公會職員等職員沒有活躍地點，固定待在自己的設施；舊資料（沒有活躍地點）沿用同樣的規則。
 
-import { contentRevision, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, specialMaps, tagsExclusive, type Haunt, type Location, type NpcKind } from './data'
+import { contentRevision, dungeonDepth, dungeonFirstLayer, findLocation, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, specialMaps, tagsExclusive, type Haunt, type Location, type NpcKind } from './data'
 import {
   areaKeyName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
 } from './grid'
 import { effectiveNpcRecord, flagsSignature, generateNpc, hashString, inLeadEvent, npcKind, npcRecord, npcRecordFast, npcSpot, occupationFor, pickNpcClass, weightedPick } from './npcs'
-import { buildNpcHaunts, createNpcGenBatch, generateWorldNpc, pickNpcTags, type NpcGenBatch } from './npcGenerator'
+import { buildNpcHaunts, createNpcGenBatch, generateWorldNpc, nearbyDungeonsFor, nearbySettlementsForDungeon, pickNpcTags, type NpcGenBatch } from './npcGenerator'
 import { lineageJobs } from './traits'
 import { Rng } from './rng'
 import { condMet } from './storyFlags'
@@ -255,9 +255,94 @@ export function allNpcs(state: GameState): NpcRecord[] {
   return out
 }
 
-/** 地下城的活躍地點：今天在第幾層（周邊到深層；底層是 A 級的地方，不會遇到一般冒險者） */
-function layerOf(rec: Pick<NpcRecord, 'id'>, day: number): number {
-  return hashString(`${rec.id}@${day}:layer`) % Math.min(4, DUNGEON_LAYERS.length)
+/** 地下城的活躍地點：今天在第幾層（依地下城起始層與深度，從表層到深層；保留最深 Boss 層給高階冒險） */
+function layerOf(rec: Pick<NpcRecord, 'id' | 'group'>, day: number, locId?: string): number {
+  const first = locId ? dungeonFirstLayer(locId) : 0
+  const depth = locId ? dungeonDepth(locId) : DUNGEON_LAYERS.length
+  const maxIdx = Math.max(first, Math.min(first + 3, depth - 1))
+  const span = Math.max(1, maxIdx - first + 1)
+  return first + (hashString(`${rec.group ?? rec.id}@${day}:layer`) % span)
+}
+
+/** 該冒險者是否允許外出探索地下城：配有地下城 haunts 的角色皆可；生成的各大城市一般冒險者（相容舊存檔僅配 outskirts 者）亦可；固定具名 NPC 若作者未配地下城 haunts 則尊重其原本的城鎮／近郊活動範圍 */
+function allowsDungeon(rec: Pick<NpcRecord, 'haunts' | 'generated'>): boolean {
+  const haunts = rec.haunts
+  if (!haunts?.length) return !!rec.generated
+  if (haunts.some((h) => h.zone === 'dungeon')) return true
+  return !!rec.generated && haunts.some((h) => h.zone === 'outskirts')
+}
+
+/** 幫冒險者決定今天外出地下城時要前往哪一座已解鎖的鄰近地下城（優先常去的 haunts 地下城，也會輪換周邊其他鄰近地下城） */
+function resolveDungeonTargetFor(state: GameState, rec: NpcRecord, day: number): string | undefined {
+  if (!allowsDungeon(rec)) return undefined
+  const isAllowed = (loc: Location) => !loc.park && (!loc.requires || condMet(state, loc.requires))
+  const homeId = isSettlement(rec.location) ? rec.location : (whereToday(rec, day)?.location ?? rec.location)
+  const nearby = nearbyDungeonsFor(homeId, isAllowed)
+  const pool: string[] = []
+  for (const h of rec.haunts ?? []) {
+    const loc = findLocation(h.location)
+    if (loc && loc.type === 'dungeon' && isAllowed(loc)) {
+      // 熟悉的主場地下城權重更高（放兩份），同時納入周邊所有可達地下城輪換探索
+      pool.push(loc.id, loc.id)
+    }
+  }
+  if (rec.generated) {
+    for (const id of nearby) {
+      if (!pool.includes(id)) pool.push(id)
+    }
+  }
+  if (!pool.length) return undefined
+  return pool[hashString(`${rec.group ?? rec.id}@${day}:dungeon_dest`) % pool.length]
+}
+
+/** 檢查非職員冒險者在指定日期與時段是否正外出前往地下城，若命中則回傳目標地下城層的 areaKey */
+function activeDungeonAreaFor(
+  state: GameState,
+  rec: NpcRecord,
+  day: number,
+  time: { day: number; hour: number; minute: number } = { day, hour: state.time.hour ?? 9, minute: state.time.minute ?? 0 },
+): { dungeonId: string; areaKey: string; activity: string } | undefined {
+  if (npcKind(rec) !== 'adventurer' || isStaffNpc(rec) || rec.tags?.includes('slave')) return undefined
+  if (classifyScheduleArchetype(rec) === 'bard' || !allowsDungeon(rec)) return undefined
+  const schedule = resolveNpcSchedule(rec, time)
+  if (schedule.venue !== 'dungeon' && schedule.venue !== 'outskirts') return undefined
+  const today = whereToday(rec, day)
+  if (today) {
+    const todayLoc = findLocation(today.location)
+    if (todayLoc?.type === 'dungeon' && (!todayLoc.requires || condMet(state, todayLoc.requires))) {
+      // 今日偏好地下城的冒險者：在地下城時段直接前往；郊外時段也額外抽 1/4 前往地下城（其餘照常去本城近郊，避免掏空近郊生態）
+      const extraDungeon = schedule.venue === 'outskirts' && (hashString(`${rec.group ?? rec.id}@${day}:${Math.floor(time.hour / 2)}:dng`) % 4 === 0)
+      if (schedule.venue === 'dungeon' || extraDungeon) {
+        return {
+          dungeonId: todayLoc.id,
+          areaKey: layerKey(todayLoc.id, layerOf(rec, day, todayLoc.id)),
+          activity: schedule.venue === 'dungeon' ? schedule.activity : '前往鄰近地下城探險',
+        }
+      }
+    }
+  }
+  if (schedule.venue !== 'dungeon') return undefined
+  const destId = resolveDungeonTargetFor(state, rec, day)
+  if (!destId) return undefined
+  return {
+    dungeonId: destId,
+    areaKey: layerKey(destId, layerOf(rec, day, destId)),
+    activity: schedule.activity,
+  }
+}
+
+/** 若冒險者當前已到地下城外出時段、且玩家並不在其先前殘留的城內 movement 所在聚落，則視為該冒險者已出城抵達地下城 */
+function dungeonOverrideForStaleMovement(
+  state: GameState,
+  rec: NpcRecord,
+  movement: NpcMovementState,
+  day: number,
+): string | undefined {
+  const movLocId = movement.position.area.split('/')[0]
+  if (!movLocId || movLocId === state.location) return undefined
+  const movLoc = findLocation(movLocId)
+  if (!movLoc || movLoc.type === 'dungeon') return undefined
+  return activeDungeonAreaFor(state, rec, day)?.areaKey
 }
 
 function pickBlock(rec: Pick<NpcRecord, 'id' | 'kind' | 'tags'>, day: number, blocks: { key: string; indoor?: boolean; kinds: Set<CellKind> }[]): string | undefined {
@@ -528,6 +613,8 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
   // 若已真實走回室內旅店／休息點且當前確屬夜間歸寢時段，則回客房歇息（從大廳與街頭消失，天亮再出門）。
   const movement = state.npcMovement?.[rec.id]
   if (day === state.time.day && validNpcMovement(movement) && !rec.tags?.includes('slave')) {
+    const dungeonArea = dungeonOverrideForStaleMovement(state, rec, movement, day)
+    if (dungeonArea) return dungeonArea
     return isSleepingInRestArea(state, movement, rec) ? undefined : movement.position.area
   }
   // 世界 Boss 專屬大圖跨地圖動態流動：按每 4 小時時段從城鎮真實冒險者中輪換進林攻略 Boss 或打小怪，時段結束自動回城或去其他地點，絕不固定焊死！
@@ -550,16 +637,29 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
     // 夜晚已進入房間歸寢休息：從室外／大廳消失
     if (schedule.venue === 'sleep') return undefined
 
-    // 歸屬地下城時：只有冒險者外出時段才去地下城，其餘時間回相鄰城鎮照作息活動
+    // 歸屬地下城時：在地下城時段（或部分外出時段）前往地下城，其餘時間在相鄰城鎮（含近郊與城內場所）照作息活動
     if (loc.type === 'dungeon') {
-      if (schedule.venue === 'outskirts' || schedule.venue === 'dungeon') {
-        return layerKey(loc.id, layerOf(rec, day))
-      }
+      const dungeonTrip = activeDungeonAreaFor(state, rec, day)
+      if (dungeonTrip) return dungeonTrip.areaKey
       const homeSettlement = isSettlement(rec.location)
         ? locationById(rec.location)
         : locationById(neighbors(loc.id).find(isSettlement) ?? rec.location)
       if (!isSettlement(homeSettlement.id)) return undefined
-      return pickScheduledBlock(rec, day, homeSettlement, schedule.venue, preferredZone)
+      if (schedule.venue === 'outskirts') {
+        return allowsOutskirts(rec)
+          ? outskirtsKey(homeSettlement.id)
+          : pickScheduledBlock(rec, day, homeSettlement, rec.tags?.includes('merchant') ? 'shop' : 'street', preferredZone)
+      }
+      return pickScheduledBlock(rec, day, homeSettlement, schedule.venue === 'dungeon' ? 'guild' : schedule.venue, preferredZone)
+    }
+
+    // 地下城外出活動：各大城市冒險者（非吟遊詩人）外出探險時，前往周邊已解鎖的地下城
+    if (schedule.venue === 'dungeon') {
+      const destId = npcKind(rec) === 'adventurer' && !isStaffNpc(rec) ? resolveDungeonTargetFor(state, rec, day) : undefined
+      if (destId) return layerKey(destId, layerOf(rec, day, destId))
+      return allowsOutskirts(rec)
+        ? outskirtsKey(loc.id)
+        : pickScheduledBlock(rec, day, loc, 'guild', preferredZone)
     }
 
     // 郊外活動：貴族／皇族／娼妓／商人／孩童在日程引擎裡已排除 outskirts；只設 zone:'town' 的城內角色亦留在城內
@@ -763,10 +863,14 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
   }
   const movement = state.npcMovement?.[rec.id]
   if (validNpcMovement(movement) && !rec.tags?.includes('slave')) {
-    if (isSleepingInRestArea(state, movement, rec)) return null
-    return movement.position.area === area.key
-      ? { x: Math.floor(movement.position.x), y: Math.floor(movement.position.y) }
-      : null
+    const dungeonOverride = dungeonOverrideForStaleMovement(state, rec, movement, state.time.day)
+    if (!dungeonOverride) {
+      if (isSleepingInRestArea(state, movement, rec)) return null
+      return movement.position.area === area.key
+        ? { x: Math.floor(movement.position.x), y: Math.floor(movement.position.y) }
+        : null
+    }
+    if (dungeonOverride !== area.key) return null
   }
   if (spot) return findKind(area, spot as CellKind)
   if (area.kind === 'special' && worldBossByMap(area.special)) {
@@ -955,6 +1059,13 @@ function localCandidatesFor(state: GameState, locId: string, areaKey?: string, a
     for (const id of entry.byArea.get(areaKey) ?? []) ids.add(id)
   }
   for (const id of state.rosters?.[locId]?.members ?? []) ids.add(id)
+  // 地下城：主動納入周邊各大城市名冊裡的冒險者作為候選人，確保各城冒險者前往地下城時能正確出現在現場
+  if (findLocation(locId)?.type === 'dungeon') {
+    for (const sid of nearbySettlementsForDungeon(locId)) {
+      for (const id of state.rosters?.[sid]?.members ?? []) ids.add(id)
+      for (const id of entry.byLoc.get(sid) ?? []) ids.add(id)
+    }
+  }
   const mov = state.npcMovement
   if (mov) {
     const prefix = `${locId}/`
@@ -1272,6 +1383,33 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
       const today = cachedToday
       const schedule = resolveNpcSchedule(rec, { day, hour: Math.floor(minute / 60), minute: minute % 60 })
 
+      // 冒險者外出前往地下城：先真實走到本城城門，抵達城門後離城赴地下城探險（絕不卡死原地）
+      const dungeonTrip = activeDungeonAreaFor(state, rec, day, { day, hour: Math.floor(minute / 60), minute: minute % 60 })
+      if (dungeonTrip && localGate) {
+        const key = `depart_dungeon:${dungeonTrip.dungeonId}`
+        motion = advanceNpcMovement(motion, t, NPC_WALK_SPEED, areas, extraEdges, ctx)
+        if (motion.status === 'arrived' && sameTransitPos(motion.position, localGate)) {
+          if (state.npcMovement) delete state.npcMovement[rec.id]
+          const dName = findLocation(dungeonTrip.dungeonId)?.name ?? dungeonTrip.dungeonId
+          recordNpcActivity(state, rec.id, {
+            day,
+            hour: Math.floor(minute / 60),
+            locationId: dungeonTrip.dungeonId,
+            placeName: dName,
+            venue: 'dungeon',
+            action: dungeonTrip.activity,
+            areaKey: dungeonTrip.areaKey,
+          })
+          departed = true
+          break
+        }
+        if (key !== signature) {
+          signature = key
+          motion = { ...setNpcMovementTarget(motion, localGate), scheduleKey: key }
+        }
+        continue
+      }
+
       // 跨城意圖：先確認本城門、目的城門與官道路線，並實際走到本城城門後才啟程
       let effectiveLoc = today?.location
       if (today && today.location !== loc.id) {
@@ -1293,8 +1431,8 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
           }
           continue
         }
-        // 無官道可達（如雪嶺鎮僅有山路）時：若本城也在其 haunts 範圍內（如河谷鎮常駐波林），就留在本城照正常作息活動，不整天僵死原地
-        if (rec.haunts.some((h) => h.location === loc.id)) {
+        // 無官道可達（如雪嶺鎮僅有山路）或目標為地下城但未達出城時段時：留在本城照正常作息活動，不整天僵死原地
+        if (rec.haunts.some((h) => h.location === loc.id) || findLocation(today.location)?.type === 'dungeon') {
           effectiveLoc = loc.id
         }
       }
@@ -1304,13 +1442,13 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
       signature = key
       motion = advanceNpcMovement(motion, t, NPC_WALK_SPEED, areas, extraEdges, ctx)
       let targetKey: string | undefined
-      if (effectiveLoc === loc.id && !['dungeon', 'follow_master'].includes(schedule.venue)) {
+      if (effectiveLoc === loc.id && schedule.venue !== 'follow_master') {
         if (schedule.venue === 'sleep') {
           targetKey = sleepRestAreaKey(rec, day, loc)
-        } else if (schedule.venue === 'outskirts') {
+        } else if (schedule.venue === 'outskirts' || schedule.venue === 'dungeon') {
           targetKey = allowsOutskirts(rec)
             ? outskirtsArea?.key
-            : pickScheduledBlock(rec, day, loc, rec.tags?.includes('merchant') ? 'shop' : 'street')
+            : pickScheduledBlock(rec, day, loc, schedule.venue === 'dungeon' ? 'guild' : (rec.tags?.includes('merchant') ? 'shop' : 'street'))
         } else {
           targetKey = pickScheduledBlock(rec, day, loc, schedule.venue)
         }
@@ -1338,6 +1476,24 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
     }
     if (departed) continue
     motion = advanceNpcMovement(motion, now, NPC_WALK_SPEED, areas, extraEdges, ctx)
+    if (signature.startsWith('depart_dungeon:') && localGate) {
+      if (motion.status === 'arrived' && sameTransitPos(motion.position, localGate)) {
+        const destId = signature.slice('depart_dungeon:'.length)
+        if (state.npcMovement) delete state.npcMovement[rec.id]
+        const dName = findLocation(destId)?.name ?? destId
+        const sched = resolveNpcSchedule(rec, state.time)
+        recordNpcActivity(state, rec.id, {
+          day: state.time.day,
+          hour: state.time.hour ?? 9,
+          locationId: destId,
+          placeName: dName,
+          venue: 'dungeon',
+          action: sched.activity,
+          areaKey: layerKey(destId, layerOf(rec, state.time.day, destId)),
+        })
+        continue
+      }
+    }
     if (signature.startsWith('depart:') && localGate) {
       const destId = signature.slice('depart:'.length)
       const destGate = getDestGate(destId)
@@ -1684,6 +1840,11 @@ export function peopleHere(state: GameState): PresentNpc[] {
   }
   const inParty = new Set(state.party.map((m) => m.id))
   const out: PresentNpc[] = []
+  if (area.kind === 'dungeon') {
+    for (const sid of nearbySettlementsForDungeon(area.location)) {
+      if (!state.rosters?.[sid]) ensureRoster(state, sid)
+    }
+  }
   // 任務在場的友方：整批算一次，不要每個 NPC 各把任務點掃一遍
   const allies = allyPlacements(state)
   const candidates = candidatesForArea(state, area, allies)
@@ -1892,8 +2053,14 @@ export function refreshRosters(_state: GameState) {
 
 // ---- 野外與地下城遇到的人 ----
 
-export function spawnVisitors(_state: GameState, _area: Area, _from: { x: number; y: number } | null) {
-  // 原本會生成新人物；固定人口下不額外產生訪客。
+export function spawnVisitors(state: GameState, area: Area, _from: { x: number; y: number } | null) {
+  // 固定人口下不額外憑空產生新訪客；但進入地下城時，確保周邊各大城市名冊都已建立，
+  // 讓原本就歸屬各城、此刻依日程前來探險的真實冒險者能自然出現在地下城中。
+  if (area.kind === 'dungeon') {
+    for (const sid of nearbySettlementsForDungeon(area.location)) {
+      ensureRoster(state, sid)
+    }
+  }
 }
 
 export function ensureRandomAdventurerSquads(
@@ -1913,6 +2080,9 @@ export function pruneNpcs(_state: GameState) {}
 /** AI 潤飾的文字（名字、外貌、性格、背景，普通人還有職業描述）；數值不變 */
 export interface NpcFlavor { id: string; name?: string; appearance?: string; personality?: string; background?: string; occupation?: string }
 
+/** AI 潤飾單次最多送出幾名居民（避免大城上百人一次塞入造成超高 token 消耗與 JSON 截斷） */
+export const ROSTER_FLAVOR_BATCH_LIMIT = 15
+
 /** 名單上還沒潤飾過的人：生成的、還不認識的（名單變動搬來的新居民也算，到這裡時再潤飾一次） */
 export function unflavored(state: GameState, locId: string): NpcRecord[] {
   const roster = state.rosters?.[locId]
@@ -1920,6 +2090,34 @@ export function unflavored(state: GameState, locId: string): NpcRecord[] {
   return roster.members
     .map((id) => state.npcs?.[id])
     .filter((r): r is NpcRecord => !!r?.generated && !r.flavored && !state.relationships?.[r.id])
+}
+
+/**
+ * 挑出這批要交給 AI 潤飾的居民：
+ * - 優先挑選玩家當前在場（here）或酒館可見名單裡的居民（priorityIds）；
+ * - onlyPriority = true 時只潤飾當前可見的人，不主動把整座大城未謀面的居民一次送給 AI；
+ * - excludeIds 可排除正在請求中或本局已失敗過的居民；
+ * - 單批上限預設為 ROSTER_FLAVOR_BATCH_LIMIT（15 人）。
+ */
+export function selectRosterFlavorBatch(
+  state: GameState,
+  locId: string,
+  opts?: { priorityIds?: readonly string[]; onlyPriority?: boolean; excludeIds?: ReadonlySet<string>; limit?: number },
+): NpcRecord[] {
+  const candidates = unflavored(state, locId).filter((r) => !opts?.excludeIds?.has(r.id))
+  if (!candidates.length) return []
+  const priorityOrder = new Map<string, number>()
+  for (const id of opts?.priorityIds ?? []) {
+    if (!priorityOrder.has(id)) priorityOrder.set(id, priorityOrder.size)
+  }
+  const prioritized = candidates
+    .filter((r) => priorityOrder.has(r.id))
+    .sort((a, b) => priorityOrder.get(a.id)! - priorityOrder.get(b.id)!)
+  const picked = opts?.onlyPriority
+    ? prioritized
+    : [...prioritized, ...candidates.filter((r) => !priorityOrder.has(r.id))]
+  const limit = opts?.limit ?? ROSTER_FLAVOR_BATCH_LIMIT
+  return limit > 0 ? picked.slice(0, limit) : picked
 }
 
 /**
