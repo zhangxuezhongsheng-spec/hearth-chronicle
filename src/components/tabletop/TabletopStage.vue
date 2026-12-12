@@ -6,7 +6,8 @@ import mapUrl from '../../../assets/map/elondia-map.webp'
 import eastMapUrl from '../../../assets/map/yanhua-map.webp'
 import worldOverviewUrl from '../../../assets/map/world-overview.webp'
 import { attrName, geography, locationById } from '@/engine/data'
-import { cellName, effectiveKind, linkTargetName, position, type CellKind } from '@/engine/grid'
+import { cellName, effectiveKind, linkTargetName, position, questRunnableHere, type CellKind } from '@/engine/grid'
+import { questSpot } from '@/engine/town'
 import { sceneSpots } from '@/engine/landmarks'
 import { formatTime } from '@/engine/state'
 import { DAY_PHASE_LABEL, resolveDayPhase } from '@/engine/atmosphere'
@@ -36,7 +37,7 @@ import TabletopAiFloatingPanel from './TabletopAiFloatingPanel.vue'
 import CampActivityOverlay from '@/components/camp/CampActivityOverlay.vue'
 import CampRestTheatre from '@/components/camp/CampRestTheatre.vue'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
-import { canCampHere, innCost, isDungeonCampfire, longRestBlocked, type RestPlace } from '@/engine/rest'
+import { canCampHere, innCost, isBarracksBed, isDungeonCampfire, longRestBlocked, type RestPlace } from '@/engine/rest'
 import { formatMoney } from '@/engine/money'
 import WorldMapHud from '@/components/worldmap/WorldMapHud.vue'
 import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonModels'
@@ -318,6 +319,7 @@ const campPlace = computed<RestPlace | null>(() => {
   const c = game.cell
   const a = game.area
   const k = effectiveKind(c)
+  if (isBarracksBed(s.value)) return 'barracks'
   if (k === 'inn' || c.kind === 'bed') return 'inn'
   if (c.kind === 'safe' && !isDungeonCampfire(s.value)) return 'safe'
   if (a.kind === 'home') return 'home'
@@ -454,6 +456,12 @@ const spotInfo = computed(() => {
     return { label: `前往・${linkTargetName(s.value) ?? '別處'}`, action: 'link' as const, hot: true }
   }
   const p = position(s.value)
+  const runnableQ = (s.value.quests ?? []).find(
+    (q) => q.status === 'accepted' && q.area !== 'dungeon' && questRunnableHere(s.value, { ...q, spot: questSpot(q) }),
+  )
+  if (runnableQ) {
+    return { label: `⚡ 執行・${runnableQ.title}`, action: 'place' as const, hot: true }
+  }
   const spotName = sceneSpots(s.value).get(`${p.x},${p.y}`)
   if (spotName) {
     return { label: `打開・${spotName}`, action: 'place' as const, hot: true }
@@ -810,13 +818,14 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="camp-orb-btn"
-            :class="{ sleeping: inCampMap, disabled: !inCampMap && !!campBlockedReason, pulsing: inCampMap || (!campBlockedReason && campLogList.length > 0) }"
-            :title="inCampMap ? '結束長休營地自由交流，安然入睡迎接新的一天' : (campBlockedReason || `開啟長休夜話與營地休整${campLogList.length ? `（長休記事本有 ${campLogList.length} 件待演大事）` : ''}`)"
+            :class="{ sleeping: inCampMap, disabled: !inCampMap && !!campBlockedReason, pulsing: inCampMap || (!campBlockedReason && campLogList.length > 0), 'tutorial-rest': !inCampMap && campPlace === 'barracks' && !campBlockedReason }"
+            :aria-label="!inCampMap && campPlace === 'barracks' && !campBlockedReason ? '教學：開始營房長休，進入營地' : undefined"
+            :title="!inCampMap && campPlace === 'barracks' && !campBlockedReason ? '教學：點此進入營地，與魯恩完成骰局後入睡' : inCampMap ? '結束長休營地自由交流，安然入睡迎接新的一天' : (campBlockedReason || `開啟長休夜話與營地休整${campLogList.length ? `（長休記事本有 ${campLogList.length} 件待演大事）` : ''}`)"
             @click="onBigCampButtonClick"
           >
             <span class="orb-ring" aria-hidden="true" />
             <GameIcon :name="inCampMap ? 'bed' : 'moon'" :size="22" />
-            <span class="orb-label">{{ inCampMap ? '入睡' : '長休' }}</span>
+            <span class="orb-label">{{ inCampMap ? '入睡' : campPlace === 'barracks' && !campBlockedReason ? '教學長休' : '長休' }}</span>
             <span v-if="!inCampMap && campLogList.length > 0" class="orb-badge">{{ campLogList.length }}</span>
           </button>
 
@@ -1074,6 +1083,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.camp-orb-btn.tutorial-rest { outline: 3px solid #f4c65e; outline-offset: 4px; box-shadow: 0 0 18px #e6aa4bbb; }
+.camp-orb-btn.tutorial-rest .orb-label { color: #f4c65e; font-weight: 800; }
 .tabletop-root {
   position: fixed;
   inset: 0;
@@ -1465,6 +1476,8 @@ onBeforeUnmount(() => {
   width: 100%;
   display: flex;
   justify-content: center;
+  /* 不要把被测元素拉伸到缩放后的插槽高度，否则 ResizeObserver 会反复缩小测量值。 */
+  align-items: flex-start;
   z-index: 12;
 }
 .tabletop-root.hud-scaled .dm-top-slot {

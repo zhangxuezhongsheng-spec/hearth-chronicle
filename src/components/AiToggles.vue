@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AI_DESIGNS, AI_JUDGED_PLACES, NARRATE_KINDS, useSettings } from '@/stores/settings'
+import { AI_DESIGNS, AI_JUDGED_PLACES, NARRATE_KINDS, NPC_LIFE_AI, useSettings } from '@/stores/settings'
 import Hint from './ui/Hint.vue'
 
 // 所有 AI 開關（判定、AI 設計、自動寫出經過）：設定頁與冒險頁面的泡泡視窗共用，
@@ -47,11 +47,21 @@ const SEX_HINT = `開啟：親密場景的日誌寫完經過之後（沒有寫�
     </div>
     <!-- 自動寫出經過的日誌種類：緊接在「AI 細節描述」下面 -->
     <div v-if="kinds" class="kinds">
-      <label v-for="k in NARRATE_KINDS" :key="k.id" class="check small" :title="k.desc">
-        <input v-model="settings.narrateKinds[k.id]" type="checkbox" />
-        <span class="kind-name">{{ k.name }}</span>
-        <span class="muted kind-desc">{{ k.desc }}</span>
-      </label>
+      <div v-for="k in NARRATE_KINDS" :key="k.id" class="kind-item">
+        <label class="check small" :title="k.desc">
+          <input v-model="settings.narrateKinds[k.id]" type="checkbox" />
+          <span class="kind-name">{{ k.name }}</span>
+          <span class="muted kind-desc">{{ k.desc }}</span>
+        </label>
+        <label
+          v-if="k.id === 'combat' || k.id === 'boss'"
+          class="check small kind-sub-nsfw"
+          title="開啟後，戰敗時提示詞會提示 AI 在輸出戰敗正文時直接輸出 NSFW 劇情"
+        >
+          <input v-model="settings.narrateDefeatNsfw[k.id]" type="checkbox" />
+          <span>戰敗nsfw</span>
+        </label>
+      </div>
     </div>
     <div class="row-line sub">
       <label class="check"><input v-model="settings.campNightAi" type="checkbox" /> 🌙 長休營地 Galgame 敘事：交給 AI 編劇與潤飾</label>
@@ -64,6 +74,16 @@ const SEX_HINT = `開啟：親密場景的日誌寫完經過之後（沒有寫�
       <label class="check"><input v-model="settings.aiDesign[d.id]" type="checkbox" /> {{ d.name }}</label>
       <Hint :text="DESIGN_HINT[d.id]" :width="320" />
       <span v-if="settings.aiDesign[d.id] && !settings.ready(d.id)" class="small warn">模型來源未設定，目前不會呼叫</span>
+    </div>
+    <div v-if="settings.npcLife" class="row-line sub">
+      <label class="check">
+        <span>NPC 近況潤飾：</span>
+        <select v-model="settings.npcLifeAi" aria-label="NPC 近況交給 AI 寫的時機">
+          <option v-for="o in NPC_LIFE_AI" :key="o.id" :value="o.id">{{ o.name }}</option>
+        </select>
+      </label>
+      <Hint text="不在身邊的熟人每隔幾天擲出近況時，何時請「NPC 近況」模型寫成故事：重逢時（見到他才寫，比較省）、每次擲骰時（跨天一次寫完）、不用 AI（只留簡短近況）。" :width="320" />
+      <span v-if="settings.npcLifeAi !== 'off' && !settings.ready('life')" class="small warn">模型來源未設定，目前不會呼叫</span>
     </div>
     </template>
 
@@ -93,6 +113,8 @@ const SEX_HINT = `開啟：親密場景的日誌寫完經過之後（沒有寫�
 /* 種類名不換行、說明自動換行，長說明（像 BOSS 戰）不會把名字擠成兩行 */
 .kinds .check { align-items: flex-start; }
 .kinds .check input { margin-top: 3px; }
+.kind-item { display: flex; flex-direction: column; gap: 2px; }
+.kind-sub-nsfw { padding-left: 22px; color: var(--accent, #b53f2a); font-weight: 600; }
 .kind-name { flex-shrink: 0; white-space: nowrap; }
 .kind-desc { flex: 1 1 auto; min-width: 0; }
 .warn { color: var(--warn); }

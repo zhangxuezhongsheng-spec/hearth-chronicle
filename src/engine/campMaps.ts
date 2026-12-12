@@ -207,6 +207,7 @@ const CAMP_TEMPLATES: Record<'inn' | 'camp' | 'safe' | 'home', CampTemplate> = {
 export function campTemplateFor(place: RestPlace): CampTemplate {
   if (place === 'camp') return CAMP_TEMPLATES.camp
   if (place === 'safe') return CAMP_TEMPLATES.safe
+  if (place === 'barracks') return { ...CAMP_TEMPLATES.safe, key: 'camp/barracks', name: '奴隸營房・長休之夜', subtitle: '石牆環繞的簡陋營房裡，大家圍著床鋪休息。' }
   if (place === 'home') return CAMP_TEMPLATES.home
   return CAMP_TEMPLATES.inn
 }

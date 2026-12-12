@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { affinityStage } from '@/engine/character'
 import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
 import { actionRules, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
-import { cellAt, cellName, position, type CellKind } from '@/engine/grid'
+import { cellAt, cellName, position, questRunnableHere, type CellKind } from '@/engine/grid'
+import { questSpot } from '@/engine/town'
 import { affinityTable, itemValue, type InteractionKind } from '@/engine/interactions'
 import { CURRENCY, formatMoney } from '@/engine/money'
 import { npcRecord, npcTitle } from '@/engine/npcs'
@@ -121,6 +122,15 @@ watch(
 )
 
 const doing = computed(() => (targetNpc.value ? npcActivity(s.value, targetNpc.value, game.area) : ''))
+const runnableTownQuests = computed(() =>
+  (s.value.quests ?? []).filter(
+    (q) => q.status === 'accepted' && q.area === 'town' && questRunnableHere(s.value, { ...q, spot: questSpot(q) }),
+  ),
+)
+function runQuestFromNpc(questId: string) {
+  game.focusNpcId = null
+  game.doTownQuest(questId)
+}
 const spriteInfo = computed(() => (targetNpc.value ? classifyNpcSprite(targetNpc.value.rec, { staff: targetNpc.value.staff, outfitContext: { state: s.value, area: game.area } }) : null))
 const spriteUrl = computed(() => (targetNpc.value ? npcCharSpriteUrl(targetNpc.value.rec, { staff: targetNpc.value.staff, outfitContext: { state: s.value, area: game.area } }, 'idle_down') : ''))
 const hostile = computed(() => (targetNpc.value ? isHostile(s.value, targetNpc.value.rec) : false))
@@ -446,6 +456,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
             <!-- 互動按鈕排 + 禮物排 -->
             <div class="actions-bar">
               <div class="acts-group">
+                <button
+                  v-for="q in runnableTownQuests"
+                  :key="q.id"
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  :title="`在此執行已接下的城內委託「${q.title}」`"
+                  @click="runQuestFromNpc(q.id)"
+                >
+                  <GameIcon name="sparkle" :size="12" />⚡ 執行委託：{{ q.title }}
+                </button>
                 <button
                   v-if="isGuildClerk(targetNpc.rec)"
                   type="button"

@@ -19,6 +19,8 @@ import {
 import { countPersonalityLines, FARKLE_DIALOGUE, pickFarkleLine } from '@/engine/farkleDialogue'
 import { settleCampFarkleMatch } from '@/engine/campActivities'
 import { newGame } from '@/engine/state'
+import { enterCampMap } from '@/engine/campMaps'
+import { hasFlag, setFlag } from '@/engine/storyFlags'
 import { BGM_TRACK_LABELS } from '@/engine/tavernAudio'
 import {
   playFarkleBank,
@@ -116,6 +118,32 @@ describe('《天國：拯救》風格長休木桌六面骰（Farkle）全系統�
         expect(npcDice.length).toBeLessThanOrEqual(FARKLE_MAX_SPECIAL_DICE)
       }
     }
+  })
+
+  it('營房教學勝負只結算一次固定骰獎勵，一般營地不觸發', () => {
+    const opts = { opponentId: null, opponentName: '魯恩', outcome: 'win' as const, playerScore: 1500, opponentScore: 500, targetScore: 1500, stakeCc: 0, freePlay: true }
+    const make = () => {
+      const s = newGame({ name: '林恩', gender: 'male', race: 'human', classId: 'fighter', seed: 99 })
+      s.origin = 'deprived'
+      setFlag(s, 'deprived_tutorial_camp_started')
+      enterCampMap(s, 'barracks')
+      return s
+    }
+    const win = make()
+    expect(settleCampFarkleMatch(win, opts).tutorialOutcome).toBe('win')
+    expect(hasFlag(win, 'deprived_tutorial_dice_done')).toBe(true)
+    expect(win.inventory.find((i) => i.name === '幸運黃銅骰')?.qty).toBe(1)
+    const reloaded = JSON.parse(JSON.stringify(win)) as typeof win
+    expect(settleCampFarkleMatch(reloaded, opts).tutorialOutcome).toBeUndefined()
+    expect(reloaded.inventory.find((i) => i.name === '幸運黃銅骰')?.qty).toBe(1)
+    const lose = make()
+    expect(settleCampFarkleMatch(lose, { ...opts, outcome: 'lose' }).tutorialOutcome).toBe('lose')
+    expect(hasFlag(lose, 'deprived_tutorial_dice_done')).toBe(true)
+    expect(lose.inventory.some((i) => i.name === '幸運黃銅骰')).toBe(false)
+    const normal = make()
+    normal.origin = 'rookie_adventurer'
+    expect(settleCampFarkleMatch(normal, opts).tutorialOutcome).toBeUndefined()
+    expect(hasFlag(normal, 'deprived_tutorial_dice_done')).toBe(false)
   })
 
   it('NPC 隱藏性格 AI 絕殺時必收手，且行囊掃描與營地結算正常更新白鸛與好感', () => {

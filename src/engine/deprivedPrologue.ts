@@ -12,15 +12,20 @@
 //      * 「北方之約：尋找魯恩」（灰色鎖定，需 10 級解鎖；解鎖前無法前往白銀堡）
 
 import { snapshot } from './character'
+import { computeDegree, naturalCritOnly } from './checks'
 import { startCombat, type CombatState } from './combat'
 import { className, locationById, regionById } from './data'
+import { checkModifiers } from './perks'
+import { roll } from './rng'
+import { attrParts, rollBreakdown, sumParts } from './rollParts'
 import { gearRules, registerGear, syncGear } from './gear'
 import { cellAt, type Area } from './grid'
-import { leaveParty, pcOf } from './party'
+import { joinParty, leaveParty, pcOf } from './party'
+import { npcRecord } from './npcs'
 import { enterSpecial } from './specialMaps'
-import { addHours, addItem, commitReport, newReportId } from './state'
+import { addHours, addItem, commitReport, newReportId, withRng } from './state'
 import { refreshStoryMarkers, startStory } from './story'
-import { hasFlag, setFlag } from './storyFlags'
+import { clearFlag, hasFlag, setFlag } from './storyFlags'
 import type { GameState, GearSpec, Report } from './types'
 
 export const DEPRIVED_KEEP_MAP_ID = 'sm_deprived_keep'
@@ -42,6 +47,8 @@ export const SIX_DRAGONS_UNLOCK_LEVEL = 12
 
 export function initDeprivedPrologue(state: GameState): void {
   state.origin = 'deprived'
+  // 只給新開局標記教程；舊存檔沒有此旗標，原任務保持可用。
+  setFlag(state, 'deprived_tutorial_required', true)
   state.pendingCutscene = 'deprived_cart'
   state.money_cc = 0
   state.inventory = []
@@ -66,6 +73,172 @@ export function initDeprivedPrologue(state: GameState): void {
     startStory(state, DEPRIVED_PROLOGUE_STORY_ID)
   }
   refreshStoryMarkers(state)
+}
+
+/** 集合引路士兵的位置是可存檔的劇情演出，不佔地圖碰撞格。 */
+export function deprivedAssemblyGuide(state: GameState): { x: number; y: number } | null {
+  if (state.position?.area !== `sm/${DEPRIVED_KEEP_MAP_ID}` || !hasFlag(state, 'deprived_tutorial_required') || hasFlag(state, 'deprived_tutorial_camp_started') || state.pendingCutscene === 'deprived_assembly') return null
+  const raw = Number(state.flags['story:deprived_guide_step'] ?? 0)
+  const step = Number.isFinite(raw) ? Math.max(0, Math.min(2, Math.floor(raw))) : 0
+  return { x: 12, y: 12 - step }
+}
+
+/** 主角跟上士兵時讓他向前走；不會因主角往回走而倒退。 */
+export function advanceDeprivedAssemblyGuide(state: GameState, x: number, y: number): void {
+  const guide = deprivedAssemblyGuide(state)
+  if (!guide || Math.abs(x - 12) > 1) return
+  const current = 12 - guide.y
+  const next = y <= 11 ? 2 : y <= 12 ? 1 : 0
+  if (next > current) setFlag(state, 'deprived_guide_step', next)
+}
+
+/** 踏入校場集合點自動開始訓話；舊存檔及已完成的教程不觸發。 */
+export function maybeTriggerDeprivedAssembly(state: GameState, area: Area, x: number, y: number): boolean {
+  if (area.key !== `sm/${DEPRIVED_KEEP_MAP_ID}` || x !== 12 || y !== 10) return false
+  if (!hasFlag(state, 'deprived_tutorial_required') || hasFlag(state, 'deprived_tutorial_camp_started')) return false
+  if (state.pendingCutscene || state.combat) return false
+  state.time = { ...state.time, hour: 20, minute: 0 }
+  state.pendingCutscene = 'deprived_assembly'
+  return true
+}
+
+/** 訓話結束才讓魯恩隨行，並將時間推至當晚。可重入以支援存檔恢復。 */
+export function finishDeprivedAssembly(state: GameState): void {
+  if (hasFlag(state, 'deprived_tutorial_camp_started')) return
+  if (state.pendingCutscene !== 'deprived_assembly') return
+  if (!state.party.some((m) => m.id === 'npc_rune')) {
+    const rune = npcRecord(state, 'npc_rune')
+    if (!rune) throw new Error('找不到魯恩，無法完成集合訓話')
+    joinParty(state, rune, 'guest', undefined, { reason: '奴隸集合後同行' })
+    const progress = state.stories?.[DEPRIVED_PROLOGUE_STORY_ID]
+    if (progress) progress.guests = [...new Set([...(progress.guests ?? []), rune.id])]
+  }
+  state.time = { ...state.time, hour: 20, minute: 0 }
+  setFlag(state, 'deprived_tutorial_camp_started', true)
+  const progress = state.stories?.[DEPRIVED_PROLOGUE_STORY_ID]
+  if (progress) progress.done = [...new Set([...progress.done, 'slave_assembly'])]
+  refreshStoryMarkers(state)
+}
+
+// ── 蕾婭點名問話：玩家自由回答，魅力檢定決定她的態度，最壞會叫衛兵動手 ──
+
+export const ASSEMBLY_ADDRESS_BASE_DC = 12
+export const ASSEMBLY_BRAWL_ENEMY_ID = 'greyrock_soldier'
+/** 回答被點名的三種下場：暫時放過／當眾羞辱／衛兵動手 */
+export type AssemblyAddressTone = 'cold' | 'snub' | 'hostile'
+
+export interface AssemblyAddressRoll {
+  natural: number
+  modifier: number
+  total: number
+  dc: number
+  baseDc: number
+  dcDelta: number
+  degree: string
+  tone: AssemblyAddressTone
+  attacked: boolean
+  report: Report
+}
+
+/** 蕾婭已經點名問過話了沒有 */
+export function deprivedAssemblyAddressed(state: GameState): boolean {
+  return hasFlag(state, 'deprived_assembly_addressed')
+}
+
+/**
+ * 主角回答「你是誰」之後的魅力檢定。
+ * DC 由敘事模型或規則依回答態度調整（見 leiaAssemblyChat.ts 的 evaluateAssemblyAddress）；
+ * 失敗會被當眾羞辱，大失敗（或挑釁過頭又失敗）蕾婭會下令衛兵動手。
+ */
+export function judgeDeprivedAssemblyAddress(state: GameState, answer: string, dcDelta: number): AssemblyAddressRoll {
+  const pc = pcOf(state)
+  const loc = locationById(state.location)
+  const start = { ...state.time }
+  const delta = Math.max(-3, Math.min(5, Math.round(Number(dcDelta) || 0)))
+  const baseDc = ASSEMBLY_ADDRESS_BASE_DC
+  const dc = Math.max(9, Math.min(25, baseDc + delta))
+  const natural = withRng(state, (rng) => roll(rng, '1d20').total)
+  const extra = checkModifiers(pc, { context: 'action', skill: 'persuade', attr: 'cha' })
+  const parts = [...attrParts(pc, 'cha'), ...extra]
+  const modifier = sumParts(parts)
+  const total = natural + modifier
+  const degree = computeDegree(natural, total, dc, naturalCritOnly(state))
+  const tone: AssemblyAddressTone =
+    degree === 'critical' || degree === 'success' ? 'cold' : degree === 'fumble' ? 'hostile' : 'snub'
+  // 挑釁過頭（DC 被推高）又失敗，蕾婭的耐性直接見底
+  const attacked = tone === 'hostile' || (degree === 'fail' && delta >= 4)
+  const finalTone: AssemblyAddressTone = attacked ? 'hostile' : tone
+
+  const report: Report = {
+    schema_version: '0.1',
+    report_id: newReportId(state),
+    kind: 'event',
+    time: { start, end: addHours(start, 3 / 60) },
+    location: { at: state.location, region: loc.region, scene: '灰石堡校場・奴隸集合' },
+    party: state.party.map((m) => snapshot(m, undefined, pc)),
+    others: [{ id: 'npc_leia', name: '蕾婭', level: 6 }],
+    outcome: {
+      result: finalTone === 'cold' ? 'success' : finalTone === 'snub' ? 'failure' : 'failure',
+      summary:
+        finalTone === 'cold'
+          ? `你報上名字與來歷，蕾婭盯了你半晌，暫且把你歸回隊列：「記住，別讓我抓到你在偷懶。」（魅力檢定：d20(${natural}) ${modifier >= 0 ? '+' : ''}${modifier} = ${total} 對 DC ${dc}）`
+          : finalTone === 'snub'
+            ? `你的回答沒能讓蕾婭滿意，她當眾羞辱了你一頓，還罰你今晚最後一個進營房。（魅力檢定：d20(${natural}) ${modifier >= 0 ? '+' : ''}${modifier} = ${total} 對 DC ${dc}）`
+            : `你的回答徹底激怒了蕾婭，她抬手召來兩名衛兵，事情變成了拳腳。（魅力檢定：d20(${natural}) ${modifier >= 0 ? '+' : ''}${modifier} = ${total} 對 DC ${dc}）`,
+      tags: ['序章', '奴隸集合', '魅力檢定', finalTone],
+    },
+    check: { action: '在奴隸集合時向蕾婭報上名號', attr: 'cha', skill: 'persuade', base_dc: baseDc, dc, natural, modifier, total, degree, source: 'rules' },
+    changes: {},
+    narration: {
+      pov: 'second_person',
+      length: 'short',
+      player_intent: `回答蕾婭的質問：「${answer.trim().slice(0, 60)}」`,
+    },
+    lore_keys: [loc.name, '蕾婭', '灰石堡'],
+  }
+  commitReport(state, report)
+  setFlag(state, 'deprived_assembly_addressed', true)
+  setFlag(state, 'deprived_assembly_tone', finalTone)
+  if (attacked) setFlag(state, 'deprived_assembly_attacked', true)
+
+  return {
+    natural,
+    modifier,
+    total,
+    dc,
+    baseDc,
+    dcDelta: delta,
+    degree,
+    tone: finalTone,
+    attacked,
+    report,
+  }
+}
+
+/**
+ * 蕾婭下令衛兵「教訓」主角：兩名灰石堡士兵上前，屬劇情必敗（第 3 回合就會被制伏，不會滅團）。
+ * 打完由 afterDeprivedAssemblyBrawl 把過場接回校場。
+ */
+export function startDeprivedAssemblyBrawl(state: GameState): CombatState {
+  setFlag(state, 'deprived_assembly_brawl', true)
+  return startCombat(state, [[ASSEMBLY_BRAWL_ENEMY_ID, 2]], {
+    scene: '灰石堡校場・奴隸集合',
+    deploy: true,
+    scriptedDefeat: true,
+  })
+}
+
+/** 衛兵那場打完：記下勝負並把鏡頭帶回訓話過場（戰鬥進行時過場會被清掉） */
+export function afterDeprivedAssemblyBrawl(state: GameState, report: Report): boolean {
+  if (!hasFlag(state, 'deprived_assembly_brawl')) return false
+  if (hasFlag(state, 'deprived_assembly_brawl_done')) return false
+  setFlag(state, 'deprived_assembly_brawl_done', true)
+  const won = report.outcome.result === 'victory'
+  setFlag(state, 'deprived_assembly_brawl_won', won)
+  clearFlag(state, 'deprived_assembly_brawl')
+  state.pendingCutscene = 'deprived_assembly'
+  refreshStoryMarkers(state)
+  return true
 }
 
 /** 灰石堡隊長被天降龍焰噴死時觸發：拉起全螢幕火焰與黑龍降臨特效，並將北側點將台燒為焦土 */

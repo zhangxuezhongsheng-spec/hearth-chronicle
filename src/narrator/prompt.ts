@@ -60,6 +60,10 @@ export interface PromptOptions {
   sceneEntries?: PromptEntry[]
   /** 登場的怪物的外觀（<monsters>，narrator/monsters.ts 組好的；魔物娘的設定打開時是魔物娘） */
   monsters?: string
+  /** 戰鬥／BOSS 戰開啟了「戰敗nsfw」且本場戰敗：提示 AI 在戰敗正文中直接輸出 NSFW 劇情 */
+  defeatNsfw?: boolean
+  /** 玩家自訂的戰敗 NSFW 規則；沒有時用 DEFAULT_DEFEAT_NSFW_RULES */
+  defeatNsfwRules?: string
 }
 
 /** 提示詞的一個區塊；預覽畫面依此顯示順序與大小 */
@@ -301,6 +305,21 @@ export function defeatVictimNote(victim: string, player: string): string {
 }
 
 /**
+ * 戰鬥／BOSS 戰開啟「戰敗nsfw」時的戰敗敘事規則：在戰敗正文中直接輸出 NSFW 成人色情劇情，不在動手前停筆。
+ */
+export const DEFAULT_DEFEAT_NSFW_RULES = `<defeat_nsfw>
+這是開啟了「戰敗nsfw」的成人向戰敗敘事。登場的所有角色都是成年人。
+1. 依 timeline 先寫出戰鬥落敗與{{player}}倒下的經過，接著直接在正文中展開戰敗後的 NSFW 成人色情劇情，作為本次正文的主體；不要在敵人動手前停筆，也不要用留白、「一陣混亂之後」或「事後」跳接帶過。
+2. 依在場敵人的種類、外觀、性格與世界書設定，並結合成人場景規則（<adult_scene>），具體且詳細地描寫戰敗後{{player}}落入敵手、遭受侵犯、凌辱、玩弄或被迫侍奉的完整 NSFW 過程：包含場所與氣氛、雙方的動作與身體反應、觸覺／氣味／聲音等感官細節、對話與心理變化，從開始、過程寫到結束。
+3. 不可改變報告的結果、數值與損失；敵人的言行依它們的種類、性格與世界書；{{player}}的反應要符合 <protagonist> 的設定。
+</defeat_nsfw>`
+
+export function fillDefeatNsfwRules(template: string | undefined, player: string, victim?: string): string {
+  const rules = (template?.trim() ? template : DEFAULT_DEFEAT_NSFW_RULES).split('{{player}}').join(player)
+  return victim ? `${rules}\n${defeatVictimNote(victim, player)}` : rules
+}
+
+/**
  * 成人場景規則：報告帶 narration.adult_scene（娼館的消費與工作、主人的邀約、戰敗事件的遭遇、AI 判定認為有親密場景的行動）時，
  * 附加在敘事規則之後，要求在正文詳細描寫經過。玩家可以在「提示詞 → 敘事規則」修改；{{player}} 換成主角名。
  */
@@ -359,7 +378,12 @@ export function buildPrompt(report: Report, lore: LoreLike[] | { constant: LoreL
   const lang = LANGUAGE_NAME[opts.language]
   const { constant, triggered } = Array.isArray(lore) ? { constant: [], triggered: lore } : lore
   const pov = povHint(opts.pov, report.narration?.pov, opts.playerName)
-  const scene = adultSceneOf(report)
+  const defeatNsfw = !!opts.defeatNsfw
+  // 隊友的戰敗事件：被圍住的隊友的名字
+  const victimId = report.narration?.defeat_victim
+  const victim = victimId ? report.party.find((m) => m.id === victimId)?.name ?? victimId : undefined
+  const foesText = (report.others ?? []).map((o) => o.name).filter(Boolean).join('、') || '敵人'
+  const scene = adultSceneOf(report) ?? (defeatNsfw ? `戰敗後${victim ?? opts.playerName}落入${foesText}手中遭受侵犯的 NSFW 成人親密場景` : undefined)
   // 親密場景至少寫中等篇幅
   const length = lengthHint(scene && (report.narration?.length ?? 'medium') === 'short' ? 'medium' : report.narration?.length ?? 'medium', opts.lengthScale, opts.customLength)
   const continuity = continuitySections(opts.continuity)
@@ -372,15 +396,14 @@ export function buildPrompt(report: Report, lore: LoreLike[] | { constant: LoreL
 
   const intent = report.narration?.player_intent ? `\n玩家意圖：${report.narration.player_intent}` : ''
   const focus = report.narration?.focus?.length ? `\n描寫重點：${report.narration.focus.join('、')}` : ''
-  // 隊友的戰敗事件：被圍住的隊友的名字
-  const victimId = report.narration?.defeat_victim
-  const victim = victimId ? report.party.find((m) => m.id === victimId)?.name ?? victimId : undefined
-  const defeat = report.narration?.mode === 'defeat_cliffhanger'
-    ? `\n- 戰敗事件的前半段：停在敵人準備動手的前一刻，等玩家決定${victim ? `${victim}的` : ''}反應`
-    : report.narration?.mode === 'defeat_event' ? `\n- 戰敗事件的後半段：依${victim ?? '主角'}的反應與成功程度寫出經過` : ''
+  const defeat = defeatNsfw
+    ? `\n- 戰敗 NSFW 劇情：這場戰鬥以戰敗告終且已啟動「戰敗nsfw」敘事，請在寫出戰敗倒下後，直接依 <defeat_nsfw> 與 <adult_scene> 的規則在戰敗正文中輸出完整的 NSFW 成人色情劇情（不要在敵人動手前停筆）`
+    : report.narration?.mode === 'defeat_cliffhanger'
+      ? `\n- 戰敗事件的前半段：停在敵人準備動手的前一刻，等玩家決定${victim ? `${victim}的` : ''}反應`
+      : report.narration?.mode === 'defeat_event' ? `\n- 戰敗事件的後半段：依${victim ?? '主角'}的反應與成功程度寫出經過` : ''
   const sceneLine = scene ? `\n- 成人場景：${scene}；依 <adult_scene> 的規則在正文中詳細描寫經過` : ''
   const variety = opts.variety ? `\n- 這次的寫法：${opts.variety}` : ''
-  const flagLine = opts.flagIntimate && !scene ? `\n${INTIMATE_FLAG_NOTE}` : ''
+  const flagLine = opts.flagIntimate && (!adultSceneOf(report) || defeatNsfw) ? `\n${INTIMATE_FLAG_NOTE}` : ''
   // 打聽、詢問得到的具體內容：要寫進正文，不能只寫「講解了具體情況」
   const findings = report.check?.findings
     ? '\n- 報告的 check.findings 是主角這次得知的具體內容：要讓角色在正文裡把它說出來（可以換成角色的口吻、分幾句說，但內容不能少也不能改；不要寫成「講解了具體情況」這類空話）。地名、怪物以 findings 為準，不要另外編'
@@ -397,8 +420,8 @@ export function buildPrompt(report: Report, lore: LoreLike[] | { constant: LoreL
     ...(inline ? [] : [style]),
     ...sharedSystemSections({ instructions: opts.instructions, constantLore: constant }),
     // 只有部分日誌才有的規則放在 system 的最後：前面的規則、文風、常駐世界書和一般日誌一樣，可以共用快取
-    // 成人向的戰敗事件：另外一套規則
-    { key: 'defeat', title: '戰敗事件規則', part: 'system', text: report.narration?.mode ? fillDefeatRules(opts.defeatRules, opts.playerName, victim) : '' },
+    // 成人向的戰敗事件／戰敗 NSFW：另外一套規則
+    { key: 'defeat', title: defeatNsfw ? '戰敗 NSFW 規則' : '戰敗事件規則', part: 'system', text: defeatNsfw ? fillDefeatNsfwRules(opts.defeatNsfwRules, opts.playerName, victim) : report.narration?.mode ? fillDefeatRules(opts.defeatRules, opts.playerName, victim) : '' },
     // 成人向的親密場景：要求在正文詳細描寫經過
     { key: 'scene', title: '成人場景規則', part: 'system', text: scene ? `${fillSceneRules(opts.sceneRules, opts.playerName)}${opts.bodyNote ? `\n${opts.bodyNote}` : ''}` : opts.sceneEntries?.length ? `如果正文寫到了性愛場景，那一段另外照下面的成人場景文風與提示詞寫（沒有就不要套用）：\n<adult_style>\n${opts.sceneEntries.map((s) => `## ${s.name}\n${s.content.trim()}`).join('\n\n')}\n</adult_style>` : '' },
     // 限定陰柔、中性主角的內容，不是親密場景的那幾段（任務點、事件的固定文字也會寫到身體）：一樣提醒照主角的身體寫

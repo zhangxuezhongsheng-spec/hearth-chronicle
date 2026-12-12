@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
+import { askLeiaAtAssembly, ASSEMBLY_SPEECH_BEATS, evaluateAssemblyAddress, type AssemblyTurn } from '@/engine/leiaAssemblyChat'
+import { finishDeprivedAssembly } from '@/engine/deprivedPrologue'
+import { hasFlag } from '@/engine/storyFlags'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import {
@@ -18,15 +21,60 @@ import {
   type LeiaMood,
 } from '@/engine/leiaDefeatChat'
 
+const props = withDefaults(defineProps<{ mode?: 'defeat' | 'assembly' }>(), { mode: 'defeat' })
 const emit = defineEmits<{ done: [] }>()
 
 const game = useGame()
 const settings = useSettings()
 
-const currentMood = ref<LeiaMood>(LEIA_DEFEAT_OPENING.mood)
+const currentMood = ref<LeiaMood>(props.mode === 'assembly' ? 'angry' : LEIA_DEFEAT_OPENING.mood)
 const showCg = ref(false)
 const decision = ref<LeiaDecision | null>(null)
-const messages = ref<LeiaChatTurn[]>([
+
+// ── 集合訓話的三個階段：逐幀訓話 → 被點名回答（魅力檢定）→（可能）被衛兵圍上，或戰後回來收尾 ──
+const assemblyAftermath = props.mode === 'assembly' && !!game.state && hasFlag(game.state, 'deprived_assembly_brawl_done')
+const assemblyBrawlWon = !!game.state && hasFlag(game.state, 'deprived_assembly_brawl_won')
+const addressed = ref(props.mode === 'assembly' && !!game.state && hasFlag(game.state, 'deprived_assembly_addressed'))
+const pendingBrawl = ref(false)
+const brawling = ref(false)
+
+function assemblyOpeningMessages(): LeiaChatTurn[] {
+  if (assemblyAftermath) {
+    return assemblyBrawlWon
+      ? [
+          { role: 'narrator', text: '你撂倒最後一名衛兵，槍桿砸在石板上滾出去老遠。校場安靜得只剩火把噼啪作響。', source: 'preset' },
+          {
+            role: 'leia',
+            mood: 'combat',
+            text: '「……有意思。」蕾婭終於正眼看你，紫眸裡第一次有了點別的東西，「兩名守軍都按不住你，倒是比我想的耐用。」她隨即冷笑，抬手示意剩下的士兵退開，「可惜在這裡，能打不代表能活。放開他——我倒想看看這種人幹起活來是什麼樣。」',
+            source: 'preset',
+          },
+          {
+            role: 'narrator',
+            text: '她轉回身面向整支隊列，聲音冷得像鐵：「都看清楚了。他不是第一個，也不會是最後一個。灰石堡不養廢物，也不怕刺頭。」',
+            source: 'preset',
+          },
+        ]
+      : [
+          { role: 'narrator', text: '兩根槍桿壓在你背上，把你按進冰冷的泥水裡。校場上沒有人出聲，只有火把在風裡噼啪作響。', source: 'preset' },
+          {
+            role: 'leia',
+            mood: 'angry',
+            text: '「夠了。」蕾婭連眼神都懶得再給你一個，朝衛兵擺了擺手，「拖回隊列。」她轉向所有人，聲音不高，卻字字清楚，「看清楚了？這就是不守規矩的下場。今晚的教訓，記不住的話，明天還有一次。」',
+            source: 'preset',
+          },
+          { role: 'narrator', text: '衛兵把你丟回隊伍裡。你抬起頭時，蕾婭已經走回石階上，斗篷下擺掃過一灘沒乾的血。', source: 'preset' },
+        ]
+  }
+  return ASSEMBLY_SPEECH_BEATS.map((beat) => ({
+    role: beat.role,
+    text: beat.text,
+    mood: beat.mood,
+    source: 'preset' as const,
+  }))
+}
+
+const messages = ref<LeiaChatTurn[]>(props.mode === 'assembly' ? assemblyOpeningMessages() : [
   { role: 'leia', text: LEIA_DEFEAT_OPENING.text, mood: LEIA_DEFEAT_OPENING.mood, source: 'preset' },
 ])
 const inputText = ref('')
@@ -375,6 +423,16 @@ async function sendCustomMessage(overrideText?: string) {
   statusNote.value = ''
   const historySnapshot = [...messages.value]
   messages.value.push({ role: 'player', text: `「${raw}」` })
+  // 玩家開口提問時若正在看 CG，切回立繪以便欣賞表情差分（仍可手動切回 CG）
+  if (showCg.value) showCg.value = false
+  scrollLogToBottom()
+
+  if (props.mode === 'assembly') {
+    if (!addressed.value) await runAssemblyAddress(raw, historySnapshot)
+    else await runAssemblyChat(raw, historySnapshot)
+    return
+  }
+
   const replyIndex = messages.value.length
   messages.value.push({
     role: 'leia',
@@ -382,15 +440,123 @@ async function sendCustomMessage(overrideText?: string) {
     mood: currentMood.value,
     source: aiReady.value ? 'ai' : 'fallback',
   })
-  // 玩家開口提問時若正在看 CG，切回立繪以便欣賞表情差分（仍可手動切回 CG）
-  if (showCg.value) showCg.value = false
-  scrollLogToBottom()
-
   lastAsk = { raw, history: historySnapshot, replyIndex }
   await runAsk()
 }
 
+/** 被點名後的第一句回答：先由 AI／規則掂量語氣定出 DC，再擲魅力檢定，照結果演三檔反應 */
+async function runAssemblyAddress(raw: string, historySnapshot: LeiaChatTurn[]) {
+  const history: AssemblyTurn[] = historySnapshot
+    .filter((turn) => turn.role === 'player' || turn.role === 'leia')
+    .map((turn) => ({ role: turn.role as 'player' | 'leia', text: turn.text }))
+  sending.value = true
+  const controller = new AbortController()
+  abortCtrl = controller
+  const src = settings.sourceFor('cutscene')
+  try {
+    statusNote.value = '蕾婭正在掂量你這句話……'
+    const evalRes = await evaluateAssemblyAddress({
+      playerName: playerName.value, history, answer: raw, language: settings.language,
+      ai: { ready: aiReady.value, provider: src.provider, config: src.config }, signal: controller.signal,
+    })
+    if (controller.signal.aborted) return
+    const res = game.addressLeiaAtAssembly(raw, evalRes.dcDelta)
+    if (!res) {
+      statusNote.value = `無法結算檢定：${game.error ?? '狀態異常'}`
+      return
+    }
+    addressed.value = true
+    const tone = res.tone
+    const mood: LeiaMood = tone === 'cold' ? 'neutral' : tone === 'snub' ? 'angry' : 'combat'
+    currentMood.value = mood
+    messages.value.push({
+      role: 'check',
+      text: tone === 'cold' ? '報上名號・魅力檢定成功' : tone === 'snub' ? '報上名號・魅力檢定失敗' : '報上名號・魅力檢定大失敗',
+      source: evalRes.source,
+      checkMeta: {
+        baseDc: res.baseDc,
+        dc: res.dc,
+        dcDelta: res.dcDelta,
+        rationale: evalRes.rationale,
+        natural: res.natural,
+        modifier: res.modifier,
+        total: res.total,
+        success: tone === 'cold',
+      },
+    })
+    messages.value.push({ role: 'leia', text: evalRes.replies[tone], mood, source: evalRes.source })
+    messages.value.push({
+      role: 'narrator',
+      text: tone === 'cold'
+        ? '蕾婭收回劍鞘，轉身走回石階。隊列裡有人悄悄鬆了口氣。'
+        : tone === 'snub'
+          ? '隊列裡沒有人敢出聲，只有火把在風裡噼啪作響。'
+          : '兩名衛兵把槍桿橫過來，穩穩堵住你向後的退路。',
+      source: 'preset',
+    })
+    pendingBrawl.value = res.attacked
+    statusNote.value = res.attacked ? '' : '接下來可以繼續與蕾婭對話，或結束訓話回營房。'
+    scrollLogToBottom()
+  } catch { /* 離開時取消請求 */ }
+  finally { sending.value = false; if (abortCtrl === controller) abortCtrl = null }
+}
+
+/** 點名過之後的自由對話：交給 AI 以蕾婭的身分回話 */
+async function runAssemblyChat(raw: string, historySnapshot: LeiaChatTurn[]) {
+  const history: AssemblyTurn[] = historySnapshot
+    .filter((turn) => turn.role === 'player' || turn.role === 'leia')
+    .map((turn) => ({ role: turn.role as 'player' | 'leia', text: turn.text }))
+  sending.value = true
+  const controller = new AbortController()
+  abortCtrl = controller
+  const src = settings.sourceFor('cutscene')
+  const replyIndex = messages.value.length
+  messages.value.push({
+    role: 'leia',
+    text: '……',
+    mood: currentMood.value,
+    source: aiReady.value ? 'ai' : 'fallback',
+  })
+  scrollLogToBottom()
+  try {
+    const result = await askLeiaAtAssembly({
+      playerName: playerName.value, history, message: raw, language: settings.language,
+      ai: { ready: aiReady.value, provider: src.provider, config: src.config }, signal: controller.signal,
+      onChunk: (text) => {
+        if (controller.signal.aborted) return
+        const entry = messages.value[replyIndex]
+        if (entry) entry.text = text
+        scrollLogToBottom()
+      },
+    })
+    if (controller.signal.aborted) return
+    const entry = messages.value[replyIndex]
+    if (entry) { entry.text = result.text; entry.source = result.source }
+    statusNote.value = result.note ?? ''
+    scrollLogToBottom()
+  } catch { /* 離開時取消請求 */ }
+  finally { sending.value = false; if (abortCtrl === controller) abortCtrl = null }
+}
+
+/** 檢定大失敗（或挑釁過頭）：衛兵圍上來，切進戰鬥 */
+function startAssemblyBrawl() {
+  if (busy.value || brawling.value || !game.state) return
+  brawling.value = true
+  try {
+    game.startAssemblyBrawl()
+  } catch (err) {
+    statusNote.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    brawling.value = false
+  }
+}
+
 function exitCutscene() {
+  if (props.mode === 'assembly') {
+    if (busy.value || !game.state) return
+    try { finishDeprivedAssembly(game.state) }
+    catch (err) { statusNote.value = err instanceof Error ? err.message : String(err); return }
+  }
   abortCtrl?.abort()
   sending.value = false
   emit('done')
@@ -410,13 +576,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="leia-cutscene" role="dialog" aria-modal="true" aria-label="地牢出口・擊敗女百夫長蕾婭">
+  <div class="leia-cutscene" role="dialog" aria-modal="true" :aria-label="mode === 'assembly' ? '奴隸集合・蕾婭訓話' : '地牢出口・擊敗女百夫長蕾婭'">
     <!-- 頂部場景標籤與退出按鈕（比照馬車過場風格） -->
     <div class="cut-topbar">
       <div class="top-left">
         <span class="cut-badge">
           <GameIcon name="sparkles" :size="13" />
-          灰石堡地下地牢出口・女百夫長蕾婭
+          {{ mode === 'assembly' ? '灰石堡校場・奴隸集合' : '灰石堡地下地牢出口・女百夫長蕾婭' }}
         </span>
         <span class="mood-badge">
           當前神情：{{ LEIA_MOOD_LABEL[currentMood] }}
@@ -431,7 +597,10 @@ onBeforeUnmount(() => {
           {{ showCg ? '切回半身立繪' : '查看被俘 CG' }}
         </button>
       </div>
-      <button v-if="decision" type="button" class="skip-btn ready" @click="exitCutscene">
+      <button v-if="mode === 'assembly'" type="button" class="skip-btn ready finish" :disabled="busy || pendingBrawl || (!addressed && !assemblyAftermath)" @click="exitCutscene">
+        {{ pendingBrawl ? '先迎戰衛兵' : addressed || assemblyAftermath ? '結束訓話・與魯恩回營房 →' : '先回答蕾婭的質問' }}
+      </button>
+      <button v-else-if="decision" type="button" class="skip-btn ready" @click="exitCutscene">
         結束對話・離開過場 →
       </button>
       <span v-else class="pending-hint">
@@ -442,10 +611,10 @@ onBeforeUnmount(() => {
     <!-- 上半部：Galgame 視覺舞台（地牢火把與月光背景 + 蕾婭上半身高清立繪差分／被俘 CG） -->
     <div class="gal-stage">
       <!-- 地牢出口光影背景 -->
-      <div class="dungeon-bg" aria-hidden="true">
-        <div class="stone-arch" />
+      <div class="dungeon-bg" :class="{ 'assembly-bg': mode === 'assembly' }" aria-hidden="true">
+        <div v-if="mode !== 'assembly'" class="stone-arch" />
         <div class="torch-glow" />
-        <div class="moon-bars" />
+        <div v-if="mode !== 'assembly'" class="moon-bars" />
         <div class="stage-vignette" />
       </div>
 
@@ -552,7 +721,7 @@ onBeforeUnmount(() => {
 
       <div class="chat-controls">
         <!-- 選項列：未決斷時彈「說服加入隊伍 (DC 18)」「綁架她」「放她走」與快捷提問；決斷後顯示退出按鈕 -->
-        <div class="preset-row">
+        <div v-if="mode !== 'assembly'" class="preset-row">
           <template v-if="!decision">
             <button
               type="button"
@@ -613,18 +782,26 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 玩家主動行動／提問輸入列（交給 AI，即時切換立繪表情） -->
+        <div v-if="pendingBrawl" class="brawl-row">
+          <span class="brawl-hint">衛兵已經圍上來，退無可退。</span>
+          <button type="button" class="brawl-btn" :disabled="busy || brawling" @click="startAssemblyBrawl">
+            ▶ 迎戰衛兵
+          </button>
+        </div>
         <form class="input-row" @submit.prevent="sendCustomMessage()">
           <input
             ref="inputEl"
             v-model="inputText"
             type="text"
             class="chat-input"
-            maxlength="200"
-            :disabled="busy"
-            :placeholder="aiReady ? '輸入你的主動行動或想問蕾婭的問題…（交給 AI 回應並切換立繪差分）' : '輸入你的主動行動或想問蕾婭的問題…（未配 API Key 時將自動走備援回應）'"
+            :maxlength="mode === 'assembly' ? 400 : 200"
+            :disabled="busy || pendingBrawl"
+            :placeholder="mode === 'assembly'
+              ? (addressed ? '繼續回應蕾婭……' : '蕾婭正在等你回答：你叫什麼名字，從哪兒被撿來的？')
+              : aiReady ? '輸入你的主動行動或想問蕾婭的問題…（交給 AI 回應並切換立繪差分）' : '輸入你的主動行動或想問蕾婭的問題…（未配 API Key 時將自動走備援回應）'"
           />
           <button type="submit" class="send-btn" :disabled="busy || !inputText.trim()">
-            {{ sending ? '蕾婭回應中…' : '主動行動（發給 AI）' }}
+            {{ sending ? '蕾婭回應中…' : mode === 'assembly' && !addressed ? '回答蕾婭（擲魅力檢定）' : '主動行動（發給 AI）' }}
           </button>
         </form>
       </div>
@@ -732,6 +909,12 @@ onBeforeUnmount(() => {
   background:
     radial-gradient(ellipse 56% 72% at 50% 42%, rgba(72, 56, 46, 0.52) 0%, rgba(20, 20, 26, 0.92) 72%, #0c0d12 100%),
     linear-gradient(180deg, #161a24 0%, #1d1917 58%, #13100e 100%);
+}
+/* 校場為露天夜景；沿用同一舞台與火光，不顯示地牢拱門及鐵欄。 */
+.dungeon-bg.assembly-bg {
+  background:
+    radial-gradient(ellipse at 72% 14%, rgba(175, 193, 219, .25), transparent 25%),
+    linear-gradient(180deg, #101a30 0%, #28364a 55%, #343439 56%, #171b20 100%);
 }
 .stone-arch {
   position: absolute;
@@ -1098,6 +1281,33 @@ onBeforeUnmount(() => {
 }
 .send-btn:hover:not(:disabled) { background: rgba(42, 102, 80, 0.96); }
 .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.brawl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 92, 74, 0.55);
+  background: rgba(58, 20, 16, 0.9);
+}
+.brawl-hint { color: #f0b9a8; font-size: 12.5px; }
+.brawl-btn {
+  flex: 0 0 auto;
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: 1px solid rgba(240, 140, 110, 0.7);
+  background: linear-gradient(135deg, rgba(150, 44, 30, 0.95), rgba(104, 26, 18, 0.98));
+  color: #ffe9dd;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.brawl-btn:hover:not(:disabled) { background: linear-gradient(135deg, rgba(176, 56, 38, 0.98), rgba(122, 32, 22, 1)); }
+.brawl-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .pending-hint {
   padding: 5px 12px;

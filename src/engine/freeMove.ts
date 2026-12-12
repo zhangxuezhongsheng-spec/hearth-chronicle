@@ -882,7 +882,8 @@ export function syncMonsterAgents(
   resolveQuestGroup?: (questId: string) => [string, number][] | undefined,
 ): Map<string, MonsterSimAgent> {
   const next = new Map<string, MonsterSimAgent>()
-  if (area.kind === 'road' || area.kind === 'settlement' || area.kind === 'home') return next
+  if (area.kind === 'road' || area.kind === 'home') return next
+  const questOnly = area.kind === 'settlement'
   const stationary = isStationaryMonsterArea(area)
   for (let y = 0; y < area.height; y++) {
     for (let x = 0; x < area.width; x++) {
@@ -892,10 +893,10 @@ export function syncMonsterAgents(
       let questId: string | undefined
       if (cell.kind === 'quest' && !cell.storyNode && cell.questId) {
         const resolved = resolveQuestGroup?.(cell.questId)
-        if (!resolved?.length) continue
         group = cell.group?.length ? cell.group : resolved
+        if (!group?.length) continue
         questId = cell.questId
-      } else if (cell.kind !== 'encounter' && cell.kind !== 'elite') {
+      } else if (questOnly || (cell.kind !== 'encounter' && cell.kind !== 'elite')) {
         continue
       }
       if (!group?.length) continue
@@ -951,7 +952,7 @@ export function syncMonsterAgents(
 }
 
 function pickMonsterWanderPath(area: Area, m: MonsterSimAgent): Vec2[] | null {
-  const radius = m.questId ? 2.4 : (m.tier === 'elite' ? 4.2 : 5.0)
+  const radius = m.questId ? (area.indoor || area.kind === 'settlement' ? 1.15 : 2.4) : (m.tier === 'elite' ? 4.2 : 5.0)
   for (let tries = 0; tries < 10; tries++) {
     const angle = nextMonsterRand(m) * Math.PI * 2
     const dist = (0.45 + nextMonsterRand(m) * 0.55) * radius
@@ -1097,10 +1098,10 @@ export function tickWorldEcosystem(
     }
   }
 
-  // 3) 冒險者偵測（偵測範圍 = 2 格）：
+  // 3) 冒險者偵測（偵測範圍 = 2 格）：城鎮／室內委託怪專供玩家討伐，城內 NPC 不會越俎代庖搶怪
   //    - 遇見普通怪 → 冒險者主動追擊交戰（單人或小隊皆然）
   //    - 遇見精英怪 → 冒險者隊伍（>= 2人）全隊主動追擊攻擊；單人冒險者立刻逃離！
-  if (monsters.length > 0 && !isStationaryMonsterArea(area)) {
+  if (monsters.length > 0 && !isStationaryMonsterArea(area) && area.kind !== 'settlement') {
     for (const a of npcs) {
       if (!isCombatAdventurer(a) || a.state === 'fight' || a.combatCooldown > 0 || a.id === lockedNpcId) continue
 

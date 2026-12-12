@@ -1631,9 +1631,15 @@ export function ensureAreaSkirmishes(state: GameState, area: Area) {
     && !r.tags?.includes('villain') && !r.hostile && !r.staying && !r.cohabit && !r.at
     && !inLeadEvent(state, r.id) && visibleNpc(state, r)
     && areaOf(state, r, state.time.day, allies) === area.key)
+  const protectedMonsters = new Set(
+    (state.quests ?? [])
+      .filter((q) => q.status === 'accepted' && q.target === area.location && !!q.monster)
+      .map((q) => q.monster!),
+  )
   for (let i = 0; i < area.cells.length && remaining > 0; i++) {
     const cell = area.cells[i]!
     if (cell.done || cell.skirmish || cell.kind !== 'encounter' || !cell.group?.length) continue
+    if (protectedMonsters.size && cell.group.some(([id]) => protectedMonsters.has(id))) continue
     const x = i % area.width, y = Math.floor(i / area.width)
     const nearby = candidates.filter((r) => {
       if (occupied.has(r.id)) return false
@@ -2081,7 +2087,7 @@ export function pruneNpcs(_state: GameState) {}
 export interface NpcFlavor { id: string; name?: string; appearance?: string; personality?: string; background?: string; occupation?: string }
 
 /** AI 潤飾單次最多送出幾名居民（避免大城上百人一次塞入造成超高 token 消耗與 JSON 截斷） */
-export const ROSTER_FLAVOR_BATCH_LIMIT = 15
+export const ROSTER_FLAVOR_BATCH_LIMIT = 20
 
 /** 名單上還沒潤飾過的人：生成的、還不認識的（名單變動搬來的新居民也算，到這裡時再潤飾一次） */
 export function unflavored(state: GameState, locId: string): NpcRecord[] {
@@ -2090,6 +2096,13 @@ export function unflavored(state: GameState, locId: string): NpcRecord[] {
   return roster.members
     .map((id) => state.npcs?.[id])
     .filter((r): r is NpcRecord => !!r?.generated && !r.flavored && !state.relationships?.[r.id])
+}
+
+/** 這座城名單裡還沒潤飾過的生成店主與設施職員（首波進城一併潤飾，避免推門進每間店各打一次請求） */
+export function unflavoredFacilityStaffIds(state: GameState, locId: string): string[] {
+  return unflavored(state, locId)
+    .filter((r) => isStaffNpc(r))
+    .map((r) => r.id)
 }
 
 /**

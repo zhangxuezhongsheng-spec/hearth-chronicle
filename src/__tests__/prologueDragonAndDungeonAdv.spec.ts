@@ -14,7 +14,8 @@ import { resolveNpcSchedule } from '@/engine/npcSchedule'
 import { areaOf, initializeWorldPopulation, peopleHere, syncWorldNpcMovement } from '@/engine/population'
 import { Rng } from '@/engine/rng'
 import { advanceTime, newGame } from '@/engine/state'
-import { playNode } from '@/engine/story'
+import { playNode, refreshStoryMarkers } from '@/engine/story'
+import { setFlag } from '@/engine/storyFlags'
 import type { NpcRecord, TimelineEntry } from '@/engine/types'
 
 vi.mock('@/fx/combatSfx', () => ({
@@ -41,6 +42,11 @@ afterEach(() => {
 function setupDragonSiegeState(seed: number, keepCutscene = false) {
   const state = newGame({ name: `序章測試${seed}`, race: 'human', classId: 'fighter', background: 'deprived', seed })
   initDeprivedPrologue(state)
+  // 此輔助函式直接構造黑龍戰前狀態，不重複運行營房教學。
+  setFlag(state, 'deprived_tutorial_camp_started')
+  setFlag(state, 'deprived_tutorial_dice_done')
+  setFlag(state, 'deprived_tutorial_sleep_done')
+  refreshStoryMarkers(state)
   const area = currentArea(state)
   state.position = { area: area.key, x: 12, y: 3 }
   playNode(state, `${DEPRIVED_PROLOGUE_STORY_ID}:find_captain`)

@@ -118810,12 +118810,30 @@
       "rank": "F",
       "start": {
         "kind": "manual",
-        "text": "木輪嘎吱停穩在灰石堡南門校場。押送兵粗暴地打開囚車門把你和魯恩推下車，吆喝著讓新來的苦力去北側點將台找灰石堡隊長霍克報到。趁著還沒點名，你可以先在校場四處走走看看。"
+        "text": "木輪嘎吱停穩在灰石堡南門校場。押送兵打開囚車，喝令新來的奴隸跟著士兵前往校場集合點。"
       },
       "start_flags": [
         "deprived_prologue_started"
       ],
       "nodes": [
+        {
+          "id": "slave_assembly",
+          "title": "跟隨士兵前往奴隸集合點",
+          "text": "跟隨押送士兵走到校場中央的集合點，聽候女百夫長蕾婭訓話。",
+          "at": { "where": "special", "special_map": "sm_deprived_keep", "x": 12, "y": 10 },
+          "requires": { "flags": ["deprived_tutorial_required"], "flags_none": ["deprived_tutorial_camp_started"] },
+          "kind": "story",
+          "success": { "text": "奴隸們在校場集合。" }
+        },
+        {
+          "id": "return_barracks",
+          "title": "回奴隸營房休息",
+          "text": "跟隨其他奴隸前往校場西南側的營房，靠近床鋪開始長休，先與魯恩擲骰子，再睡到明天早上。",
+          "at": { "where": "special", "special_map": "sm_deprived_barracks", "x": 6, "y": 4 },
+          "requires": { "flags": ["deprived_tutorial_camp_started"], "flags_none": ["deprived_tutorial_sleep_done"] },
+          "kind": "story",
+          "success": { "text": "你回到了奴隸營房。靠近床鋪開始長休，與魯恩玩完骰子後休息到早晨。" }
+        },
         {
           "id": "find_captain",
           "title": "尋找灰石堡的隊長",

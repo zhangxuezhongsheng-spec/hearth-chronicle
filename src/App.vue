@@ -78,6 +78,7 @@ const MobileGame = asyncView(() => import('@/components/mobile/MobileGame.vue'),
 const StoryOriginSelect = asyncView(() => import('@/components/opening/StoryOriginSelect.vue'), '起源選擇')
 const NewGameView = asyncView(() => import('@/components/NewGameView.vue'), '建立角色')
 const DeprivedCartCutscene = asyncModal(() => import('@/components/opening/DeprivedCartCutscene.vue'), '序章過場')
+const DeprivedAssemblyCutscene = asyncModal(() => import('@/components/opening/DeprivedAssemblyCutscene.vue'), '奴隸集合')
 const DragonStrikeFx = asyncModal(() => import('@/components/opening/DragonStrikeFx.vue'), '劇情特效')
 const LeiaDefeatCutscene = asyncModal(() => import('@/components/opening/LeiaDefeatCutscene.vue'), '劇情過場')
 const CaveBossIntroCutscene = asyncModal(() => import('@/components/opening/CaveBossIntroCutscene.vue'), '洞窟過場')
@@ -460,6 +461,10 @@ onBeforeUnmount(() => {
   <!-- 一無所有者序章過場動畫（囚車甦醒與魯恩 AI 對話 → 抵達灰石堡；以及找隊長時的天降龍焰特效） -->
   <DeprivedCartCutscene
     v-if="game.state?.pendingCutscene === 'deprived_cart'"
+    @done="game.dismissCutscene()"
+  />
+  <DeprivedAssemblyCutscene
+    v-else-if="game.state?.pendingCutscene === 'deprived_assembly'"
     @done="game.dismissCutscene()"
   />
   <DragonStrikeFx

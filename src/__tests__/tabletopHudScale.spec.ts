@@ -78,6 +78,9 @@ describe('TabletopStage windowed proportional HUD scaling', () => {
     expect(src).toContain("'--hud-scale': String(hudScale)")
     expect(src).toContain('hud-scaled')
     expect(src).toContain('dm-top-inner')
+    // The measured inner panel must retain its natural height instead of stretching
+    // to the already-scaled slot and feeding a progressively smaller height back.
+    expect(src.match(/\.dm-top-slot\s*\{[^}]*align-items:\s*flex-start/s)).not.toBeNull()
     expect(src).toContain('calc(324px * var(--hud-scale, 1))')
     expect(src).toContain('calc(554px * var(--hud-scale, 1))')
     expect(src).toContain('right-edge-dock')

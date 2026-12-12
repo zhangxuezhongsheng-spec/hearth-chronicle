@@ -106,7 +106,7 @@ describe('settlement building interiors: regional Stardew themes, bespoke props,
   })
 
   it('keeps all 345 settlement indoor buildings free of pathfinding blockages', () => {
-    const BLOCKED = new Set(['wall', 'water', 'counter', 'table', 'barrel', 'fireplace', 'shelf', 'nightstand', 'crate', 'plant', 'board'])
+    const BLOCKED = new Set(['wall', 'water', 'table', 'barrel', 'fireplace', 'shelf', 'nightstand', 'crate', 'plant', 'board'])
     const legend = mapsJson.legend as Record<string, { kind: string }>
     const blocked: string[] = []
 

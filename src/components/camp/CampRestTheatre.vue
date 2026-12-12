@@ -117,7 +117,7 @@ const needsFreeReply = computed(() => {
   return isLastBeat.value && drama.value.decisionKind !== 'none'
 })
 /** 演到最後一句時，無論是「關鍵決策表態」還是「表態完成後／日常夜話繼續自由聊天與行動」，始終保留自由輸入框！ */
-const showFreeInputBar = computed(() => !!drama.value && isLastBeat.value)
+const showFreeInputBar = computed(() => !!drama.value && !theatre.value?.tutorial && isLastBeat.value)
 const freeInputPlaceholder = computed(() => {
   if (needsFreeReply.value) return drama.value?.inputPlaceholder || '輸入你想對她說的話…'
   const who = currentBeat.value?.speakerName || drama.value?.decisionNpcName || '她'
@@ -266,7 +266,8 @@ async function submitFreeReply() {
 }
 
 function enterCampSpace() {
-  game.enterCampAfterDrama()
+  if (theatre.value?.tutorial) game.finishRuneTutorialDrama()
+  else game.enterCampAfterDrama()
 }
 </script>
 
@@ -338,7 +339,7 @@ function enterCampSpace() {
                 🎨 立繪調整
               </button>
               <button
-                v-if="!needsFreeReply"
+                v-if="!needsFreeReply && !theatre.tutorial"
                 type="button"
                 class="gal-skip-btn"
                 @click="enterCampSpace"
@@ -537,7 +538,7 @@ function enterCampSpace() {
               </button>
               <button v-else type="button" class="ctrl-btn camp-enter" @click="enterCampSpace">
                 <GameIcon name="users" :size="15" />
-                <span>{{ game.inCampMap ? `返回${bgInfo.placeName}繼續休整 →` : `進入${bgInfo.placeName}地圖（與隊友自由聊天）→` }}</span>
+                <span>{{ theatre.tutorial === 'rune_dice' ? '🎲 和魯恩玩一局 →' : theatre.tutorial === 'rune_result' ? '返回營地休息 →' : game.inCampMap ? `返回${bgInfo.placeName}繼續休整 →` : `進入${bgInfo.placeName}地圖（與隊友自由聊天）→` }}</span>
               </button>
             </div>
           </footer>

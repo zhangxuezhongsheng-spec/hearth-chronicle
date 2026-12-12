@@ -5,8 +5,11 @@ import { cellAt, CELL_ICON, cellName, effectiveKind, findAdjacentTriggerCell, is
 import { questPortalCoordsInArea } from '@/engine/buildingLocator'
 import AppDialog from './AppDialog.vue'
 import { isCampAreaKey } from '@/engine/campMaps'
+import { deprivedAssemblyGuide } from '@/engine/deprivedPrologue'
+import { npcRecord } from '@/engine/npcs'
 import { forCostumeShops, isCustomShopId, itemDef, landmarkDef, locationById, townQuestTemplates } from '@/engine/data'
 import { questSpot } from '@/engine/town'
+import { isPointerCell, objectivePointer } from '@/engine/objectivePointer'
 import { cropStatus } from '@/engine/garden'
 import { storedItems, storedMoney } from '@/engine/storage'
 import { agingStatus } from '@/engine/aging'
@@ -153,6 +156,35 @@ const game = useGame()
 const settings = useSettings()
 const area = computed(() => game.area)
 const pos = computed(() => position(game.state!))
+/** 追蹤中的委託／任務：在這張圖上就指出目標格，不在、在迷霧裡或超出當前視口就給方位箭頭 */
+const pointer = computed(() => (game.state ? objectivePointer(game.state, game.hereBase) : null))
+const pointerArrow = computed(() => {
+  const ptr = pointer.value
+  if (!ptr) return null
+  if (ptr.arrow) return ptr.arrow
+  if (!ptr.cell || !scrolling.value) return null
+  const v = view.value
+  if (v.w <= 0 || v.h <= 0) return null
+  const inView = ptr.cell.x >= v.x && ptr.cell.x < v.x + v.w && ptr.cell.y >= v.y && ptr.cell.y < v.y + v.h
+  if (inView) return null
+  const p = pos.value
+  const label = ptr.title.length > 14 ? `${ptr.title.slice(0, 14)}…` : ptr.title
+  return {
+    angle: Math.atan2(ptr.cell.y - p.y, ptr.cell.x - p.x),
+    text: `往${label || '目標點'}`,
+  }
+})
+/** 任務不在這張圖／還在迷霧／在視口外時，箭頭在視口邊緣的位置（以視口中心為圓心、角度取玩家→目標／出口的方向） */
+const pointerArrowStyle = computed(() => {
+  const arrow = pointerArrow.value
+  if (!arrow) return {}
+  const radius = 38
+  return {
+    left: `${50 + radius * Math.cos(arrow.angle)}%`,
+    top: `${50 + radius * Math.sin(arrow.angle)}%`,
+    '--pointer-rot': `${arrow.angle}rad`,
+  } as Record<string, string>
+})
 /** 當前區域的晝夜三段時辰（早上／傍晚／晚上）與動態天氣氛圍 */
 const atmosphere = computed(() => resolveAtmosphere(game.state ?? undefined, area.value))
 
@@ -665,21 +697,30 @@ function sameStringSet(a: Set<string>, b: Set<string>): boolean {
   for (const v of a) if (!b.has(v)) return false
   return true
 }
-let cachedMarks: { cells: Set<string>; npcs: Set<string>; locations: Set<string> } | null = null
+let cachedMarks: ReturnType<typeof storyMarks> | null = null
 const marks = computed(() => {
   const next = storyMarks(game.state!, game.hereBase)
   if (
     cachedMarks &&
     sameStringSet(cachedMarks.cells, next.cells) &&
     sameStringSet(cachedMarks.npcs, next.npcs) &&
-    sameStringSet(cachedMarks.locations, next.locations)
+    sameStringSet(cachedMarks.locations, next.locations) &&
+    sameStringSet(cachedMarks.specialLinks, next.specialLinks) &&
+    sameStringSet(cachedMarks.specialAreas, next.specialAreas)
   ) {
     return cachedMarks
   }
   cachedMarks = next
   return next
 })
-const questHere = (cell: Cell) => !cell.storyNode && marks.value.cells.has(cell.kind)
+const questHere = (cell: Cell) => {
+  if (cell.storyNode || cell.kind === 'bldg') return false
+  if (marks.value.cells.has(cell.kind)) return true
+  const eff = effectiveKind(cell)
+  if (eff && marks.value.cells.has(eff)) return true
+  if (cell.link?.area && marks.value.specialLinks.has(cell.link.area)) return true
+  return false
+}
 
 /** 當前區域所有進行中的委託目標（用於生成活體討伐怪、標記明黃色模擬人生菱形水晶） */
 const activeQuestTargets = computed(() => {
@@ -699,7 +740,7 @@ const activeQuestTargets = computed(() => {
     }
     if (q.status !== 'accepted') continue
     questTitles.set(q.id, q.title)
-    if (q.area === 'outskirts' && (q.kind === 'hunt' || q.kind === 'pest')) {
+    if ((q.area === 'outskirts' || q.area === 'town') && (q.kind === 'hunt' || q.kind === 'pest')) {
       const tpl = q.template ? townQuestTemplates[q.template] : undefined
       if (tpl?.encounter?.length) {
         huntEncounters.set(q.id, tpl.encounter.map(([id, n]) => [id, n] as [string, number]))
@@ -715,13 +756,24 @@ const activeQuestTargets = computed(() => {
       targetItems.add(q.item)
     }
     if (q.area === 'town' && q.giver === s.location && a.kind === 'settlement') {
-      const sp = questSpot(q)
-      if (sp) targetSpots.add(sp)
-      if (q.landmark) targetSpots.add(q.landmark)
+      const hasLivePestHere = a.cells.some((c) => !c.done && c.kind === 'quest' && c.questId === q.id)
+      if (!hasLivePestHere) {
+        const sp = questSpot(q)
+        if (sp) targetSpots.add(sp)
+        if (q.landmark) targetSpots.add(q.landmark)
+      }
     }
   }
+  const combinedSpots = new Set<string>(targetSpots)
+  for (const sp of marks.value.cells) combinedSpots.add(sp)
   const portalCoords = a.kind === 'settlement'
-    ? questPortalCoordsInArea(toRaw(s), targetSpots, needOutskirtsGate)
+    ? questPortalCoordsInArea(
+      toRaw(s),
+      combinedSpots,
+      needOutskirtsGate || marks.value.cells.has('gate'),
+      marks.value.specialLinks,
+      marks.value.specialAreas,
+    )
     : new Set<string>()
   return { huntEncounters, questTitles, targetMonsters, targetSpots, targetItems, needOutskirtsGate, portalCoords }
 })
@@ -950,7 +1002,7 @@ const BLOCKED = new Set([
   'rampart', 'tree', 'fountain', 'house', 'bldg', 'well', 'cart', 'fence', 'crate', 'plant', 'board',
   'archery_target', 'scarecrow', 'weapon_rack',
   'watch_tower', 'cell_bars', 'torch_wall',
-  'counter', 'table', 'barrel', 'fireplace', 'shelf', 'nightstand',
+  'table', 'barrel', 'fireplace', 'shelf', 'nightstand',
   'bush', 'rock', 'snow_tree', 'tombstone', 'dead_tree', 'battlement', 'obsidian_rock', 'rot_stump',
   'lava_pool', 'bog_mire',
 ])
@@ -1543,9 +1595,14 @@ interface CellSprite {
   hostile: boolean
 }
 
+const assemblyGuide = computed(() => game.state ? deprivedAssemblyGuide(game.state) : null)
+const assemblyGuard = computed(() => game.state ? npcRecord(game.state, 'npc_keep_guard_d') : undefined)
+const assemblyGuardUrl = computed(() => assemblyGuard.value ? npcCharSpriteUrl(assemblyGuard.value, { outfitContext: { state: game.state, area: area.value } }, 'walk_up') : '')
+
 const people = computed(() => {
   const map = new Map<string, PresentNpc[]>()
   for (const p of game.hereBase) {
+    if (assemblyGuide.value && p.rec.id === 'npc_keep_guard_d') continue
     const k = `${p.x},${p.y}`
     const list = map.get(k)
     if (list) list.push(p)
@@ -2039,8 +2096,12 @@ const rows = computed(() => {
         || (isRhineburgOutdoorArea(area.value.key) && !!cell.bldg && !!RHINEBURG_BUILDING_SPRITES[cell.bldg.id] && cell.kind !== 'lot')
       ) && !questHere(cell)
       const portal = seen ? portalBadgeForCell(cell, x, y) : null
-      const questPlumbob = seen ? cellHasQuestPlumbob(cell, x, y) : false
-      return { x, y, cell, seen, here, who, sprite, wbIcon, wbTip, portal, questPlumbob, bg: cachedBg.bg, bgSize: cachedBg.size, bgPosition: cachedBg.position, bgRepeat: cachedBg.repeat, hideDoorIcon, spot: spotMap.get(`${x},${y}`), canStep: adjacent && (!seen || !blocked), canWalk, canEnter, canInteract, canOpenBoard, canOpenChest, canSearchProp }
+      // 野外／地下城／特殊地圖的特殊任務點即使尚未探索也透顯金色星標與菱形水晶，避免大圖迷霧中完全找不到目標
+      const storyBeacon = !seen && !cell.done && cell.kind === 'quest' && !!cell.storyNode
+      const questPlumbob = seen ? cellHasQuestPlumbob(cell, x, y) : storyBeacon
+      // 追蹤中的委託／任務目標格：長休營房與迷霧中目標都在這裡補上黃寶石
+      const pointerCell = isPointerCell(pointer.value, x, y)
+      return { x, y, cell, seen, here, who, sprite, wbIcon, wbTip, portal, storyBeacon, questPlumbob, pointerCell, bg: cachedBg.bg, bgSize: cachedBg.size, bgPosition: cachedBg.position, bgRepeat: cachedBg.repeat, hideDoorIcon, spot: spotMap.get(`${x},${y}`), canStep: adjacent && (!seen || !blocked), canWalk, canEnter, canInteract, canOpenBoard, canOpenChest, canSearchProp }
     })
   })
 })
@@ -2294,6 +2355,7 @@ const keepDragonView = computed(() => {
 const npcMetaMap = computed(() => {
   const m = new Map<string, { p: PresentNpc; info: NpcSpriteInfo; quest: boolean; hostile: boolean }>()
   for (const p of game.hereBase) {
+    if (assemblyGuide.value && p.rec.id === 'npc_keep_guard_d') continue
     const quest = marks.value.npcs.has(p.rec.id)
     const info = classifyNpcSprite(p.rec, { staff: p.staff, hasQuest: quest, outfitContext: { state: game.state, area: area.value } })
     m.set(p.rec.id, { p, info, quest, hostile: isHostile(game.state!, p.rec) })
@@ -3101,7 +3163,30 @@ function handleNearbyCellInteraction(x: number, y: number): boolean {
     game.playStoryNode(cell.storyNode)
     return true
   }
+  const tq = adjOne && !game.state?.combat ? townQuestForCell(cell) : undefined
+  if (tq) {
+    pcPath.value = []
+    walking.value = false
+    pcFacing.value = dirFromVector(x + 0.5 - pcPos.value.x, y + 0.5 - pcPos.value.y, pcFacing.value)
+    freeSyncing = true
+    game.syncFreeCell(Math.round(pcPos.value.x - 0.5), Math.round(pcPos.value.y - 0.5), 0.25)
+    freeSyncing = false
+    game.doTownQuest(tq.id)
+    return true
+  }
   return false
+}
+
+/** 判定某格是否為當前進行中、且無獨立活體怪的城內委託目標設施／地標格（排除建築大門 link） */
+function townQuestForCell(cell: Cell | undefined) {
+  const s = game.state
+  if (!s || !cell || cell.kind === 'link' || cell.kind === 'bldg') return undefined
+  const ek = effectiveKind(cell)
+  return (s.quests ?? []).find((q) => {
+    if (q.status !== 'accepted' || q.area !== 'town' || q.giver !== s.location) return false
+    if (area.value.cells.some((c) => !c.done && c.kind === 'quest' && c.questId === q.id)) return false
+    return questSpot(q) === ek || q.landmark === ek
+  })
 }
 
 function step(x: number, y: number) {
@@ -3500,6 +3585,7 @@ function handleFreeCellPoint(e: MouseEvent, cx: number, cy: number) {
     || clickedCell.kind === 'stairs_down'
     || clickedCell.kind === 'stairs_up'
     || (!!clickedCell.storyNode && !clickedCell.done)
+    || !!townQuestForCell(clickedCell)
   )
   const path = findSmoothPath(area.value, pcPos.value, { x: wx, y: wy })
     ?? (isRemoteInteractable ? findApproachPathToNpc(area.value, pcPos.value, { x: gx + 0.5, y: gy + 0.5 }) : null)
@@ -4308,6 +4394,11 @@ onBeforeUnmount(() => {
         <span v-if="edges.s" class="edge s" aria-hidden="true">▼</span>
         <span v-if="edges.w" class="edge w" aria-hidden="true">◀</span>
         <span v-if="edges.e" class="edge e" aria-hidden="true">▶</span>
+        <!-- 追蹤中的委託／任務不在這張圖、在迷霧裡或在視口外：邊緣箭頭指著該走的方位 -->
+        <span v-if="pointerArrow" class="quest-pointer" :style="pointerArrowStyle" :title="pointerArrow.text">
+          <span class="qp-arrow" aria-hidden="true">➤</span>
+          <span class="qp-text">{{ pointerArrow.text }}</span>
+        </span>
         <div ref="mapEl" class="map">
         <!-- 建築名牌：每棟只在屋頂最上面那一行掛一個，不吃點擊（放在 .map 直屬層，不被內層遮罩裁掉） -->
         <template v-if="buildingLabels.length">
@@ -4384,6 +4475,17 @@ onBeforeUnmount(() => {
           :title="`${f.name}（跟隨中）`"
         >
           <img class="pc-sprite follower-sprite" :src="f.url" :alt="f.name" />
+        </span>
+        <!-- 劇情引路士兵：僅為不阻擋走格的演出，座標進度隨存檔保留 -->
+        <span
+          v-if="assemblyGuide && assemblyGuardUrl"
+          class="token assembly-guide"
+          :style="{ '--x': scrolling ? assemblyGuide.x : assemblyGuide.x - view.x, '--y': scrolling ? assemblyGuide.y : assemblyGuide.y - view.y }"
+          title="押解士兵巴倫：跟我到集合點"
+          aria-label="押解士兵巴倫正帶路前往集合點"
+        >
+          <span class="assembly-guide-label">跟我來！</span>
+          <img class="pc-sprite follower-sprite" :src="assemblyGuardUrl" alt="押解士兵巴倫" />
         </span>
         <!-- 主控領隊：在地圖坐標中自由漫步，由 60fps 幀循環直寫 GPU transform 零重繪 -->
         <span
@@ -4536,7 +4638,7 @@ onBeforeUnmount(() => {
             class="cell"
             :class="[c.seen ? c.cell.kind : 'fog', { here: !isFreeWorld && c.here, step: !isFreeWorld && (c.canStep || c.canEnter), interact: c.canInteract, walk: !isFreeWorld && c.canWalk, door: !!c.cell.doorKind, indoor: !!area.indoor, target: !isFreeWorld && game.walkTarget?.x === c.x && game.walkTarget?.y === c.y, done: c.cell.done, bump: c.here && bumping, reveal: fresh.has(`${c.x},${c.y}`), trail: area.kind === 'road' && c.x < pos.x, draw: fresh.has(`t${c.x},${c.y}`), 'has-portal': !!c.portal }]"
             :disabled="!isFreeWorld && !c.canStep && !c.canWalk && !c.canEnter && !c.canInteract"
-            :title="c.seen ? (c.wbTip ?? c.spot ?? label(c.cell)) + (c.who.length ? `\n人：${peopleTitle(c.who)}` : '') : '未探索'"
+            :title="c.seen ? (c.wbTip ?? c.spot ?? label(c.cell)) + (c.who.length ? `\n人：${peopleTitle(c.who)}` : '') : (c.storyBeacon || c.pointerCell ? '特殊任務的任務點（未探索區域）' : '未探索')"
             :style="{ backgroundImage: c.bg, backgroundSize: c.bgSize, backgroundPosition: c.bgPosition, backgroundRepeat: c.bgRepeat, '--cell-x': c.x, '--cell-y': c.y }"
             @pointerdown="onCellPointerDown($event, c.x, c.y)"
             @click="onCellClick($event, c.x, c.y)"
@@ -4574,8 +4676,10 @@ onBeforeUnmount(() => {
               <GameIcon v-else-if="!c.hideDoorIcon && !(hasIndoorProp(c.cell, c.x, c.y) && !questHere(c.cell)) && gameIcon(c.cell)" class="glyph" :class="{ danger: DANGER.has(c.cell.kind) }" :name="gameIcon(c.cell)!" />
               <span v-else-if="!c.hideDoorIcon && !furnitureSprite(c.cell) && !(hasIndoorProp(c.cell, c.x, c.y) && !questHere(c.cell)) && icon(c.cell)" class="emoji">{{ icon(c.cell) }}</span>
             </template>
+            <!-- 未探索迷霧中的特殊任務目標點：透顯星標信標，讓玩家能直觀定位方向與位置 -->
+            <GameIcon v-if="c.storyBeacon" class="glyph story-fog-beacon" name="star" />
             <!-- 委託／任務目標格頭頂明黃色模擬人生菱形水晶 -->
-            <span v-if="c.questPlumbob" class="sims-plumbob cell-plumbob" :class="{ mini: overview }" title="委託目標地點" aria-hidden="true">
+            <span v-if="c.questPlumbob || c.pointerCell" class="sims-plumbob cell-plumbob" :class="{ mini: overview }" title="委託目標地點" aria-hidden="true">
               <svg class="sims-plumbob-svg" viewBox="0 0 24 34">
                 <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
                 <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
@@ -4894,6 +4998,36 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 .edge.s { bottom: 2px; left: 50%; transform: translateX(-50%); }
 .edge.w { left: 3px; top: 50%; transform: translateY(-50%); }
 .edge.e { right: 3px; top: 50%; transform: translateY(-50%); }
+/* 追蹤中的委託／任務不在這張圖：順著方位浮在視口邊緣，走到出口就接上目標 */
+.quest-pointer {
+  position: absolute; z-index: 6; transform: translate(-50%, -50%); pointer-events: none;
+  display: flex; align-items: center; gap: 4px; padding: 2px 6px 2px 4px; border-radius: 999px;
+  background: linear-gradient(180deg, rgba(24, 18, 10, 0.92), rgba(12, 9, 6, 0.92));
+  border: 1px solid #d8b46e88; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 10px rgba(232, 190, 96, 0.18);
+  animation: pointer-breathe 2.4s ease-in-out infinite;
+}
+.quest-pointer .qp-arrow {
+  display: inline-block; font-size: 13px; line-height: 1; color: #ffd92e;
+  text-shadow: 0 0 6px rgba(255, 217, 46, 0.75);
+  transform: rotate(var(--pointer-rot, 0rad));
+}
+.quest-pointer .qp-text {
+  font-size: 0.62rem; color: #f2e2bb; letter-spacing: 0.02em; white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+.story-fog-beacon {
+  color: #ffd92e;
+  filter: drop-shadow(0 0 6px rgba(255, 217, 46, 0.85));
+  opacity: 0.92;
+  pointer-events: none;
+}
+@keyframes pointer-breathe {
+  0%, 100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 8px rgba(232, 190, 96, 0.16); }
+  50% { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.65), 0 0 16px rgba(255, 217, 46, 0.34); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-pointer { animation: none; }
+}
 .cell {
   position: absolute; left: calc(var(--cell) * var(--cell-x)); top: calc(var(--cell) * var(--cell-y));
   width: var(--cell); height: var(--cell); padding: 0; border: none; border-radius: 0; min-width: 0;
@@ -4960,6 +5094,8 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   position: absolute; left: 0; top: 0; z-index: 3; width: var(--cell); height: var(--cell); display: grid; place-items: center; pointer-events: none;
   transform: translate3d(calc(var(--cell) * var(--x)), calc(var(--cell) * var(--y)), 0); transition: transform 0.18s cubic-bezier(.22, .72, .28, 1); will-change: transform;
 }
+.assembly-guide { z-index: 5; transition: transform .5s ease; }
+.assembly-guide-label { position: absolute; bottom: 100%; white-space: nowrap; font-size: 10px; padding: 2px 5px; border-radius: 4px; background: #2b201a; color: #ffdfa0; border: 1px solid #b18d58; }
 .token.bump .pc-sprite, .token.bump .me { animation: bump 0.3s ease; }
 .pc-sprite {
   width: 112%; height: 112%; object-fit: contain; image-rendering: pixelated;

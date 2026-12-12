@@ -230,3 +230,47 @@ describe('voluntary defeat (不幸／主動)', () => {
     expect(buildActionPrompt(state, state.pendingAction!, '').user).toContain('主動認輸')
   })
 })
+
+describe('戰敗nsfw 敘事選項（戰鬥／BOSS 戰獨立開關）', () => {
+  it('開啟對應的「戰敗nsfw」時，戰敗正文提示詞會注入 <defeat_nsfw> 與 <adult_scene> 並要求直接輸出 NSFW 劇情', () => {
+    rules.check.dc = -100
+    const state = game()
+    const report = lose(state)
+    const lore = loreItems(worldbook as unknown as Worldbook)
+    const baseOpts = { config: defaultPromptConfig(), lore, budgetChars: 3500, language: 'zh-Hant' as const }
+
+    // 未開啟戰敗nsfw：維持原本的「停在敵人準備動手的前一刻」
+    const normalPrompt = composeNarration(state, report, baseOpts).prompt
+    expect(normalPrompt.user).toContain('停在敵人準備動手的前一刻')
+    expect(normalPrompt.system).not.toContain('<defeat_nsfw>')
+
+    // 開啟戰鬥的「戰敗nsfw」：注入 <defeat_nsfw>、<adult_scene> 與戰敗 NSFW 劇情要求，不再停筆
+    const nsfwPrompt = composeNarration(state, report, {
+      ...baseOpts,
+      narrateDefeatNsfw: { combat: true, boss: false },
+    }).prompt
+    expect(nsfwPrompt.system).toContain('<defeat_nsfw>')
+    expect(nsfwPrompt.system).toContain('<adult_scene>')
+    expect(nsfwPrompt.user).toContain('戰敗 NSFW 劇情')
+    expect(nsfwPrompt.user).not.toContain('停在敵人準備動手的前一刻')
+
+    // 若只開啟 BOSS 戰的「戰敗nsfw」，普通戰鬥戰敗不觸發，只有帶 BOSS戰 標籤的戰敗才觸發
+    const bossOnlyOnCombat = composeNarration(state, report, {
+      ...baseOpts,
+      narrateDefeatNsfw: { combat: false, boss: true },
+    }).prompt
+    expect(bossOnlyOnCombat.system).not.toContain('<defeat_nsfw>')
+
+    const bossReport: Report = {
+      ...report,
+      outcome: { ...report.outcome, tags: [...(report.outcome.tags ?? []), 'BOSS戰'] },
+    }
+    const bossNsfwPrompt = composeNarration(state, bossReport, {
+      ...baseOpts,
+      narrateDefeatNsfw: { combat: false, boss: true },
+    }).prompt
+    expect(bossNsfwPrompt.system).toContain('<defeat_nsfw>')
+    expect(bossNsfwPrompt.system).toContain('<adult_scene>')
+    expect(bossNsfwPrompt.user).toContain('戰敗 NSFW 劇情')
+  })
+})

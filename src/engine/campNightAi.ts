@@ -209,6 +209,7 @@ export const CAMP_BACKGROUNDS: Record<'inn' | 'camp' | 'safe' | 'home', { url: s
 }
 
 export function campBgFor(place: RestPlace) {
+  if (place === 'barracks') return { ...CAMP_BACKGROUNDS.safe, placeName: '灰石堡營房' }
   if (place === 'camp') return CAMP_BACKGROUNDS.camp
   if (place === 'safe') return CAMP_BACKGROUNDS.safe
   if (place === 'home') return CAMP_BACKGROUNDS.home

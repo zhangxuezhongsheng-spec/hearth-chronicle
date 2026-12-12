@@ -13,7 +13,8 @@ import { formatMoney } from './money'
 import { gainCondition, pcOf } from './party'
 import { roll } from './rng'
 import { ensureRelationship, setAffinity } from './social'
-import { withRng } from './state'
+import { addItem, withRng } from './state'
+import { hasFlag, setFlag } from './storyFlags'
 import type { Character, GameState } from './types'
 
 export type CampActivityKind = 'cook' | 'sharpen' | 'meditate' | 'dice' | 'watch'
@@ -290,6 +291,7 @@ export interface CampFarkleSettlementResult {
   moneyDeltaCc: number
   affinityDelta: number
   summary: string
+  tutorialOutcome?: 'win' | 'lose'
 }
 
 /** 結算一場長休木桌六面骰（Farkle）對局：更新白鸛彩頭、隊友好感與營地紀錄（不耗整備精力） */
@@ -298,6 +300,10 @@ export function settleCampFarkleMatch(
   opts: CampFarkleSettlementInput,
 ): CampFarkleSettlementResult {
   const session = ensureSession(state)
+  const tutorial = state.origin === 'deprived' && session?.place === 'barracks'
+    && hasFlag(state, 'deprived_tutorial_camp_started')
+    && !hasFlag(state, 'deprived_tutorial_sleep_done')
+    && !hasFlag(state, 'deprived_tutorial_dice_done')
   const effectiveStake = opts.freePlay ? 0 : Math.max(0, Math.floor(opts.stakeCc))
   let moneyDeltaCc = 0
   if (effectiveStake > 0) {
@@ -321,12 +327,20 @@ export function settleCampFarkleMatch(
       : '純切磋無彩頭'
   const affText = affinityDelta > 0 ? `，與${opts.opponentName}好感 +${affinityDelta}` : ''
   const verdict = opts.outcome === 'win' ? '勝出' : '惜敗'
-  const summary = `爐火木桌骰局對${opts.opponentName}${verdict}（${opts.playerScore}：${opts.opponentScore}，目標 ${opts.targetScore}），${moneyText}${affText}。`
+  let summary = `爐火木桌骰局對${opts.opponentName}${verdict}（${opts.playerScore}：${opts.opponentScore}，目標 ${opts.targetScore}），${moneyText}${affText}。`
+  if (tutorial) {
+    setFlag(state, 'deprived_tutorial_dice_done', true)
+    setFlag(state, 'deprived_tutorial_dice_outcome', opts.outcome)
+    if (opts.outcome === 'win') {
+      addItem(state.inventory, '幸運黃銅骰', 1)
+      summary += ' 獲得「幸運黃銅骰」×1。'
+    }
+  }
   if (session) {
     session.diceGamesPlayed = (session.diceGamesPlayed ?? 0) + 1
     session.activityLog!.unshift(`🎲 ${summary}`)
   }
-  return { moneyDeltaCc, affinityDelta, summary }
+  return { moneyDeltaCc, affinityDelta, summary, ...(tutorial ? { tutorialOutcome: opts.outcome } : {}) }
 }
 
 /** 黎明長休數值結算完成後，正式把昨夜營地準備好的次日 Buff 套用到全隊（避免被 longRest 清除舊狀態時誤刪） */

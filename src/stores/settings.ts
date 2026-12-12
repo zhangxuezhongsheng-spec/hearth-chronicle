@@ -76,6 +76,7 @@ export const NPC_LIFE_AI: { id: NpcLifeAi; name: string }[] = [
 ]
 
 export type NarrateKind = 'action' | 'combat' | 'boss' | 'travel' | 'event' | 'story' | 'rest' | 'social' | 'trade'
+export type DefeatNsfwKind = 'combat' | 'boss'
 
 export const NARRATE_KINDS: { id: NarrateKind; name: string; desc: string }[] = [
   { id: 'action', name: '🎲 主動行動', desc: '擲骰判定的行動：聊天、送禮、偷竊、雇傭、談判、蒙混……' },
@@ -116,6 +117,8 @@ interface SavedSettings {
   judgeWritesNarrative: boolean
   /** 開啟 AI 細節描述時，哪些日誌自動寫出經過 */
   narrateKinds: Record<NarrateKind, boolean>
+  /** 戰鬥與 BOSS 戰的「戰敗nsfw」子選項：開啟後戰敗正文會提示 AI 直接輸出 NSFW 劇情 */
+  narrateDefeatNsfw: Record<DefeatNsfwKind, boolean>
   /** AI 細節描述：開啟時每次行動後自動請 AI 寫事件經過；關閉時只顯示戰報與事件簡述 */
   aiNarration: boolean
   /** 長休營地 Galgame 敘事開關：開啟時由雙段 AI（劇本＋正文）編排演繹與自由續聊；關閉時純用本地規則三幕劇 */
@@ -202,6 +205,10 @@ function defaultNarrateKinds(): Record<NarrateKind, boolean> {
   return Object.fromEntries(NARRATE_KINDS.map((k) => [k.id, k.id !== 'trade'])) as Record<NarrateKind, boolean>
 }
 
+function defaultNarrateDefeatNsfw(): Record<DefeatNsfwKind, boolean> {
+  return { combat: false, boss: false }
+}
+
 function cloneSource(s: ModelSource, name: string): ModelSource {
   return { name, provider: s.provider, configs: JSON.parse(JSON.stringify(s.configs)) as Record<ProviderId, ProviderConfig> }
 }
@@ -213,6 +220,7 @@ function defaults(): SavedSettings {
     routes: defaultRoutes(),
     judgeWritesNarrative: false,
     narrateKinds: defaultNarrateKinds(),
+    narrateDefeatNsfw: defaultNarrateDefeatNsfw(),
     aiNarration: false,
     campNightAi: true,
     aiDesign: { roster: false, shop: false, negotiation: false },
@@ -228,7 +236,7 @@ function defaults(): SavedSettings {
     mascBodyContent: false,
     npcLife: true,
     npcLifeDays: 3,
-    npcLifeAi: 'roll',
+    npcLifeAi: 'reunion',
     sexRecordAi: true,
     sexRecords: true,
     npcPairs: true,
@@ -295,7 +303,11 @@ function load(): SavedSettings {
       const v = saved.stepMinutes?.[k]
       if (typeof v === 'number' && Number.isFinite(v) && v !== LEGACY_STEP[k]) stepMinutes[k] = v
     }
-    return { ...base, ...rest, aiNarration, aiDesign, sources, routes, defeatAdult, defeatCompanion, monsterGirl, storyBoard, contentFilters: { ...base.contentFilters, ...saved.contentFilters }, narrateKinds: { ...base.narrateKinds, ...saved.narrateKinds }, stepMinutes }
+    const narrateDefeatNsfw: Record<DefeatNsfwKind, boolean> = {
+      combat: saved.narrateDefeatNsfw?.combat === true,
+      boss: saved.narrateDefeatNsfw?.boss === true,
+    }
+    return { ...base, ...rest, aiNarration, aiDesign, sources, routes, defeatAdult, defeatCompanion, monsterGirl, storyBoard, contentFilters: { ...base.contentFilters, ...saved.contentFilters }, narrateKinds: { ...base.narrateKinds, ...saved.narrateKinds }, narrateDefeatNsfw, stepMinutes }
   } catch {
     return base
   }
@@ -319,6 +331,7 @@ export const useSettings = defineStore('settings', () => {
   const routes = ref(initial.routes)
   const judgeWritesNarrative = ref(initial.judgeWritesNarrative)
   const narrateKinds = ref(initial.narrateKinds)
+  const narrateDefeatNsfw = ref(initial.narrateDefeatNsfw)
   const aiNarration = ref(initial.aiNarration)
   const campNightAi = ref(initial.campNightAi)
   const aiJudge = ref(initial.aiJudge)
@@ -349,7 +362,7 @@ export const useSettings = defineStore('settings', () => {
   const leadPoolDays = ref(Number.isFinite(Number(initial.leadPoolDays)) ? Math.max(0, Math.min(30, Math.round(Number(initial.leadPoolDays)))) : 7)
   watch(leadPoolDays, (days) => setLeadPool({ days: Number(days) }), { immediate: true })
   const judgeTimeoutMin = ref(judgeTimeout(initial.judgeTimeoutMin))
-  const npcLifeAi = ref<NpcLifeAi>((['roll', 'reunion', 'off'] as const).includes(initial.npcLifeAi) ? initial.npcLifeAi : 'roll')
+  const npcLifeAi = ref<NpcLifeAi>((['roll', 'reunion', 'off'] as const).includes(initial.npcLifeAi) ? initial.npcLifeAi : 'reunion')
   const sexRecordAi = ref(initial.sexRecordAi !== false)
   const sexRecords = ref(initial.sexRecords !== false)
   watch(sexRecords, (on) => setSexRecords(on), { immediate: true })
@@ -380,13 +393,17 @@ export const useSettings = defineStore('settings', () => {
   const buildingNames = ref(initial.buildingNames !== false)
 
   watch(
-    [sources, routes, judgeWritesNarrative, narrateKinds, aiNarration, campNightAi, aiJudge, aiDesign, abilityRerolls, longRestGap, stepMinutes, creationGearBudget, logKeep, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity, buildingNames],
+    [sources, routes, judgeWritesNarrative, narrateKinds, narrateDefeatNsfw, aiNarration, campNightAi, aiJudge, aiDesign, abilityRerolls, longRestGap, stepMinutes, creationGearBudget, logKeep, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity, buildingNames],
     () => {
       const data: SavedSettings = {
         sources: sources.value,
         routes: routes.value,
         judgeWritesNarrative: judgeWritesNarrative.value,
         narrateKinds: narrateKinds.value,
+        narrateDefeatNsfw: {
+          combat: narrateDefeatNsfw.value.combat === true,
+          boss: narrateDefeatNsfw.value.boss === true,
+        },
         aiNarration: aiNarration.value,
         campNightAi: campNightAi.value,
         aiJudge: aiJudge.value,
@@ -471,14 +488,22 @@ export const useSettings = defineStore('settings', () => {
   /** 判定只回傳 JSON，經過交給敘事正文：預設如此；只有勾選「順便寫出經過」而且同一個來源時才合併 */
   const splitJudgeNarrative = () => !judgeWritesNarrative.value || sourceIndex('judge') !== sourceIndex('narration')
 
-  /** 寫這則日誌的經過用哪個功能的來源：帶親密場景用「成人場景正文」 */
-  function narrationFeature(report: Report): 'narration' | 'adult' {
-    return report.narration?.adult_scene ? 'adult' : 'narration'
+  /** 這則戰鬥戰敗日誌是否啟用了「戰敗nsfw」敘事 */
+  function defeatNsfwFor(report: Report): boolean {
+    if (report.kind !== 'combat' || report.outcome.result !== 'defeat') return false
+    const kind: DefeatNsfwKind = report.outcome.tags?.includes('BOSS戰') ? 'boss' : 'combat'
+    return !!narrateDefeatNsfw.value[kind]
   }
 
-  /** 這則日誌要不要自動寫出經過：AI 判定的主動行動只看種類開關，其他還要開啟 AI 細節描述；觸發「特質領悟」時只要開啟 AI 細節描述一律送寫正文 */
+  /** 寫這則日誌的經過用哪個功能的來源：帶親密場景或啟用戰敗 NSFW 時用「成人場景正文」 */
+  function narrationFeature(report: Report): 'narration' | 'adult' {
+    return report.narration?.adult_scene || defeatNsfwFor(report) ? 'adult' : 'narration'
+  }
+
+  /** 這則日誌要不要自動寫出經過：AI 判定的主動行動只看種類開關，其他還要開啟 AI 細節描述；觸發「特質領悟」或啟用「戰敗nsfw」時只要開啟 AI 細節描述一律送寫正文 */
   function autoNarrates(report: Report): boolean {
     if (aiNarration.value && report.outcome.tags?.includes('特質領悟')) return true
+    if (aiNarration.value && defeatNsfwFor(report)) return true
     const kind = narrateKindOf(report)
     if (!narrateKinds.value[kind]) return false
     // AI 判定的行動（含特殊任務的判定）：判定時就寫了經過，關掉 AI 細節描述也照樣顯示
@@ -524,7 +549,7 @@ export const useSettings = defineStore('settings', () => {
   const logKeepLimit = () => Math.max(50, Math.min(5000, Math.floor(Number(logKeep.value) || 200)))
 
   return {
-    sources, routes, judgeWritesNarrative, narrateKinds, autoNarrates, aiNarration, campNightAi, aiJudge, aiDesign, judgesWithAi, designs, abilityRerolls, rerollLimit, longRestGap, stepMinutes, creationGearBudget, gearBudget, logKeep, logKeepLimit, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, effectsLevel, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity, buildingNames,
+    sources, routes, judgeWritesNarrative, narrateKinds, narrateDefeatNsfw, defeatNsfwFor, autoNarrates, aiNarration, campNightAi, aiJudge, aiDesign, judgesWithAi, designs, abilityRerolls, rerollLimit, longRestGap, stepMinutes, creationGearBudget, gearBudget, logKeep, logKeepLimit, contentFilters, defeatAdult, defeatCompanion, mascBodyContent, npcLife, npcLifeDays, npcLifeAi, sexRecordAi, sexRecords, npcPairs, npcLoyalAffinity, leadPoolDays, judgeTimeoutMin, monsterGirl, monsterGirlChance, storyBoard, defeatAlways, backupBeforeSwitch, language, uiLanguage, loreBudget, effects, effectsLevel, turnBanner, peopleCollapsed, background, backgroundBrightness, panelOpacity, buildingNames,
     sourceReady, sourceIndex, sourceFor, ready, splitJudgeNarrative, narrationFeature, copySource, addSource, removeSource,
   }
 })

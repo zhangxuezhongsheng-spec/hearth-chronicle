@@ -29,12 +29,14 @@ export interface RegexRule {
   builtin?: string
 }
 
-/** 內建：刪掉正文裡的思考區塊（<think>、<thinking>、<think_nya> 這類，標籤名稱以 think 開頭的都算） */
+const LEGACY_THINK_FIND = '<(think[\\w-]*)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>\\s*'
+
+/** 內建：刪掉正文裡的思考區塊與破甲免責護盾（<think>、<thinking>、<think_nya>、<disclaimer>、<guifan> 這類） */
 export const BUILTIN_THINK_RULE: RegexRule = {
   id: 'regex-think',
-  name: '刪掉思考區塊（<think…>…</think…>）',
+  name: '刪掉思考區塊與免責護盾（<think…>／<disclaimer>）',
   enabled: true,
-  find: '<(think[\\w-]*)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>\\s*',
+  find: '<(think[\\w-]*|disclaimer|guifan)\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>\\s*',
   flags: 'gi',
   replace: '',
   scopes: ['narration', 'judge'],
@@ -52,18 +54,21 @@ export function cleanFlags(flags: unknown): string {
   return [...new Set(String(flags ?? '').split('').filter((c) => FLAG_SET.has(c)))].join('')
 }
 
-/** 讀取保存的規則（或匯入的檔案），補上缺少的欄位 */
+/** 讀取保存的規則（或匯入的檔案），補上缺少的欄位並平滑升級內建思考／護盾規則 */
 export function normalizeRegexRules(raw: unknown): RegexRule[] {
   if (!Array.isArray(raw)) return defaultRegexRules()
   return raw
     .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
     .map((r, i) => {
       const scopes = (Array.isArray(r.scopes) ? r.scopes : REGEX_SCOPES).filter((s): s is RegexScope => REGEX_SCOPES.includes(s as RegexScope))
+      const isBuiltinThink = r.builtin === 'think' || r.id === 'regex-think'
+      const rawFind = typeof r.find === 'string' ? r.find : ''
+      const find = isBuiltinThink && rawFind === LEGACY_THINK_FIND ? BUILTIN_THINK_RULE.find : rawFind
       return {
         id: typeof r.id === 'string' && r.id ? r.id : `regex-${Date.now().toString(36)}-${i}`,
         name: typeof r.name === 'string' && r.name.trim() ? r.name.slice(0, 60) : '未命名',
         enabled: r.enabled !== false,
-        find: typeof r.find === 'string' ? r.find : '',
+        find,
         flags: cleanFlags(r.flags ?? 'g'),
         replace: typeof r.replace === 'string' ? r.replace : '',
         scopes: scopes.length ? scopes : [...REGEX_SCOPES],
@@ -143,11 +148,11 @@ function expandReplacement(replace: string, args: unknown[], trim: string[]): st
   })
 }
 
-const OPEN_THINK = /<(think[\w-]*)\b[^>]*>/i
+const OPEN_THINK = /<(think[\w-]*|disclaimer|guifan)\b[^>]*>/i
 
 /**
- * 串流中畫面上的文字：完整的區塊照規則處理；內建的思考區塊規則開著時，還沒寫完的 <think…> 從開頭標籤起先藏起來
- * （標籤寫到一半、只有「<thi」時也藏）
+ * 串流中畫面上的文字：完整的區塊照規則處理；內建的思考區塊規則開著時，還沒寫完的 <think…> 或 <disclaimer> 從開頭標籤起先藏起來
+ * （標籤寫到一半、只有「<thi」或「<dis」時也藏）
  */
 export function streamingView(text: string, rules: readonly RegexRule[], scope: RegexScope): string {
   let out = applyRegex(text, rules, scope)
@@ -158,10 +163,10 @@ export function streamingView(text: string, rules: readonly RegexRule[], scope: 
     const close = new RegExp(`</${m[1]}\\s*>`, 'i')
     if (!close.test(out.slice(m.index))) out = out.slice(0, m.index)
   }
-  // 結尾是寫到一半的開頭標籤（「<thi」「<think_nya cl」）
+  // 結尾是寫到一半的開頭標籤（「<thi」「<think_nya cl」「<dis」）
   const tail = /<([\w-]*)[^<>]*$/.exec(out)
   const tag = tail?.[1]?.toLowerCase() ?? ''
-  if (tail && ('think'.startsWith(tag) || tag.startsWith('think'))) out = out.slice(0, tail.index)
+  if (tail && ('think'.startsWith(tag) || tag.startsWith('think') || 'disclaimer'.startsWith(tag) || 'guifan'.startsWith(tag))) out = out.slice(0, tail.index)
   return out.trimEnd()
 }
 

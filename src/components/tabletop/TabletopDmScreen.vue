@@ -14,6 +14,7 @@ import {
   hitDie,
   innCost,
   isDungeonCampfire,
+  isBarracksBed,
   longRestBlocked,
   longRestWait,
   shortRestPreview,
@@ -135,7 +136,7 @@ const shortTitle = computed(() => {
 
 const atDungeonFire = computed(() => isDungeonCampfire(s.value))
 const restPlace = computed<RestPlace | null>(() => (
-  effectiveKind(cell.value) === 'inn' || cell.value.kind === 'bed'
+  isBarracksBed(s.value) ? 'barracks' : effectiveKind(cell.value) === 'inn' || cell.value.kind === 'bed'
     ? 'inn'
     : cell.value.kind === 'safe' && !atDungeonFire.value
       ? 'safe'
@@ -162,7 +163,7 @@ const longSub = computed(() => {
   if (atDungeonFire.value) return '僅限短休'
   if (!restPlace.value) return '不在旅店'
   if (restPlace.value === 'inn') return formatMoney(innCost(s.value))
-  if (restPlace.value === 'home') return '免費'
+  if (restPlace.value === 'home' || restPlace.value === 'barracks') return '免費'
   return `乾糧×${s.value.party.length}`
 })
 const longTitle = computed(() => {
@@ -250,8 +251,8 @@ function doLongRest() {
               >
                 <GameIcon name="target" :size="11" />{{ tracked.manual ? '已釘選' : '釘選' }}
               </button>
-              <button type="button" class="mini-link" @click="emit('openNotebook')">
-                <GameIcon name="notebook" :size="11" />全部筆記
+              <button type="button" class="mini-link notes-link" title="打開冒險筆記：所有委託、事件與線索" @click="emit('openNotebook')">
+                <GameIcon name="notebook" :size="12" />全部筆記
               </button>
             </div>
           </template>
@@ -325,12 +326,14 @@ function doLongRest() {
             <button
               type="button"
               class="rest-btn primary"
+              :class="{ 'tutorial-rest': restPlace === 'barracks' && !longDisabled }"
               :disabled="longDisabled"
-              :title="longTitle"
+              :aria-label="restPlace === 'barracks' && !longDisabled ? '教學：開始營房長休，進入營地' : undefined"
+              :title="restPlace === 'barracks' && !longDisabled ? '教學：點此進入營地，與魯恩完成骰局後入睡' : longTitle"
               @click="doLongRest"
             >
               <span class="rb-top"><GameIcon name="moon" :size="12" /><b>{{ longLabel }}</b></span>
-              <small>{{ longSub }}</small>
+              <small>{{ restPlace === 'barracks' && !longDisabled ? '教學：點此休息' : longSub }}</small>
             </button>
           </div>
 
@@ -382,6 +385,8 @@ function doLongRest() {
 </template>
 
 <style scoped>
+.rest-btn.tutorial-rest { outline: 3px solid #f4c65e; outline-offset: 2px; box-shadow: 0 0 14px #e6aa4b99; }
+.rest-btn.tutorial-rest small { color: #f4c65e; font-weight: 700; }
 .dm-wrap {
   display: flex;
   justify-content: center;
@@ -640,6 +645,22 @@ function doLongRest() {
   background: rgba(155, 53, 31, 0.14);
   color: #8b2714;
 }
+/* 「全部筆記」：這一格是整張委託卡唯一的出口，做成亮眼的金紅緞面按鈕 */
+.notes-link {
+  border-color: #b8862f;
+  background: linear-gradient(180deg, #f6d98a 0%, #e0ab4a 52%, #c4842c 100%);
+  color: #3a230c;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 1px 0 rgba(255, 246, 214, 0.65) inset, 0 0 0 1px rgba(90, 56, 12, 0.22), 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+.notes-link:hover {
+  border-color: #8c2c16;
+  background: linear-gradient(180deg, #ffe9a6 0%, #eebd5c 52%, #cf8d2f 100%);
+  color: #4a1f0c;
+  box-shadow: 0 1px 0 rgba(255, 250, 226, 0.8) inset, 0 0 0 1px rgba(140, 44, 22, 0.3), 0 0 10px rgba(224, 171, 74, 0.5);
+}
+.notes-link:active { transform: translateY(0.5px); }
 
 .q-empty {
   flex: 1;

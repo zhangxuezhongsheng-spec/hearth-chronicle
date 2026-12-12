@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { avoidCaveBoss, initDeprivedPrologue, startCaveBossCombat } from '@/engine/deprivedPrologue'
+import { afterDeprivedAssemblyBrawl, avoidCaveBoss, initDeprivedPrologue, judgeDeprivedAssemblyAddress, startCaveBossCombat, startDeprivedAssemblyBrawl } from '@/engine/deprivedPrologue'
 import { toggleStoryPin } from '@/engine/storyPins'
 import { favoriteLogsOf, isFavoriteLog as isFavoriteLogInState, removeFavoriteLog as removeFavoriteLogInState, toggleFavoriteLog as toggleFavoriteLogInState } from '@/engine/favoriteLogs'
 import { cycleTrackedTask, setTrackedTask, toggleTrackedTask, type TrackedTaskRef } from '@/engine/taskTracker'
@@ -63,6 +63,7 @@ import { takeVoluntarySlave } from '@/engine/voluntarySlave'
 import { pledgeSelf } from '@/engine/selfPledge'
 import { syncGear } from '@/engine/gear'
 import { advanceTime, migrate, newGame, player, withRng } from '@/engine/state'
+import { hasFlag, setFlag } from '@/engine/storyFlags'
 import { takeLocationNotice } from '@/engine/pruneLocations'
 import { askAround } from '@/engine/askAround'
 import { swapNpcGender } from '@/engine/genderSwap'
@@ -331,6 +332,7 @@ export const useGame = defineStore('game', () => {
   const sessionRev = ref(0)
   const campTheatre = ref<{
     phase: 'prep' | 'drama' | 'sleep'
+    tutorial?: 'rune_dice' | 'rune_result'
     place: rest.RestPlace
     plan?: campEvents.CampNightPlan
     drama?: campNightAi.CampNightDrama
@@ -1423,6 +1425,7 @@ export const useGame = defineStore('game', () => {
     focusedNpcId.value = id
     dialogueNpcId.value = id
     if (state.value) population.setActiveDialogueNpc(toRaw(state.value), id)
+    void flavorRoster({ reason: 'focus', targetId: id })
   }
   function closeNpcDialogue(keepFocus = false) {
     dialogueNpcId.value = null
@@ -2436,31 +2439,76 @@ export const useGame = defineStore('game', () => {
     }
   }
 
-  /** 地點的名單：AI 開啟時僅潤飾當前在場或酒館可見、還沒潤飾過的居民（分批上限 + 失敗不重複轟炸） */
-  async function flavorRoster() {
+  /**
+   * 地點的名單潤飾：
+   * - reason = 'enter'：踏入某座城鎮時的自動首波潤飾（同一局同一地點自動只發 1 次首波，優先涵蓋身邊人、全城生成店主職員、酒館候選與附近街坊；絕不在同城走路、即時時鐘推進或進出房間時連環補發零碎請求）
+   * - reason = 'tavern'：打開酒館招募面板時，僅當今日酒館招募候選人（或酒館職員）仍有未潤飾生成角色時才按需補 1 次
+   * - reason = 'focus'：玩家主動點開某位未潤飾生成 NPC 的對話或詳情時，按需為該角色（並順帶捎上當前可見未潤飾角色）補 1 次
+   * - reason = 'manual'（預設，無參數呼叫）：潤飾一批當前在場／酒館未潤飾居民（保持既有程式介面與測試相容）
+   */
+  async function flavorRoster(opts?: { reason?: 'enter' | 'tavern' | 'focus' | 'manual'; targetId?: string }) {
     const s = state.value
     const settings = useSettings()
     if (!s || !settings.designs('roster')) return
     const loc = s.location
     const roster = s.rosters?.[loc]
     if (!roster || flavoring.has(loc)) return
+    const reason = opts?.reason ?? 'manual'
+    const epoch = gameEpoch
+    const autoLocKey = `${epoch}|${loc}`
+    if (reason === 'enter' && autoFlavoredLocations.has(autoLocKey)) return
+
     const src = settings.sourceFor('roster')
     const srcSig = `${src.provider}|${src.config.model}|${src.config.baseURL ?? ''}`
-    const epoch = gameEpoch
     const sessionFailKey = `${epoch}|${srcSig}`
     if (rosterFailedKeys.has(sessionFailKey)) return
+
     const excluded = new Set<string>(flavoringIds)
-    const priorityIds = [
-      ...here.value.map((p) => p.rec.id),
-      ...(s.taverns?.[loc]?.candidates.map((c) => c.npc) ?? []),
-    ]
+    if (reason === 'focus') {
+      const tid = opts?.targetId
+      const rec = tid ? s.npcs?.[tid] : undefined
+      if (!tid || !rec || !rec.generated || rec.flavored || !!s.relationships?.[tid] || excluded.has(tid)) return
+    }
+
+    const tavernCandidateIds = s.taverns?.[loc]?.candidates.map((c) => c.npc) ?? []
+    const hereList = here.value
+    const nearIds = hereList.filter((p) => p.dist <= population.TALK_RANGE).map((p) => p.rec.id)
+    const hereIds = hereList.map((p) => p.rec.id)
+
+    if (reason === 'tavern') {
+      const tavernCheckSet = new Set<string>([
+        ...tavernCandidateIds,
+        ...hereList.filter((p) => p.staff).map((p) => p.rec.id),
+      ])
+      const needTavern = population.unflavored(s, loc).some((r) => tavernCheckSet.has(r.id) && !excluded.has(r.id))
+      if (!needTavern) return
+    }
+
+    let priorityIds: string[]
+    if (reason === 'focus' && opts?.targetId) {
+      priorityIds = [opts.targetId, ...nearIds, ...tavernCandidateIds, ...hereIds]
+    } else if (reason === 'tavern') {
+      priorityIds = [...tavernCandidateIds, ...nearIds, ...hereIds]
+    } else if (reason === 'enter') {
+      const staffIds = population.unflavoredFacilityStaffIds(s, loc)
+      priorityIds = [...nearIds, ...staffIds, ...tavernCandidateIds, ...hereIds]
+    } else {
+      priorityIds = [...hereIds, ...tavernCandidateIds]
+    }
+
     const batch = population.selectRosterFlavorBatch(s, loc, {
       priorityIds,
       onlyPriority: true,
       excludeIds: excluded,
       limit: population.ROSTER_FLAVOR_BATCH_LIMIT,
     })
-    if (!batch.length) return
+    if (!batch.length) {
+      if (reason === 'enter') {
+        if (autoFlavoredLocations.size > 200) autoFlavoredLocations.clear()
+        autoFlavoredLocations.add(autoLocKey)
+      }
+      return
+    }
     const sent = batch.map((r) => r.id)
     const prompt = buildRosterPrompt(s, loc, { ids: sent })
     if (!prompt) return
@@ -2471,6 +2519,10 @@ export const useGame = defineStore('game', () => {
       const raw = extractJson(await completeText(src.provider, src.config, prompt, undefined, (u) => addUsage(OTHER_USAGE, u, originOf('roster', src)))) as { npcs?: population.NpcFlavor[] }
       if (epoch !== gameEpoch) return
       run((st) => population.applyRosterFlavor(st, loc, Array.isArray(raw.npcs) ? raw.npcs : [], sent))
+      if (reason === 'enter') {
+        if (autoFlavoredLocations.size > 200) autoFlavoredLocations.clear()
+        autoFlavoredLocations.add(autoLocKey)
+      }
     } catch (e) {
       if (epoch === gameEpoch) {
         if (rosterFailedKeys.size > 200) rosterFailedKeys.clear()
@@ -2485,6 +2537,7 @@ export const useGame = defineStore('game', () => {
   const flavoring = new Set<string>()
   const flavoringIds = new Set<string>()
   const rosterFailedKeys = new Set<string>()
+  const autoFlavoredLocations = new Set<string>()
 
   /** 商店：AI 開啟時請 AI 生成今天的交易清單（每間店每天一次，失敗時保留規則清單） */
   async function flavorShop(type: ShopType) {
@@ -2749,9 +2802,12 @@ export const useGame = defineStore('game', () => {
       campTheatre.value = null
       campApiAlert.value = null
       save()
-      flash('已進入長休營地——可自由與隊友交流或進行營地整備；今夜夜話正在後台醞釀，就緒後會提醒你！', 5000)
-
-      launchCampDramaBackground(s, place, plan)
+      // 營房教程使用固定夜話，避免背景夜話及 API 提示搶佔演出。
+      const runeTutorial = place === 'barracks' && s.origin === 'deprived' && hasFlag(s, 'deprived_tutorial_camp_started') && !hasFlag(s, 'deprived_tutorial_dice_done')
+      if (!runeTutorial) {
+        flash('已進入長休營地——可自由與隊友交流或進行營地整備；今夜夜話正在後台醞釀，就緒後會提醒你！', 5000)
+        launchCampDramaBackground(s, place, plan)
+      }
     },
     /** 玩家在長休／對話慢回應彈窗點「繼續等待」或「知道了」：暫時關閉彈窗，若仍在等待中則延後 30 秒再檢視 */
     dismissCampApiAlert: () => {
@@ -2791,7 +2847,54 @@ export const useGame = defineStore('game', () => {
       flash('已重新向 AI 發送今夜營地夜話請求…', 3000)
     },
     /** 玩家在營地收到夜話就緒提醒（或點擊角落徽章）時，隨時打開 Galgame 夜話動畫 */
+    openRuneTutorialDrama: () => {
+      const s = state.value
+      if (!s || !campMaps.isInCampMap(s) || s.campSession?.place !== 'barracks' || s.origin !== 'deprived'
+        || !hasFlag(s, 'deprived_tutorial_camp_started') || hasFlag(s, 'deprived_tutorial_dice_done')
+        || hasFlag(s, 'deprived_tutorial_sleep_done') || hasFlag(s, 'deprived_tutorial_intro_done') || campTheatre.value) return
+      campTheatre.value = {
+        phase: 'drama', place: 'barracks', tutorial: 'rune_dice',
+        drama: {
+          title: '營房夜話', place: 'barracks', backgroundUrl: campNightAi.campBgFor('barracks').url,
+          source: 'rules', linkedSummaries: [], decisionKind: 'none', decisionNpcId: 'npc_rune', decisionNpcName: '魯恩',
+          beats: [
+            { kind: 'narration', narration: '今早顛簸的囚車彷彿還在耳邊。營房裡燭火搖曳，魯恩悄悄在你身旁坐下。', speakerId: 'npc_rune', speakerName: '魯恩' },
+            { kind: 'dialogue', narration: '', dialogue: '別聲張。我知道一條能離開灰石堡的路：校場右邊的守望塔底下有通往地牢的暗道。等時機到了，我帶你走。', speakerId: 'npc_rune', speakerName: '魯恩', mood: 'serious' },
+            { kind: 'narration', narration: '他拿出六顆骰子，輕輕放在桌上。', speakerId: 'npc_rune', speakerName: '魯恩' },
+            { kind: 'dialogue', narration: '', dialogue: '先來一局？不用押錢，正好教你規矩。擲骰後選取發光的計分骰；可以見好就收，也能重擲剩下的骰子。', speakerId: 'npc_rune', speakerName: '魯恩', mood: 'warm' },
+          ],
+        },
+      }
+    },
+    openRuneTutorialResult: () => {
+      const s = state.value
+      if (!s || !campMaps.isInCampMap(s) || s.campSession?.place !== 'barracks' || campTheatre.value
+        || !hasFlag(s, 'deprived_tutorial_intro_done') || !hasFlag(s, 'deprived_tutorial_dice_done')
+        || hasFlag(s, 'deprived_tutorial_result_done') || hasFlag(s, 'deprived_tutorial_sleep_done')) return
+      const won = s.flags['story:deprived_tutorial_dice_outcome'] === 'win'
+      campTheatre.value = {
+        phase: 'drama', place: 'barracks', tutorial: 'rune_result',
+        drama: {
+          title: '營房夜話', place: 'barracks', backgroundUrl: campNightAi.campBgFor('barracks').url,
+          source: 'rules', linkedSummaries: [], decisionKind: 'none', decisionNpcId: 'npc_rune', decisionNpcName: '魯恩',
+          beats: [
+            { kind: 'narration', narration: '骰子在桌面停下，魯恩笑著收起剩下的骰子。', speakerId: 'npc_rune', speakerName: '魯恩' },
+            { kind: 'dialogue', narration: '', dialogue: won ? '願賭服輸。收好這顆黃銅骰，也許將來能替你帶來好運。' : '這回算我贏了。別放在心上，下次再來一局。', speakerId: 'npc_rune', speakerName: '魯恩', mood: 'warm' },
+            { kind: 'dialogue', narration: '', dialogue: '早點休息吧，明早還要去找隊長。', speakerId: 'npc_rune', speakerName: '魯恩', mood: 'warm' },
+          ],
+        },
+      }
+    },
+    finishRuneTutorialDrama: () => {
+      const s = state.value
+      const tutorial = campTheatre.value?.tutorial
+      if (!s || !tutorial || !campMaps.isInCampMap(s)) return
+      setFlag(s, tutorial === 'rune_dice' ? 'deprived_tutorial_intro_done' : 'deprived_tutorial_result_done', true)
+      campTheatre.value = null
+      save()
+    },
     openReadyCampDrama: () => {
+      if (campTheatre.value) return
       const bg = campDramaBg.value
       if (!bg || !bg.drama || (bg.status !== 'ready' && bg.status !== 'played')) return
       bg.notifyOpen = false
@@ -3013,6 +3116,17 @@ export const useGame = defineStore('game', () => {
       const s = state.value
       if (!s) return
       const place: rest.RestPlace = s.campSession?.place ?? 'inn'
+      const tutorial = s.origin === 'deprived' && place === 'barracks'
+        && hasFlag(s, 'deprived_tutorial_camp_started') && !hasFlag(s, 'deprived_tutorial_sleep_done')
+      if (tutorial && !hasFlag(s, 'deprived_tutorial_dice_done')) {
+        flash('先完成一局營房骰子，再安心入睡。', 3500)
+        return
+      }
+      // 只有新版看過開場的存檔才要求結局，舊存檔不會被新增旗標卡住。
+      if (tutorial && hasFlag(s, 'deprived_tutorial_intro_done') && !hasFlag(s, 'deprived_tutorial_result_done')) {
+        flash('先聽完魯恩的話，再安心入睡。', 3500)
+        return
+      }
       const pendingBuffs = [...(s.campSession?.pendingBuffs ?? [])]
       const watchMember = s.campSession?.watchMemberId
         ? s.party.find((m) => m.id === s.campSession?.watchMemberId)
@@ -3050,9 +3164,13 @@ export const useGame = defineStore('game', () => {
           campTheatre.value = null
           return
         }
-        if (state.value && pendingBuffs.length) {
-          appliedBuffs = campActivities.applyCampMorningBuffs(state.value, pendingBuffs)
-          save()
+        if (report && 'report_id' in report && state.value) {
+          if (tutorial) {
+            setFlag(state.value, 'deprived_tutorial_sleep_done', true)
+            story.refreshStoryMarkers(state.value)
+          }
+          if (pendingBuffs.length) appliedBuffs = campActivities.applyCampMorningBuffs(state.value, pendingBuffs)
+          if (tutorial || pendingBuffs.length) save()
         }
       }
       await new Promise((r) => window.setTimeout(r, 1250))
@@ -3186,8 +3304,13 @@ export const useGame = defineStore('game', () => {
       run((s) => {
         const report = combat.finishCombat(s)
         grid.afterCombat(s, report)
+        afterDeprivedAssemblyBrawl(s, report)
         return report
       }),
+    // 序章校場：回答蕾婭的質問（魅力檢定），最壞會被衛兵圍上來
+    addressLeiaAtAssembly: (answer: string, dcDelta: number) =>
+      run((s) => judgeDeprivedAssemblyAddress(s, answer, dcDelta)),
+    startAssemblyBrawl: () => run((s) => startDeprivedAssemblyBrawl(s)),
     // 走格子
     moveTo: (x: number, y: number) => run((s) => afterMove(s, grid.moveTo(s, x, y)), { onMap: true }),
     pickLock: (method: grid.LockMethod) => run((s) => grid.pickLock(s, method)),

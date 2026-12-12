@@ -1551,7 +1551,7 @@ export interface GameState {
   /** 本局所選的故事起源／模式（rookie_adventurer / deprived / arcane_student / sandbox） */
   origin?: import('./storyOrigins').StoryOriginId
   /** 待播放的劇情過場動畫（播放完或跳過後清除） */
-  pendingCutscene?: 'deprived_cart' | 'deprived_dragon_strike' | 'deprived_leia_defeat' | 'deprived_cave_boss_intro' | 'deprived_cave_exit_farewell' | null
+  pendingCutscene?: 'deprived_cart' | 'deprived_assembly' | 'deprived_dragon_strike' | 'deprived_leia_defeat' | 'deprived_cave_boss_intro' | 'deprived_cave_exit_farewell' | null
   /** AI 提議的人際關係文字更新，等待玩家確認 */
   suggestions?: RelationSuggestion[]
   /** 各商店今天的交易清單；鍵為 城鎮/商店類型 */
@@ -1610,7 +1610,7 @@ export interface CampNoteEntry {
 }
 
 export interface CampSessionState {
-  place: 'inn' | 'camp' | 'safe' | 'home' | 'slave_room'
+  place: 'inn' | 'camp' | 'safe' | 'home' | 'slave_room' | 'barracks'
   campAreaKey: string
   returnLocation: string
   returnPosition: { area: string; x: number; y: number }

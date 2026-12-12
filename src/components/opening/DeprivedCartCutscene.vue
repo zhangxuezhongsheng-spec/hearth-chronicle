@@ -136,7 +136,7 @@ function proceedToKeep() {
   abortCtrl?.abort()
   sending.value = false
   phase.value = 'arriving'
-  arriveText.value = '「前面就是灰石堡了！全部給我老實點，下車後乖乖去校場向隊長報到！」押送車夫甩響長鞭，囚車緩緩駛入灰石堡厚重的石拱門……'
+  arriveText.value = '「前面就是灰石堡了！全部給我老實點，下車後跟著士兵去奴隸集合點！」押送車夫甩響長鞭，囚車緩緩駛入灰石堡厚重的石拱門……'
   arriveTimer = window.setTimeout(() => {
     emit('done')
   }, 3400)

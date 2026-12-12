@@ -145,6 +145,7 @@ export const usePrompts = defineStore('prompts', () => {
       budgetChars: settings.loreBudget,
       language: settings.language,
       splitNarrative: settings.splitJudgeNarrative(),
+      narrateDefeatNsfw: { ...settings.narrateDefeatNsfw },
     }
   }
 

@@ -34,6 +34,7 @@ import {
 } from '@/fx/combatSfx'
 import { createFarkleBoard3D, type FarkleBoard3DController, type FarkleBoardDieState } from './farkleBoard3D'
 import Avatar from '@/components/ui/Avatar.vue'
+import { hasFlag } from '@/engine/storyFlags'
 
 const props = defineProps<{
   open: boolean
@@ -86,25 +87,34 @@ let resizeObs: ResizeObserver | null = null
 let runToken = 0
 let idleTimer: number | null = null
 
+const tutorialMatch = computed(() => !!game.state && game.state.origin === 'deprived'
+  && game.state.campSession?.place === 'barracks'
+  && hasFlag(game.state, 'deprived_tutorial_camp_started')
+  && !hasFlag(game.state, 'deprived_tutorial_dice_done')
+  && !hasFlag(game.state, 'deprived_tutorial_sleep_done') || (phase.value === 'finished' && !!settlement.value?.tutorialOutcome))
 const companions = computed(() => (game.state?.party ?? []).filter((m) => !m.isPlayer))
 const pcName = computed(() => game.state?.party.find((m) => m.isPlayer)?.name ?? '你')
 const playerMoney = computed(() => game.state?.money_cc ?? 0)
 const ownedList = computed(() => ownedSpecialDice(game.state))
 const currentStake = computed(() => FARKLE_STAKES.find((s) => s.tier === stakeTier.value) ?? FARKLE_STAKES[1]!)
 const canAffordStake = computed(() => freePlay.value || playerMoney.value >= currentStake.value.stakeCc)
-const effectiveStakeCc = computed(() => (freePlay.value || playerMoney.value < currentStake.value.stakeCc ? 0 : currentStake.value.stakeCc))
+const effectiveStakeCc = computed(() => (tutorialMatch.value || freePlay.value || playerMoney.value < currentStake.value.stakeCc ? 0 : currentStake.value.stakeCc))
 
 const currentOpponent = computed(() => {
+  if (tutorialMatch.value) {
+    const rune = companions.value.find((m) => m.id === 'npc_rune')
+    return { id: rune?.id ?? null, name: '魯恩', char: rune ?? null, tags: ['cunning'] }
+  }
   const chosen = companions.value.find((m) => m.id === opponentId.value) ?? companions.value[0]
   if (chosen) {
     return {
       id: chosen.id,
       name: chosen.name,
       char: chosen,
-      tags: [...(chosen.traits ?? []), chosen.cls, chosen.race].filter(Boolean) as string[],
+      tags: [...(chosen.tags ?? []), chosen.class, chosen.race].filter(Boolean),
     }
   }
-  const indoor = game.state?.campSession?.indoor
+  const indoor = game.state?.campSession?.place !== 'camp'
   return {
     id: null,
     name: indoor ? '旅店老夥計' : '過路旅人',
@@ -633,6 +643,7 @@ watch(() => props.open, (on) => {
   if (on) {
     phase.value = 'setup'
     showRules.value = false
+    if (tutorialMatch.value) { freePlay.value = true; stakeTier.value = 'casual' }
     opponentId.value = props.initialOpponentId || companions.value[0]?.id || ''
     // 清理超過持有數的已選特殊骰
     const avail = new Map(ownedList.value.map((e) => [e.die.id, e.qty]))
@@ -689,7 +700,7 @@ onBeforeUnmount(() => {
                 <Avatar v-if="currentOpponent.id" :id="currentOpponent.id" :size="44" />
                 <div v-else class="opp-fallback-av">🍺</div>
                 <div class="opp-select-wrap">
-                  <select v-if="companions.length" v-model="opponentId" class="wood-select">
+                  <select v-if="companions.length && !tutorialMatch" v-model="opponentId" class="wood-select">
                     <option v-for="m in companions" :key="m.id" :value="m.id">{{ m.name }}</option>
                   </select>
                   <div v-else class="opp-static-name">{{ currentOpponent.name }}</div>
@@ -728,7 +739,7 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <label class="free-check">
-                <input v-model="freePlay" type="checkbox" />
+                <input v-model="freePlay" type="checkbox" :disabled="tutorialMatch" />
                 <span>純娛樂切磋（不押白鸛{{ !canAffordStake && !freePlay ? ' · 目前白鸛不足，將自動免費切磋' : '' }}）</span>
               </label>
             </section>
@@ -914,7 +925,7 @@ onBeforeUnmount(() => {
               <p v-if="settlement" class="finish-summary">{{ settlement.summary }}</p>
               <p v-if="npcSpeech" class="finish-quote">「{{ npcSpeech }}」</p>
               <div class="finish-actions">
-                <button type="button" class="wood-btn primary" @click="backToSetup">🎲 換骰再來一局</button>
+                <button v-if="!settlement?.tutorialOutcome" type="button" class="wood-btn primary" @click="backToSetup">🎲 換骰再來一局</button>
                 <button type="button" class="wood-btn ghost" @click="closeModal">🚪 合上木櫃・回營地</button>
               </div>
             </div>

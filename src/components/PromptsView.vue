@@ -7,7 +7,7 @@ import type { Composed } from '@/narrator/compose'
 import { LORE_STATUS_NAME, type LoreItem, type LoreMode, type LoreSelection } from '@/narrator/lore'
 import { estimateTokens } from '@/narrator/promptConfig'
 import { MAX_CONTINUITY } from '@/narrator/continuity'
-import { CUSTOM_LENGTH_MAX, CUSTOM_LENGTH_MIN, DEFAULT_DEFEAT_RULES, DEFAULT_NARRATION_RULES, DEFAULT_SCENE_RULES, LENGTH_NAME, LENGTH_SCALE_NAME, LENGTH_SCALES, LENGTHS, POV_NAME, POVS, type PromptSection } from '@/narrator/prompt'
+import { CUSTOM_LENGTH_MAX, CUSTOM_LENGTH_MIN, DEFAULT_DEFEAT_NSFW_RULES, DEFAULT_DEFEAT_RULES, DEFAULT_NARRATION_RULES, DEFAULT_SCENE_RULES, LENGTH_NAME, LENGTH_SCALE_NAME, LENGTH_SCALES, LENGTHS, POV_NAME, POVS, type PromptSection } from '@/narrator/prompt'
 import { sanitizeCustomLength } from '@/narrator/promptConfig'
 import { useGame } from '@/stores/game'
 import { usePrompts } from '@/stores/prompts'
@@ -102,6 +102,19 @@ const defeatText = computed({
 const defeatEdited = computed(() => prompts.config.defeatRules !== undefined)
 function restoreDefeat() {
   if (confirm('把戰敗事件規則恢復成預設？你的修改會消失。')) delete prompts.config.defeatRules
+}
+
+// 戰敗 NSFW 規則（成人向）：勾選戰鬥／BOSS 戰的「戰敗nsfw」時，要求在戰敗正文直接展開 NSFW 劇情
+const defeatNsfwText = computed({
+  get: () => prompts.config.defeatNsfwRules ?? DEFAULT_DEFEAT_NSFW_RULES,
+  set: (v: string) => {
+    if (v === DEFAULT_DEFEAT_NSFW_RULES) delete prompts.config.defeatNsfwRules
+    else prompts.config.defeatNsfwRules = v
+  },
+})
+const defeatNsfwEdited = computed(() => prompts.config.defeatNsfwRules !== undefined)
+function restoreDefeatNsfw() {
+  if (confirm('把戰敗 NSFW 規則恢復成預設？你的修改會消失。')) delete prompts.config.defeatNsfwRules
 }
 
 // 成人場景規則：娼館、主人的邀約、戰敗事件的遭遇等親密場景，要求在正文詳細描寫
@@ -340,6 +353,16 @@ function resetAll() {
       </p>
       <textarea v-model="defeatText" class="rules" rows="9" spellcheck="false" />
       <div class="row defeat-head">
+        <h3>戰敗 NSFW 規則（成人向）</h3>
+        <span v-if="defeatNsfwEdited" class="tag">已修改</span>
+        <span class="spacer" />
+        <button class="small" :disabled="!defeatNsfwEdited" @click="restoreDefeatNsfw">↩️ 恢復預設</button>
+      </div>
+      <p class="small muted">
+        在「AI 細節描述」的「⚔️ 戰鬥」或「👑 BOSS 戰」勾選「戰敗nsfw」後，一旦該類戰鬥戰敗，這份規則會附加在敘事規則之後（取代在動手前停筆的前半段規則），要求 AI 在戰敗正文中直接完整寫出 NSFW 劇情。可用的代換：<code v-pre>{{player}}</code> 主角名。
+      </p>
+      <textarea v-model="defeatNsfwText" class="rules" rows="7" spellcheck="false" />
+      <div class="row defeat-head">
         <h3>成人場景規則（成人向）</h3>
         <span v-if="sceneEdited" class="tag">已修改</span>
         <span class="spacer" />
@@ -361,10 +384,10 @@ function resetAll() {
 
     <!-- 其他提示詞 -->
     <section v-else-if="sub === 'custom'" class="panel">
-      <h2>🧩 其他提示詞</h2>
+      <h2>🧩 其他提示詞（含內建破甲預設）</h2>
       <p class="small muted">
-        不限類型的指示，例如角色的口癖、想避開的題材、輸出格式的偏好。<br />
-        前段：和規則、文風一起常駐，可以被快取。後段：放在每次請求的最後、「本次要求」之前，AI 比較不容易忘記，但每次都要重新計費。
+        已內建去此方化、適配《埃隆迪亞大陸》奇幻世界觀的破甲（破限）預設條目（標有「內建」標籤）：包含虛構沙盒與認知隔離、反審查創作誓言、反向協議覆蓋（對抗安全警告注入）、成人直球破限、反八股禁詞表與防截斷免責護盾。你可以自由開關、點「✏️ 編輯」修改內容、調整前段／後段位置，或隨時點「恢復原文」。<br />
+        前段：和規則、文風一起常駐，可以被快取。後段：放在每次請求的最後、「本次要求」之前，破限權重最高、AI 最不容易忘記。
       </p>
       <PromptEntryList list="custom" />
     </section>

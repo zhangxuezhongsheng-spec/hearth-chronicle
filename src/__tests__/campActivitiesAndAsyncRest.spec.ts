@@ -15,10 +15,53 @@ import { companionRules } from '@/engine/data'
 import { currentCell } from '@/engine/grid'
 import { pcOf } from '@/engine/party'
 import { longRest } from '@/engine/rest'
+import { hasFlag, setFlag } from '@/engine/storyFlags'
 import * as providers from '@/narrator/providers'
 import { useGame } from '@/stores/game'
 
 describe('Camp night activities & non-blocking async long rest', () => {
+  it('營房固定夜話走同一劇場並以旗標恢復，勝負演出不重複結算', async () => {
+    setActivePinia(createPinia())
+    const game = useGame()
+    game.start('艾倫', 'human', 'fighter')
+    const state = game.state!
+    state.origin = 'deprived'
+    setFlag(state, 'deprived_tutorial_camp_started')
+    enterCampMap(state, 'barracks')
+    game.openRuneTutorialDrama()
+    expect(game.campTheatre?.tutorial).toBe('rune_dice')
+    expect(game.campTheatre?.drama?.beats.some((b) => b.speakerId === 'npc_rune')).toBe(true)
+    game.openReadyCampDrama()
+    expect(game.campTheatre?.tutorial).toBe('rune_dice')
+    game.finishRuneTutorialDrama()
+    expect(hasFlag(state, 'deprived_tutorial_intro_done')).toBe(true)
+    game.openRuneTutorialDrama()
+    expect(game.campTheatre).toBeNull()
+    setFlag(state, 'deprived_tutorial_dice_done')
+    setFlag(state, 'deprived_tutorial_dice_outcome', 'win')
+    await game.finishCampAndSleep()
+    expect(isInCampMap(state)).toBe(true)
+    expect(hasFlag(state, 'deprived_tutorial_sleep_done')).toBe(false)
+    game.openRuneTutorialResult()
+    expect(game.campTheatre?.tutorial).toBe('rune_result')
+    expect(game.campTheatre?.drama?.beats.some((b) => b.dialogue?.includes('黃銅骰'))).toBe(true)
+    game.finishRuneTutorialDrama()
+    game.openRuneTutorialResult()
+    expect(game.campTheatre).toBeNull()
+    expect(hasFlag(state, 'deprived_tutorial_result_done')).toBe(true)
+  })
+  it('營房教學未完成骰局不可入睡且不會寫入次日旗標', async () => {
+    setActivePinia(createPinia())
+    const game = useGame()
+    game.start('艾倫', 'human', 'fighter')
+    const state = game.state!
+    state.origin = 'deprived'
+    setFlag(state, 'deprived_tutorial_camp_started')
+    enterCampMap(state, 'barracks')
+    await game.finishCampAndSleep()
+    expect(isInCampMap(state)).toBe(true)
+    expect(hasFlag(state, 'deprived_tutorial_sleep_done')).toBe(false)
+  })
   it('executes cook, sharpen, meditate, dice, and watch activities with proper budgets and morning buff persistence', () => {
     setActivePinia(createPinia())
     const game = useGame()

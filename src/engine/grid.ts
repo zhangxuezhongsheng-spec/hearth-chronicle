@@ -19,7 +19,7 @@ import { COSTUME_SHOPS, COSTUME_SHOP_NAMES, forCostumeShops, type CostumeShop,
   outskirtsDef, outskirtsLegend, type OutskirtsMapDef, townQuestTemplates,
 } from './data'
 import { endpointsIn, enterSpecial, onAreaChange, overlayConnections, specialArea, specialDefeat } from './specialMaps'
-import { DEPRIVED_CAVE_BOSS_CHEST_LOOT, DEPRIVED_CAVE_BOSS_POS, DEPRIVED_CAVE_MAP_ID, DEPRIVED_PROLOGUE_STORY_ID, maybeTriggerCaveBossCutscene, onCaveBossDefeated, openCaveBossChest } from './deprivedPrologue'
+import { DEPRIVED_CAVE_BOSS_CHEST_LOOT, DEPRIVED_CAVE_BOSS_POS, DEPRIVED_CAVE_MAP_ID, DEPRIVED_PROLOGUE_STORY_ID, advanceDeprivedAssemblyGuide, maybeTriggerCaveBossCutscene, maybeTriggerDeprivedAssembly, onCaveBossDefeated, openCaveBossChest } from './deprivedPrologue'
 import { chestForgeCandidates, chestForgeTable, gearRules, localLootItems, MATERIAL_KINDS, randomGear, registerGear } from './gear'
 import { blueprintName, blueprintRules, grantBlueprint, randomBlueprint } from './blueprints'
 import { gainPerkMastery } from './perkMastery'
@@ -307,13 +307,13 @@ export function invalidateBlocks() {
 const blockKinds = new Map<string, Set<CellKind>>()
 const spotNamesCache = new Map<string, Map<CellKind, string>>()
 
-// 民宅、連體建築、城牆、樹木、噴泉、水井、貨車、院牆、桌椅與吧台等裝飾格不可通行
+// 民宅、連體建築、城牆、樹木、噴泉、水井、貨車、院牆、桌椅等裝飾格不可通行（櫃檯／吧台 counter 無碰撞體積，可直接跨過）
 const WALKABLE_BLOCKERS: CellKind[] = [
   'wall', 'water', 'manor',
   'rampart', 'tree', 'fountain', 'house', 'bldg', 'well', 'cart', 'fence', 'crate', 'plant', 'board',
   'archery_target', 'scarecrow', 'weapon_rack',
   'watch_tower', 'cell_bars', 'torch_wall',
-  'counter', 'table', 'barrel', 'fireplace', 'shelf', 'nightstand',
+  'table', 'barrel', 'fireplace', 'shelf', 'nightstand',
   'bush', 'rock', 'snow_tree', 'tombstone', 'dead_tree', 'battlement', 'obsidian_rock', 'rot_stump',
   'lava_pool', 'bog_mire',
 ]
@@ -630,8 +630,8 @@ function findChar(block: BlockDef, ch: string): { x: number; y: number } | null 
 
 /** 取得區域：固定地圖即時建立，隨機區域從存檔讀取。 */
 export function getArea(state: GameState, key: string): Area {
-  // 特殊地圖：存在存檔裡（定義改過時重新生成），每次都依旗標套上通道
-  if (key.startsWith('sm/')) return placeLandmarks(state, overlayConnections(state, specialArea(state, key.slice(3))))
+  // 特殊地圖：存在存檔裡（定義改過時重新生成），每次都依旗標套上通道與城內除害委託目標怪
+  if (key.startsWith('sm/')) return overlayTownPestQuests(state, placeLandmarks(state, overlayConnections(state, specialArea(state, key.slice(3)))))
   const stored = state.areas?.[key]
   if (stored) {
     expireAllSkirmishes(state)
@@ -654,8 +654,8 @@ export function getArea(state: GameState, key: string): Area {
   const loc = locationById(locationId)
   const block = blocksFor(loc).find((b) => b.id === blockId)
   if (!block) throw new Error(`unknown area: ${key}`)
-  // 待售的空地與買下的房子（依存檔，疊在固定地圖上）；特殊地圖的通道（依旗標）
-  return hideOpenedChests(state, hideLandmarks(state, overlayConnections(state, overlayLots(state, baseBlock(loc, block)))))
+  // 待售的空地與買下的房子（依存檔，疊在固定地圖上）；特殊地圖的通道（依旗標）；酒館地窖巨鼠等城內討伐委託怪
+  return overlayTownPestQuests(state, hideOpenedChests(state, hideLandmarks(state, overlayConnections(state, overlayLots(state, baseBlock(loc, block))))))
 }
 
 /**
@@ -1057,15 +1057,59 @@ export function enterLocation(state: GameState) {
 // ---- 隨機生成 ----
 
 /** 可安全投放委託點、怪物、採集點與事件的可通行空地種類（涵蓋隨機圖 floor 與所有手繪近郊／地形空地） */
-const OPEN_GROUND_KINDS = new Set<CellKind>([
+export const OPEN_GROUND_KINDS = new Set<CellKind>([
   'floor', 'grass', 'tallgrass', 'trail', 'sand', 'snow',
   'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground',
 ])
 
+/** 從指定起點格出發，經由可通行格與出入口可到達的所有格子索引（供近郊／地下城／特殊地圖投放目標點避開孤島死角） */
+export function reachableCellIndices(area: Area, starts: number[]): Set<number> {
+  const vis = new Set<number>()
+  const queue: number[] = []
+  const total = area.width * area.height
+  for (const s of starts) {
+    if (s < 0 || s >= total || vis.has(s)) continue
+    vis.add(s)
+    queue.push(s)
+  }
+  while (queue.length) {
+    const cur = queue.shift()!
+    const cx = cur % area.width
+    const cy = Math.floor(cur / area.width)
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = cx + dx
+      const ny = cy + dy
+      if (nx < 0 || ny < 0 || nx >= area.width || ny >= area.height) continue
+      const ni = ny * area.width + nx
+      if (vis.has(ni)) continue
+      const c = area.cells[ni]
+      if (!c) continue
+      if (
+        c.kind === 'quest' ||
+        walkable(c) ||
+        c.kind === 'link' ||
+        c.kind === 'exit' ||
+        c.kind === 'gate' ||
+        c.kind === 'stairs_up' ||
+        c.kind === 'stairs_down'
+      ) {
+        vis.add(ni)
+        queue.push(ni)
+      }
+    }
+  }
+  return vis
+}
+
 function randomCells(rng: Rng, area: Area, count: number, exclude: Set<number>): number[] {
+  let reachable: Set<number> | undefined
+  if (area.kind === 'wild') {
+    const exits = area.cells.map((c, i) => (c.kind === 'exit' ? i : -1)).filter((i) => i >= 0)
+    if (exits.length) reachable = reachableCellIndices(area, exits)
+  }
   const free = area.cells
     .map((c, i) => ({ c, i }))
-    .filter(({ c, i }) => OPEN_GROUND_KINDS.has(c.kind) && !c.questId && !c.storyNode && !exclude.has(i))
+    .filter(({ c, i }) => OPEN_GROUND_KINDS.has(c.kind) && !c.questId && !c.storyNode && !exclude.has(i) && (!reachable || reachable.has(i)))
     .map(({ i }) => i)
   const picked: number[] = []
   while (picked.length < count && free.length > 0) picked.push(free.splice(rng.int(0, free.length - 1), 1)[0]!)
@@ -1244,12 +1288,127 @@ function hasQuestMarker(q: Pick<Quest, 'area' | 'kind' | 'status'>): boolean {
   return q.area === 'outskirts' && q.status === 'accepted' && !isMaterialQuest(q)
 }
 
-/** 取得近郊討伐／驅除類委託的怪物遭遇群組（非戰鬥類回傳 undefined） */
+/** 取得討伐／驅除類委託的怪物遭遇群組（非戰鬥類回傳 undefined） */
 function huntQuestEncounter(q: Pick<Quest, 'kind' | 'template'>): EncounterGroup | undefined {
   if (q.kind !== 'hunt' && q.kind !== 'pest') return undefined
   const tpl = q.template ? townQuestTemplates[q.template] : undefined
   if (!tpl?.encounter?.length) return undefined
   return tpl.encounter.map(([id, n]) => [id, n] as [string, number])
+}
+
+function stableQuestHash(text: string): number {
+  let h = 2166136261 >>> 0
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  return h
+}
+
+function townPestSpotId(q: { spot?: string; landmark?: string; template?: string }): string {
+  if (q.landmark && landmarkDef(q.landmark)) return q.landmark
+  return q.spot ?? (q.template ? townQuestTemplates[q.template]?.spot : undefined) ?? 'guild'
+}
+
+/**
+ * 城內除害／討伐委託（例如「驅趕酒館地窖的巨鼠」「清除地標地下的巨鼠」）實際刷新活體目標怪的區域 key：
+ * - 地標有獨立 interior 特殊地圖時刷在該特殊地圖內，否則刷在地標所在的城鎮區塊；
+ * - 設施（如 tavern）優先刷在該城鎮包含該設施的室內區塊（如酒館一樓大廳），無室內區塊時回退至室外區塊。
+ */
+export function townPestTargetAreaKey(
+  state: GameState,
+  quest: Pick<Quest, 'area' | 'giver' | 'kind' | 'landmark' | 'template'> & { spot?: string },
+): string | undefined {
+  if (quest.area !== 'town' || !huntQuestEncounter(quest)) return undefined
+  const sp = townPestSpotId(quest)
+  const lm = landmarkDef(sp)
+  if (lm) {
+    if (lm.interior && specialMaps[lm.interior]) return specialKey(lm.interior)
+    return landmarkHidden(state, lm) ? undefined : lm.at.area
+  }
+  let loc: Location
+  try {
+    loc = locationById(quest.giver)
+  } catch {
+    return undefined
+  }
+  const blocks = settlementBlocks(loc)
+  return (blocks.find((b) => b.indoor && b.kinds.has(sp as CellKind)) ?? blocks.find((b) => b.kinds.has(sp as CellKind)))?.key
+}
+
+/** 在酒館室內或地標處動態疊加城內除害委託的活體怪物格（如酒館地窖竄出的巨鼠），完成後自動消失、戰敗可重打 */
+function overlayTownPestQuests(state: GameState, area: Area): Area {
+  const matching = (state.quests ?? []).filter(
+    (q) => q.status === 'accepted' && q.area === 'town' && q.giver === area.location && townPestTargetAreaKey(state, q) === area.key,
+  )
+  const matchingIds = new Set(matching.map((q) => q.id))
+  if (area.kind === 'special') {
+    for (let i = 0; i < area.cells.length; i++) {
+      const c = area.cells[i]!
+      if (c.kind !== 'quest' || c.storyNode || !c.questId) continue
+      if (matchingIds.has(c.questId)) {
+        if (c.done) area.cells[i] = { kind: 'floor' }
+      } else {
+        const q = state.quests.find((sq) => sq.id === c.questId)
+        if (!q || (q.area === 'town' && q.status !== 'accepted')) area.cells[i] = { kind: 'floor' }
+      }
+    }
+  }
+  if (!matching.length) return area
+
+  const starts = area.cells
+    .map((c, i) => (c.kind === 'link' || c.kind === 'exit' || c.kind === 'gate' ? i : -1))
+    .filter((i) => i >= 0)
+  const reachable = starts.length ? reachableCellIndices(area, starts) : undefined
+
+  for (const q of matching) {
+    const enc = huntQuestEncounter(q)
+    if (!enc?.length) continue
+    const existing = area.cells.find((c) => c.kind === 'quest' && !c.storyNode && c.questId === q.id && !c.done)
+    if (existing) {
+      existing.group = enc
+      continue
+    }
+    const sp = townPestSpotId(q)
+    const spotIdx = area.cells.findIndex((c) => c.kind !== 'bldg' && effectiveKind(c) === sp)
+    const sx = spotIdx >= 0 ? spotIdx % area.width : -1
+    const sy = spotIdx >= 0 ? Math.floor(spotIdx / area.width) : -1
+
+    let bestIdx = -1
+    let bestScore = -Infinity
+    let bestHash = 0
+    for (let i = 0; i < area.cells.length; i++) {
+      const c = area.cells[i]!
+      if (!OPEN_GROUND_KINDS.has(c.kind) || c.questId || c.storyNode) continue
+      if (reachable && !reachable.has(i)) continue
+      const x = i % area.width
+      const y = Math.floor(i / area.width)
+      let score = 0
+      let nearDoor = false
+      let nearStorage = false
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nb = cellAt(area, x + dx, y + dy)
+        if (!nb) continue
+        if (nb.kind === 'link' || nb.kind === 'exit' || nb.kind === 'gate') nearDoor = true
+        if (nb.kind === 'barrel' || nb.kind === 'crate' || nb.kind === 'shelf') nearStorage = true
+      }
+      if (nearDoor) score -= 100
+      if (nearStorage) score += 30
+      if (!area.indoor && sx >= 0) {
+        score += Math.max(0, 20 - (Math.abs(x - sx) + Math.abs(y - sy)))
+      }
+      const h = stableQuestHash(`${q.id}:${i}`)
+      if (score > bestScore || (score === bestScore && h > bestHash)) {
+        bestScore = score
+        bestHash = h
+        bestIdx = i
+      }
+    }
+    if (bestIdx >= 0) {
+      area.cells[bestIdx] = { kind: 'quest', questId: q.id, group: enc }
+    }
+  }
+  return area
 }
 
 /** 在近郊標出已接取的近郊委託地點（接委託時近郊已經生成過也會補上；討伐類委託同步生成對應活體怪物群組）。 */
@@ -1262,20 +1421,39 @@ function ensureQuestMarkers(state: GameState, area: Area, rng: Rng) {
       area.cells[i] = { kind: 'floor' }
       return
     }
-    // 既有存檔的近郊討伐格若缺少怪物群組，立即補上，讓哥布林等目標怪立刻現身！
+    // 若委託仍處於 accepted 但格子意外被標成 done，清回空地以便立即補刷目標怪，防止委託死檔
+    if (c.kind === 'quest' && !c.storyNode && c.questId && c.done) {
+      const q = questById.get(c.questId)
+      if (!q || q.status === 'accepted' || !hasQuestMarker(q)) {
+        area.cells[i] = { kind: 'floor' }
+        return
+      }
+    }
+    // 既有存檔的近郊討伐格若缺少怪物群組，立即補上，讓哥布林／巨鼠等目標怪立刻現身！
     if (c.kind === 'quest' && !c.storyNode && c.questId && !c.group?.length) {
       const q = questById.get(c.questId)
       const enc = q && hasQuestMarker(q) ? huntQuestEncounter(q) : undefined
       if (enc) c.group = enc
     }
   })
-  const marked = new Set(area.cells.map((c) => c.questId).filter(Boolean))
+  const marked = new Set(area.cells.filter((c) => !c.done).map((c) => c.questId).filter(Boolean))
+  const exitIdx = area.cells.findIndex((c) => c.kind === 'exit')
+  const exclude = new Set(exitIdx >= 0 ? [exitIdx] : [])
+  let reachable: Set<number> | undefined
   for (const q of state.quests) {
     if (q.giver !== area.location || !hasQuestMarker(q) || marked.has(q.id)) continue
-    const [i] = randomCells(rng, area, 1, new Set([area.cells.findIndex((c) => c.kind === 'exit')]))
-    if (i === undefined) return
+    let [i] = randomCells(rng, area, 1, exclude)
+    if (i === undefined) {
+      if (!reachable && exitIdx >= 0) reachable = reachableCellIndices(area, [exitIdx])
+      const fallback = area.cells
+        .map((c, idx) => ({ c, idx }))
+        .filter(({ c, idx }) => c.done && (c.kind === 'encounter' || c.kind === 'resource') && !exclude.has(idx) && (!reachable || reachable.has(idx)))
+      if (fallback.length) i = rng.pick(fallback).idx
+    }
+    if (i === undefined) continue
     const enc = huntQuestEncounter(q)
     area.cells[i] = enc ? { kind: 'quest', questId: q.id, group: enc } : { kind: 'quest', questId: q.id }
+    marked.add(q.id)
   }
 }
 
@@ -1300,7 +1478,7 @@ export function clearQuestMarkers(state: GameState) {
   }
 }
 
-/** 城內委託要站在指定設施／地標上（或已身處該設施室內區塊），近郊委託要站在委託地點上或緊鄰 1 格。 */
+/** 城內委託要站在指定設施／地標／委託怪格上（或緊鄰 1 格，或已身處該設施室內區塊），近郊委託要站在委託地點上或緊鄰 1 格。 */
 export function questRunnableHere(
   state: GameState,
   quest: { id: string; area: string; giver: string; spot?: string; landmark?: string; template?: string },
@@ -1309,6 +1487,8 @@ export function questRunnableHere(
   const area = currentArea(state)
   const cell = currentCell(state)
   if (quest.area === 'town') {
+    if (cell.kind === 'quest' && cell.questId === quest.id) return true
+    if (findAdjacentTriggerCell(state, (c) => c.kind === 'quest' && c.questId === quest.id && !c.done)) return true
     const sp = quest.spot
       ?? (quest.landmark && landmarkDef(quest.landmark) ? quest.landmark : undefined)
       ?? (quest.template ? townQuestTemplates[quest.template]?.spot : undefined)
@@ -1318,8 +1498,8 @@ export function questRunnableHere(
     if (cell.kind !== 'bldg' && effectiveKind(cell) === sp) return true
     // 已走進該設施對應的室內區塊（例如已進酒館室內做酒館地窖委託）即可執行
     if (area.indoor && area.cells.some((c) => c.kind !== 'bldg' && effectiveKind(c) === sp)) return true
-    // 若目標設施／地標格本身不可直接踩上（例如櫃檯／雕像），緊鄰 1 格即可執行
-    if (findAdjacentTriggerCell(state, (c) => !walkable(c) && c.kind !== 'bldg' && effectiveKind(c) === sp)) return true
+    // 緊鄰目標設施／地標格 1 格即可執行
+    if (findAdjacentTriggerCell(state, (c) => c.kind !== 'bldg' && effectiveKind(c) === sp)) return true
     return false
   }
   if (quest.area === 'outskirts') {
@@ -1726,7 +1906,8 @@ export function move(state: GameState, dx: number, dy: number): StepResult {
   stepParkLust(state, area)
   reveal(area, nx, ny, sight(state, area))
   noteSpot(state, area, cell)
-  if (maybeTriggerCaveBossCutscene(state, area, nx, ny)) {
+  advanceDeprivedAssemblyGuide(state, nx, ny)
+  if (maybeTriggerDeprivedAssembly(state, area, nx, ny) || maybeTriggerCaveBossCutscene(state, area, nx, ny)) {
     return {}
   }
   return enterCell(state, area, nx, ny, cell!)
@@ -1758,7 +1939,8 @@ export function stepFreeCell(state: GameState, nx: number, ny: number, distUnits
   stepParkLust(state, area)
   reveal(area, nx, ny, sight(state, area))
   noteSpot(state, area, cell)
-  if (maybeTriggerCaveBossCutscene(state, area, nx, ny)) {
+  advanceDeprivedAssemblyGuide(state, nx, ny)
+  if (maybeTriggerDeprivedAssembly(state, area, nx, ny) || maybeTriggerCaveBossCutscene(state, area, nx, ny)) {
     return {}
   }
   // 大世界自由漫遊已刪除靜態紅劍（encounter）與紅骷髏（elite）踩格觸發：
@@ -1925,12 +2107,20 @@ export function engageCellEncounter(
     return !!rec && !rec.dead && !state.party.some((m) => m.id === id)
   })
   const isSupport = !!opts?.support || dynamicAllies.length > 0 || !!cell.skirmish?.allies.length || extraSkirmishAllies.length > 0
-  const nearbyAllies = wb
-    ? nearbyJointAllies(state, area, x, y, 3, 4)
-    : nearbyJointAllies(state, area, x, y)
+  const isTownQuestCombat = isQuestCombat && activeQuest?.area === 'town'
+  const nearbyAllies = (area.kind === 'settlement' || isTownQuestCombat)
+    ? []
+    : wb
+      ? nearbyJointAllies(state, area, x, y, 3, 4)
+      : nearbyJointAllies(state, area, x, y)
   const jointAllies = [...new Set([...dynamicAllies, ...(cell.skirmish?.allies ?? []), ...extraSkirmishAllies, ...nearbyAllies])]
   const scene = isQuestCombat && activeQuest
-    ? `${area.name}・委託：${activeQuest.title}`
+    ? (questTpl?.scene
+      ? questTpl.scene
+          .split('{town}').join(locationById(activeQuest.target || activeQuest.giver).name)
+          .split('{landmark}').join((activeQuest.landmark && landmarkDef(activeQuest.landmark)?.name) || '城裡')
+          .split('{spot_name}').join(settlementSpotNames(locationById(activeQuest.target || activeQuest.giver)).get((questTpl.spot ?? 'guild') as CellKind) ?? cellName((questTpl.spot ?? 'guild') as CellKind))
+      : `${area.name}・委託：${activeQuest.title}`)
     : pulledCells.length > 0
       ? `${area.name}・正面開戰（${1 + pulledCells.length} 組敵軍合流）`
       : opts?.mode === 'ambush'
@@ -2921,37 +3111,46 @@ export function afterCombat(state: GameState, report: Report) {
   }
   if (!p) return
   const area = state.areas?.[p.area]
-  if (result === 'victory' && area) {
+  if (result === 'victory') {
     const clearedKeys = Object.keys(report.changes.flags ?? {}).filter((k) => k.startsWith('cleared:'))
     for (const key of clearedKeys) {
       const rest = key.slice('cleared:'.length)
       const sep = rest.lastIndexOf(':')
-      if (sep <= 0) continue
-      const areaKey = rest.slice(0, sep)
-      const coords = rest.slice(sep + 1)
-      const [cx, cy] = coords.split(',').map(Number)
-      const target = state.areas?.[areaKey]
-      const cell = target && cellAt(target, cx!, cy!)
-      if (cell) {
-        if (cell.skirmish?.allies?.length) {
-          for (const aid of cell.skirmish.allies) {
-            const rec = state.npcs?.[aid]
-            if (rec?.at && rec.at.area === areaKey && rec.at.x === cx && rec.at.y === cy) delete rec.at
+      if (sep > 0) {
+        const areaKey = rest.slice(0, sep)
+        const coords = rest.slice(sep + 1)
+        const [cx, cy] = coords.split(',').map(Number)
+        const target = state.areas?.[areaKey]
+        const cell = target && cellAt(target, cx!, cy!)
+        if (cell) {
+          if (cell.skirmish?.allies?.length) {
+            for (const aid of cell.skirmish.allies) {
+              const rec = state.npcs?.[aid]
+              if (rec?.at && rec.at.area === areaKey && rec.at.x === cx && rec.at.y === cy) delete rec.at
+            }
+            delete cell.skirmish
           }
-          delete cell.skirmish
+          cell.done = true
         }
-        cell.done = true
-      }
-      // 守著階梯的層主倒下：格子變成往下的階梯
-      if (cell?.then) {
-        cell.kind = cell.then
-        delete cell.then
-        delete cell.done
+        // 守著階梯的層主倒下：格子變成往下的階梯
+        if (cell?.then) {
+          cell.kind = cell.then
+          delete cell.then
+          delete cell.done
+        }
       }
       delete state.flags[key]
     }
-    // 灰石堡外幽暗洞窟支線 Boss 倒下：於沙盒地圖原地掉落遇難冒險者的遺物寶箱
-    onCaveBossDefeated(state, report)
+    if (area) {
+      // 近郊或地下城打完場上目標怪但掉落材料尚未湊齊時，自動在空地補刷目標怪，防止無怪可打
+      if (area.kind === 'wild' || area.kind === 'dungeon') {
+        const loc = locationById(area.location)
+        const table = area.kind === 'dungeon' ? layerEncounters(loc, area.layer ?? 0) : wildEncounters(loc.region)
+        withRng(state, (rng) => ensureQuestTargets(state, area, rng, table))
+      }
+      // 灰石堡外幽暗洞窟支線 Boss 倒下：於沙盒地圖原地掉落遇難冒險者的遺物寶箱
+      onCaveBossDefeated(state, report)
+    }
   } else if (result === 'fled' && p.prev) {
     state.position = { area: p.area, x: p.prev.x, y: p.prev.y }
   } else if (result === 'defeat' && !state.pendingDefeat && !report.outcome.tags?.includes('劇情必敗') && !report.outcome.tags?.includes('劇情撤退')) {

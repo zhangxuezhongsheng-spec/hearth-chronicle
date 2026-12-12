@@ -4,7 +4,7 @@ import { classEmoji, companionRules, raceEmoji } from '@/engine/data'
 import { formatMoney } from '@/engine/money'
 import { leaderOf } from '@/engine/party'
 import { gameRule } from '@/engine/gameRules'
-import { ambushChance, autoHitDice, canCampHere, isDungeonCampfire, shortRestPreview, hitDiceLeft, hitDie, innCost, longRestBlocked, longRestGapHours, longRestWait, slaveRoomCost, slaveRoomOpen, waitText, type RestPlace } from '@/engine/rest'
+import { ambushChance, autoHitDice, canCampHere, isBarracksBed, isDungeonCampfire, shortRestPreview, hitDiceLeft, hitDie, innCost, longRestBlocked, longRestGapHours, longRestWait, slaveRoomCost, slaveRoomOpen, waitText, type RestPlace } from '@/engine/rest'
 import { bestTool } from '@/engine/tools'
 import { fieldAbilities, fieldCastBlock, fieldTargets, fieldUsesLeft } from '@/engine/fieldCast'
 import { slotsLeft } from '@/engine/character'
@@ -27,7 +27,7 @@ const shortNote = computed(() => [`${shortHours.value} 小時`, shortRestPreview
 const longHours = computed(() => gameRule(game.state, 'longRestHours'))
 // 地下城篝火（safe）只能短休（安全不會被襲擊）；野外與旅途上有【星夜露宿】可紮營長休
 const atDungeonFire = computed(() => isDungeonCampfire(s.value))
-const place = computed<RestPlace | null>(() => (effectiveKind(cell.value) === 'inn' || cell.value.kind === 'bed' ? 'inn' : cell.value.kind === 'safe' && !atDungeonFire.value ? 'safe' : area.value.kind === 'home' ? 'home' : canCampHere(s.value) ? 'camp' : null))
+const place = computed<RestPlace | null>(() => (isBarracksBed(s.value) ? 'barracks' : effectiveKind(cell.value) === 'inn' || cell.value.kind === 'bed' ? 'inn' : cell.value.kind === 'safe' && !atDungeonFire.value ? 'safe' : area.value.kind === 'home' ? 'home' : canCampHere(s.value) ? 'camp' : null))
 const blocked = computed(() => (place.value ? longRestBlocked(s.value, place.value) : null))
 // 長休倒數（跟著遊戲時間更新）
 const wait = computed(() => longRestWait(s.value))
@@ -113,7 +113,8 @@ async function doLongRest(where: RestPlace) {
         @click="doLongRest('slave_room')"
       ><GameIcon name="moon" :size="15" /><span class="btn-name">住奴房</span> <small>{{ formatMoney(slaveRoomCost(s)) }}</small></button>
       <!-- 旅店的長休在上面（另外可能有奴房）；不在旅店時才是下面這一串，最後一個是「不能長休」 -->
-      <button v-if="place === 'safe'" :disabled="!!blocked || rations < s.party.length" @click="doLongRest('safe')"><GameIcon name="moon" :size="15" /><span class="btn-name">長休</span> <small>乾糧 {{ s.party.length }} 份</small></button>
+      <button v-if="place === 'barracks'" :class="{ 'tutorial-rest': !blocked }" :disabled="!!blocked" :aria-label="!blocked ? '教學：開始營房長休，進入營地' : undefined" :title="!blocked ? '教學：點此進入營地，與魯恩完成骰局後入睡' : undefined" @click="doLongRest('barracks')"><GameIcon name="moon" :size="15" /><span class="btn-name">營房長休</span> <small>{{ blocked ? '免費' : '教學：點此休息' }}</small></button>
+      <button v-else-if="place === 'safe'" :disabled="!!blocked || rations < s.party.length" @click="doLongRest('safe')"><GameIcon name="moon" :size="15" /><span class="btn-name">長休</span> <small>乾糧 {{ s.party.length }} 份</small></button>
       <button v-else-if="place === 'home'" :disabled="!!blocked" @click="doLongRest('home')"><GameIcon name="moon" :size="15" /><span class="btn-name">在家長休</span></button>
       <button v-else-if="place === 'camp'" :disabled="!!blocked || rations < s.party.length" :title="ambush ? `紮營時有 ${Math.round(ambush * 100)}% 的機率被襲擊（${tent ? `已算進${tent.name}，` : ''}被襲擊就沒睡成，乾糧不扣）` : ''" @click="doLongRest('camp')"><GameIcon name="moon" :size="15" /><span class="btn-name">紮營長休</span> <small>乾糧 {{ s.party.length }} 份</small></button>
       <button v-else-if="place !== 'inn'" disabled :title="atDungeonFire ? '地下城的篝火只能短休（不會被襲擊），長休請返回城鎮旅店、自家或在城外紮營' : '長休要在旅店或自己的房子（有【星夜露宿】可在城外紮營）'"><GameIcon name="moon" :size="15" /><span class="btn-name">長休</span> <small>{{ atDungeonFire ? '僅限短休' : '不在旅店' }}</small></button>
@@ -167,6 +168,8 @@ async function doLongRest(where: RestPlace) {
 .dice .tag :deep(.game-icon) { color: var(--hp); }
 .btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .btns button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; }
+.btns .tutorial-rest { outline: 3px solid #f4c65e; outline-offset: 2px; box-shadow: 0 0 14px #e6aa4b99; }
+.btns .tutorial-rest small { color: #f4c65e; font-weight: 700; }
 .btns small { color: var(--muted); font-size: var(--fs-xs); min-width: 0; }
 /* 按鈕的名稱不斷行；說明太長時只在「・」後面換行（「・」前面不能斷行，所以接在前一段的尾巴） */
 .btns .btn-name { white-space: nowrap; flex-shrink: 0; }

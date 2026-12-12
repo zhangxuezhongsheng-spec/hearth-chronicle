@@ -26,6 +26,7 @@ import {
   position,
   questRunnableHere,
   settlementKey,
+  townPestTargetAreaKey,
   walkable,
   type Area,
   type Cell,
@@ -823,6 +824,37 @@ export function planQuestNavigation(state: GameState, quest: Quest): QuestNavPla
     }
     const spotLabel = (quest.landmark ? landmarkDef(quest.landmark)?.name : undefined) || cellName(sp as CellKind) || sp
     if (inSettlementArea(state)) {
+      // 若為城內除害／討伐委託（如酒館地窖巨鼠），優先跨門直達刷出活體目標怪的室內區塊（酒館大廳）巨鼠格旁
+      const pestAreaKey = townPestTargetAreaKey(state, { ...quest, spot: sp })
+      if (pestAreaKey && !pestAreaKey.startsWith('sm/')) {
+        const routeMap = buildTownRouteMap(state, curArea, p)
+        const rInfo = routeMap.get(pestAreaKey)
+        if (rInfo && !rInfo.blockedReason) {
+          try {
+            const targetArea = getArea(state, pestAreaKey)
+            const qIdx = targetArea.cells.findIndex((c) => !c.done && c.kind === 'quest' && c.questId === quest.id)
+            if (qIdx >= 0) {
+              const qx = qIdx % targetArea.width
+              const qy = Math.floor(qIdx / targetArea.width)
+              const stand = resolveStandableCoords(
+                targetArea,
+                qx,
+                qy,
+                pestAreaKey === curArea.key ? p.x : Math.floor(targetArea.width / 2),
+                pestAreaKey === curArea.key ? p.y : Math.floor(targetArea.height / 2),
+              )
+              return {
+                kind: 'walk',
+                label: `${spotLabel}（${quest.title}）`,
+                route: [
+                  ...rInfo.steps,
+                  { areaKey: targetArea.key, areaName: targetArea.name, x: stand.x, y: stand.y, crossAfter: false },
+                ],
+              }
+            }
+          } catch { /* fallback to planTownSpot */ }
+        }
+      }
       const plan = planTownSpot((c) => c.kind !== 'bldg' && effectiveKind(c) === sp, `${spotLabel}（${quest.title}）`)
       if (plan) return plan
     } else if (curArea.kind === 'wild') {
@@ -889,11 +921,13 @@ export function planQuestNavigation(state: GameState, quest: Quest): QuestNavPla
   }
 }
 
-/** 找出當前城鎮區塊中，通往包含目標設施／地標的其他區塊的第一道跨區出入口座標（供地圖亮起委託指引水晶） */
+/** 找出當前城鎮區塊中，通往包含目標設施／地標／特殊通道的其他區塊的第一道跨區出入口座標（供地圖亮起委託／特殊任務指引水晶） */
 export function questPortalCoordsInArea(
   state: GameState,
   targetSpots: Set<string>,
   needOutskirtsGate: boolean,
+  targetLinks?: Set<string>,
+  targetAreaKeys?: Set<string>,
 ): Set<string> {
   const out = new Set<string>()
   const curArea = currentArea(state)
@@ -903,11 +937,16 @@ export function questPortalCoordsInArea(
   // 若需要前往近郊，且本區已有城門，城門本身會亮；若本區沒城門，指引通往有城門區塊的路口
   const wantedSpots = new Set<string>(targetSpots)
   if (needOutskirtsGate) wantedSpots.add('gate')
-  if (!wantedSpots.size) return out
+  const wantedLinks = targetLinks ? new Set<string>(targetLinks) : new Set<string>()
+  const wantedAreas = targetAreaKeys ? new Set<string>(targetAreaKeys) : new Set<string>()
+  if (!wantedSpots.size && !wantedLinks.size && !wantedAreas.size) return out
 
-  const hasDirectly = (a: Area, sp: string) => a.cells.some((c) => c.kind !== 'bldg' && effectiveKind(c) === sp)
-  const missingSpots = [...wantedSpots].filter((sp) => !hasDirectly(curArea, sp))
-  if (!missingSpots.length) return out
+  const hasSpotDirectly = (a: Area, sp: string) => a.cells.some((c) => c.kind !== 'bldg' && effectiveKind(c) === sp)
+  const hasLinkDirectly = (a: Area, lk: string) => a.cells.some((c) => c.link?.area === lk)
+  const missingSpots = [...wantedSpots].filter((sp) => !hasSpotDirectly(curArea, sp))
+  const missingLinks = [...wantedLinks].filter((lk) => !hasLinkDirectly(curArea, lk))
+  const missingAreas = [...wantedAreas].filter((ak) => ak !== curArea.key)
+  if (!missingSpots.length && !missingLinks.length && !missingAreas.length) return out
 
   const routeMap = buildTownRouteMap(state, curArea, position(state))
   for (const blk of blocksFor(loc)) {
@@ -921,7 +960,11 @@ export function questPortalCoordsInArea(
     } catch {
       continue
     }
-    if (missingSpots.some((sp) => hasDirectly(area, sp))) {
+    const matched =
+      missingAreas.includes(key) ||
+      missingSpots.some((sp) => hasSpotDirectly(area, sp)) ||
+      missingLinks.some((lk) => hasLinkDirectly(area, lk))
+    if (matched) {
       const first = rInfo.steps[0]!
       if (first.areaKey === curArea.key) out.add(`${first.x},${first.y}`)
     }

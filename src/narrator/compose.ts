@@ -28,6 +28,8 @@ export interface ComposeOptions {
   language: 'zh-Hant' | 'zh-Hans'
   /** 判定與正文用不同的模型：判定不寫經過 */
   splitNarrative?: boolean
+  /** 戰鬥／BOSS 戰的「戰敗nsfw」子選項開關 */
+  narrateDefeatNsfw?: Partial<Record<'combat' | 'boss', boolean>>
 }
 
 export interface Composed {
@@ -71,9 +73,16 @@ function adultOnly(config: PromptConfig, name: string, sent: { id: string }[]) {
     .flatMap((e) => activeEntries([e], 'adult', name, { adult: true }))
 }
 
-/** 這則日誌的敘事屬於哪一種：帶親密場景是「成人場景」 */
-export function narrationTarget(report: Report): Extract<PromptTarget, 'narration' | 'adult'> {
-  return adultSceneOf(report) ? 'adult' : 'narration'
+/** 這則戰鬥戰敗日誌是否開啟了「戰敗nsfw」敘事 */
+export function isDefeatNsfw(report: Report, flags?: Partial<Record<'combat' | 'boss', boolean>>): boolean {
+  if (report.kind !== 'combat' || report.outcome.result !== 'defeat') return false
+  const kind = report.outcome.tags?.includes('BOSS戰') ? 'boss' : 'combat'
+  return !!flags?.[kind]
+}
+
+/** 這則日誌的敘事屬於哪一種：帶親密場景或啟用戰敗 NSFW 是「成人場景」 */
+export function narrationTarget(report: Report, defeatNsfw = false): Extract<PromptTarget, 'narration' | 'adult'> {
+  return adultSceneOf(report) || defeatNsfw ? 'adult' : 'narration'
 }
 
 /** narrations：日誌的敘事（前後銜接用；沒有時不帶） */
@@ -87,16 +96,17 @@ function bodyNoteFor(state: GameState | null, name: string): string | undefined 
 export function composeNarration(state: GameState | null, report: Report, o: ComposeOptions, narrations?: Record<string, NarrationLike>, extra: { continuation?: { written: string; hint?: string }; flagIntimate?: boolean } = {}): Composed {
   const name = playerName(state)
   const bodyNote = bodyNoteFor(state, name)
-  // 分流：帶親密場景的日誌才送成人向的條目（世界書、文風、其他提示詞）；
+  const defeatNsfw = isDefeatNsfw(report, o.narrateDefeatNsfw)
+  // 分流：帶親密場景或開啟「戰敗nsfw」的戰敗日誌才送成人向的條目（世界書、文風、其他提示詞）；
   // 寫手標出過性愛場景、記過性經歷的日誌（重新生成、續寫）也算，內容已經是成人向
-  const adult = !!adultSceneOf(report) || !!report.narration?.intimate_note || !!report.sex_log?.length
+  const adult = !!adultSceneOf(report) || !!report.narration?.intimate_note || !!report.sex_log?.length || defeatNsfw
   const lore = loreForReport(o.lore, report, { adult, budgetChars: o.budgetChars, playerName: name, ...flagsOf(state) })
   // 成人場景：主角與隊友的慾望指標（分段的文字），以及主角、隊友與在場的人的性經歷
   // 懷孕與孩子（docs/FAMILY.md）：孩子只在一般的敘事寫，成人場景不送
   const protagonist = protagonistOf(state) + (adult && state ? `\n慾望指標：${lewdSummary(state, state.party.find((m) => m.isPlayer)!)}${partyLewd(state, false)}\n${charmNote(state)}${sexRecordsNote(state, (report.others ?? []).filter((o) => !o.monster).map((o) => o.id))}` : '') + (state ? familyPrompt(state, adult) : '')
   const context = narrationContext(state, report)
   // 成人場景的敘事用套用到「成人場景」的條目
-  const target = narrationTarget(report)
+  const target = narrationTarget(report, defeatNsfw)
   // 登場的怪物：外觀與習性（魔物娘的設定打開、這段經過的主角符合時換成魔物娘）
   const girls = monsterGirlsIn(state, reportFocus(report))
   const monsters = monstersText(reportMonsters(report), girls, reportGirlSeed(state, report))
@@ -125,6 +135,7 @@ export function composeNarration(state: GameState | null, report: Report, o: Com
     ...(sceneEntries.length ? { sceneEntries } : {}),
     ...(o.config.narrationRules ? { rules: o.config.narrationRules } : {}),
     ...(o.config.defeatRules ? { defeatRules: o.config.defeatRules } : {}),
+    ...(o.config.defeatNsfwRules ? { defeatNsfwRules: o.config.defeatNsfwRules } : {}),
     ...(o.config.sceneRules ? { sceneRules: o.config.sceneRules } : {}),
     ...(bodyNote ? { bodyNote } : {}),
     ...(monsters ? { monsters } : {}),
@@ -132,9 +143,10 @@ export function composeNarration(state: GameState | null, report: Report, o: Com
     customLength: o.config.customLength,
     pov: o.config.pov,
     ...(state && narrations && o.config.continuity ? { continuity: continuityForReport(state, narrations, report, o.config.continuityCount) } : {}),
-    ...(o.config.variety ? { variety: varietyHint(report.report_id, report.narration?.mode === 'defeat_cliffhanger') } : {}),
+    ...(o.config.variety ? { variety: varietyHint(report.report_id, !defeatNsfw && report.narration?.mode === 'defeat_cliffhanger') } : {}),
     ...(extra.continuation ? { continuation: extra.continuation } : {}),
     ...(extra.flagIntimate ? { flagIntimate: true } : {}),
+    ...(defeatNsfw ? { defeatNsfw: true } : {}),
   })
   return { prompt: toOutputScript(prompt, o.language), lore }
 }

@@ -5804,6 +5804,27 @@
         "藥草"
       ]
     },
+    "sm_deprived_barracks": {
+      "name": "灰石堡奴隸營房",
+      "location": "dawnlight",
+      "biome": "castle",
+      "desc": "校場西南側狹窄的石砌奴隸營房，幾排簡陋木板床、火把、木箱與水桶圍著中央通道。",
+      "lighting": "lit",
+      "refresh": false,
+      "peaceful": true,
+      "legend": { "z": "bed" },
+      "grid": [
+        "##O###O###O##",
+        "#zffffffffff#",
+        "#zffxfffrffz#",
+        "#ffffffffffz#",
+        "#zfffffffffz#",
+        "#zfffrffxffz#",
+        "#fffffffffff#",
+        "######f######"
+      ],
+      "entry": { "x": 6, "y": 6 }
+    },
     "sm_deprived_keep": {
       "name": "灰石堡校場",
       "location": "dawnlight",
@@ -5838,6 +5859,11 @@
         "y": 13
       },
       "connections": [
+        {
+          "at": { "x": 1, "y": 14 },
+          "to": { "area": "sm/sm_deprived_barracks", "x": 6, "y": 7 },
+          "requires": { "flags": ["deprived_tutorial_camp_started"] }
+        },
         {
           "at": {
             "x": 23,

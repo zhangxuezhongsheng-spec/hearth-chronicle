@@ -8,7 +8,7 @@
 
 import { pcWords } from './pcWords'
 import { affinityStage, attrOf, mod, snapshot } from './character'
-import { endpointsIn } from './specialMaps'
+import { endpointsIn, entryOf } from './specialMaps'
 import { storySpotProblem } from './specialMapMods'
 import { startCombat, type CombatState } from './combat'
 import { playerRank, storyMerit } from './guild'
@@ -17,7 +17,7 @@ import {
   attrName, contentRevision, landmarkDef, landmarks, locationById, npcs as namedNpcs, regionById, specialMaps, stories, storyById, type Degree, type DungeonLayerId, type StoryAffinity, type StoryCheck, type StoryCombatSpec, type StoryDef, type StoryNode, type StoryOutcome, DUNGEON_LAYER_NAME,
 } from './data'
 import { applyEffects, type RewardEffect } from './effects'
-import { blockKeys, cellName, currentArea, currentCell, DUNGEON_LAYERS, getArea, position, type Area, type CellKind, currentFacilityKind, effectiveKind } from './grid'
+import { blockKeys, cellName, currentArea, currentCell, DUNGEON_LAYERS, getArea, position, reachableCellIndices, walkable, type Area, type CellKind, currentFacilityKind, effectiveKind } from './grid'
 import { wearNote, wearUnfit } from './gear'
 import { wearLocks } from './inventory'
 import { formatMoney } from './money'
@@ -29,7 +29,7 @@ import type { Rng } from './rng'
 import { changeStamina } from './stamina'
 import { addHours, commitReport, newReportId, withRng } from './state'
 import { applyTimeJump, dayPartOk, DAY_PART_NAME, hoursUntil } from './timeOfDay'
-import { addCounters, afterFrom, clampCounters, condMet, flagKey } from './storyFlags'
+import { addCounters, afterFrom, clampCounters, condMet, flagKey, hasFlag } from './storyFlags'
 import { pcBodyAllowed, tagsAllowed } from './content'
 import { characterBody } from './look'
 import { applyPendingMove, queueMove } from './road'
@@ -166,22 +166,79 @@ function storyStarts(): StartIndex {
  * cells 是現在有任務點的設施種類（進行中、沒暫停、條件成立的任務點寫在這座城的設施或地標上；也包括接得到公會任務時的公會），
  * npcs 是和任務有關的人（任務點是「這個人在身邊」，或現在找他就能接任務）。people 是畫面算好的這一區的人
  */
-export function storyMarks(state: GameState, people: { rec: { id: string } }[] = []): { cells: Set<string>; npcs: Set<string>; locations: Set<string> } {
+/** 特殊地圖 → 以它為內部的城內入口地標（依內容版本快取） */
+let specialDoorIndex: { rev: number; map: Map<string, (typeof landmarks)[string]> } | undefined
+export function landmarkForSpecialMap(specialMapId: string): (typeof landmarks)[string] | undefined {
+  if (specialDoorIndex?.rev !== contentRevision()) {
+    const map = new Map<string, (typeof landmarks)[string]>()
+    for (const lm of Object.values(landmarks)) {
+      if (lm.interior) map.set(lm.interior, lm)
+    }
+    specialDoorIndex = { rev: contentRevision(), map }
+  }
+  return specialDoorIndex.map.get(specialMapId)
+}
+
+export function storyMarks(
+  state: GameState,
+  people: { rec: { id: string } }[] = [],
+): { cells: Set<string>; npcs: Set<string>; locations: Set<string>; specialLinks: Set<string>; specialAreas: Set<string> } {
   const cells = new Set<string>()
   const npcs = new Set<string>()
   // 近郊、地下城、官道、臨時地圖、特殊地圖這些任務點沒有格子可以標，
-  // 記在人身上（世界地圖的地點牌會亮 ★），否則玩家只看到筆記寫「★」卻找不到
+  // 記在地點牌上（世界地圖的地點牌會亮 ★），否則玩家只看到筆記寫「★」卻找不到
   const locations = new Set<string>()
+  // 城內直連特殊地圖的通道（c.link === 'sm/...'）與其所在本城街區 key（跨區亮起指引水晶）
+  const specialLinks = new Set<string>()
+  const specialAreas = new Set<string>()
+  // 本城確實需要出城前往近郊／地下城時才亮城門
+  let needGateHere = false
   const here = state.location
+  const addSpecialHint = (specialMapId: string, explicitLoc?: string) => {
+    const sm = specialMaps[specialMapId]
+    const smLoc = explicitLoc ?? sm?.location
+    if (smLoc) locations.add(smLoc)
+    if (smLoc !== here) return
+    const door = landmarkForSpecialMap(specialMapId)
+    if (door && door.location === here) {
+      cells.add(door.id)
+      return
+    }
+    if (sm?.connections?.length) {
+      specialLinks.add(`sm/${specialMapId}`)
+      let hasTownConn = false
+      for (const conn of sm.connections) {
+        if (conn.to.area.startsWith(`${here}/`)) {
+          specialAreas.add(conn.to.area)
+          hasTownConn = true
+        }
+      }
+      if (hasTownConn) return
+    }
+    needGateHere = true
+  }
   for (const n of activeNodes(state)) {
     const at = n.node.at
-    if (at.where === 'cell' && at.cell && (!at.location || at.location === here)) cells.add(at.cell)
-    else if (at.where === 'npc' && at.npc && (!at.location || at.location === here)) npcs.add(at.npc)
-    else if (at.location && (at.where === 'outskirts' || at.where === 'dungeon' || at.where === 'road' || at.where === 'side' || at.where === 'special' || at.where === 'settlement')) locations.add(at.location)
+    if (at.where === 'cell' && at.cell) {
+      const lmArea = landmarkDef(at.cell)?.at.area
+      if (lmArea?.startsWith('sm/')) {
+        addSpecialHint(lmArea.slice(3), at.location)
+      }
+      if (!at.location || at.location === here) cells.add(at.cell)
+      else locations.add(at.location)
+    } else if (at.where === 'npc' && at.npc) {
+      if (!at.location || at.location === here) npcs.add(at.npc)
+      else locations.add(at.location)
+    } else if (at.where === 'special' && at.special_map) {
+      addSpecialHint(at.special_map, at.location)
+    } else if (at.location && (at.where === 'outskirts' || at.where === 'dungeon' || at.where === 'road' || at.where === 'side' || at.where === 'settlement')) {
+      locations.add(at.location)
+      if (at.location === here && (at.where === 'outskirts' || at.where === 'dungeon')) needGateHere = true
+    }
   }
   const area = currentArea(state)
-  // 近郊／地下城／特殊地圖的任務點不在城裡：本城的城門也亮 ⭐，提示玩家「東西在城外」
-  if (locations.has(here)) cells.add('gate')
+  // 近郊／地下城／城外特殊地圖的任務點不在城裡：本城的城門也亮 ⭐，提示玩家「東西在城外」
+  if (needGateHere) cells.add('gate')
   const { guild, byNpc } = storyStarts()
   if (area.kind === 'settlement' && guild.some((x) => (!x.def.start.location || x.def.start.location === here) && canStart(state, x.def))) cells.add('guild')
   for (const p of people) {
@@ -194,7 +251,7 @@ export function storyMarks(state: GameState, people: { rec: { id: string } }[] =
     })
     if ((hasOffer && npcFree(state, p.rec.id)) || hasOngoing) npcs.add(p.rec.id)
   }
-  return { cells, npcs, locations }
+  return { cells, npcs, locations, specialLinks, specialAreas }
 }
 
 /**
@@ -337,6 +394,12 @@ export function storyPaused(state: GameState, def: Pick<StoryDef, 'tags' | 'star
   return !!storyPauseReason(state, def)
 }
 
+// 新開局須完成營房教學；舊存檔沒有 required 旗標，不受新流程阻擋。
+function tutorialNodeUnlocked(state: GameState, def: StoryDef, node: StoryNode): boolean {
+  return def.id !== 'deprived_prologue' || node.id !== 'find_captain'
+    || !hasFlag(state, 'deprived_tutorial_required') || hasFlag(state, 'deprived_tutorial_sleep_done')
+}
+
 /** 進行中的任務裡已經解鎖、還沒結束的任務點 */
 export function activeNodes(state: GameState): ActiveNode[] {
   const out: ActiveNode[] = []
@@ -345,7 +408,7 @@ export function activeNodes(state: GameState): ActiveNode[] {
     const def = storyDef(p.id, state)
     if (!def || storyPaused(state, def)) continue
     for (const node of def.nodes) {
-      if (p.done.includes(node.id) || !condMet(state, node.requires)) continue
+      if (p.done.includes(node.id) || !condMet(state, node.requires) || !tutorialNodeUnlocked(state, def, node)) continue
       out.push({ def, node, ref: nodeRef(def.id, node.id) })
     }
   }
@@ -471,7 +534,7 @@ export function waitForNode(state: GameState, ref: string): Report {
 function active(state: GameState, ref: string): ActiveNode & { progress: StoryProgress } {
   const { def, node } = parseRef(ref, state)
   const progress = state.stories?.[def.id]
-  if (!progress || progress.status !== 'active' || storyPaused(state, def) || progress.done.includes(node.id) || !condMet(state, node.requires)) throw new Error('這個任務點現在沒辦法進行')
+  if (!progress || progress.status !== 'active' || storyPaused(state, def) || progress.done.includes(node.id) || !condMet(state, node.requires) || !tutorialNodeUnlocked(state, def, node)) throw new Error('這個任務點現在沒辦法進行')
   return { def, node, ref, progress }
 }
 
@@ -1144,7 +1207,7 @@ export function forgetStoryWaits(state: GameState) {
 /** 擋住移動、休息的任務點：在這裡、還沒按稍候的第一個（可重用已算好的 people 避免重複掃描全圖 NPC） */
 export function blockingNode(state: GameState, people?: PresentNpc[]): ActiveNode | undefined {
   if (state.combat || state.pendingAction) return undefined
-  return nodesHere(state, people).find((n) => !waitingHere(state, n))
+  return nodesHere(state, people).find((n) => n.ref !== 'deprived_prologue:return_barracks' && !waitingHere(state, n))
 }
 
 /** 不緊急的任務點：這次先略過（不記事件），離開這裡之後再來還會觸發 */
@@ -1171,33 +1234,114 @@ function markersFor(state: GameState, area: Area): string[] {
     .map((n) => n.ref)
 }
 
-/** 在近郊或地下城的一層放上任務點（已經有的保留） */
+/** 任務點可安全投放的開闊地面（涵蓋所有近郊手繪地形與城鎮／特殊地圖地板；採本地常量避免與 grid.ts 循環載入初始化順序問題） */
+const STORY_GROUND_KINDS = new Set<string>([
+  'floor', 'grass', 'tallgrass', 'trail', 'road', 'path', 'square', 'sand', 'snow', 'ruins',
+  'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground',
+])
+/** 任務標題／正文指向河岸、河灘、渡口等水邊地貌時，近郊投放優先挑水邊可達格 */
+const WATER_OUTSKIRTS_RE = /河灘|河岸|河灣|渡口|溪邊|河邊|海灘|岸邊|湖畔|碼頭|泉邊|水邊/
+
+/** 取得這一區可供玩家進入的起點格索引集合（供 BFS 篩除孤島死角） */
+function storyEntryIndices(area: Area): number[] {
+  const starts: number[] = []
+  if (area.kind === 'special' && area.special) {
+    const def = specialMaps[area.special]
+    if (def) {
+      const ent = entryOf(area, def)
+      starts.push(ent.y * area.width + ent.x)
+    }
+    for (const ep of endpointsIn(area.key)) starts.push(ep.y * area.width + ep.x)
+  }
+  area.cells.forEach((c, i) => {
+    if (c.kind === 'exit' || c.kind === 'stairs_up') starts.push(i)
+  })
+  return starts
+}
+
+/** 篩選出靠近水格／橋樑（曼哈頓距離 <= maxDist）的候選格 */
+function pickWatersideSpots(area: Area, candidates: number[]): number[] {
+  const waters: { x: number; y: number }[] = []
+  for (let i = 0; i < area.cells.length; i++) {
+    const k = area.cells[i]?.kind
+    if (k === 'water' || k === 'bridge') {
+      waters.push({ x: i % area.width, y: Math.floor(i / area.width) })
+    }
+  }
+  if (!waters.length) return []
+  for (const maxDist of [2, 3]) {
+    const near = candidates.filter((idx) => {
+      const x = idx % area.width
+      const y = Math.floor(idx / area.width)
+      return waters.some((w) => Math.abs(w.x - x) + Math.abs(w.y - y) <= maxDist)
+    })
+    if (near.length) return near
+  }
+  return []
+}
+
+/** 在近郊或地下城的一層放上任務點（已經有的保留；保證所有手繪地形都放得進去且從入口可達） */
 export function ensureStoryMarkers(state: GameState, area: Area, rng: Rng) {
   if (area.kind === 'settlement' || area.kind === 'home' || area.kind === 'road') return
   const have = new Set(area.cells.map((c) => c.storyNode).filter(Boolean))
   const entry = area.cells.findIndex((c) => c.kind === 'exit' || c.kind === 'stairs_up')
   // 特殊地圖：通道的端點（關著時是空地）不放任務點
   const avoid = new Set(area.kind === 'special' ? endpointsIn(area.key).map((e) => e.y * area.width + e.x) : [])
+  const starts = storyEntryIndices(area)
+  const reachable = starts.length ? reachableCellIndices(area, starts) : null
+  const activeByRef = new Map(activeNodes(state).map((n) => [n.ref, n]))
+  const isFreeSpot = (i: number) => i !== entry && i !== entry - area.width && !avoid.has(i)
+  const isPlainWalkable = (c: Area['cells'][number]) =>
+    walkable(c) &&
+    !c.storyNode &&
+    !c.questId &&
+    c.kind !== 'exit' &&
+    c.kind !== 'gate' &&
+    c.kind !== 'stairs_up' &&
+    c.kind !== 'stairs_down' &&
+    c.kind !== 'link' &&
+    c.kind !== 'quest'
+
   for (const ref of markersFor(state, area)) {
     if (have.has(ref)) continue
+    const node = activeByRef.get(ref)?.node
+    const at = node?.at
     // 固定地圖上指定了格子：放在那一格（不行的格子改成隨機）
-    const at = activeNodes(state).find((n) => n.ref === ref)?.node.at
     if (area.kind === 'special' && at?.x !== undefined && at.y !== undefined && !storySpotProblem(area.special ?? '', at.x, at.y)) {
       const i = at.y * area.width + at.x
       if (!area.cells[i]?.storyNode) {
         area.cells[i] = { kind: 'quest' as CellKind, storyNode: ref }
+        have.add(ref)
         continue
       }
     }
-    const OPEN_GROUND_KINDS = new Set<string>(['floor', 'grass', 'road', 'path', 'square', 'sand', 'snow', 'ruins'])
-    const isFreeSpot = (i: number) => i !== entry && i !== entry - area.width && !avoid.has(i)
-    let free = area.cells.map((c, i) => (c.kind === 'floor' && isFreeSpot(i) && !c.storyNode ? i : -1)).filter((i) => i >= 0)
+    let free = area.cells
+      .map((c, i) => (c.kind === 'floor' && isFreeSpot(i) && !c.storyNode && (!reachable || reachable.has(i)) ? i : -1))
+      .filter((i) => i >= 0)
     if (!free.length) {
-      free = area.cells.map((c, i) => (OPEN_GROUND_KINDS.has(c.kind) && isFreeSpot(i) && !c.storyNode ? i : -1)).filter((i) => i >= 0)
+      free = area.cells
+        .map((c, i) => (STORY_GROUND_KINDS.has(c.kind) && isFreeSpot(i) && !c.storyNode && (!reachable || reachable.has(i)) ? i : -1))
+        .filter((i) => i >= 0)
+    }
+    if (!free.length) {
+      free = area.cells
+        .map((c, i) => (isPlainWalkable(c) && isFreeSpot(i) && (!reachable || reachable.has(i)) ? i : -1))
+        .filter((i) => i >= 0)
+    }
+    if (!free.length) {
+      free = area.cells
+        .map((c, i) => (STORY_GROUND_KINDS.has(c.kind) && isFreeSpot(i) && !c.storyNode ? i : -1))
+        .filter((i) => i >= 0)
     }
     if (!free.length) return
+    // 近郊水邊主題任務（河岸／河灘／渡口／河灣等）：優先放在水邊可達空地
+    if (area.kind === 'wild' && node && WATER_OUTSKIRTS_RE.test(`${node.title ?? ''} ${node.text ?? ''}`)) {
+      const nearWater = pickWatersideSpots(area, free)
+      if (nearWater.length) free = nearWater
+    }
     const i = free[rng.int(0, free.length - 1)]!
     area.cells[i] = { kind: 'quest' as CellKind, storyNode: ref }
+    have.add(ref)
   }
 }
 
@@ -1226,13 +1370,28 @@ export function storyHints(state: GameState, def: Pick<StoryDef, 'hints'>): stri
   return (def.hints ?? []).filter((h) => condMet(state, h.requires)).map((h) => pcWords(state, h.text))
 }
 
-/** 重新整理已經生成的區域：補上新解鎖的任務點、拿掉結束的（先開始條件成立的自動任務） */
+/** 重新整理已經生成的區域：補上新解鎖的任務點、拿掉結束或舊存檔掉進孤島死角的任務點（先開始條件成立的自動任務） */
 export function refreshStoryMarkers(state: GameState) {
   startAutoStories(state)
+  const activeByRef = new Map(activeNodes(state).map((n) => [n.ref, n]))
   for (const area of Object.values(state.areas ?? {})) {
     const want = new Set(markersFor(state, area))
+    const starts = area.kind === 'wild' || area.kind === 'dungeon' || area.kind === 'side' || area.kind === 'special'
+      ? storyEntryIndices(area)
+      : []
+    const reachable = starts.length ? reachableCellIndices(area, starts) : null
     area.cells.forEach((c, i) => {
-      if (c.storyNode && !want.has(c.storyNode)) area.cells[i] = { kind: 'floor' }
+      if (!c.storyNode) return
+      if (!want.has(c.storyNode)) {
+        area.cells[i] = { kind: 'floor' }
+        return
+      }
+      // 舊存檔若不慎把隨機任務點放到不可達孤島上，清掉交給 ensureStoryMarkers 重放到可達格
+      if (reachable && !reachable.has(i)) {
+        const at = activeByRef.get(c.storyNode)?.node.at
+        const pinned = area.kind === 'special' && at?.x !== undefined && at.y !== undefined && i === at.y * area.width + at.x
+        if (!pinned) area.cells[i] = { kind: 'floor' }
+      }
     })
     withRng(state, (rng) => ensureStoryMarkers(state, area, rng))
   }
@@ -1287,9 +1446,15 @@ function allyNodePlace(state: GameState, n: ActiveNode): { area: string; x: numb
   }
   if ((at.where === 'cell' || at.where === 'settlement') && at.location) {
     const kind = (at.where === 'cell' ? at.cell : 'gate') as CellKind
-    for (const key of blockKeys(at.location)) {
+    const keys = blockKeys(at.location)
+    for (const key of keys) {
       const area = getArea(state, key)
       const i = area.cells.findIndex((c) => c.kind === kind)
+      if (i >= 0) return { area: key, x: i % area.width, y: Math.floor(i / area.width) }
+    }
+    for (const key of keys) {
+      const area = getArea(state, key)
+      const i = area.cells.findIndex((c) => c.kind !== 'bldg' && effectiveKind(c) === kind)
       if (i >= 0) return { area: key, x: i % area.width, y: Math.floor(i / area.width) }
     }
   }

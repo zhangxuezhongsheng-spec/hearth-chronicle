@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { ROSTER_FLAVOR_BATCH_LIMIT, ensureRoster, selectRosterFlavorBatch, unflavored } from '@/engine/population'
+import { mount } from '@vue/test-utils'
+import { ROSTER_FLAVOR_BATCH_LIMIT, ensureRoster, selectRosterFlavorBatch, unflavored, unflavoredFacilityStaffIds } from '@/engine/population'
 import { buildRosterPrompt } from '@/narrator/judge'
 
 const mockCompleteText = vi.fn()
@@ -30,8 +31,9 @@ describe('roster flavor batching and safeguards', () => {
     settings.aiDesign.roster = true
 
     const g = useGame()
-    g.start('白鶴', 'human', 'fighter', 'dawnlight', 42)
-    const totalUnflavored = unflavored(g.state!, 'dawnlight').length
+    g.start('白鶴', 'human', 'fighter', undefined, { birthplace: 'dawnlight' })
+    const loc = g.state!.location
+    const totalUnflavored = unflavored(g.state!, loc).length
     expect(totalUnflavored).toBeGreaterThanOrEqual(90)
 
     mockCompleteText.mockImplementation(async (_p: unknown, _c: unknown, prompt: { user: string }, _s: unknown, onUsage?: (u: { input: number; output: number }) => void) => {
@@ -79,7 +81,7 @@ describe('roster flavor batching and safeguards', () => {
     settings.aiDesign.roster = true
 
     const g = useGame()
-    g.start('白鶴', 'human', 'fighter', 'dawnlight', 43)
+    g.start('白鶴', 'human', 'fighter', undefined, { birthplace: 'dawnlight' })
 
     mockCompleteText.mockRejectedValue(new Error('truncated JSON'))
 
@@ -115,5 +117,81 @@ describe('roster flavor batching and safeguards', () => {
     expect(prompt.user).toContain(p1)
     expect(prompt.user).toContain(p2)
     expect(prompt.user.match(/- id: /g)).toHaveLength(2)
+  })
+
+  it('PeoplePanel enter watch fires at most 1 initial request per city (including generated shop staff) and 0 extra calls while walking or advancing time', async () => {
+    const { useSettings } = await import('@/stores/settings')
+    const { useGame } = await import('@/stores/game')
+    const PeoplePanel = (await import('@/components/PeoplePanel.vue')).default
+
+    const settings = useSettings()
+    expect(settings.npcLifeAi).toBe('reunion')
+    settings.sources[0]!.provider = 'openai_compatible'
+    settings.sources[0]!.configs.openai_compatible = {
+      apiKey: 'sk-test',
+      model: 'mock-flash',
+      baseURL: 'https://api.example.com/v1',
+    }
+    settings.aiDesign.roster = true
+
+    const g = useGame()
+    g.start('白鶴', 'human', 'fighter', undefined, { birthplace: 'dawnlight' })
+    const loc = g.state!.location
+    const initialStaffIds = unflavoredFacilityStaffIds(g.state!, loc)
+    expect(initialStaffIds.length).toBeGreaterThan(0)
+
+    mockCompleteText.mockImplementation(async (_p: unknown, _c: unknown, prompt: { user: string }) => {
+      const ids = [...prompt.user.matchAll(/- id: ([^\s｜]+)/g)].map((m) => m[1]!)
+      return JSON.stringify({ npcs: ids.map((id, i) => ({ id, name: `城民${i}` })) })
+    })
+
+    const wrapper = mount(PeoplePanel)
+    // Wait for the single enter request to finish applying flavors to state
+    await vi.waitFor(() => {
+      expect(mockCompleteText).toHaveBeenCalledTimes(1)
+      for (const sid of initialStaffIds.slice(0, 5)) {
+        expect(g.state!.npcs?.[sid]?.flavored).toBe(true)
+      }
+    })
+
+    // Simulate player walking multiple steps, advancing clock, and re-entering sub-areas in the same city
+    g.runAction((st) => {
+      if (st.position) st.position.x = Math.max(0, st.position.x - 1)
+      st.time.minute += 10
+    }, { narrate: false })
+    g.runAction((st) => {
+      st.time.hour = (st.time.hour + 2) % 24
+    }, { narrate: false })
+    await g.flavorRoster({ reason: 'enter' })
+    await new Promise((r) => setTimeout(r, 20))
+
+    // Strictly 1 call total — no chained batches and no single-NPC trickle calls!
+    expect(mockCompleteText).toHaveBeenCalledTimes(1)
+
+    // Clicking an already-flavored resident sends 0 extra calls
+    const alreadyFlavored = initialStaffIds[0]!
+    g.openNpcDialogue(alreadyFlavored)
+    await new Promise((r) => setTimeout(r, 15))
+    expect(mockCompleteText).toHaveBeenCalledTimes(1)
+
+    // Explicitly focusing an unflavored resident sends 1 on-demand batch prioritizing that target
+    const remainingUnflavored = unflavored(g.state!, loc)[0]!
+    expect(remainingUnflavored).toBeTruthy()
+    g.openNpcDialogue(remainingUnflavored.id)
+    await vi.waitFor(() => {
+      expect(mockCompleteText).toHaveBeenCalledTimes(2)
+      expect(g.state!.npcs?.[remainingUnflavored.id]?.flavored).toBe(true)
+    })
+
+    // Opening tavern panel when tavern candidates are already flavored sends 0 extra calls
+    g.tavernCandidates()
+    for (const c of g.state!.taverns?.[loc]?.candidates ?? []) {
+      const rec = g.state!.npcs?.[c.npc]
+      if (rec?.generated) rec.flavored = true
+    }
+    await g.flavorRoster({ reason: 'tavern' })
+    expect(mockCompleteText).toHaveBeenCalledTimes(2)
+
+    wrapper.unmount()
   })
 })

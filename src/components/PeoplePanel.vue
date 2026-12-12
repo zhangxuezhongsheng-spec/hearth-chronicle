@@ -62,15 +62,27 @@ const where = computed(() => game.area.name)
 const nearCount = computed(() => everyone.value.filter((p) => p.dist <= TALK_RANGE).length)
 const expanded = ref(!settings.peopleCollapsed && canCount.value > 0)
 watch(() => canCount.value > 0, (has) => { if (!settings.peopleCollapsed) expanded.value = has })
-watch(() => [s.value.location, game.area.name], () => { if (settings.peopleCollapsed) expanded.value = false })
+watch(() => `${s.value.location}|${game.area.key}`, () => { if (settings.peopleCollapsed) expanded.value = false })
 watch(() => settings.peopleCollapsed, (on) => { expanded.value = !on && canCount.value > 0 })
 // 等待判定、或有擋住行動的事件（刻印、主人的要求、戰敗事件）時，互動按鈕停用
 const busy = computed(() => !!s.value.pendingAction || game.judging || !!s.value.pendingMark || !!s.value.pendingMasterEvent || !!s.value.pendingDefeat)
 
-// 換了地點或切換到同城內的新區域：請 AI 潤飾當前區域還沒潤飾過的居民
-watch(() => [s.value.location, game.area.key], () => void game.flavorRoster(), { immediate: true })
+// 踏入新地點（或剛開啟居民 AI 潤飾開關）時自動執行一次首波居民潤飾；
+// 以純字串作為 watch 來源，杜絕返回新陣列實例在每次走步／時鐘跳動時誤觸發連環請求
+watch(
+  () => `${s.value.location}|${settings.designs('roster') ? '1' : '0'}`,
+  () => {
+    if (settings.designs('roster')) void game.flavorRoster({ reason: 'enter' })
+  },
+  { immediate: true },
+)
 
 const open = ref<string | null>(null)
+function toggleOpen(p: PresentNpc) {
+  const next = open.value === p.rec.id ? null : p.rec.id
+  open.value = next
+  if (next) void game.flavorRoster({ reason: 'focus', targetId: next })
+}
 // 與店主類 NPC（如酒館老闆娘、雜貨店主、鐵匠）面對面時，直接開商店交易
 const shopDialog = ref<{ type: ShopType; title: string } | null>(null)
 const shopLoading = ref(false)
@@ -282,7 +294,7 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
     <FoldMenu v-for="g in groups" :id="`people.${g.key}`" :key="g.key" class="group" :icon="g.icon" :label="g.title" :detail="g.detail" :badge="g.items.length" :auto="g.near > 0">
       <ul class="plain">
         <li v-for="p in g.items" :key="p.rec.id" :class="{ open: open === p.rec.id, far: p.dist > TALK_RANGE }">
-          <div :ref="(el) => lineRef(p.rec.id, el)" class="row line" @click="open = open === p.rec.id ? null : p.rec.id">
+          <div :ref="(el) => lineRef(p.rec.id, el)" class="row line" @click="toggleOpen(p)">
             <Avatar :id="p.rec.id" :size="28" />
             <img class="mini-sprite" :src="npcCharSpriteUrl(p.rec, { staff: p.staff, outfitContext: { state: game.state, area: game.area } }, 'idle_down')" :alt="classifyNpcSprite(p.rec, { staff: p.staff }).label" :title="classifyNpcSprite(p.rec, { staff: p.staff }).label" />
             <NameTag :id="p.rec.id" />
@@ -295,7 +307,7 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
             <span v-for="t in tagsOf(p.rec)" :key="t.name" class="tag small" :title="t.ai_hint">{{ t.emoji }}{{ t.name }}</span>
             <span v-if="rel(p.rec.id)" class="tag known" :title="`親密度 ${rel(p.rec.id)!.affinity}`"><GameIcon name="heart" :size="11" />{{ affinityStage(rel(p.rec.id)!.affinity) }}</span>
           </div>
-          <div v-if="doing[p.rec.id] && !captive(p)" class="doing small muted" :title="doing[p.rec.id]" @click="open = open === p.rec.id ? null : p.rec.id">{{ doing[p.rec.id] }}</div>
+          <div v-if="doing[p.rec.id] && !captive(p)" class="doing small muted" :title="doing[p.rec.id]" @click="toggleOpen(p)">{{ doing[p.rec.id] }}</div>
 
           <div v-if="open === p.rec.id" class="detail small">
             <div class="muted">{{ genderName(p.rec.gender) }}・{{ raceName(p.rec.race) }}<template v-if="p.rec.lineage">（{{ p.rec.lineage }}）</template>・{{ npcTitle(p.rec) }} Lv.{{ p.rec.level }}</div>

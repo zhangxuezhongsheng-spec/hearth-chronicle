@@ -41,6 +41,18 @@ import { gameRule } from './gameRules'
 import { squadMates } from './squads'
 import { blockingNode } from './story'
 import { checkParts, rollBreakdown, sumParts } from './rollParts'
+import { hasFlag } from './storyFlags'
+
+/** 奴隸營房的床上或正交相鄰一格。 */
+export function isBarracksBed(state: GameState): boolean {
+  const area = currentArea(state)
+  const p = state.position
+  if (area.key !== 'sm/sm_deprived_barracks' || !p) return false
+  return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+    const x = p.x + dx!, y = p.y + dy!
+    return x >= 0 && x < area.width && y >= 0 && y < area.height && area.cells[y * area.width + x]?.kind === 'bed'
+  })
+}
 
 export const INN_CC_PER_PERSON = 15
 
@@ -161,7 +173,8 @@ export function longRestBlocked(state: GameState, place: RestPlace): string | nu
     // 主人的家：睡在下人房，不用自己的床
     if (!home.master && !hasBed(home)) return '家裡還沒有床'
   }
-  if ((place === 'inn' || place === 'slave_room') && effectiveKind(cell) !== 'inn' && cell.kind !== 'bed') return '要在旅店或客房的床鋪才能長休'
+  if (place === 'barracks' && (!isBarracksBed(state) || !hasFlag(state, 'deprived_tutorial_camp_started') || hasFlag(state, 'deprived_tutorial_sleep_done'))) return '要在奴隸營房的床邊休息'
+  if ((place === 'inn' || place === 'slave_room') && (currentArea(state).key === 'sm/sm_deprived_barracks' || (effectiveKind(cell) !== 'inn' && cell.kind !== 'bed'))) return '要在旅店或客房的床鋪才能長休'
   if (place === 'slave_room' && !slaveRoomOpen(state)) return '這裡的旅店沒有奴房'
   if (place === 'safe' && cell.kind !== 'safe') return '要在安全房才能長休'
   if (place === 'safe' && isDungeonCampfire(state)) return '地下城的篝火只能短休（安全不會被襲擊），長休請返回城鎮旅店、自家或在城外紮營'
@@ -286,7 +299,7 @@ export function shortRest(state: GameState, spend?: Record<string, number>): Rep
 
 /** 長休：旅店（付費，到隔天早上）或安全房（每人 1 份乾糧，8 小時）。 */
 /** 長休的地方：旅店、地下城的安全房、自己的房子（要有床）、奴房、野外紮營（要有會紮營的人，經過 campRest） */
-export type RestPlace = 'inn' | 'safe' | 'home' | 'slave_room' | 'camp'
+export type RestPlace = 'inn' | 'safe' | 'home' | 'slave_room' | 'camp' | 'barracks'
 
 /**
  * 在野外紮營長休：每人 1 份乾糧，照這裡的機率可能被襲擊（帶帳篷減半）。
@@ -310,6 +323,7 @@ export function campRest(state: GameState, opts?: { watchReduction?: number }): 
 export function longRest(state: GameState, place: RestPlace): Report {
   const blocked = longRestBlocked(state, place)
   if (blocked) throw new Error(blocked)
+  if (place === 'barracks' && !hasFlag(state, 'deprived_tutorial_dice_done')) throw new Error('先完成營地骰子教學')
   const area = currentArea(state)
   let hours = gameRule(state, 'longRestHours')
   let scene = `${area.name}的安全房`
@@ -322,6 +336,10 @@ export function longRest(state: GameState, place: RestPlace): Report {
     scene = `${locationById(state.location).name}的旅店${place === 'slave_room' ? '（奴房）' : ''}`
     report.changes.money_cc = -cost
     costText = `，花費 ${formatMoney(cost)}${isFugitive(state) ? '（身上的印記讓老闆加了價）' : ''}`
+  } else if (place === 'barracks') {
+    // 教學夜固定到次日早上八點，包含當前分鐘。
+    hours = 24 - state.time.hour + 8 - (state.time.minute ?? 0) / 60
+    scene = '灰石堡奴隸營房'
   } else if (place === 'home') {
     const home = homeOfArea(state, area)!
     hours = Math.max(hours, (24 - state.time.hour + 8) % 24 || 24)

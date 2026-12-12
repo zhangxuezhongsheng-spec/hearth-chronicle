@@ -14,6 +14,7 @@ import {
   type CampActivityKind,
 } from '@/engine/campActivities'
 import { ownedSpecialDice } from '@/engine/farkleDice'
+import { hasFlag } from '@/engine/storyFlags'
 import { CAMP_PREP_LINES } from '@/engine/campNightAi'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
 import { conditionName } from '@/engine/data'
@@ -39,6 +40,10 @@ const prepLineIdx = ref(0)
 const selectedDiceOppId = ref<string>('')
 const selectedWatchId = ref<string>('')
 const lastFarkle = ref<{ summary: string; outcome: 'win' | 'lose' } | null>(null)
+const tutorialDiceOpened = ref(false)
+const tutorialIntro = computed(() => !!s.value && s.value.origin === 'deprived'
+  && session.value?.place === 'barracks' && hasFlag(s.value, 'deprived_tutorial_camp_started')
+  && !hasFlag(s.value, 'deprived_tutorial_dice_done') && !hasFlag(s.value, 'deprived_tutorial_sleep_done'))
 
 let prepTimer = 0
 function syncPrepTimer() {
@@ -59,6 +64,7 @@ watch(
   () => game.inCampMap,
   (inCamp) => {
     lastFarkle.value = null
+    tutorialDiceOpened.value = false
     farkleOpen.value = false
     if (!inCamp) {
       panelOpen.value = false
@@ -70,6 +76,23 @@ watch(
     panelOpen.value = false
   },
   { immediate: true },
+)
+
+// 讀檔後依持久旗標恢復：未看夜話先演出，已看則重新引導骰局；結算後演出勝負。
+watch(
+  () => [game.inCampMap, game.campTheatre, farkleOpen.value, s.value?.flags, tutorialIntro.value] as const,
+  () => {
+    const state = s.value
+    if (!state || !game.inCampMap || session.value?.place !== 'barracks' || game.campTheatre || farkleOpen.value) return
+    if (tutorialIntro.value) {
+      if (!hasFlag(state, 'deprived_tutorial_intro_done')) game.openRuneTutorialDrama()
+      else if (!tutorialDiceOpened.value) { tutorialDiceOpened.value = true; openFarkleTable() }
+    } else if (hasFlag(state, 'deprived_tutorial_intro_done') && hasFlag(state, 'deprived_tutorial_dice_done')
+      && !hasFlag(state, 'deprived_tutorial_result_done') && !hasFlag(state, 'deprived_tutorial_sleep_done')) {
+      game.openRuneTutorialResult()
+    }
+  },
+  { immediate: true, deep: true },
 )
 
 const companions = computed(() => (s.value?.party ?? []).filter((m) => !m.isPlayer))
@@ -304,7 +327,7 @@ function doActivity(kind: CampActivityKind) {
               <select v-if="companions.length" v-model="selectedDiceOppId" class="act-select" aria-label="選擇擲骰對手">
                 <option v-for="m in companions" :key="m.id" :value="m.id">{{ m.name }}</option>
               </select>
-              <button type="button" class="act-btn gold" @click="doActivity('dice')">
+              <button type="button" class="act-btn gold" :class="{ 'tutorial-dice-highlight': tutorialIntro }" @click="doActivity('dice')">
                 🎲 開啟木桌骰局
               </button>
             </div>
@@ -344,7 +367,7 @@ function doActivity(kind: CampActivityKind) {
             <GameIcon name="users" :size="14" />隊伍／升級
           </button>
           <button v-if="!props.mobile" type="button" class="foot-btn" @click="emit('openBag')">
-            <GameIcon name="bag" :size="14" />行囊換裝
+            <GameIcon name="backpack" :size="14" />行囊換裝
           </button>
           <button type="button" class="foot-btn sleep" @click="game.finishCampAndSleep()">
             <GameIcon name="moon" :size="14" />安然入睡
@@ -363,6 +386,7 @@ function doActivity(kind: CampActivityKind) {
 </template>
 
 <style scoped>
+.tutorial-dice-highlight { outline: 3px solid #ffe092; outline-offset: 3px; box-shadow: 0 0 18px #f6cd7199; }
 .camp-overlay-layer {
   position: fixed;
   inset: 0;

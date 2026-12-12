@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { AI_DESIGNS, AI_JUDGED_PLACES, NARRATE_KINDS, useSettings } from '@/stores/settings'
+import { AI_DESIGNS, AI_JUDGED_PLACES, NARRATE_KINDS, NPC_LIFE_AI, useSettings } from '@/stores/settings'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import Hint from '@/components/ui/Hint.vue'
 
@@ -33,6 +33,11 @@ const DESIGN_HINT: Record<string, string> = {
 }
 
 const SEX_HINT = '開啟：親密場景的日誌結束後，自動請「性經歷記錄」的模型更新角色的性經歷紀錄。'
+
+const NPC_LIFE_AI_HINT = `控制不在身邊的熟人每隔幾天擲出近況時，何時請「NPC 近況」模型潤飾成故事：
+・重逢時（推薦）：見到他或他回到隊上時才請 AI 寫，省呼叫且不在旅途進城時背景偷跑。
+・每次擲骰時：跨天結算時一次寫完所有有變化的人。
+・不用 AI：只保留規則生成的簡短近況。`
 
 const enabledKindCount = computed(() =>
   NARRATE_KINDS.filter((k) => !!settings.narrateKinds[k.id]).length,
@@ -153,19 +158,30 @@ onBeforeUnmount(() => {
           </label>
 
           <div class="af-kinds-grid" :class="{ dimmed: !settings.aiNarration }">
-            <label
+            <div
               v-for="k in NARRATE_KINDS"
               :key="k.id"
               class="af-kind-card"
               :class="{ active: !!settings.narrateKinds[k.id] }"
               :title="k.desc"
             >
-              <input v-model="settings.narrateKinds[k.id]" type="checkbox" />
-              <span class="af-kc-body">
-                <b>{{ k.name }}</b>
-                <small>{{ k.desc }}</small>
-              </span>
-            </label>
+              <label class="af-kc-main">
+                <input v-model="settings.narrateKinds[k.id]" type="checkbox" />
+                <span class="af-kc-body">
+                  <b>{{ k.name }}</b>
+                  <small>{{ k.desc }}</small>
+                </span>
+              </label>
+              <label
+                v-if="k.id === 'combat' || k.id === 'boss'"
+                class="af-kc-sub"
+                :class="{ active: settings.narrateDefeatNsfw[k.id] }"
+                title="開啟後，戰敗時提示詞會提示 AI 在輸出戰敗正文時直接輸出 NSFW 劇情"
+              >
+                <input v-model="settings.narrateDefeatNsfw[k.id]" type="checkbox" />
+                <span>戰敗nsfw</span>
+              </label>
+            </div>
           </div>
 
           <label class="af-toggle-card major camp-card" :class="{ active: settings.campNightAi }">
@@ -196,6 +212,16 @@ onBeforeUnmount(() => {
               </span>
               <Hint :text="DESIGN_HINT[d.id]" :width="300" />
             </label>
+            <div v-if="settings.npcLife" class="af-toggle-card af-select-card" :class="{ active: settings.npcLifeAi !== 'off' }">
+              <span class="af-tc-text">
+                <b>NPC 近況潤飾</b>
+                <small v-if="settings.npcLifeAi !== 'off' && !settings.ready('life')" class="warn-txt">尚未設定「NPC 近況」模型來源</small>
+              </span>
+              <select v-model="settings.npcLifeAi" class="af-select" aria-label="NPC 近況交給 AI 寫的時機">
+                <option v-for="o in NPC_LIFE_AI" :key="o.id" :value="o.id">{{ o.name }}</option>
+              </select>
+              <Hint :text="NPC_LIFE_AI_HINT" :width="300" />
+            </div>
           </div>
         </div>
 
@@ -451,13 +477,12 @@ onBeforeUnmount(() => {
 }
 .af-kind-card {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   padding: 8px 10px;
   border-radius: 7px;
   background: rgba(255, 252, 242, 0.75);
   border: 1.5px solid rgba(150, 112, 54, 0.38);
-  cursor: pointer;
   transition: border-color 0.14s, background 0.14s, transform 0.12s;
 }
 .af-kind-card:hover {
@@ -469,11 +494,53 @@ onBeforeUnmount(() => {
   border-color: #b87e20;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 6px rgba(138, 92, 20, 0.18);
 }
-.af-kind-card input[type='checkbox'] {
+.af-kc-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  width: 100%;
+}
+.af-kc-main input[type='checkbox'] {
   width: 17px;
   height: 17px;
   margin-top: 2px;
   accent-color: #8f4e16;
+  flex: none;
+  cursor: pointer;
+}
+.af-kc-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 25px;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: rgba(162, 58, 42, 0.08);
+  border: 1px solid rgba(162, 58, 42, 0.35);
+  color: #6e2418;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.af-kc-sub:hover {
+  border-color: #b53f2a;
+  background: rgba(162, 58, 42, 0.15);
+}
+.af-kc-sub.active {
+  background: linear-gradient(180deg, #fae2dc, #f1c3b8);
+  border-color: #b53f2a;
+  color: #7a1c0d;
+}
+.af-kc-sub input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #a12c1a;
   flex: none;
   cursor: pointer;
 }
@@ -499,6 +566,20 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(1, minmax(0, 1fr));
   gap: 6px;
+}
+.af-select-card {
+  cursor: default;
+}
+.af-select {
+  padding: 4px 8px;
+  min-height: 0;
+  border-radius: 6px;
+  border: 1.5px solid #9c7234;
+  background: rgba(255, 252, 244, 0.96);
+  color: #2f1b0a;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .af-foot {

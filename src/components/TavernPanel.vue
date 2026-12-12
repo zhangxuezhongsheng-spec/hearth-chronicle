@@ -50,7 +50,7 @@ onMounted(async () => {
   refresh()
   if (tradeAvailable.value) game.shopState('tavern')
   tradeLoading.value = tradeAvailable.value && settings.designs('shop')
-  await Promise.all([game.flavorRoster().then(refresh), ...(tradeAvailable.value ? [game.flavorShop('tavern')] : [])])
+  await Promise.all([game.flavorRoster({ reason: 'tavern' }).then(refresh), ...(tradeAvailable.value ? [game.flavorShop('tavern')] : [])])
   tradeLoading.value = false
 })
 

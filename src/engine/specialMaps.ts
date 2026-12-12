@@ -157,9 +157,14 @@ function baseKind(def: SpecialMapDef | undefined, x: number, y: number): CellKin
 const sameLink = (cell: Cell | undefined, link: { area: string; x: number; y: number }) =>
   cell?.kind === 'link' && cell.link?.area === link.area && cell.link.x === link.x && cell.link.y === link.y
 
+/** 城鎮區塊上可安全開啟特殊地圖通道的地形（城牆、水域與無功能空地；不覆蓋建築門、設施或既有傳送門） */
+export const SETTLEMENT_LINKABLE_KINDS = new Set<string>([
+  'wall', 'water', 'rampart', 'floor', 'grass', 'alley', 'path', 'road', 'square', 'plaza', 'sand', 'snow', 'tree', 'rock', 'bush', 'ruins', 'dock',
+])
+
 /**
  * 依旗標套上通道：打開的端點變成 link 格；關著的還原成原本的格子。
- * 城鎮區塊每次都重新組出來，只有牆或水的格子會被打開；特殊地圖存在存檔裡，關起來時還原成地圖上畫的格子。
+ * 城鎮區塊每次都重新組出來，只有城牆／水域／無功能空地會被打開；特殊地圖存在存檔裡，關起來時還原成地圖上畫的格子。
  */
 export function overlayConnections(state: GameState, area: Area): Area {
   const special = area.kind === 'special' ? specialMaps[area.special ?? ''] : undefined
@@ -169,7 +174,7 @@ export function overlayConnections(state: GameState, area: Area): Area {
     const cell = area.cells[i]
     if (connectionOpen(state, e.c)) {
       if (sameLink(cell, e.link)) continue
-      if (area.kind === 'settlement' && cell?.kind !== 'wall' && cell?.kind !== 'water') continue
+      if (area.kind === 'settlement' && (!cell || !SETTLEMENT_LINKABLE_KINDS.has(cell.kind) || cell.doorKind)) continue
       area.cells[i] = { kind: 'link', link: { ...e.link } }
     } else if (sameLink(cell, e.link) && special) {
       area.cells[i] = { kind: baseKind(special, e.x, e.y) }

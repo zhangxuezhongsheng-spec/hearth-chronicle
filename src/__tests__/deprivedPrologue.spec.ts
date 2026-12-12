@@ -26,8 +26,8 @@ import {
 import { resolveTrackedTask } from '@/engine/taskTracker'
 import { enterSpecial } from '@/engine/specialMaps'
 import { joinParty } from '@/engine/party'
-import { locationLockReason, locationOpen } from '@/engine/storyFlags'
-import { storyDef, storyPauseReason, storyUnlockLevel } from '@/engine/story'
+import { locationLockReason, locationOpen, setFlag } from '@/engine/storyFlags'
+import { refreshStoryMarkers, storyDef, storyPauseReason, storyUnlockLevel } from '@/engine/story'
 import { syncGear } from '@/engine/gear'
 import { npcRecord } from '@/engine/npcs'
 import { storySpotProblem } from '@/engine/specialMapMods'
@@ -140,8 +140,13 @@ describe('deprived prologue: Rune worldbook & cart AI chat, expanded 25x18 Greyr
     expect(state.party[0]?.gear?.main_hand).toBeUndefined()
     expect(state.position).toEqual({ area: `sm/${DEPRIVED_KEEP_MAP_ID}`, x: 12, y: 13 })
 
-    // 關閉馬車過場進入自由探索時間：校場完好無損、箭靶／草人／武器架都在、第一個任務點在北側點將台 (12, 3) 找隊長
+    // 本用例聚焦既有黑龍主線：明確模擬已完成集合、骰局與營房長休，教學流程由專屬測試覆蓋。
     state.pendingCutscene = null
+    setFlag(state, 'deprived_tutorial_camp_started')
+    setFlag(state, 'deprived_tutorial_dice_done')
+    setFlag(state, 'deprived_tutorial_sleep_done')
+    refreshStoryMarkers(state)
+    // 校場完好無損，次日可前往北側點將台找隊長。
     const area = currentArea(state)
     expect(walkable(cellAt(area, 12, 13))).toBe(true)
     expect(cellAt(area, 6, 5)?.kind).toBe('archery_target')

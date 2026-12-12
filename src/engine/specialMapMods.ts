@@ -9,6 +9,7 @@ import { settlementArea, type CellKind } from './grid'
 import { parkOfLink } from './park'
 import { isLotCell } from './homes'
 import type { Lighting } from './light'
+import { SETTLEMENT_LINKABLE_KINDS } from './specialMaps'
 import { cleanFlag } from './storyFlags'
 
 export interface SpecialMapMod extends SpecialMapDef {
@@ -156,10 +157,10 @@ export function sanitizeSpecialMapMod(
       if (!size) continue
       const { x, y } = c.to
       if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= size[0] || y >= size[1]) continue
-      // 城鎮那一頭要是牆或水，而且不能是待售的空地（遊戲裡會變成空地，通道只剩單向）
+      // 城鎮那一頭要是城牆／水域／無功能空地，而且不能是建築門或待售空地（遊戲裡會變成空地，通道只剩單向）
       if (!area.startsWith('sm/')) {
-        const kind = settlementArea(area, false)?.cells[y * size[0] + x]?.kind
-        if ((kind !== 'wall' && kind !== 'water') || isLotCell(area, x, y)) continue
+        const targetCell = settlementArea(area, false)?.cells[y * size[0] + x]
+        if (!targetCell || !SETTLEMENT_LINKABLE_KINDS.has(targetCell.kind) || targetCell.doorKind || isLotCell(area, x, y)) continue
       }
       connections.push({ at: { x: c.at.x, y: c.at.y }, to: { area, x, y }, ...connRequires(c.requires) })
     }
