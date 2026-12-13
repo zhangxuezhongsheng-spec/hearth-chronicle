@@ -1,3 +1,4 @@
+import {concertStage} from './starlightStage.js'
 import * as T from 'three'
 
 // Local ground coordinates follow the same half-cell origin as VillageStreet.
@@ -126,8 +127,9 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    B(x,.34,z,.8,.04,.8,teal);B(x,.66,z,.16,1.3,.16,brass)
   }
   if(k==='link'&&!c.doorKind||k==='gate'){
-   B(x-.67,1,z,.115,2,.115,wood)
-   label(x-.67,1.77,z+.1,k==='gate'?'西门 · 驿道':bank?'议事区 ↑':'河岸区 ↓')
+   const post=k==="gate"?x+2.21:x-.67
+   B(post,1,z,.115,2,.115,wood)
+   label(post,1.77,z+.1,k==='gate'?'西门 · 驿道':bank?'议事区 ↑':'河岸区 ↓')
   }
  }
  for(let i=-1;i<=w;i+=2){
@@ -227,12 +229,37 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   const x=(Math.min(...cells.map(p=>p.x))+Math.max(...cells.map(p=>p.x)))/2
   const z=Math.min(...cells.map(p=>p.z))+1
   const width=cells.filter(p=>p.z===z).length-.32
+  const id=cells[0].c.bldg.id
+  if(id==='b_bank_idol_stage'){
+   concertStage({x,z,boxes,B,roofs,label,lamps,signs})
+   continue
+  }
   const k=door?.c.doorKind||door?.c.kind
   const cap={guild:'guild',smithy:'forge',tavern:'tavern',shop:'grocer',tailor:'tailor',inn:'inn',temple:'chapel',informant:'courier',brothel:'rose',bakery:'inn',bank:'jewel',apothecary:'arcane',stable:'courier',butcher:'grocer'}[k]||pick(['courier','inn','tailor','grocer'])
   const name=cells[0].c.bldg.name
   if(bank&&x>=23&&z>=2&&z<=9&&width<3&&door){arcade(x,z,name,k);continue}
   house(x,z,width,k==='guild'?4.49:k==='temple'?4.15:door?3.28:2.66+rand()*.53,pick([teal,red,blue]),name)
   const o=roofs.at(-1);o.capKey=cap;o.board.visible=!!door
+  if(id.includes('_house_')){
+   o.capKey=['courier','inn','grocer','tailor'][Number(id.slice(-1))]
+   if(id.endsWith('_2'))for(const a of [-1,1])flowers(x+a*.89,z+1.45,.71)
+  }
+  if(id==='b_upper_stable'||id==='b_bank_P'){
+   for(const side of [-1,1]){
+    const u=x+side*1.48
+    B(u,.84,z+1.59,1.29,1.66,.16,0x342126)
+    for(let j=-3;j<=3;j++)B(u+j*.17,.43,z+1.72,.152,.78,.08,oak)
+    for(let y of [.15,.74,1.69])B(u,y,z+1.77,1.34,.087,.08,wood)
+    B(u,1.25,z+1.74,.42,.55,.31,side===1?0x9d512f:0xb8865e)
+    for(const a of [-1,1]){
+     B(u+a*.148,1.54,z+1.76,.09,.23,.09,wood,-a*.21)
+     B(u+a*.138,1.28,z+1.91,.059,.065,.03,ink)
+    }
+    B(u,1.06,z+1.92,.37,.22,.22,0xe2b68b)
+    B(u,1.38,z+1.912,.065,.33,.03,cream)
+   }
+   o.end=boxes.length
+  }
   if(k==='guild'){
    for(let q=-1;q<=1;q++){
     const u=x+q*.69

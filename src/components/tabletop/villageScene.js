@@ -1,4 +1,5 @@
 import {buildRiver,bridgeHeight} from './riverQuarter.js'
+import {dressingRoom} from './starlightStage.js'
 import {cottages,heightAt,district,paved} from './lanePlan.js'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import quarterUrl from './quarter.glb?url'
@@ -87,7 +88,7 @@ for(const a of [-1,1]){
 roofs.push({start,end:boxes.length,x,z,w,f,h,name,board})
 
 }
-const inside=!!area.indoor,cxRoom=(area.width-1)/2-16
+const backstage=area.key==="sm/sm_idol_backstage",inside=backstage||!!area.indoor,cxRoom=(area.width-1)/2-16
 const river=!inside&&area.key.startsWith('rivervale/'),bank=area.key==='rivervale/bank'
 let quarterData
 function terrace(z,x=0){return inside?0:river?(bank?bridgeHeight(x,z):0):heightAt(z,x)}
@@ -129,6 +130,8 @@ if(inside){
  if(k==='plant')flowers(x,z,.73)
  if(k==='bed'){B(x,.19,z,.93,.38,1,oak);B(x,.42,z,.85,.15,.96,accent);B(x,.55,z-.29,.73,.13,.32,cream)}
  }
+ if(backstage)dressingRoom(B,cx)
+ else{
  // Display stock on the rear shelves and counters, leaving the central aisle clear.
  const room=area.key.split('/')[1]
  for(const side of [-1,1]){
@@ -154,6 +157,7 @@ if(inside){
  B(cx+a*1.53,2.91,-9.23,.67,2.24,.08,accent)
  B(cx+a*1.53,2.05,-9.16,.68,.09,.06,brass)
  B(cx+a*1.53,2.81,-9.14,.37,.37,.08,brass,.785)
+ }
  }
 }else if(river){
  quarterData=buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red})
@@ -335,7 +339,7 @@ let cursor=0
 for(const o of roofs){
  fixed.push(...boxes.slice(cursor,o.start))
  for(const sign of [-1,1])light.lamp(o.x+sign*o.w*.333,1.17+terrace(o.z,o.x),o.f+.3,2.38)
- if(!o.arcade&&!/铁匠|公会|礼拜/.test(o.name))light.dress(o,terrace(o.z,o.x))
+ if(!o.arcade&&!/驛站|马厩|铁匠|公会|礼拜/.test(o.name))light.dress(o,terrace(o.z,o.x))
  else o.vines=[]
  o.model=batch(boxes.slice(o.start,o.end))
  o.fade=0
@@ -428,7 +432,7 @@ function populate(people){
  a.userData={id:p.id,name:p.name,sprite:p.sprite,x:a.position.x,z:a.position.z}
  }
 }
-let keys={},zoom=inside?8.4:12.4,overview=false,dir='down',near
+let keys={},extMove={x:0,z:0},zoom=inside?8.4:12.4,overview=false,dir='down',near
 function key(e){
  if(e.target.closest?.('input,textarea,select,[contenteditable=true]')||!enabled())return
  if(!/^(Key[WASDEM]|Arrow(Up|Left|Right|Down))$/.test(e.code))return
@@ -436,9 +440,37 @@ function key(e){
  if(e.code==='KeyM')overview=!overview
  if(e.code==='KeyE'&&near)act(near)
 }
-const up=e=>delete keys[e.code],blur=()=>keys={}
+const up=e=>delete keys[e.code],blur=()=>{keys={};extMove.x=0;extMove.z=0}
 window.addEventListener('keydown',key);window.addEventListener('keyup',up);window.addEventListener('blur',blur)
 r.domElement.onwheel=e=>{e.preventDefault();overview=false;zoom=T.MathUtils.clamp(zoom+Math.sign(e.deltaY)*.65,8,16)}
+r.domElement.style.touchAction='none'
+let pinchDist=0,pinchBlockUntil=0
+function touchDist(ts){return Math.hypot(ts[0].clientX-ts[1].clientX,ts[0].clientY-ts[1].clientY)}
+function onTouchStart(e){
+ if(e.touches.length===2){pinchDist=touchDist(e.touches);ptrDown=null;pinchBlockUntil=performance.now()+320}
+}
+function onTouchMove(e){
+ if(e.touches.length===2&&enabled()){
+  e.preventDefault()
+  const d=touchDist(e.touches)
+  if(pinchDist>0){
+   overview=false
+   zoom=T.MathUtils.clamp(zoom-(d-pinchDist)*.028,8,16)
+  }
+  pinchDist=d
+  pinchBlockUntil=performance.now()+320
+ }
+}
+function onTouchEnd(e){
+ if(e.touches.length<2){
+  if(pinchDist>0)pinchBlockUntil=performance.now()+260
+  pinchDist=0
+ }
+}
+r.domElement.addEventListener('touchstart',onTouchStart,{passive:true})
+r.domElement.addEventListener('touchmove',onTouchMove,{passive:false})
+r.domElement.addEventListener('touchend',onTouchEnd,{passive:true})
+r.domElement.addEventListener('touchcancel',onTouchEnd,{passive:true})
 const ro=new ResizeObserver(()=>r.setSize(root.clientWidth,root.clientHeight))
 ro.observe(root)
 function free(x,z){
@@ -584,14 +616,14 @@ function buildClickRoute(destWx,destWz,targetAct=null){
 
 let ptrDown=null
 function onPointerDown(e){
- if(e.button!==0||!enabled())return
- ptrDown={x:e.clientX,y:e.clientY,t:performance.now()}
+ if((e.pointerType!=='touch'&&e.button!==0)||!enabled()||performance.now()<pinchBlockUntil)return
+ ptrDown={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId}
 }
 function onPointerUp(e){
- if(e.button!==0||!ptrDown||!enabled()){ptrDown=null;return}
+ if((e.pointerType!=='touch'&&e.button!==0)||!ptrDown||e.pointerId!==ptrDown.id||!enabled()||performance.now()<pinchBlockUntil){ptrDown=null;return}
  const moved=Math.hypot(e.clientX-ptrDown.x,e.clientY-ptrDown.y)
  ptrDown=null
- if(moved>10)return
+ if(moved>14)return
  const rect=r.domElement.getBoundingClientRect()
  if(!rect.width||!rect.height)return
  ndc.x=((e.clientX-rect.left)/rect.width)*2-1
@@ -636,7 +668,8 @@ function tick(t){
  let dt=Math.min(.05,(t-last)/1000);last=t
  if(!root.clientWidth||!root.clientHeight){frame=requestAnimationFrame(tick);return}
  if(!enabled()){blur();clearClickMove()}
- let x=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),z=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0),l=Math.hypot(x,z),h=hero.position
+ let kx=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),kz=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0)
+ let x=kx||kz?kx:extMove.x,z=kx||kz?kz:extMove.z,l=Math.hypot(x,z),h=hero.position
  let moving=false
  function slide(u,w){
   if(!free(u,w))return false
@@ -645,13 +678,15 @@ function tick(t){
   h.x=u;h.z=w;px=nx;py=ny
   return true
  }
- if(l){
+ if(l>0.04&&enabled()){
   clearClickMove()
-  const v=dt*4.35/l
-  dir=x?x>0?'right':'left':z>0?'down':'up'
-  if(x)slide(h.x+x*v,h.z)
-  if(z)slide(h.x,h.z+z*v)
-  moving=true
+  const spd=kx||kz?1:Math.min(1,l)
+  const v=dt*4.35*spd/l
+  dir=Math.abs(x)>=Math.abs(z)?(x>0?'right':'left'):(z>0?'down':'up')
+  const ox=h.x,oz=h.z
+  if(Math.abs(x)>1e-4)slide(h.x+x*v,h.z)
+  if(Math.abs(z)>1e-4)slide(h.x,h.z+z*v)
+  moving=Math.hypot(h.x-ox,h.z-oz)>1e-4||spd>0.12
  }else if(clickPath.length&&enabled()){
   const wp=clickPath[0]
   const dx=wp.x-h.x,dz=wp.z-h.z,dist=Math.hypot(dx,dz)
@@ -722,7 +757,8 @@ function tick(t){
  }
  if(hit!==near){near=hit;focus(hit)}
  let ar=root.clientWidth/Math.max(root.clientHeight,1)||1
- cam.aspect=ar;cam.fov=overview?39:38;cam.updateProjectionMatrix()
+ const portraitFov=ar<0.9?Math.min(54,38+(0.9-ar)*30):38
+ cam.aspect=ar;cam.fov=overview?Math.max(39,portraitFov-2):portraitFov;cam.updateProjectionMatrix()
  if(overview&&inside){cam.position.set(cxRoom,10,2);cam.lookAt(cxRoom,0,-6)}else if(overview&&!inside){if(river){const x=area.width/2-16.5,z=area.height/2-10.5;cam.position.set(x,Math.max(area.height*1.59,area.width*1.62/ar),z+area.height*.44);cam.lookAt(x,0,z)}else{cam.position.set(8,Math.max(66,87/ar),27);cam.lookAt(8,0,8)}}
  else{
    cameraFloor=T.MathUtils.damp(cameraFloor,terrace(h.z,h.x),16,dt)
@@ -736,7 +772,7 @@ function tick(t){
  const target=overview?0:T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,1.1,1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
  o.fade=T.MathUtils.damp(o.fade,target,12,dt)
  if(o.fade<.001&&target===0)o.fade=0
- for(const m of [o.model.material,o.board.material,...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
+ for(const m of [o.model.material,o.board.material,...(o.extraSigns||[]).map(s=>s.material),...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
  const fading=o.fade>0
  if(m.transparent!==fading){m.transparent=fading;m.needsUpdate=true}
  m.opacity=1-o.fade*(river?.992:.934)
@@ -746,16 +782,24 @@ function tick(t){
 }
 tick(0)
 
-return {populate,reset(x,y){
+return {populate,setMoveVector(vx,vz){
+ extMove.x=Number.isFinite(vx)?T.MathUtils.clamp(vx,-1,1):0
+ extMove.z=Number.isFinite(vz)?T.MathUtils.clamp(vz,-1,1):0
+},toggleOverview(){
+ overview=!overview
+ return overview
+},isOverview(){return overview},reset(x,y){
  blur();clearClickMove();markerGroup.visible=false;px=x;py=y;hero.position.set(x-16,ankle+terrace(y-10,x-16),y-10);overview=false;near=sites.find(s=>s.x===x-16&&s.z===y-10);focus(near)
 },dispose(){
  closed=true;cancelAnimationFrame(frame);ro.disconnect()
  window.removeEventListener('keydown',key);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur)
  r.domElement.removeEventListener('pointerdown',onPointerDown);r.domElement.removeEventListener('pointerup',onPointerUp)
+ r.domElement.removeEventListener('touchstart',onTouchStart);r.domElement.removeEventListener('touchmove',onTouchMove);r.domElement.removeEventListener('touchend',onTouchEnd);r.domElement.removeEventListener('touchcancel',onTouchEnd)
  scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
  Object.values(maps).forEach(t=>t.dispose());for(const o of roofs)o.model.dispose();for(const o of quarterData?.canopies||[])o.mesh.dispose();light.dispose();mesh.dispose();r.dispose();r.forceContextLoss();r.domElement.remove()
 }}
 }
+
 
 
 

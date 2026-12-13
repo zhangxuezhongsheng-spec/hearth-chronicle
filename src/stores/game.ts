@@ -1285,7 +1285,7 @@ export const useGame = defineStore('game', () => {
     const s = state.value
     if (!s || !['novice_village','rivervale'].includes(s.location) || mustStop(s, here.value)) return
     const a = grid.currentArea(s)
-    const i = a.cells.findIndex(c => a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
+    const i = a.cells.findIndex(c => a.key==='sm/sm_idol_backstage' ? c.kind==='exit' : a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
     if (i < 0) return
     stopWalk()
     run(st => grid.placeAt(st, a, i % a.width, Math.floor(i / a.width)), { onMap: true, fastWalk: true })

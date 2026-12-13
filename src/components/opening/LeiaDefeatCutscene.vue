@@ -1486,12 +1486,33 @@ onBeforeUnmount(() => {
     gap: 6px;
   }
   .cut-badge, .mood-badge, .cg-toggle-btn, .skip-btn { font-size: 11px; padding: 4px 9px; }
-  .gal-stage { flex: 1 1 44%; min-height: 150px; }
+  /* 豎屏手機下對話框貼底佔 ~38-44dvh，將立繪與 CG 主體上移至對話框上方安全區，避免 1:1 半身立繪整張被對話框蓋住看不見 */
+  .leia-bust {
+    bottom: clamp(210px, 36dvh, 330px);
+    height: min(56dvh, 520px);
+    max-width: 94vw;
+  }
+  .cg-showcase {
+    padding-bottom: clamp(210px, 36dvh, 330px);
+    box-sizing: border-box;
+  }
+  .cg-caption { bottom: clamp(222px, 38dvh, 342px); }
+  .gal-panel {
+    height: clamp(215px, 39dvh, 340px);
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom, 0px));
+  }
   .recruit-drawer { max-height: 40dvh; overflow-y: auto; }
   .recruit-input-row { flex-wrap: wrap; }
   .recruit-go-btn { min-height: 40px; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
-  .gal-stage { flex: 1 1 38%; min-height: 110px; }
+  .leia-bust {
+    bottom: clamp(120px, 30dvh, 180px);
+    height: min(68dvh, 320px);
+    max-width: 68vw;
+  }
+  .cg-showcase { padding-bottom: clamp(120px, 30dvh, 180px); }
+  .cg-caption { bottom: clamp(130px, 32dvh, 190px); }
+  .gal-panel { height: clamp(142px, 42dvh, 200px); }
 }
 </style>

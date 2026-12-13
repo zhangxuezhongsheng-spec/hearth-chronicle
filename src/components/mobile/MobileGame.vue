@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import DungeonBook from '../tabletop/DungeonBook.vue'
+import VillageStreet from '../tabletop/VillageStreet.vue'
 import TravelDialog from '../TravelDialog.vue'
 import AppDialog from '../AppDialog.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -85,6 +86,28 @@ const onRoad = computed(() => !!s.value.road && area.value.kind === 'road')
 const roadBusy = computed(() => !!s.value.roadEvent || !!s.value.combat || !!s.value.pendingMasterEvent || !!s.value.standoff || !!s.value.pendingAction || game.judging)
 const roadEnd = computed(() => (s.value.position?.x ?? 0) >= area.value.width - 1)
 
+// ── 手機端 3D 街道（新手村三橋街與室內、河谷鎮河岸區／議事區）：支援陀螺儀傾斜移動、虛擬搖桿、點擊尋路、雙指縮放與 2D 平面自由切換
+const villageArea = computed(() =>
+  /^rivervale\/(bank|upper)(_|$)/.test(area.value.key)
+  || (area.value.key.startsWith('novice_village/') && (area.value.indoor || area.value.key === 'novice_village/square')),
+)
+const villageFlat = ref(false)
+const villageExpand = ref(false)
+const villageTravel = ref(false)
+const villageView = computed(() =>
+  villageArea.value && !villageFlat.value && !onRoad.value && !inCampMap.value && !inCombat.value && !storyVisible.value,
+)
+watch(villageArea, (on) => {
+  if (!on) {
+    villageExpand.value = false
+    villageTravel.value = false
+  }
+})
+function onVillageTalk(npcId: string) {
+  game.focusedNpcId = npcId
+  sheet.value = 'here'
+}
+
 // ── 半屏面板
 type Sheet = 'here' | 'rest' | 'place' | 'locate' | 'more'
 const sheet = ref<Sheet | null>(null)
@@ -123,6 +146,9 @@ watch(() => (game.state ? `${area.value.key}|${game.state.location}|${game.state
 // 換了格子、開始戰鬥：設施面板關掉（內容已經不是同一個地方）
 watch(() => `${area.value.key}|${s.value.position?.x},${s.value.position?.y}`, () => { if (sheet.value === 'place') sheet.value = null })
 watch(inCombat, (on) => { if (on) sheet.value = null })
+// 3D 街道點擊委託公告欄時自動展開設施抽屜顯示公會委託板；收起抽屜時清掉 guildDialog
+watch(() => game.guildDialog, (v) => { if (v && !sheet.value) sheet.value = 'place' })
+watch(sheet, (v) => { if (!v && game.guildDialog) game.guildDialog = null })
 
 const nearby = computed(() => {
   const px = s.value.position?.x ?? 0
@@ -265,22 +291,43 @@ onBeforeUnmount(() => {
     </template>
     <template v-else>
       <div class="m-body">
-        <!-- 地圖：探索時大、閱讀時縮成一條；手機橫屏時改為左側固定地圖、右側日誌 -->
-        <section class="map" :class="{ reading }">
+        <!-- 地圖：探索時大、閱讀時縮成一條；新手村／河谷鎮於手機端自動啟用 3D 街道＋陀螺儀與搖桿操控；手機橫屏時改為左側固定地圖、右側日誌 -->
+        <section class="map" :class="{ reading, 'village-3d': villageView && !reading, 'village-expanded': villageView && !reading && villageExpand }">
           <!-- 收起時只剩這一條；展開時地圖面板自己有地名，收起用底部的「地圖」 -->
           <button v-if="reading" class="map-head" type="button" aria-expanded="false" @click="reading = false">
             <b>{{ onRoad ? '旅途' : area.name }}</b>
-            <span class="sub">{{ inCampMap ? '營地自由夜話中' : place && !onRoad ? `在${place.name}` : '' }}</span>
+            <span class="sub">{{ inCampMap ? '營地自由夜話中' : place && !onRoad ? `在${place.name}` : villageView ? '3D 街道（陀螺儀／搖桿）' : '' }}</span>
             <span class="toggle">{{ onRoad ? '展開旅途' : '展開地圖' }}<GameIcon name="down" :size="14" /></span>
           </button>
-          <div v-show="!reading" class="map-body">
+          <div v-else-if="villageView" class="village-stage">
+            <VillageStreet
+              :key="area.key"
+              :blocked="!!sheet || villageTravel || storyTravel"
+              mobile-mode
+              :expanded="villageExpand"
+              @atlas="villageTravel = true"
+              @flat="villageFlat = true"
+              @place="sheet = 'place'"
+              @toggle-expand="villageExpand = !villageExpand"
+              @talk="onVillageTalk"
+            />
+          </div>
+          <div v-else class="map-body">
+            <div v-if="villageArea && villageFlat && !onRoad && !inCampMap" class="village-return-bar">
+              <span>目前為 2D 平面視角</span>
+              <button type="button" class="small primary" @click="villageFlat = false">🏘 切回 3D 街道</button>
+            </div>
             <MapPanel />
             <RoadPanel v-if="s.road" />
           </div>
         </section>
 
-        <main class="log-area"><LogView @settings="emit('open', 'logsettings')" /></main>
+        <main v-show="!(villageView && !reading && villageExpand)" class="log-area"><LogView @settings="emit('open', 'logsettings')" /></main>
       </div>
+
+      <AppDialog :open="villageTravel" title="世界地圖與啟程" @close="villageTravel = false">
+        <TravelDialog v-if="villageTravel" @close="villageTravel = false" />
+      </AppDialog>
 
       <!-- 情境按鈕：營地入睡／旅途中往前走／站在設施上時打開設施面板 -->
       <div v-if="inCampMap" class="ctx camp-ctx">
@@ -374,6 +421,16 @@ onBeforeUnmount(() => {
 
 .m-body { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
 .map { flex: none; min-width: 0; width: 100%; max-width: 100%; border-bottom: 1px solid var(--border); background: #1a140fe6; max-height: 56dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
+.map.village-3d { height: 52dvh; max-height: 56dvh; overflow: hidden; }
+.map.village-3d.village-expanded { flex: 1 1 auto; height: 100%; max-height: none; border-bottom: none; }
+.village-stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #1a140f; }
+.village-return-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px; padding: 5px 10px; border-radius: 8px;
+  background: rgba(34, 24, 15, 0.9); border: 1px solid rgba(214, 174, 102, 0.45);
+  color: #ecd6a8; font-size: var(--fs-xs);
+}
+.village-return-bar button { min-height: 28px; padding: 2px 10px; font-size: var(--fs-xs); }
 .map-head {
   width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 40px; text-align: left;
   background: none; border: none; border-radius: 0; box-shadow: none; box-sizing: border-box; min-width: 0;
@@ -439,6 +496,8 @@ onBeforeUnmount(() => {
     width: 48%; max-width: 420px; max-height: none; height: 100%;
     border-bottom: none; border-right: 1px solid var(--border);
   }
+  .map.village-3d { width: 54%; max-width: none; height: 100%; max-height: none; }
+  .map.village-3d.village-expanded { width: 100%; border-right: none; }
   .map.reading { width: auto; max-width: 190px; }
   .log-area { flex: 1; min-width: 0; padding: 6px 8px 0; }
   .ctx { padding: 5px 10px; }

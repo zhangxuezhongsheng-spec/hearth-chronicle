@@ -355,35 +355,48 @@ onBeforeUnmount(() => clearTimeout(fxTimer))
   50% { opacity: 1; }
 }
 
-/* ===== 立繪排布 ===== */
+/* ===== 立繪排布（絕對定位鋪滿舞台，徹底避免手機端 Flex 高度塌陷或被指引卡擠出畫面） ===== */
 .cast-row {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 4;
-  width: min(1320px, 96vw);
+  width: min(1320px, 100%);
   height: 100%;
+  margin: 0 auto;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: clamp(16px, 4vw, 64px);
-  padding: 8px 16px 0;
+  gap: clamp(8px, 3.6vw, 60px);
+  padding: 6px 12px 0;
+  box-sizing: border-box;
   pointer-events: none;
 }
 .actor-slot {
   position: relative;
-  height: 94%;
-  max-width: 46%;
+  flex: 0 1 48%;
+  min-width: 0;
+  height: 100%;
+  max-width: min(88vw, 520px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
   transition: transform 0.28s ease, filter 0.28s ease, opacity 0.28s ease;
 }
+.actor-slot:only-child {
+  flex: 0 1 92%;
+  max-width: min(92vw, 560px);
+}
 .actor-slot.active { transform: translateY(-6px) scale(1.03); z-index: 6; }
 .actor-slot.dim { filter: brightness(0.56) saturate(0.8); transform: scale(0.96); }
 .actor-img {
-  max-height: 100%;
+  display: block;
+  height: 100%;
+  max-height: 96%;
+  width: auto;
   max-width: 100%;
   object-fit: contain;
+  object-position: bottom center;
   filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.82));
   transition: filter 0.45s ease;
 }
@@ -410,8 +423,10 @@ onBeforeUnmount(() => clearTimeout(fxTimer))
 .stage-overlay {
   position: relative;
   z-index: 8;
-  width: min(920px, calc(100% - 32px));
-  margin: 0 auto 12px;
+  width: min(920px, calc(100% - 24px));
+  max-height: 62%;
+  overflow-y: auto;
+  margin: 0 auto 10px;
 }
 
 /* ===== 底部全寬 Galgame 對話框 ===== */
@@ -482,9 +497,47 @@ onBeforeUnmount(() => clearTimeout(fxTimer))
 }
 .btn-primary:hover { background: linear-gradient(180deg, #b05a22, #783510); transform: translateY(-1px); }
 
-@media (max-width: 720px) {
-  .gal-topbar { padding: 8px 12px; }
-  .gal-panel { padding: 12px 14px 16px; }
-  .actor-slot { max-width: 58%; }
+@media (max-width: 768px) {
+  .gal-topbar {
+    padding: max(8px, env(safe-area-inset-top, 0px)) 10px 6px;
+    gap: 8px;
+  }
+  .top-badge { padding: 4px 10px; font-size: 0.76rem; }
+  .hint-pill { font-size: 0.72rem; padding: 3px 9px; }
+  .skip-btn { padding: 5px 11px; font-size: 0.76rem; white-space: nowrap; }
+  .gal-stage { min-height: 44dvh; }
+  .cast-row { padding: 4px 6px 0; gap: 4px; }
+  .actor-slot { flex: 0 1 50%; max-width: 50%; }
+  .actor-slot:only-child { flex: 0 1 94%; max-width: 94vw; }
+  .actor-img { max-height: 98%; }
+  .stage-overlay { width: calc(100% - 16px); max-height: 54%; margin-bottom: 6px; }
+  .gal-panel {
+    max-height: 50dvh;
+    overflow-y: auto;
+    padding: 10px 12px max(14px, env(safe-area-inset-bottom, 0px));
+  }
+  .dialogue-text {
+    margin-bottom: 10px;
+    font-size: 0.94rem;
+    line-height: 1.62;
+    min-height: 2.6em;
+  }
+  .btn-primary { padding: 8px 16px; font-size: 0.86rem; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .gal-topbar { padding: 5px 12px 4px; }
+  .top-badge { padding: 3px 9px; font-size: 0.74rem; }
+  .skip-btn { padding: 4px 10px; font-size: 0.74rem; }
+  .gal-stage { min-height: 46dvh; }
+  .actor-slot { flex: 0 1 44%; max-width: 44%; }
+  .actor-slot:only-child { flex: 0 1 60%; max-width: 60vw; }
+  .gal-panel {
+    max-height: 46dvh;
+    overflow-y: auto;
+    padding: 8px 14px max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .speaker-line { margin-bottom: 4px; }
+  .dialogue-text { margin-bottom: 8px; font-size: 0.88rem; line-height: 1.5; min-height: 2em; }
+  .tip-text { display: none; }
 }
 </style>

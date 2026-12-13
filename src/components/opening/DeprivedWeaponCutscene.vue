@@ -123,8 +123,14 @@ function handleAdvance() {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
-@media (max-width: 720px) {
-  .weapon-choices { grid-template-columns: 1fr; }
+@media (max-width: 768px) {
+  .weapon-choices { grid-template-columns: 1fr; gap: 7px; }
+  .weapon-btn { padding: 8px 11px; gap: 2px; }
+  .weapon-btn small { font-size: 0.78rem; line-height: 1.35; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  .weapon-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .weapon-btn { padding: 7px 9px; }
 }
 .weapon-btn {
   text-align: left;

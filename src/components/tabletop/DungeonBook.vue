@@ -19,6 +19,7 @@ const events=computed(()=>activeEvents(game.state))
 const blocked=computed(()=>events.value.some(e=>e.blocking))
 const ready=computed(()=>!blocked.value&&config.ready('judge')&&config.ready('narration'))
 const input=ref(''), busy=ref(''), error=ref(''), index=ref(-1)
+const showMobileToc=ref(false)
 const current=computed(()=>book.value.pages[index.value])
 const last=computed(()=>index.value===book.value.pages.length-1)
 const tray=ref<HTMLElement>()
@@ -165,11 +166,30 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
       <div class="binding" aria-hidden="true"><i v-for="i in 4" :key="i"></i><em>紀 行</em><em>卷 {{book.chapter+1}}</em></div>
       <div class="leaf left">
         <header>✥　地下城紀行　·　第 {{ book.chapter+1 }} 章</header>
+        <div class="m-bar">
+          <div class="m-title">
+            <strong>{{ locationById(book.id).name }}</strong>
+            <span>第{{ book.chapter+1 }}章 · {{ chapterName(book) }}</span>
+          </div>
+          <div class="m-meta">
+            <span>❤ {{game.pc?.hp}}/{{game.pc?.maxHp}}</span>
+            <span>層主 {{state.storyClears?.[book.id]??0}}/4</span>
+            <span v-if="book.clue" class="m-buff">+2線索</span>
+            <span v-if="book.curse" class="m-debuff">−2詛咒</span>
+          </div>
+          <div class="m-acts">
+            <button v-if="book.events.length" type="button" :class="{ marked: showMobileToc }" @click="showMobileToc = !showMobileToc">目錄({{book.events.length}})</button>
+            <button v-if="events.length" type="button" class="m-warn" @click="openEvents()">待決 {{events.length}}</button>
+            <button type="button" @click="game.quickSave()">快存</button>
+            <button type="button" @click="emit('settings')">設定</button>
+            <button type="button" :disabled="blocked" @click="leave">離開</button>
+          </div>
+        </div>
         <h1>{{ locationById(book.id).name }}</h1>
         <h2>──　{{chapterName(book)}}　──</h2>
-        <div class="chronicle">
+        <div class="chronicle" :class="{ 'm-open': showMobileToc }">
           <button v-for="(event,i) in book.events" :key="i" :class="{marked:current?.event===i+1}"
-            @click="index=book.pages.findIndex(p=>p.event===i+1)">
+            @click="index=book.pages.findIndex(p=>p.event===i+1); showMobileToc=false">
             <b>{{String(i+1).padStart(2,'0')}}</b> {{event}}
           </button>
           <p v-if="!book.events.length">墨跡未乾，旅人已來到門前。</p>
@@ -278,14 +298,7 @@ textarea{font:inherit;color:inherit;flex:1;min-width:0;background:#fff8dd61;resi
 .status:empty{display:none}
 .flat{position:fixed;inset:4%;width:92%;height:92%;z-index:45;font-size:clamp(15px,1.4vw,25px);background:linear-gradient(90deg,#f3e2bc 47%,#b99865 50%,#f3e2bc 53%);box-shadow:0 0 0 100vmax #100803ac,0 0 0 8px #53341b}
 .flat .leaf{padding:4%;gap:8px}
-@media(max-width:760px){
-.flat{display:flex;flex-direction:column;background:#f3e2bc}
-.flat .left{padding:8px;flex:none}
-.flat .left header,.flat .left h2,.flat .chronicle{display:none}
-.flat .left h1{font-size:1.1em;margin:0}
-.flat .right{flex:1;padding:5px}
-.flat footer{padding-top:4px}
-}
+.m-bar{display:none}
  
 .storyfolio{isolation:isolate}
 .storyfolio:not(.flat){position:relative;filter:drop-shadow(6px 18px 16px #18080088)}
@@ -307,11 +320,208 @@ textarea{font:inherit;color:inherit;flex:1;min-width:0;background:#fff8dd61;resi
 .formula .pass{color:#285d46}
 .testmark small{color:#735333;font-size:.8em}
 .tray{position:fixed;inset:0;pointer-events:none;z-index:2147483600}
-@media(max-width:760px){
-.flat .binding{display:none}
-.flat .left{background:none;box-shadow:none}
-.flat .left:has(.testmark) h1,.flat .left:has(.testmark) small{display:none}
-.flat .testmark{padding:3px;max-height:20vh;overflow:auto}
-.flat .details{margin:0}
+
+/* ===== 手機豎屏掌上古書模式（全屏無穿幫黑邊、可切換目錄抽屜、檢定不吞標題） ===== */
+@media (max-width: 768px) {
+  .flat {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    font-size: 15px;
+    background: linear-gradient(180deg, #efe0bc 0%, #f5e7c6 18%, #f1dfb6 100%);
+    box-shadow: none;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    box-sizing: border-box;
+  }
+  .flat .binding { display: none; }
+  .flat .leaf { border-radius: 0; box-shadow: none; }
+  .flat .left {
+    flex: none;
+    padding: 8px 12px 6px;
+    gap: 6px;
+    background: linear-gradient(180deg, rgba(112, 68, 28, 0.14), rgba(112, 68, 28, 0.04));
+    border-bottom: 2px double #91633388;
+  }
+  .flat .left header,
+  .flat .left h1,
+  .flat .left h2,
+  .flat .left > small,
+  .flat .left > footer { display: none; }
+  .flat .m-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .flat .m-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .flat .m-title strong {
+    font-family: var(--folio-kai);
+    font-size: 1.16em;
+    color: var(--ink);
+    letter-spacing: 0.05em;
+  }
+  .flat .m-title span {
+    font-size: 0.8em;
+    color: #71532d;
+    white-space: nowrap;
+  }
+  .flat .m-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.78em;
+    color: #6b4a26;
+  }
+  .flat .m-buff {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(40, 93, 70, 0.14);
+    color: #285d46;
+    font-weight: 700;
+  }
+  .flat .m-debuff {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(149, 47, 30, 0.14);
+    color: #952f1e;
+    font-weight: 700;
+  }
+  .flat .m-acts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .flat .m-acts button {
+    padding: 4px 10px;
+    min-height: 30px;
+    font-size: 0.82em;
+    border-radius: 6px;
+    border: 1px solid #9c744278;
+    background: rgba(255, 248, 224, 0.56);
+    color: #5b3718;
+  }
+  .flat .m-acts button.m-warn {
+    border-color: #b8422c;
+    background: rgba(184, 66, 44, 0.14);
+    color: #8f2314;
+  }
+  .flat .chronicle {
+    display: none;
+    max-height: 26dvh;
+    min-height: 0;
+    padding: 4px 2px;
+    border-top: 1px dashed #9c774580;
+  }
+  .flat .chronicle.m-open { display: block; }
+  .flat .chronicle button { padding: 6px 8px; font-size: 0.88em; }
+  .flat .testmark {
+    border-block: 1px solid #96663877;
+    padding: 5px 8px;
+    background: rgba(175, 135, 66, 0.12);
+    border-radius: 6px;
+    font-size: 0.84em;
+  }
+  .flat .testmark small { display: block; font-size: 0.82em; }
+  .flat .right {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 8px 12px 10px;
+    gap: 8px;
+    background: none;
+  }
+  .flat .right header {
+    font-size: 0.92em;
+    padding-bottom: 6px;
+    border-bottom: 2px double #91633388;
+  }
+  .flat .right article {
+    padding: 4px 4px;
+    line-height: 1.75;
+  }
+  .flat .folio-prose { font-size: 1.04em; line-height: 1.74; }
+  .flat .right nav {
+    padding: 4px 0 0;
+    border-top: 1px solid #86613b55;
+    font-size: 0.86em;
+  }
+  .flat .right nav button { min-height: 34px; padding: 4px 12px; }
+  .flat .right footer {
+    padding-top: 8px;
+    gap: 8px;
+    flex-wrap: wrap;
+    border-top: 2px double #86613b77;
+  }
+  .flat textarea {
+    font-size: 16px;
+    min-height: 44px;
+    max-height: 92px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    line-height: 1.4;
+  }
+  .flat .seal {
+    min-height: 42px;
+    padding: 8px 18px;
+    border-width: 3px;
+    font-size: 0.95em;
+  }
+}
+
+/* ===== 手機橫屏掌上對開書模式（隱藏遮字絲帶與巨框、左右 40/60 雙頁清晰不溢底） ===== */
+@media (max-height: 500px) and (pointer: coarse) {
+  .flat {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: 40% 60%;
+    font-size: 13.5px;
+    background: linear-gradient(90deg, #f2e1bb 39%, #c5a470 40%, #f4e4c0 41%);
+    box-shadow: none;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    box-sizing: border-box;
+  }
+  .flat .binding { display: none; }
+  .flat .m-bar { display: none; }
+  .flat .leaf {
+    padding: 10px 14px;
+    gap: 6px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .flat .left {
+    display: flex;
+    border-bottom: none;
+    background: linear-gradient(90deg, transparent 88%, rgba(72, 37, 22, 0.14) 100%);
+  }
+  .flat .left header { display: block; font-size: 0.84em; padding-bottom: 4px; border-bottom-width: 2px; }
+  .flat .left h1 { display: block; font-size: 1.15em; margin-top: 2px; }
+  .flat .left h2 { display: block; font-size: 0.86em; }
+  .flat .left > small { display: block; font-size: 0.78em; }
+  .flat .left > footer { display: flex; padding-top: 6px; gap: 4px; border-top-width: 2px; flex-wrap: wrap; }
+  .flat .left > footer button { padding: 4px 8px; min-height: 30px; font-size: 0.85em; }
+  .flat .chronicle { display: block; min-height: 40px; max-height: none; flex: 1 1 auto; }
+  .flat .chronicle button { padding: 4px 6px; font-size: 0.86em; }
+  .flat .testmark { padding: 4px 6px; border-block-width: 2px; font-size: 0.84em; }
+  .flat .right {
+    display: flex;
+    padding: 10px 16px;
+    gap: 6px;
+  }
+  .flat .right header { font-size: 0.9em; padding-bottom: 4px; border-bottom-width: 2px; }
+  .flat .right article { padding: 2px 6px; line-height: 1.66; }
+  .flat .folio-prose { font-size: 1.02em; line-height: 1.66; }
+  .flat .right nav { padding-top: 4px; border-top-width: 1px; }
+  .flat .right footer { padding-top: 6px; gap: 8px; border-top-width: 2px; }
+  .flat textarea { font-size: 14px; min-height: 38px; max-height: 60px; padding: 6px 8px; border-radius: 6px; }
+  .flat .seal { min-height: 36px; padding: 6px 16px; border-width: 3px; font-size: 0.92em; }
 }
 </style>

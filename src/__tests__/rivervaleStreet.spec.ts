@@ -35,3 +35,28 @@ it('Rivervale streets, quays, upper district and nine interiors',()=>{
  expect(bridgeHeight(6.5,11)).toBe(0)
  expect(bridgeHeight(21.5,11)).toBeCloseTo(0)
 },60000)
+
+import {setFlag} from '../engine/storyFlags'
+import {enterLandmark} from '../engine/landmarks'
+import {leaveSpecial} from '../engine/specialMaps'
+
+it('keeps the stage visible while the backstage entrance is story gated',()=>{
+ const s=newGame({name:'林恩',race:'human',classId:'fighter',birthplace:'rivervale',seed:4})
+ arrive(s,{gate:false})
+ const bank=()=>getArea(s,'rivervale/bank')
+ const a=bank()
+ expect(a.cells.filter(c=>c.bldg?.id==='b_bank_idol_stage')).toHaveLength(21)
+ expect(a.cells[18*a.width+11]?.kind).toBe('floor')
+ setFlag(s,'group_idols_done',true)
+ s.time.hour=21
+ const unlocked=bank()
+ expect(unlocked.cells[18*a.width+11]?.kind).toBe('lm_idol_backstage')
+ expect(findSmoothPath(unlocked,{x:10.5,y:21.5},{x:11.5,y:18.5},{allowGoalSnap:false})?.length).toBeGreaterThan(0)
+ placeAt(s,unlocked,11,18)
+ enterLandmark(s)
+ const room=currentArea(s)
+ expect(room.key).toBe('sm/sm_idol_backstage')
+ expect(room.cells[4*room.width+3]?.kind).toBe('exit')
+ leaveSpecial(s)
+ expect(s.position).toMatchObject({area:a.key,x:11,y:18})
+},60000)

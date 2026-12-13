@@ -534,7 +534,7 @@ onMounted(() => {
     // 6. 核心主體：整支清晰的奴隸囚車車隊（等比縮放居中，任何螢幕都完整可見！）
     //    設計基準寬 780 × 高 250，原點 (0, 0) 在車隊底盤路面中心
     // =========================================================================
-    const scale = Math.max(0.56, Math.min(1.18, Math.min((w * 0.88) / 780, (h * 0.72) / 245)))
+    const scale = Math.max(0.42, Math.min(1.18, Math.min((w * 0.9) / 780, (h * 0.72) / 245)))
     const convoyX = w * 0.5 + (arriveBlend * 64)
     const convoyY = groundY + 14
 

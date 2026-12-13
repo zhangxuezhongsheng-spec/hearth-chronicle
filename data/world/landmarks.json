@@ -2518,8 +2518,8 @@
       "location": "rivervale",
       "at": {
         "area": "rivervale/bank",
-        "x": 9,
-        "y": 19
+        "x": 11,
+        "y": 18
       },
       "types": [
         "market"

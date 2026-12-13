@@ -82,7 +82,8 @@ const emit = defineEmits<{
 
 const game = useGame()
 const villageFlat = ref(false)
-const villageArea = computed(()=>/^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
+const streetKey = computed(() => game.area.key === 'rivervale/bank' && game.area.cells.some(c => String(c.kind) === 'lm_idol_backstage') ? game.area.key+'-backstage' : game.area.key)
+const villageArea = computed(()=>game.area.key==="sm/sm_idol_backstage" || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
 const streetOpacity=ref(1)
 const villageView = computed(()=>villageArea.value && !villageFlat.value && (!boardHoisted.value || atlasPhase.value==='transition'))
 const streetBlend=computed(()=>atlasPhase.value==='transition'?streetOpacity.value:1)
@@ -719,7 +720,7 @@ onBeforeUnmount(() => {
     />
 
     <!-- 3D 大木桌世界輿圖全屏懸浮 HUD（隔斷門拉開後淡入） -->
-    <VillageStreet v-if="villageView" ref="villageStreetRef" :key="game.area.key" :blocked="!!drawerTab || showRestDialog || inWorldMapView"
+    <VillageStreet v-if="villageView" ref="villageStreetRef" :key="streetKey" :blocked="!!drawerTab || showRestDialog || inWorldMapView"
       :style="{opacity:streetBlend,transform:'scale('+(0.83+streetBlend*.17)+')',filter:streetBlend===1?'none':'blur('+((1-streetBlend)*7)+'px) brightness('+(1+.48*(1-streetBlend))+')',pointerEvents:inWorldMapView?'none':'auto'}"
       @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" />
     <WorldMapHud
@@ -2598,4 +2599,5 @@ onBeforeUnmount(() => {
 .wm-tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .wm-img { width: 100%; border-radius: var(--radius); }
 </style>
+
 
