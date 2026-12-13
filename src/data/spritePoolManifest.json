@@ -39,6 +39,30 @@
     "fighter_f",
     "fighter_m",
     "greyrock_soldier",
+    "hero_barbarian_f",
+    "hero_barbarian_m",
+    "hero_bard_f",
+    "hero_bard_m",
+    "hero_cleric_f",
+    "hero_cleric_m",
+    "hero_druid_f",
+    "hero_druid_m",
+    "hero_fighter_f",
+    "hero_fighter_m",
+    "hero_monk_f",
+    "hero_monk_m",
+    "hero_paladin_f",
+    "hero_paladin_m",
+    "hero_ranger_f",
+    "hero_ranger_m",
+    "hero_rogue_f",
+    "hero_rogue_m",
+    "hero_wizard_f",
+    "hero_wizard_m",
+    "hero_wufu_f",
+    "hero_wufu_m",
+    "hero_xianshi_f",
+    "hero_xianshi_m",
     "merchant_f",
     "merchant_m",
     "monk_f",
@@ -107,6 +131,102 @@
     "xianshi_m"
   ],
   "extras": {
+    "hero_barbarian_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_barbarian_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_bard_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_bard_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_cleric_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_cleric_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_druid_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_druid_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_fighter_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_fighter_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_monk_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_monk_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_paladin_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_paladin_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_ranger_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_ranger_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_rogue_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_rogue_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_wizard_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_wizard_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_wufu_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_wufu_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_xianshi_f": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
+    "hero_xianshi_m": [
+      "skill_cast_left",
+      "skill_cast_right"
+    ],
     "npc_alexander": [
       "skill_cast_left",
       "skill_cast_right"

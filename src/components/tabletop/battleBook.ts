@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import * as THREE from 'three'
 
 export const BOOK_COVER_W = 4.65
@@ -12,7 +13,7 @@ export const OPEN_SURFACE_Y = BOOK_COVER_T + BOOK_HALF_STACK + 0.014
 
 export interface BattleBookRig {
   root: THREE.Group
-  update(progress: number): void
+  update(progress: number, leaf?:number): void
 }
 
 const smoothstep = (edge0: number, edge1: number, x: number) => {
@@ -29,199 +30,6 @@ function makeRng(seedStart: number) {
 }
 
 /** 在畫布上繪製哥德式尖拱四葉花菱框（參照古籍壓花輪廓） */
-function traceOgeeCartouche(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number) {
-  ctx.beginPath()
-  ctx.moveTo(cx, cy - ry)
-  // 右上尖拱弧 → 右腰尖角 → 右下尖拱弧
-  ctx.bezierCurveTo(cx + rx * 0.24, cy - ry * 0.62, cx + rx * 0.88, cy - ry * 0.58, cx + rx * 0.84, cy - ry * 0.24)
-  ctx.quadraticCurveTo(cx + rx * 0.80, cy - ry * 0.08, cx + rx, cy)
-  ctx.quadraticCurveTo(cx + rx * 0.80, cy + ry * 0.08, cx + rx * 0.84, cy + ry * 0.24)
-  ctx.bezierCurveTo(cx + rx * 0.88, cy + ry * 0.58, cx + rx * 0.24, cy + ry * 0.62, cx, cy + ry)
-  // 左下尖拱弧 → 左腰尖角 → 左上尖拱弧
-  ctx.bezierCurveTo(cx - rx * 0.24, cy + ry * 0.62, cx - rx * 0.88, cy + ry * 0.58, cx - rx * 0.84, cy + ry * 0.24)
-  ctx.quadraticCurveTo(cx - rx * 0.80, cy + ry * 0.08, cx - rx, cy)
-  ctx.quadraticCurveTo(cx - rx * 0.80, cy - ry * 0.08, cx - rx * 0.84, cy - ry * 0.24)
-  ctx.bezierCurveTo(cx - rx * 0.88, cy - ry * 0.58, cx - rx * 0.24, cy - ry * 0.62, cx, cy - ry)
-  ctx.closePath()
-}
-
-/** 繪製中世紀紋章躍獅（Rampant Lion，面向左側，供色彩與凹凸圖共用） */
-function drawRampantLion(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  scale: number,
-  fill: string,
-  highlight: string,
-  shadow: string,
-) {
-  ctx.save()
-  ctx.translate(cx, cy)
-  ctx.scale(scale, scale)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-
-  // 1. S 形捲曲長尾與尾端毛簇（右側）
-  ctx.strokeStyle = fill
-  ctx.lineWidth = 11
-  ctx.beginPath()
-  ctx.moveTo(42, 42)
-  ctx.bezierCurveTo(106, 20, 128, -28, 92, -62)
-  ctx.bezierCurveTo(72, -80, 92, -118, 122, -104)
-  ctx.stroke()
-  // 尾巴裝飾分岔卷鬚
-  ctx.lineWidth = 6
-  ctx.beginPath()
-  ctx.moveTo(98, -32)
-  ctx.quadraticCurveTo(132, -46, 126, -72)
-  ctx.moveTo(90, -56)
-  ctx.quadraticCurveTo(68, -68, 76, -88)
-  ctx.stroke()
-  // 尾端毛穗
-  ctx.fillStyle = fill
-  ctx.beginPath()
-  ctx.moveTo(116, -108)
-  ctx.bezierCurveTo(140, -126, 152, -96, 124, -84)
-  ctx.bezierCurveTo(136, -98, 124, -104, 116, -108)
-  ctx.fill()
-
-  // 2. 右後腿（微後蹬）與左後腿（前跨支撐）
-  ctx.fillStyle = fill
-  // 後蹬腿（右下）
-  ctx.beginPath()
-  ctx.moveTo(22, 42)
-  ctx.bezierCurveTo(56, 56, 68, 92, 60, 134)
-  ctx.lineTo(74, 154)
-  ctx.lineTo(44, 156)
-  ctx.lineTo(36, 132)
-  ctx.bezierCurveTo(38, 102, 26, 84, 8, 74)
-  ctx.closePath()
-  ctx.fill()
-  // 前跨支撐腿（左下）
-  ctx.beginPath()
-  ctx.moveTo(6, 54)
-  ctx.bezierCurveTo(-18, 78, -32, 110, -40, 146)
-  ctx.lineTo(-68, 156)
-  ctx.lineTo(-74, 142)
-  ctx.lineTo(-46, 128)
-  ctx.bezierCurveTo(-36, 98, -26, 72, -10, 44)
-  ctx.closePath()
-  ctx.fill()
-
-  // 3. 拱起瘦腰與厚實胸腔
-  ctx.beginPath()
-  ctx.moveTo(-26, -54)
-  ctx.bezierCurveTo(14, -56, 44, -22, 34, 16)
-  ctx.bezierCurveTo(28, 36, 46, 52, 38, 66)
-  ctx.bezierCurveTo(22, 82, -6, 78, -14, 54)
-  ctx.bezierCurveTo(-20, 32, -8, 16, -18, -6)
-  ctx.bezierCurveTo(-30, -24, -40, -40, -26, -54)
-  ctx.closePath()
-  ctx.fill()
-
-  // 4. 兩隻高舉揮爪的前臂
-  // 上前爪
-  ctx.beginPath()
-  ctx.moveTo(-24, -46)
-  ctx.bezierCurveTo(-56, -56, -86, -74, -106, -92)
-  ctx.lineTo(-124, -84)
-  ctx.lineTo(-116, -72)
-  ctx.lineTo(-128, -62)
-  ctx.lineTo(-110, -56)
-  ctx.bezierCurveTo(-84, -56, -56, -34, -26, -24)
-  ctx.closePath()
-  ctx.fill()
-  // 下前爪
-  ctx.beginPath()
-  ctx.moveTo(-24, -16)
-  ctx.bezierCurveTo(-58, -10, -86, 6, -110, 8)
-  ctx.lineTo(-122, 22)
-  ctx.lineTo(-108, 28)
-  ctx.lineTo(-114, 40)
-  ctx.lineTo(-94, 34)
-  ctx.bezierCurveTo(-68, 24, -46, 8, -18, 2)
-  ctx.closePath()
-  ctx.fill()
-
-  // 5. 層疊張揚的獅鬃（多簇火焰狀鬃毛）
-  const maneTufts: [number, number, number, number, number, number][] = [
-    [-20, -116, 12, -126, 22, -98],
-    [10, -106, 48, -106, 36, -76],
-    [22, -82, 62, -74, 42, -46],
-    [26, -54, 62, -40, 38, -18],
-    [16, -30, 48, -12, 24, 4],
-    [-8, -108, -28, -130, -34, -102],
-  ]
-  for (const [x0, y0, cx1, cy1, x1, y1] of maneTufts) {
-    ctx.beginPath()
-    ctx.moveTo(x0, y0)
-    ctx.quadraticCurveTo(cx1, cy1, x1, y1)
-    ctx.lineTo(-4, -54)
-    ctx.closePath()
-    ctx.fill()
-  }
-
-  // 6. 怒吼獅首（向左張口露舌）
-  ctx.beginPath()
-  ctx.moveTo(-18, -112)
-  ctx.bezierCurveTo(-42, -118, -66, -112, -80, -96)
-  ctx.lineTo(-92, -88)
-  ctx.lineTo(-76, -76) // 上顎
-  ctx.lineTo(-60, -76)
-  ctx.lineTo(-82, -62) // 下顎
-  ctx.lineTo(-68, -54)
-  ctx.bezierCurveTo(-48, -54, -30, -64, -16, -76)
-  ctx.closePath()
-  ctx.fill()
-  // 吐出的細舌
-  ctx.strokeStyle = highlight
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.moveTo(-66, -70)
-  ctx.quadraticCurveTo(-84, -68, -94, -74)
-  ctx.stroke()
-
-  // 7. 浮雕肌肉與鬃毛陰影刻線（立體感關鍵）
-  ctx.strokeStyle = shadow
-  ctx.lineWidth = 3.5
-  const lines: [number, number, number, number, number, number][] = [
-    [-28, -98, -42, -100, -52, -92], // 眉骨
-    [-12, -96, 16, -88, 28, -66],    // 鬃毛紋 1
-    [-10, -76, 18, -66, 30, -40],    // 鬃毛紋 2
-    [-12, -52, 14, -40, 22, -16],    // 鬃毛紋 3
-    [-4, -22, 16, -6, 14, 18],       // 肋骨線
-    [-2, 18, 12, 34, 24, 48],        // 腹股溝
-    [22, 54, 42, 76, 46, 114],       // 右腿肌線
-    [-12, 60, -28, 90, -42, 124],    // 左腿肌線
-  ]
-  for (const [x0, y0, cx1, cy1, x1, y1] of lines) {
-    ctx.beginPath()
-    ctx.moveTo(x0, y0)
-    ctx.quadraticCurveTo(cx1, cy1, x1, y1)
-    ctx.stroke()
-  }
-  // 獅眼
-  ctx.fillStyle = shadow
-  ctx.beginPath()
-  ctx.arc(-52, -96, 4.5, 0, Math.PI * 2)
-  ctx.fill()
-
-  // 8. 浮雕受光高光邊
-  ctx.strokeStyle = highlight
-  ctx.lineWidth = 2.4
-  ctx.beginPath()
-  ctx.moveTo(-78, -96)
-  ctx.quadraticCurveTo(-56, -112, -20, -110)
-  ctx.moveTo(-102, -88)
-  ctx.quadraticCurveTo(-64, -66, -24, -46)
-  ctx.moveTo(16, -24)
-  ctx.quadraticCurveTo(36, 4, 28, 42)
-  ctx.stroke()
-
-  ctx.restore()
-}
-
-/** 繪製對稱哥德卷草角花 */
 function drawCornerScroll(ctx: CanvasRenderingContext2D, x: number, y: number, sx: number, sy: number, color: string, lw: number) {
   ctx.save()
   ctx.translate(x, y)
@@ -367,39 +175,92 @@ function makeBookLeatherTextures(): { map: THREE.CanvasTexture; bump: THREE.Canv
     drawCornerScroll(bctx, qx, qy, sx, sy, '#c8c8c8', 5)
   }
 
-  // 5. 中央尖拱四葉花菱框（參照圖雙層尖拱花框）
-  const mx = padL + fw * 0.5
-  const my = h * 0.5
-  for (const [tctx, strokeOuter, strokeInner, shadowFill] of [
-    [ctx, 'rgba(182, 146, 94, 0.78)', 'rgba(156, 120, 74, 0.56)', 'rgba(20, 10, 5, 0.24)'],
-    [bctx, '#d4d4d4', '#a8a8a8', '#3c3c3c'],
-  ] as const) {
-    traceOgeeCartouche(tctx, mx, my, 272, 376)
-    tctx.fillStyle = shadowFill
-    tctx.fill()
-    tctx.strokeStyle = strokeOuter
-    tctx.lineWidth = 4.5
-    tctx.stroke()
-
-    traceOgeeCartouche(tctx, mx, my, 246, 344)
-    tctx.strokeStyle = strokeInner
-    tctx.lineWidth = 2.6
-    tctx.stroke()
-
-    // 左右腰部哥德尖飾花葉
-    for (const dir of [-1, 1]) {
-      tctx.beginPath()
-      tctx.moveTo(mx + dir * 246, my - 58)
-      tctx.quadraticCurveTo(mx + dir * 308, my, mx + dir * 246, my + 58)
-      tctx.strokeStyle = strokeOuter
-      tctx.lineWidth = 3.2
-      tctx.stroke()
+  // Blind tooling, interlaced compass borders and waxed linen stitches.
+  for(const g of [ctx,bctx]){
+    const height=g===bctx
+    g.save()
+    g.translate(526,640)
+    for(const sign of [-1,1]){
+      g.save()
+      g.scale(1,sign)
+      for(const side of [-1,1]){
+        g.save()
+        g.scale(side,1)
+        for(const off of [0,10,27]){
+          g.beginPath()
+          g.moveTo(0,-522+off)
+          g.bezierCurveTo(54,-418+off,330-off,-413,351-off,-96)
+          g.lineTo(351-off,0)
+          g.strokeStyle=height?'#161616':'#160c08'
+          g.lineWidth=7
+          g.stroke()
+          g.strokeStyle=height?'#999':'#986137'
+          g.lineWidth=2
+          g.stroke()
+        }
+        for(let i=0;i<15;i++){
+          g.save()
+          g.translate(387,-140-i*23)
+          g.rotate(.65)
+          g.strokeStyle=height?'#333':'#99673d'
+          g.lineWidth=2
+          g.strokeRect(-6,-6,12,12)
+          g.restore()
+        }
+        g.restore()
+      }
+      g.restore()
+    }
+    g.setLineDash([7,6])
+    g.lineWidth=3
+    g.strokeStyle=height?'#bdbdbd':'#b08050'
+    g.strokeRect(-412,-600,870,1200)
+    g.restore()
+  }
+  const shade=ctx.createRadialGradient(526,640,240,526,640,307)
+  shade.addColorStop(0,'rgba(9,4,1,.92)')
+  shade.addColorStop(1,'rgba(9,4,1,0)')
+  ctx.fillStyle=shade
+  ctx.fillRect(190,300,680,680)
+  for(const sign of [-1,1]){
+    ctx.save()
+    ctx.translate(526,640)
+    ctx.scale(1,sign)
+    for(const side of [-1,1]){
+      ctx.save()
+      ctx.scale(side,1)
+      ctx.strokeStyle='#95623a'
+      ctx.lineWidth=2
+      for(let j=0;j<3;j++){
+        ctx.beginPath()
+        ctx.moveTo(0,-460+j*9)
+        ctx.bezierCurveTo(13,-395,139,-407+j*9,123,-348)
+        ctx.bezierCurveTo(110,-314,57,-353,89,-367)
+        ctx.stroke()
+      }
+      for(let j=0;j<7;j++){
+        ctx.beginPath()
+        ctx.ellipse(17+j*13,-401+j*6,5,14,-.55,0,2*Math.PI)
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
+    ctx.restore()
+  }
+  // Grain and rubbed high spots.
+  const pixels=ctx.getImageData(0,0,w,h)
+  const relief=bctx.getImageData(0,0,w,h)
+  for(let i=0;i<pixels.data.length;i+=4){
+    const grain=rand()+rand()-1
+    const x=(i/4)%w,y=Math.floor(i/4/w)
+    const wear=Math.exp(-Math.min(x,w-x,y,h-y)/27)
+    for(let k=0;k<3;k++){
+      pixels.data[i+k]! += grain*21+wear*(38+grain*48)*(1-.32*k)
+      relief.data[i+k]! += grain*61
     }
   }
-
-  // 6. 中央浮雕躍獅紋章（褪色古金浮雕 + 深褐立體陰影）
-  drawRampantLion(ctx, mx + 6, my + 6, 1.38, '#b69766', '#d6bc8c', '#2b170b')
-  drawRampantLion(bctx, mx + 6, my + 6, 1.38, '#ebebeb', '#ffffff', '#222222')
+  ctx.putImageData(pixels,0,0)
+  bctx.putImageData(relief,0,0)
 
   // 7. 最後覆蓋細密做舊斑駁，讓壓金獅紋與花框自然融入百年舊皮
   for (let i = 0; i < 1800; i++) {
@@ -612,6 +473,27 @@ function makeOpenPageSideTexture(side: 'left' | 'right'): THREE.CanvasTexture {
 
   ctx.strokeStyle = 'rgba(98, 64, 28, 0.45)'
   ctx.lineWidth = 2.4
+  // Deckled folios, fibres and mottled sizing under the ink.
+  for(let i=0;i<1700;i++){
+    const x=rand()*w,y=rand()*h,r=1+rand()**4*29
+    const cloud=ctx.createRadialGradient(x,y,0,x,y,r)
+    cloud.addColorStop(0,i%2?'rgba(94,50,21,.065)':'rgba(255,252,234,.13)')
+    cloud.addColorStop(1,'transparent')
+    ctx.fillStyle=cloud;ctx.fillRect(x-r,y-r,r*2,r*2)
+  }
+  for(let i=0;i<44000;i++){
+    ctx.fillStyle=i%2?'rgba(76,40,12,.115)':'rgba(255,251,224,.26)'
+    ctx.fillRect(rand()*w,rand()*h,.3+rand()**6*4,.25+rand()*.6)
+  }
+  ctx.save()
+  if(side==='right'){ctx.translate(w,0);ctx.scale(-1,1)}
+  for(let i=0;i<16;i++){
+    ctx.fillStyle=i%2?'#654420a3':'#ffecbd94'
+    ctx.fillRect(i*.91,0,.95,h)
+  }
+  ctx.restore()
+  ctx.strokeStyle='rgba(98,64,28,.26)'
+  ctx.lineWidth=.9
   const outerX = side === 'left' ? 18 : 6
   const boxW = w - 24
   ctx.strokeRect(outerX, 16, boxW, h - 32)
@@ -626,42 +508,18 @@ function makeOpenPageSideTexture(side: 'left' | 'right'): THREE.CanvasTexture {
 }
 
 /** 鍛造做舊青銅哥德鳶尾書扣飾板（貼合封面右側邊緣，參照圖造型） */
-function makeGothicClaspMesh(bronzeMat: THREE.Material, rivetMat: THREE.Material): THREE.Group {
-  const g = new THREE.Group()
-  const shape = new THREE.Shape()
-  // x = 0 為右側書邊，向 -x（封面內側）延伸約 1.05 單位，z 方向寬約 0.62
-  shape.moveTo(0.04, -0.30)
-  shape.lineTo(-0.34, -0.30)
-  shape.quadraticCurveTo(-0.44, -0.14, -0.60, -0.14)
-  shape.quadraticCurveTo(-0.68, -0.26, -0.78, -0.22)
-  shape.quadraticCurveTo(-0.82, -0.12, -1.04, 0)
-  shape.quadraticCurveTo(-0.82, 0.12, -0.78, 0.22)
-  shape.quadraticCurveTo(-0.68, 0.26, -0.60, 0.14)
-  shape.quadraticCurveTo(-0.44, 0.14, -0.34, 0.30)
-  shape.lineTo(0.04, 0.30)
-  shape.closePath()
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.042,
-    bevelEnabled: true,
-    bevelThickness: 0.014,
-    bevelSize: 0.014,
-    bevelSegments: 2,
-  })
-  geo.rotateX(-Math.PI / 2)
-  const plate = new THREE.Mesh(geo, bronzeMat)
-  plate.castShadow = true
-  plate.receiveShadow = true
-  g.add(plate)
-
-  // 三枚做舊青銅圓鉚釘
-  for (const [rx, rz, rr] of [[-0.20, -0.17, 0.036], [-0.20, 0.17, 0.036], [-0.72, 0, 0.042]] as const) {
-    const rivet = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), rivetMat)
-    rivet.scale.set(1, 0.55, 1)
-    rivet.position.set(rx, 0.056, rz)
-    g.add(rivet)
+// Dense signatures with scalloped fore-edges and small variations between gatherings.
+function signatureBlock(width:number){
+  const geo=new THREE.BoxGeometry(width,BOOK_HALF_STACK,BOOK_PAGE_D,24,96,24)
+  const v=geo.attributes.position!
+  for(let i=0;i<v.count;i++){
+    const x=v.getX(i), y=v.getY(i), z=v.getZ(i)
+    const row=Math.round((y/BOOK_HALF_STACK+.5)*96)
+    const edge=.009*Math.abs(Math.sin(row*Math.PI/12))+.0016*Math.sin(row*7.3)+.001*Math.cos(5*x+row+z)
+    v.setXYZ(i,x+edge*x*2/width,y,z+edge*z*2/BOOK_PAGE_D)
   }
-  return g
+  // Keep side normals smooth at subpixel paper edges.
+  return geo
 }
 
 export function buildBattleBook(): BattleBookRig {
@@ -686,7 +544,7 @@ export function buildBattleBook(): BattleBookRig {
   const leatherCoverMat = new THREE.MeshStandardMaterial({
     map: coverMap,
     bumpMap: coverBump,
-    bumpScale: 0.085,
+    bumpScale: 0.045,
     roughness: 0.78,
     metalness: 0.08,
   })
@@ -699,76 +557,68 @@ export function buildBattleBook(): BattleBookRig {
   })
   const endpaperMat = new THREE.MeshStandardMaterial({ map: endpaperTex, roughness: 0.84, metalness: 0.03 })
   const bronzeMat = new THREE.MeshStandardMaterial({
-    color: 0x8f7447,
+    color: 0x997140,
     roughness: 0.48,
     metalness: 0.72,
     emissive: 0x1d1408,
     emissiveIntensity: 0.12,
   })
   const bronzeDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x6b5431,
+    color: 0x513622,
     roughness: 0.54,
     metalness: 0.68,
   })
   const pageEdgeMat = new THREE.MeshStandardMaterial({
     map: pageEdgeMap,
     bumpMap: pageEdgeBump,
-    bumpScale: 0.055,
+    bumpScale: 0.018,
     roughness: 0.9,
     metalness: 0.01,
   })
   const leftPageTopMat = new THREE.MeshStandardMaterial({ map: leftPageTex, roughness: 0.88, metalness: 0.01 })
   const rightPageTopMat = new THREE.MeshStandardMaterial({ map: rightPageTex, roughness: 0.88, metalness: 0.01 })
   const turnPageMat = new THREE.MeshStandardMaterial({
-    color: 0xdec9a0,
+    map: rightPageTex, color: 0xffecd0,
     roughness: 0.88,
     metalness: 0.01,
     side: THREE.DoubleSide,
   })
-  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x4b1a16, roughness: 0.84, metalness: 0.02, side: THREE.DoubleSide })
+  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x69211d, roughness: 0.84, metalness: 0.02, side: THREE.DoubleSide })
 
   const closedHeight = BOOK_COVER_T * 2 + BOOK_HALF_STACK * 2
-
-  /** 厚重木芯包皮封面（附圓潤包邊條，避免銳利紙片感） */
-  const addBoardBevel = (parent: THREE.Object3D, yMid: number) => {
-    const r = BOOK_COVER_T * 0.5
-    const foreRim = new THREE.Mesh(new THREE.CylinderGeometry(r, r, BOOK_COVER_D, 10), leatherEdgeMat)
-    foreRim.rotation.x = Math.PI / 2
-    foreRim.position.set(BOOK_COVER_W, yMid, 0)
-    foreRim.castShadow = true
-    parent.add(foreRim)
-    for (const sz of [-1, 1]) {
-      const tbRim = new THREE.Mesh(new THREE.CylinderGeometry(r, r, BOOK_COVER_W, 10), leatherEdgeMat)
-      tbRim.rotation.z = Math.PI / 2
-      tbRim.position.set(BOOK_COVER_W / 2, yMid, sz * (BOOK_COVER_D / 2))
-      tbRim.castShadow = true
-      parent.add(tbRim)
-    }
-  }
 
   // 1. 封底（右半邊，始終穩穩平貼桌面 x ∈ [0, BOOK_COVER_W]）
   const rightCover = new THREE.Group()
   const backMaterials = [leatherEdgeMat, leatherEdgeMat, endpaperMat, leatherEdgeMat, leatherEdgeMat, leatherEdgeMat]
-  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(BOOK_COVER_W, BOOK_COVER_T, BOOK_COVER_D), backMaterials)
+  const backBoard = new THREE.Mesh(new RoundedBoxGeometry(BOOK_COVER_W, BOOK_COVER_T, BOOK_COVER_D, 6, .072), backMaterials)
   backBoard.position.set(BOOK_COVER_W / 2, BOOK_COVER_T / 2, 0)
   backBoard.castShadow = true
   backBoard.receiveShadow = true
   rightCover.add(backBoard)
-  addBoardBevel(rightCover, BOOK_COVER_T / 2)
-  // 封底右側兩組做舊青銅扣座
-  for (const cz of [-1.42, 1.42]) {
-    const catchPlate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.56), bronzeDarkMat)
-    catchPlate.position.set(BOOK_COVER_W + 0.05, BOOK_COVER_T * 0.55, cz)
-    rightCover.add(catchPlate)
-  }
+
   root.add(rightCover)
 
   // 2. 右側厚重毛邊書頁塊（閉合時高達 1.04，翻開後降為 0.52）
   const rightStackPivot = new THREE.Group()
   rightStackPivot.position.set(0, BOOK_COVER_T, 0)
   const rightPageW = BOOK_PAGE_W - 0.01
-  const rightPageGeo = new THREE.BoxGeometry(rightPageW, BOOK_HALF_STACK, BOOK_PAGE_D)
+  const rightPageGeo = signatureBlock(rightPageW)
   rightPageGeo.translate(rightPageW / 2 + 0.01, BOOK_HALF_STACK / 2, 0)
+  function curvePages(geo:THREE.BoxGeometry,dir:number){
+    const base=geo.attributes.position!, shape=base.clone()
+    for(let i=0;i<base.count;i++){
+      const u=Math.abs(base.getX(i))/BOOK_PAGE_W
+      const drop=.115*Math.exp(-u*23)+.055*u**6+.012*Math.sin(u*8+dir*base.getZ(i))
+      shape.setY(i,base.getY(i)-drop*Math.max(0,base.getY(i)/BOOK_HALF_STACK))
+    }
+    geo.morphAttributes.position=[shape]
+    const curved=geo.clone()
+    curved.setAttribute('position',shape)
+    curved.computeVertexNormals()
+    geo.morphAttributes.normal=[curved.getAttribute('normal').clone()]
+    curved.dispose()
+  }
+  curvePages(rightPageGeo,1)
   const rightPageMesh = new THREE.Mesh(rightPageGeo, [
     pageEdgeMat, leatherEdgeMat, rightPageTopMat, pageEdgeMat, pageEdgeMat, pageEdgeMat,
   ])
@@ -781,8 +631,9 @@ export function buildBattleBook(): BattleBookRig {
   const leftStackPivot = new THREE.Group()
   leftStackPivot.position.set(0, BOOK_COVER_T, 0)
   const leftPageW = BOOK_PAGE_W - 0.01
-  const leftPageGeo = new THREE.BoxGeometry(leftPageW, BOOK_HALF_STACK, BOOK_PAGE_D)
+  const leftPageGeo = signatureBlock(leftPageW)
   leftPageGeo.translate(-(leftPageW / 2 + 0.01), BOOK_HALF_STACK / 2, 0)
+  curvePages(leftPageGeo,-1)
   const leftPageMesh = new THREE.Mesh(leftPageGeo, [
     leatherEdgeMat, pageEdgeMat, leftPageTopMat, pageEdgeMat, pageEdgeMat, pageEdgeMat,
   ])
@@ -794,16 +645,26 @@ export function buildBattleBook(): BattleBookRig {
   // 4. 厚重圓弧皮革書脊 + 五道飽滿雙壓線凸筋（純做舊皮革質感，貼合參照圖）
   const spineGroup = new THREE.Group()
   const spineR = closedHeight / 2
-  const spineGeo = new THREE.CylinderGeometry(spineR, spineR, BOOK_COVER_D + 0.04, 18, 1, false, Math.PI, Math.PI)
+  const spineGeo = new THREE.CylinderGeometry(spineR, spineR, BOOK_COVER_D + 0.04, 64, 1, false, Math.PI, Math.PI)
   spineGeo.rotateX(Math.PI / 2)
   const spineMesh = new THREE.Mesh(spineGeo, spineMat)
   spineMesh.castShadow = true
   spineMesh.receiveShadow = true
   spineGroup.add(spineMesh)
 
+  // Bridge the flat side of the half-cylinder to the recessed page edges.
+  // Both ends tuck into the boards and fold with the spine.
+  const lining = new THREE.Mesh(
+    new RoundedBoxGeometry(.52, spineR * 1.96, BOOK_COVER_D - .06, 5, .05),
+    spineMat,
+  )
+  lining.position.x = .065
+  lining.castShadow = lining.receiveShadow = true
+  spineGroup.add(lining)
+
   for (const rz of [-2.16, -1.08, 0, 1.08, 2.16]) {
     // 主飽滿皮筋
-    const mainRibGeo = new THREE.TorusGeometry(spineR + 0.02, 0.085, 10, 18, Math.PI)
+    const mainRibGeo = new THREE.TorusGeometry(spineR + 0.02, 0.085, 14, 56, Math.PI)
     mainRibGeo.rotateZ(Math.PI / 2)
     const mainRib = new THREE.Mesh(mainRibGeo, spineMat)
     mainRib.position.z = rz
@@ -811,16 +672,16 @@ export function buildBattleBook(): BattleBookRig {
     spineGroup.add(mainRib)
     // 兩側細壓槽凸稜
     for (const dz of [-0.11, 0.11]) {
-      const subRibGeo = new THREE.TorusGeometry(spineR + 0.01, 0.026, 8, 16, Math.PI)
+      const subRibGeo = new THREE.TorusGeometry(spineR + 0.01, 0.026, 10, 56, Math.PI)
       subRibGeo.rotateZ(Math.PI / 2)
-      const subRib = new THREE.Mesh(subRibGeo, leatherEdgeMat)
+      const subRib = new THREE.Mesh(subRibGeo, bronzeMat)
       subRib.position.z = rz + dz
       spineGroup.add(subRib)
     }
   }
   // 書脊上下端皮包頭（headband cap）
   for (const sz of [-1, 1]) {
-    const capGeo = new THREE.TorusGeometry(spineR + 0.008, 0.048, 8, 16, Math.PI)
+    const capGeo = new THREE.TorusGeometry(spineR + 0.008, 0.048, 10, 56, Math.PI)
     capGeo.rotateZ(Math.PI / 2)
     const cap = new THREE.Mesh(capGeo, leatherEdgeMat)
     cap.position.z = sz * (BOOK_COVER_D / 2)
@@ -828,77 +689,120 @@ export function buildBattleBook(): BattleBookRig {
   }
   root.add(spineGroup)
 
-  // 5. 厚實皮革封面（含躍獅紋章浮雕與兩枚做舊青銅鳶尾書扣）
+  // 5. 厚實皮革封面
   const frontCoverPivot = new THREE.Group()
   const frontMaterials = [leatherEdgeMat, leatherEdgeMat, leatherCoverMat, endpaperMat, leatherEdgeMat, leatherEdgeMat]
-  const frontBoard = new THREE.Mesh(new THREE.BoxGeometry(BOOK_COVER_W, BOOK_COVER_T, BOOK_COVER_D), frontMaterials)
+  const frontBoard = new THREE.Mesh(new RoundedBoxGeometry(BOOK_COVER_W, BOOK_COVER_T, BOOK_COVER_D, 6, .072), frontMaterials)
   frontBoard.position.set(BOOK_COVER_W / 2, BOOK_COVER_T / 2, 0)
   frontBoard.castShadow = true
   frontBoard.receiveShadow = true
   frontCoverPivot.add(frontBoard)
-  addBoardBevel(frontCoverPivot, BOOK_COVER_T / 2)
-
-  // 封面右側兩枚雕塑感哥德鳶尾青銅扣（固定於封面 + 活動豎向扣帶）
-  const claspPivots: THREE.Group[] = []
-  for (const cz of [-1.42, 1.42]) {
-    const topOrnament = makeGothicClaspMesh(bronzeMat, bronzeDarkMat)
-    topOrnament.position.set(BOOK_COVER_W, BOOK_COVER_T + 0.002, cz)
-    frontCoverPivot.add(topOrnament)
-
-    const claspPivot = new THREE.Group()
-    claspPivot.position.set(BOOK_COVER_W + 0.06, BOOK_COVER_T * 0.6, cz)
-    const hingePin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.64, 10), bronzeDarkMat)
-    hingePin.rotation.x = Math.PI / 2
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.085, closedHeight * 0.9, 0.52), bronzeMat)
-    strap.position.set(0.03, -(closedHeight * 0.44), 0)
-    strap.castShadow = true
-    const strapRib = new THREE.Mesh(new THREE.BoxGeometry(0.105, closedHeight * 0.72, 0.12), bronzeDarkMat)
-    strapRib.position.set(0.035, -(closedHeight * 0.44), 0)
-    claspPivot.add(hingePin, strap, strapRib)
-    frontCoverPivot.add(claspPivot)
-    claspPivots.push(claspPivot)
-  }
   root.add(frontCoverPivot)
-
-  // 6. 翻頁動畫用的三張微弧羊皮紙散頁（厚典開合時由右向左飄然翻動）
-  const turningPages: { pivot: THREE.Group; start: number; span: number }[] = []
-  const makeArchPageGeo = (arch: number) => {
-    const pw = BOOK_PAGE_W - 0.1
-    const geo = new THREE.PlaneGeometry(pw, BOOK_PAGE_D - 0.08, 14, 1)
-    geo.rotateX(-Math.PI / 2)
-    geo.translate(pw / 2 + 0.03, 0, 0)
-    const pos = geo.attributes.position!
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i)
-      const u = THREE.MathUtils.clamp((px - 0.03) / pw, 0, 1)
-      pos.setY(i, Math.sin(u * Math.PI) * arch)
+  const fittings=new THREE.Group()
+  fittings.position.y=BOOK_COVER_T
+  frontCoverPivot.add(fittings)
+  const brass=new THREE.MeshStandardMaterial({color:0xc49758,metalness:.64,roughness:.43,bumpMap:spineBump,bumpScale:.012,emissive:0x211306})
+  const enamel=new THREE.MeshStandardMaterial({color:0x182c2b,roughness:.57,metalness:.21,bumpMap:coverBump,bumpScale:.026})
+  const put=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number)=>{
+    const mesh=new THREE.Mesh(geo,mat)
+    mesh.position.set(x,y,z)
+    mesh.castShadow=mesh.receiveShadow=true
+    fittings.add(mesh)
+    return mesh
+  }
+  const dialX=2.39
+  const circle=(radius:number,tube:number,h:number,mat:THREE.Material)=>{
+    const ring=put(new THREE.TorusGeometry(radius,tube,12,128),mat,dialX,h,0)
+    ring.rotation.x=Math.PI/2
+  }
+  put(new THREE.CylinderGeometry(1.22,1.27,.037,128),bronzeDarkMat,dialX,.016,0)
+  put(new THREE.CylinderGeometry(1.16,1.17,.02,128),enamel,dialX,.041,0)
+  circle(1.23,.027,.038,brass)
+  circle(1.16,.014,.055,bronzeMat)
+  circle(.99,.019,.058,brass)
+  circle(.91,.009,.055,bronzeMat)
+  circle(.57,.014,.058,bronzeMat)
+  const ticks=new THREE.InstancedMesh(new THREE.BoxGeometry(.019,.015,.11),brass,96)
+  for(let i=0;i<96;i++){
+    const a=i*Math.PI/48
+    const matrix=new THREE.Matrix4().makeRotationY(a)
+    matrix.scale(new THREE.Vector3(i%4?1:2,1,i%4?.42:1))
+    ticks.setMatrixAt(i,matrix.setPosition(dialX+1.08*Math.sin(a),.058,1.08*Math.cos(a)))
+  }
+  fittings.add(ticks)
+  // Faceted compass rose. Each ridge has two differently burnished faces.
+  for(const sign of [-1,1]){
+    const points:number[]=[]
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8, len=i%2?.51:i%4?.84:1.37
+      const vertex=(x:number,h:number,z:number)=>points.push(x*Math.cos(a)+z*Math.sin(a),h,z*Math.cos(a)-x*Math.sin(a))
+      vertex(0,.151,.119)
+      vertex(sign*(i%2?.064:.119),.059,.24)
+      vertex(0,.077,len)
     }
+    const geo=new THREE.BufferGeometry()
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
     geo.computeVertexNormals()
-    return geo
+    const face=(sign===1?brass:bronzeMat).clone()
+    face.side=THREE.DoubleSide
+    put(geo,face,dialX,0,0)
   }
-  for (const cfg of [
-    { start: 0.16, span: 0.42, arch: 0.22 },
-    { start: 0.27, span: 0.42, arch: 0.18 },
-    { start: 0.38, span: 0.42, arch: 0.14 },
-  ]) {
-    const pivot = new THREE.Group()
-    pivot.position.set(0, BOOK_COVER_T + BOOK_HALF_STACK, 0)
-    const sheet = new THREE.Mesh(makeArchPageGeo(cfg.arch), turnPageMat)
-    sheet.castShadow = true
-    sheet.receiveShadow = true
-    pivot.add(sheet)
-    root.add(pivot)
-    turningPages.push({ pivot, start: cfg.start, span: cfg.span })
+  put(new THREE.SphereGeometry(.178,40,20),brass,dialX,.115,0).scale.y=.47
+  circle(.184,.019,.12,bronzeDarkMat)
+  const mount=new THREE.Shape()
+  mount.moveTo(0,0)
+  mount.lineTo(1.03,0)
+  mount.bezierCurveTo(.95,.15,.85,.05,.76,.18)
+  mount.bezierCurveTo(.65,.34,.49,.13,.36,.36)
+  mount.bezierCurveTo(.13,.49,.34,.65,.18,.76)
+  mount.bezierCurveTo(.05,.85,.15,.95,0,1.03)
+  mount.closePath()
+  for(const t of [.29,.52]){
+    for(const [x,y] of [[.094,t],[t,.094]] as const){
+      const hole=new THREE.Path()
+      hole.absellipse(x,y,.037,.037,0,2*Math.PI,true,0)
+      mount.holes.push(hole)
+    }
   }
+  const casting=new THREE.ExtrudeGeometry(mount,{depth:.026,bevelThickness:.009,bevelSize:.009,bevelSegments:3})
+  casting.rotateX(-Math.PI/2)
+  const stud=new THREE.SphereGeometry(.046,16,10)
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    const x=sx>0?.099:4.55,z=sz>0?2.9:-2.9
+    put(casting,bronzeMat,x,.008,z).scale.set(sx,1,sz)
+    for(const [u,v] of [[.14,.14],[.77,.07],[.07,.77],[.26,.26]] as const){
+      put(stud,brass,x+sx*u,.046,z-sz*v).scale.y=.59
+    }
+  }
+  // Wrapped leather bands at the sewing supports.
+  const band=new RoundedBoxGeometry(.38,.077,.185,4,.038)
+  for(const z of [-2.16,-1.08,0,1.08,2.16]){
+    put(band,spineMat,.19,.007,z)
+  }
+
+  // All leaves share the centre seam. The upper text block travels with its board.
+  const hingeY = BOOK_COVER_T + BOOK_HALF_STACK
+  const turningPages = Array.from({length:5},(_,index)=>{
+    const geo = new THREE.PlaneGeometry(BOOK_PAGE_W-.04,BOOK_PAGE_D-.04,36,8)
+    geo.rotateX(-Math.PI/2)
+    const sheet = new THREE.Mesh(geo,turnPageMat)
+    sheet.position.y=hingeY
+    sheet.castShadow=sheet.receiveShadow=true
+    sheet.frustumCulled=false
+    root.add(sheet)
+    return {sheet,start:.105+.043*index}
+  })
 
   // 7. 低調暗酒紅絲帶書籤（從書底自然垂出一小截）
-  const ribbonGeo = new THREE.PlaneGeometry(0.22, 0.92, 1, 6)
+  const ribbonGeo = new THREE.PlaneGeometry(0.23, 0.92, 8, 20)
   ribbonGeo.rotateX(-Math.PI / 2)
   const rpos = ribbonGeo.attributes.position!
   for (let i = 0; i < rpos.count; i++) {
     const rz = rpos.getZ(i)
     const u = (rz + 0.46) / 0.92
-    rpos.setY(i, (1 - u) * 0.16 + Math.sin(u * Math.PI) * 0.025)
+    const across=rpos.getX(i)/.115
+    rpos.setZ(i,rz-.115*(1-Math.abs(across))*Math.pow(u,5))
+    rpos.setY(i,.16*(1-smoothstep(.15,.69,u))+.009*Math.cos(across*4)*u)
     rpos.setX(i, rpos.getX(i) + Math.sin(u * Math.PI * 1.2) * 0.04)
   }
   ribbonGeo.computeVertexNormals()
@@ -928,55 +832,44 @@ export function buildBattleBook(): BattleBookRig {
   gutterMesh.position.set(0, BOOK_COVER_T + BOOK_HALF_STACK + 0.004, 0)
   root.add(gutterMesh)
 
-  function update(progress: number) {
+  function update(progress: number, leaf=1) {
     const p = THREE.MathUtils.clamp(progress, 0, 1)
-    const openEase = smoothstep(0.08, 0.72, p)
-    const claspEase = smoothstep(0, 0.16, p)
+    const openEase = smoothstep(.075,.48,p)
+    for(const page of [leftPageMesh,rightPageMesh])page.morphTargetInfluences![0]=smoothstep(.82,1,openEase)
+    const angle = Math.PI*openEase
+    const half = angle/2
+    const c = Math.cos(half)
+    const sn = Math.sin(half)
+    frontCoverPivot.rotation.z = angle
+    frontCoverPivot.position.set(-BOOK_HALF_STACK*Math.sin(angle),hingeY+BOOK_HALF_STACK*Math.cos(angle),0)
+    leftStackPivot.rotation.z = angle-Math.PI
+    leftStackPivot.position.copy(frontCoverPivot.position)
+    fittings.scale.y = 1-.99*smoothstep(.78,.98,openEase)
+    // Shorten the spine along the chord between the two boards.
+    spineGroup.rotation.z=half
+    spineGroup.position.set(-spineR*sn*c,hingeY-spineR*sn*sn,0)
+    spineGroup.scale.set(.53*c,.86*c,1)
+    spineGroup.visible=c>.005
 
-    // 書本固定原地 1:1 平放在木桌上，不縮放也不向玩家移動
-    root.scale.setScalar(1)
-    root.position.set(BOOK_SPINE_X, 0.004, BOOK_CENTER_Z)
-
-    // 厚重封面繞書脊向左 180° 沉穩翻開平鋪於桌面
-    frontCoverPivot.position.set(0, THREE.MathUtils.lerp(BOOK_COVER_T + BOOK_HALF_STACK * 2, BOOK_COVER_T, openEase), 0)
-    frontCoverPivot.rotation.z = openEase * Math.PI
-    for (const cp of claspPivots) {
-      cp.rotation.z = claspEase * 1.85
-      cp.visible = openEase < 0.78
-    }
-
-    // 圓弧凸筋書脊隨翻開平滑旋平壓至書縫下方
-    spineGroup.position.set(
-      THREE.MathUtils.lerp(-0.02, 0, openEase),
-      THREE.MathUtils.lerp(spineR, BOOK_COVER_T * 0.72, openEase),
-      0,
-    )
-    spineGroup.rotation.z = openEase * (Math.PI / 2)
-    spineGroup.scale.set(
-      THREE.MathUtils.lerp(0.56, 0.18, openEase),
-      THREE.MathUtils.lerp(1, 0.78, openEase),
-      1,
-    )
-
-    // 右頁塊從完整厚塊降為半厚；左頁塊隨翻頁落地逐層疊至齊平
-    rightStackPivot.scale.y = THREE.MathUtils.lerp(2, 1, smoothstep(0.18, 0.76, p))
-    const leftFill = smoothstep(0.28, 0.82, p)
-    leftStackPivot.visible = leftFill > 0.01
-    leftStackPivot.scale.y = Math.max(0.02, leftFill)
-
-    // 三張散頁依次翻動
-    for (const tp of turningPages) {
-      const localT = smoothstep(tp.start, tp.start + tp.span, p)
-      const active = p > tp.start && p < tp.start + tp.span
-      tp.pivot.visible = active
-      if (active) {
-        tp.pivot.rotation.z = localT * Math.PI
-        tp.pivot.position.y = BOOK_COVER_T + BOOK_HALF_STACK + Math.sin(localT * Math.PI) * 0.08
+    // Monotone angular curl keeps the sheets ordered even when playback reverses.
+    for(const {sheet,start} of turningPages){
+      const t=leaf<1 && p>.99 ? smoothstep((start-.105)*1.5,.74+(start-.105)*1.5,leaf) : smoothstep(start,start+.34,p)
+      const theta=t*Math.PI
+      sheet.visible=theta>.001 && angle-theta>.001
+      if(!sheet.visible) continue
+      const pos=sheet.geometry.attributes.position!
+      const uv=sheet.geometry.attributes.uv!
+      for(let i=0;i<pos.count;i++){
+        const u=uv.getX(i)
+        const r=.018+u*(BOOK_PAGE_W-.04)
+        const a=theta-(.34*u+.065*uv.getY(i))*Math.sin(theta)
+        pos.setXY(i,r*Math.cos(a),r*Math.sin(a))
       }
+      pos.needsUpdate=true
+      sheet.geometry.computeVertexNormals()
     }
-
-    gutterMesh.visible = openEase > 0.55
-    ;(gutterMesh.material as THREE.MeshBasicMaterial).opacity = smoothstep(0.55, 0.9, p)
+    gutterMesh.visible=p>.62
+    gutterMesh.material.opacity=smoothstep(.62,.72,p)
     ribbon.position.x = THREE.MathUtils.lerp(BOOK_COVER_W * 0.3, 0.06, openEase)
     root.updateMatrixWorld(true)
   }

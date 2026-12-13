@@ -93,7 +93,7 @@ export function seedWorldNpcJourneys(state: GameState, targetMin = 12): number {
   for (const rec of candidates) {
     if (existing + added >= targetMin) break
     if (rec.dead || rec.hostile || inParty.has(rec.id)) continue
-    if (rec.staying || rec.cohabit || rec.at || rec.keeper || rec.staff) continue
+    if (rec.staying || rec.cohabit || rec.at || rec.keeper || rec.facilityStaff || rec.spot || rec.staff || /^(keeper|clerk|staff)_/.test(rec.id)) continue
     if (rec.tags?.includes('slave')) continue
     if (journeys[rec.id] || state.npcMovement?.[rec.id]) continue
     // 不動玩家當前所在城的居民（當前城嚴格由 syncTownNpcMovement 走到城門再出發）

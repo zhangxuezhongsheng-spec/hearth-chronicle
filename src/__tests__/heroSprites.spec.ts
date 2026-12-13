@@ -13,8 +13,8 @@ import {
 import { pcSpriteUrl } from '@/components/ui/npcSprites'
 
 describe('新版主角像素精靈與多狀態差分（heroSprites）', () => {
-  it('全部 21 幀動作與表情 WebP 檔案都存在於 public/sprites/hero/', () => {
-    expect(HERO_POSES).toHaveLength(21)
+  it('全部 22 幀動作與表情 WebP 檔案都存在於 public/sprites/hero/', () => {
+    expect(HERO_POSES).toHaveLength(22)
     for (const pose of HERO_POSES) {
       expect(existsSync(resolve(process.cwd(), 'public/sprites/hero', `${pose}.webp`)), `缺少 ${pose}.webp`).toBe(true)
     }
@@ -56,6 +56,7 @@ describe('新版主角像素精靈與多狀態差分（heroSprites）', () => {
     expect(heroCombatPose('hurt', 'left')).toBe('hurt_left')
 
     expect(heroSpriteUrl('attack_right')).toMatch(/sprites\/hero\/attack_right\.webp$/)
-    expect(pcSpriteUrl('male')).toMatch(/sprites\/hero\/idle_down\.webp$/)
+    expect(pcSpriteUrl('male')).toMatch(/sprites\/chars\/hero_fighter_m\/idle_down\.webp$/)
+    expect(pcSpriteUrl('female', 'idle_down', 'wizard')).toMatch(/sprites\/chars\/hero_wizard_f\/idle_down\.webp$/)
   })
 })

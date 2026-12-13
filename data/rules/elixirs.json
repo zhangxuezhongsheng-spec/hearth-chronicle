@@ -32,7 +32,7 @@
         "craft": "alchemy",
         "level": 2,
         "hours": 2,
-        "cost_cc": 80,
+        "cost_cc": 230,
         "inputs": [
           { "name": "硫磺結晶", "qty": 1 },
           { "name": "藥草", "qty": 2 },
@@ -52,7 +52,7 @@
         "craft": "alchemy",
         "level": 2,
         "hours": 2,
-        "cost_cc": 80,
+        "cost_cc": 230,
         "inputs": [
           { "name": "熒光苔蘚", "qty": 1 },
           { "name": "藥草", "qty": 2 },
@@ -72,7 +72,7 @@
         "craft": "alchemy",
         "level": 2,
         "hours": 2,
-        "cost_cc": 80,
+        "cost_cc": 230,
         "inputs": [
           { "name": "共鳴晶體", "qty": 1 },
           { "name": "夜光蘑菇", "qty": 1 },
@@ -92,7 +92,7 @@
         "craft": "alchemy",
         "level": 2,
         "hours": 2,
-        "cost_cc": 80,
+        "cost_cc": 230,
         "inputs": [
           { "name": "光泉水", "qty": 2 },
           { "name": "藥草", "qty": 2 },
@@ -112,7 +112,7 @@
         "craft": "alchemy",
         "level": 2,
         "hours": 2,
-        "cost_cc": 80,
+        "cost_cc": 230,
         "inputs": [
           { "name": "夜光蘑菇", "qty": 1 },
           { "name": "熒光苔蘚", "qty": 1 },
@@ -132,7 +132,7 @@
         "craft": "alchemy",
         "level": 5,
         "hours": 6,
-        "cost_cc": 600,
+        "cost_cc": 8800,
         "inputs": [
           { "name": "祖靈的淚珠", "qty": 1 },
           { "name": "硫磺結晶", "qty": 2 },
@@ -152,7 +152,7 @@
         "craft": "alchemy",
         "level": 5,
         "hours": 6,
-        "cost_cc": 600,
+        "cost_cc": 8800,
         "inputs": [
           { "name": "祖靈的淚珠", "qty": 1 },
           { "name": "月光晶片", "qty": 2 },
@@ -172,7 +172,7 @@
         "craft": "alchemy",
         "level": 5,
         "hours": 6,
-        "cost_cc": 600,
+        "cost_cc": 8800,
         "inputs": [
           { "name": "共鳴水晶核", "qty": 1 },
           { "name": "月光晶片", "qty": 2 },
@@ -192,7 +192,7 @@
         "craft": "alchemy",
         "level": 5,
         "hours": 6,
-        "cost_cc": 600,
+        "cost_cc": 8800,
         "inputs": [
           { "name": "祖靈的淚珠", "qty": 1 },
           { "name": "光泉水", "qty": 3 },
@@ -212,7 +212,7 @@
         "craft": "alchemy",
         "level": 5,
         "hours": 6,
-        "cost_cc": 600,
+        "cost_cc": 8800,
         "inputs": [
           { "name": "共鳴水晶核", "qty": 1 },
           { "name": "熒光苔蘚", "qty": 2 },

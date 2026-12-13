@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import DungeonBook from '../tabletop/DungeonBook.vue'
+import TravelDialog from '../TravelDialog.vue'
+import AppDialog from '../AppDialog.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { cellName, linkTargetName } from '@/engine/grid'
 import { TALK_RANGE } from '@/engine/population'
@@ -43,6 +46,13 @@ const emit = defineEmits<{ open: [what: MobileOpen] }>()
 const game = useGame()
 const settings = useSettings()
 const s = computed(() => game.state!)
+const storyTravel=ref(false)
+const storyVisible=computed(()=>!!s.value?.dungeonStory && s.value.dungeonStory.id===s.value.location && !s.value.road && !s.value.special && !s.value.side && !s.value.combat)
+watch(storyVisible,on=>{
+  if(on)game.acquireWorldPause('mobile-story')
+  else {storyTravel.value=false;game.releaseWorldPause('mobile-story')}
+},{immediate:true})
+onBeforeUnmount(()=>game.releaseWorldPause('mobile-story'))
 const inCombat = computed(() => !!s.value.combat)
 const inCampMap = computed(() => game.inCampMap)
 
@@ -247,6 +257,12 @@ onBeforeUnmount(() => {
       <!-- 戰鬥：CombatView 的手機版（上方列、戰場、行動區），不顯示狀態列與底部分頁列（計畫 6 節） -->
       <main class="combat"><CombatView @open="emit('open', $event)" /></main>
     </template>
+    <template v-else-if="storyVisible">
+      <DungeonBook :key="game.sessionRev" @settings="emit('open','logsettings')" @leave="storyTravel=true"/>
+      <AppDialog :open="storyTravel" title="離開地牢" @close="storyTravel=false">
+        <TravelDialog v-if="storyTravel" @close="storyTravel=false"/>
+      </AppDialog>
+    </template>
     <template v-else>
       <div class="m-body">
         <!-- 地圖：探索時大、閱讀時縮成一條；手機橫屏時改為左側固定地圖、右側日誌 -->
@@ -283,7 +299,7 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <nav v-if="!inCombat" class="tabbar">
+    <nav v-if="!inCombat && !storyVisible" class="tabbar">
       <button :class="{ on: !reading && !sheet && !inCombat }" @click="sheet = null; reading = !reading"><GameIcon name="map" :size="22" /><span>地圖</span></button>
       <button @click="sheet = null; emit('open', 'party')"><GameIcon name="users" :size="22" /><span>隊伍</span><i v-if="badges.party" class="dot" /></button>
       <button :class="{ on: sheet === 'rest' }" :disabled="inCombat" @click="toggleSheet('rest')"><GameIcon name="bed" :size="22" /><span>休息</span></button>

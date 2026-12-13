@@ -1,3 +1,4 @@
+import { enterStory } from './dungeonStory'
 // 旅行共用的常數與工具：路線方式的名稱、官道食宿與船資、路程天數、天候類的旅途事件（road.ts 的自動事件用），
 // 以及抵達聚落時的處理。旅途本身（一格一天的路、沿途事件與遭遇戰）在 road.ts。
 
@@ -75,6 +76,7 @@ export function daysToHours(days: number): number {
 /** 抵達 state.location：建立地圖與名單，進城盤查，逃開的同伴歸隊；gate 為 false 時不經過城門（傳送陣直接到家裡） */
 export function arrive(state: GameState, opts: { gate?: boolean } = {}) {
   enterLocation(state)
+  enterStory(state)
   ensureRoster(state, state.location)
   refreshRosters(state)
   pruneNpcs(state)

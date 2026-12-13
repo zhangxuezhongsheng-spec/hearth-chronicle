@@ -19,7 +19,7 @@ import { checkModifiers } from './perks'
 import { roll } from './rng'
 import { attrParts, rollBreakdown, sumParts } from './rollParts'
 import { gearRules, registerGear, syncGear } from './gear'
-import { cellAt, type Area } from './grid'
+import { cellAt, reveal, sight, type Area } from './grid'
 import { joinParty, leaveParty, pcOf } from './party'
 import { npcRecord } from './npcs'
 import { enterSpecial } from './specialMaps'
@@ -28,10 +28,13 @@ import { refreshStoryMarkers, startStory } from './story'
 import { clearFlag, hasFlag, setFlag } from './storyFlags'
 import type { GameState, GearSpec, Report } from './types'
 
+export const DEPRIVED_BARRACKS_MAP_ID = 'sm_deprived_barracks'
 export const DEPRIVED_KEEP_MAP_ID = 'sm_deprived_keep'
 export const DEPRIVED_DUNGEON_MAP_ID = 'sm_deprived_dungeon'
 export const DEPRIVED_CAVE_MAP_ID = 'sm_deprived_cave'
 export const DEPRIVED_PROLOGUE_STORY_ID = 'deprived_prologue'
+export const DEPRIVED_WEAPON_RACK_POS = { x: 18, y: 10 } as const
+export const DEPRIVED_DUNGEON_ENTRY_POS = { x: 2, y: 2 } as const
 
 export const DEPRIVED_CAVE_BOSS_ID = 'cave_bonebreaker_troll'
 export const DEPRIVED_CAVE_BOSS_NAME = '晶甲洞窟巨魔・碎骨者'
@@ -293,6 +296,50 @@ export function ensureCaveBossCell(state: GameState, area: Area): void {
       group: [[DEPRIVED_CAVE_BOSS_ID, 1]],
       done: false,
     }
+  }
+}
+
+/** 首次踏入奴隸營房準備長休時：觸發蕾婭踹門查房＋魯恩安撫引導長休過場 */
+export function maybeTriggerBarracksVisitCutscene(state: GameState, areaKey: string): boolean {
+  if (areaKey !== `sm/${DEPRIVED_BARRACKS_MAP_ID}`) return false
+  if (state.combat || state.pendingCutscene) return false
+  if (!hasFlag(state, 'deprived_tutorial_camp_started')) return false
+  if (hasFlag(state, 'deprived_tutorial_sleep_done') || hasFlag(state, 'deprived_barracks_visit_done')) return false
+  setFlag(state, 'deprived_barracks_visit_done', true)
+  state.pendingCutscene = 'deprived_barracks_visit'
+  return true
+}
+
+/** 黑龍降臨後靠近東側武器架 (18, 10) 周圍 1 格內時：自動拉起魯恩緊急武裝全屏過場 */
+export function maybeTriggerWeaponRackCutscene(state: GameState, area: Area, x: number, y: number): boolean {
+  if (area.key !== `sm/${DEPRIVED_KEEP_MAP_ID}`) return false
+  if (state.combat || state.pendingCutscene) return false
+  if (!hasFlag(state, 'deprived_dragon_arrived') || hasFlag(state, 'deprived_armed')) return false
+  const dist = Math.max(Math.abs(x - DEPRIVED_WEAPON_RACK_POS.x), Math.abs(y - DEPRIVED_WEAPON_RACK_POS.y))
+  if (dist > 1) return false
+  state.pendingCutscene = 'deprived_grab_weapon'
+  return true
+}
+
+/** 剛進入全黑的灰石堡地下地牢並走出第一步時：觸發魯恩點亮並遞交火把的短過場 */
+export function maybeTriggerDungeonTorchCutscene(state: GameState, area: Area, x: number, y: number): boolean {
+  if (area.key !== `sm/${DEPRIVED_DUNGEON_MAP_ID}`) return false
+  if (state.combat || state.pendingCutscene) return false
+  if (hasFlag(state, 'deprived_dungeon_torch_given')) return false
+  if (x === DEPRIVED_DUNGEON_ENTRY_POS.x && y === DEPRIVED_DUNGEON_ENTRY_POS.y) return false
+  state.pendingCutscene = 'deprived_dungeon_torch'
+  return true
+}
+
+/** 魯恩在地下地牢把火把點亮遞給主角：給予火把並立即照亮腳下四周 */
+export function grantDeprivedDungeonTorch(state: GameState): void {
+  if (hasFlag(state, 'deprived_dungeon_torch_given')) return
+  setFlag(state, 'deprived_dungeon_torch_given', true)
+  addItem(state.inventory, '火把（10 根）', 1)
+  const area = state.areas?.[`sm/${DEPRIVED_DUNGEON_MAP_ID}`]
+  const p = state.position
+  if (area && p?.area === area.key) {
+    reveal(area, p.x, p.y, Math.max(2, sight(state, area)))
   }
 }
 

@@ -59,7 +59,7 @@ describe('partyControl store & leader ordering', () => {
     expect(amberFirst[0]?.id).toBe('npc_amber')
     expect(amberFirst[0]?.spriteId).toBe('npc_amber')
     expect(amberFirst[1]?.id).toBe('pc')
-    expect(amberFirst[1]?.spriteId).toBe('hero')
+    expect(amberFirst[1]?.spriteId).toBe('hero_fighter_m')
 
     const solo = extractPartyVisualMembers(SAMPLE_PARTY, { leaderId: 'c_aurelia', followEnabled: false })
     expect(solo).toHaveLength(1)

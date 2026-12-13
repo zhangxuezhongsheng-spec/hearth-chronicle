@@ -698,6 +698,8 @@ export interface NpcRecord extends NpcDef {
   background?: string
   /** 平常待的設施（格子種類，例如 tavern、shop、inn）；沒有時在整個聚落都找得到 */
   spot?: string
+  /** 專職駐守的店面／功能建築所屬區塊 key（如 'dawnlight/smithy_in'、'soriel/pilgrim_t_in'），確保每間獨立店面各有專屬店主且大多數時間待在自己店內 */
+  homeArea?: string
   /** 是否為分配駐守在功能性建築（公會／旅店／酒館／神殿／娼館／浴場／錢莊／馬廄／城門等）的專職駐守人員 */
   facilityStaff?: boolean
   /** 被攻擊後敵對（不再接受雇用與一般互動） */
@@ -1314,6 +1316,9 @@ export interface FavoriteLogEntry {
 }
 
 export interface GameState {
+  dungeonStory?: import('./dungeonStory').DungeonStory
+  storyClears?: Record<string,number>
+  storyMemory?: Record<string,string>
   version: 1
   /** 存檔格式的版本（見 state.ts 的 SAVE_SCHEMA；舊存檔沒有，視為 1） */
   schema?: number
@@ -1551,7 +1556,17 @@ export interface GameState {
   /** 本局所選的故事起源／模式（rookie_adventurer / deprived / arcane_student / sandbox） */
   origin?: import('./storyOrigins').StoryOriginId
   /** 待播放的劇情過場動畫（播放完或跳過後清除） */
-  pendingCutscene?: 'deprived_cart' | 'deprived_assembly' | 'deprived_dragon_strike' | 'deprived_leia_defeat' | 'deprived_cave_boss_intro' | 'deprived_cave_exit_farewell' | null
+  pendingCutscene?:
+    | 'deprived_cart'
+    | 'deprived_assembly'
+    | 'deprived_barracks_visit'
+    | 'deprived_dragon_strike'
+    | 'deprived_grab_weapon'
+    | 'deprived_dungeon_torch'
+    | 'deprived_leia_defeat'
+    | 'deprived_cave_boss_intro'
+    | 'deprived_cave_exit_farewell'
+    | null
   /** AI 提議的人際關係文字更新，等待玩家確認 */
   suggestions?: RelationSuggestion[]
   /** 各商店今天的交易清單；鍵為 城鎮/商店類型 */

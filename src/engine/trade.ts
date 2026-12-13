@@ -130,6 +130,35 @@ export const EXTRA_FACILITY_SPOTS = [
 
 const EXTRA_FACILITY_SPOT_SET = new Set<string>(EXTRA_FACILITY_SPOTS)
 
+/** 駐守商人不可保留的非商人衝突身分標籤（娼館老鴇例外保留 prostitute） */
+const NON_MERCHANT_STAFF_TAGS = new Set<string>([
+  'commoner', 'traveler', 'priest', 'bishop', 'good', 'villain',
+  'slave', 'child', 'royal', 'noble', 'mercenary', 'scholar',
+  'performer', 'hunter', 'farmer', 'fisher', 'sailor', 'thief',
+  'smuggler', 'blacksmith', 'carpenter', 'leatherworker', 'jeweler',
+  'alchemist', 'cook',
+])
+
+/** 統一將功能性建築駐守 NPC 的職業與身分調整為「商人」，並清除會讓其離城／亂跑的 haunts */
+export function normalizeFacilityMerchant(
+  rec: NpcRecord,
+  opts?: { spot?: string; shopType?: ShopType; homeArea?: string },
+): void {
+  rec.kind = 'commoner'
+  rec.class = ''
+  rec.occupation = '商人'
+  rec.facilityStaff = true
+  if (opts?.shopType) rec.keeper = opts.shopType
+  if (opts?.spot) rec.spot = opts.spot
+  if (opts?.homeArea) rec.homeArea = opts.homeArea
+  delete rec.haunts
+  const isBrothelMadam = rec.spot === 'brothel' || rec.id.endsWith('_brothel')
+  const cleaned = (rec.tags ?? []).filter((t) => !NON_MERCHANT_STAFF_TAGS.has(t) && (isBrothelMadam || t !== 'prostitute'))
+  if (isBrothelMadam && !cleaned.includes('prostitute')) cleaned.unshift('prostitute')
+  if (!cleaned.includes('merchant')) cleaned.push('merchant')
+  rec.tags = cleaned
+}
+
 /** 判斷角色是否為某座功能性建築的駐守 NPC，回傳其駐守設施格型 */
 export function facilityKindOfNpc(rec: NpcRecord): CellKind | undefined {
   const isDedicated = !!(
@@ -149,28 +178,52 @@ export function facilityKindOfNpc(rec: NpcRecord): CellKind | undefined {
   return undefined
 }
 
-/** 僅供新遊戲初始化：從既有居民分配設施職員，不造人、不改位置、不推進主遊戲亂數。 */
+/** 僅供新遊戲初始化：從既有居民分配全大陸每座獨立功能性建築的駐守商人，不造人、不改位置、不推進主遊戲亂數。 */
 export function prebuildTradeStaff(state: GameState): void {
   const assigned = new Set<string>()
   const namedIds = new Set(namedNpcs.map((n) => n.id))
   const inParty = new Set(state.party.map((p) => p.id))
-  // 按地點預先分組，避免萬人世界下每間店重掃全量 state.npcs
+  // 按地點預先分組，並先將所有已存在的駐守職員統一校準為商人職業、清除殘餘跨城旅程
   const npcsByLoc = new Map<string, NpcRecord[]>()
   for (const r of Object.values(state.npcs ?? {})) {
+    if (facilityKindOfNpc(r)) {
+      normalizeFacilityMerchant(r)
+      if (state.npcJourneys?.[r.id]) delete state.npcJourneys[r.id]
+      if (state.npcMovement?.[r.id]) delete state.npcMovement[r.id]
+      assigned.add(r.id)
+    }
     let list = npcsByLoc.get(r.location)
     if (!list) npcsByLoc.set(r.location, list = [])
     list.push(r)
   }
-  const hasLocalStaff = (spot: string, location: string): boolean => {
+  const hasFixedKeeperInArea = (type: ShopType, locId: string, areaKey?: string): boolean => {
+    const fkId = fixedKeeper(state, type, locId)
+    if (!fkId) return false
+    if (!areaKey) return true
+    const def = namedNpcs.find((n) => n.id === fkId)
+    return !def?.fixed?.area || def.fixed.area === areaKey
+  }
+  const hasLocalStaffFor = (spot: string, location: string, homeArea?: string): boolean => {
     const list = npcsByLoc.get(location)
     if (!list) return false
     return list.some((r) => !r.dead && !inParty.has(r.id)
-      && npcSpot(r) === spot && (!r.at || r.at.area === state.position?.area)
+      && npcSpot(r) === spot
+      && (!r.at || r.at.area === state.position?.area)
+      && (homeArea ? r.homeArea === homeArea : true)
       && (spot === 'guild'
         ? r.id.startsWith('clerk_') || r.spot === 'guild'
         : EXTRA_FACILITY_SPOT_SET.has(spot)
-          ? r.spot === spot
+          ? r.spot === spot || r.facilityStaff
           : !!r.keeper || r.id.startsWith('keeper_') || !!r.tags?.includes('merchant')))
+  }
+  const claimUnboundStaff = (spot: string, location: string, homeArea: string, shopType?: ShopType): boolean => {
+    const list = npcsByLoc.get(location)
+    if (!list) return false
+    const match = list.find((r) => !r.dead && !inParty.has(r.id)
+      && npcSpot(r) === spot && !r.homeArea && facilityKindOfNpc(r) === spot)
+    if (!match) return false
+    normalizeFacilityMerchant(match, { spot, shopType, homeArea })
+    return true
   }
   const poolByLoc = new Map<string, NpcRecord[]>()
   const getPool = (location: string): NpcRecord[] => {
@@ -180,8 +233,8 @@ export function prebuildTradeStaff(state: GameState): void {
       pool = members.map((npcId) => npcRecord(state, npcId)).filter((r): r is NpcRecord => !!r
         && !namedIds.has(r.id)
         && r.location === location && !r.dead && !inParty.has(r.id)
-        && !r.keeper && !r.spot
-        && !r.id.startsWith('keeper_') && !r.id.startsWith('clerk_')
+        && !r.keeper && !r.spot && !r.facilityStaff
+        && !r.id.startsWith('keeper_') && !r.id.startsWith('clerk_') && !r.id.startsWith('staff_')
         && !r.tags?.includes('slave') && !r.tags?.includes('child') && !r.tags?.includes('prostitute')
         && !r.tags?.includes('royal') && !r.tags?.includes('noble'))
         .sort((a, b) => a.id.localeCompare(b.id))
@@ -189,65 +242,99 @@ export function prebuildTradeStaff(state: GameState): void {
     }
     return pool
   }
-  const add = (id: string, location: string, role: ShopType | 'guild' | 'facility', spot?: string) => {
+  const add = (id: string, location: string, role: ShopType | 'guild' | 'facility', spot?: string, homeArea?: string) => {
     if (npcRecord(state, id)) return
     const pool = getPool(location)
     let resident: NpcRecord | undefined
     let bestRank = Infinity
     for (const r of pool) {
       if (assigned.has(r.id)) continue
-      const rank = (r.kind === 'commoner' ? 0 : 2) + (role !== 'guild' && role !== 'facility' && r.tags?.includes('merchant') ? -1 : 0)
+      const rank = (r.kind === 'commoner' ? 0 : 2) + (r.tags?.includes('merchant') ? -1 : 0)
       if (rank < bestRank) {
         bestRank = rank
         resident = r
-        if (rank === -1 || ((role === 'guild' || role === 'facility') && rank === 0)) break
+        if (rank === -1) break
       }
     }
     if (!resident) return
     assigned.add(resident.id)
-    resident.facilityStaff = true
-    delete resident.haunts
-    if (role === 'guild') {
-      resident.spot = 'guild'
-    } else if (role === 'facility') {
-      if (spot) resident.spot = spot
-    } else {
-      resident.keeper = role
-      if (spot) resident.spot = spot
-    }
+    const shopType = role !== 'guild' && role !== 'facility' ? role : undefined
+    const resolvedSpot = role === 'guild' ? 'guild' : (spot ?? (shopType === 'general' ? 'shop' : shopType))
+    normalizeFacilityMerchant(resident, { spot: resolvedSpot, shopType, homeArea })
+    if (state.npcJourneys?.[resident.id]) delete state.npcJourneys[resident.id]
+    if (state.npcMovement?.[resident.id]) delete state.npcMovement[resident.id]
   }
-  const addKeeper = (placeId: string, location: string, type: ShopType, waystation = false) => {
+  const addKeeper = (placeId: string, location: string, type: ShopType, waystation = false, homeArea?: string) => {
     if (waystation) return
-    if (fixedKeeper(state, type, placeId)) return
+    if (hasFixedKeeperInArea(type, placeId, homeArea)) return
     const spot = type === 'general' ? 'shop' : type
-    if (hasLocalStaff(spot, location)) return
-    add(`keeper_${placeId}_${type}`, location, type, spot)
+    if (hasLocalStaffFor(spot, location, homeArea)) return
+    if (homeArea && claimUnboundStaff(spot, location, homeArea, type)) return
+    add(`keeper_${placeId}_${type}${homeArea ? `_${homeArea.replace(/[^a-z0-9]/gi, '_')}` : ''}`, location, type, spot, homeArea)
   }
+  const isFuncKind = (k: string): boolean => k === 'guild' || EXTRA_FACILITY_SPOT_SET.has(k) || !!shopTypeForCell(k)
+
   for (const loc of [...geography.locations].sort((a, b) => a.id.localeCompare(b.id))) {
     const blocks = settlementBlocks(loc)
-    const kinds = new Set<string>(blocks.flatMap((b) => [...b.kinds]))
+    const coveredByIndoor = new Set<string>()
+    // 1. 先為該城「每一間獨立室內功能建築」各分配 1 位專屬駐守商人（解決同城多店共用單一店主問題）
+    for (const b of blocks) {
+      if (!b.indoor) continue
+      const roomKinds = [...b.kinds].filter(isFuncKind).sort()
+      for (const kind of roomKinds) {
+        coveredByIndoor.add(kind)
+        if (kind === 'guild') {
+          if (!hasLocalStaffFor('guild', loc.id, b.key) && !claimUnboundStaff('guild', loc.id, b.key)) {
+            add(`clerk_${loc.id}_${b.key.replace(/[^a-z0-9]/gi, '_')}`, loc.id, 'guild', 'guild', b.key)
+          }
+          continue
+        }
+        const type = shopTypeForCell(kind)
+        if (type) {
+          addKeeper(loc.id, loc.id, type, false, b.key)
+          continue
+        }
+        if (EXTRA_FACILITY_SPOT_SET.has(kind)) {
+          if (!hasLocalStaffFor(kind, loc.id, b.key) && !claimUnboundStaff(kind, loc.id, b.key)) {
+            add(`staff_${loc.id}_${kind}_${b.key.replace(/[^a-z0-9]/gi, '_')}`, loc.id, 'facility', kind, b.key)
+          }
+        }
+      }
+    }
+
+    // 2. 再為「僅在室外存在、無獨立室內房間」的功能性建築（城門／馬廄／攤位／露天商鋪等）補齊駐守商人
+    const outdoorFirstBlock = new Map<string, string>()
     for (const b of blocks) {
       if (b.indoor) continue
+      for (const k of b.kinds) {
+        if (isFuncKind(k) && !outdoorFirstBlock.has(k)) outdoorFirstBlock.set(k, b.key)
+      }
       const area = settlementArea(b.key)
       if (!area) continue
       for (const c of area.cells) {
-        if (c.doorKind) kinds.add(c.doorKind)
+        if (c.doorKind && isFuncKind(c.doorKind) && !outdoorFirstBlock.has(c.doorKind)) {
+          outdoorFirstBlock.set(c.doorKind, b.key)
+        }
       }
     }
-    for (const kind of [...kinds].sort()) {
+    for (const [kind, blockKey] of [...outdoorFirstBlock.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      if (coveredByIndoor.has(kind)) continue
+      if (kind === 'guild') {
+        if (!hasLocalStaffFor('guild', loc.id) && !claimUnboundStaff('guild', loc.id, blockKey)) {
+          add(`clerk_${loc.id}`, loc.id, 'guild', 'guild', blockKey)
+        }
+        continue
+      }
       const type = shopTypeForCell(kind)
-      if (type) addKeeper(loc.id, loc.id, type)
-    }
-    if (kinds.has('guild') && !hasLocalStaff('guild', loc.id)) {
-      // 新局只預建一位；舊檔若已有兩位，查詢時保留原有 id。
-      add(`clerk_${loc.id}`, loc.id, 'guild', 'guild')
-    }
-    // 為所有其餘功能性建築（旅店／娼館／浴場／錢莊／馬廄／城門／紋身等）分配一位當地駐守 NPC
-    for (const kind of EXTRA_FACILITY_SPOTS) {
-      if (!kinds.has(kind)) continue
-      if (shopTypeForCell(kind)) continue
-      if (hasLocalStaff(kind, loc.id)) continue
-      add(`staff_${loc.id}_${kind}`, loc.id, 'facility', kind)
+      if (type) {
+        addKeeper(loc.id, loc.id, type, false, blockKey)
+        continue
+      }
+      if (EXTRA_FACILITY_SPOT_SET.has(kind)) {
+        if (!hasLocalStaffFor(kind, loc.id) && !claimUnboundStaff(kind, loc.id, blockKey)) {
+          add(`staff_${loc.id}_${kind}`, loc.id, 'facility', kind, blockKey)
+        }
+      }
     }
     addKeeper(`ws_${loc.id}`, loc.id, 'general', true)
   }
@@ -262,12 +349,18 @@ export function prebuildTradeStaff(state: GameState): void {
   }
 }
 
-/** 找已在當地、該設施工作的人；不移動或改造角色。 */
+/** 找已在當地、該設施工作的人（優先匹配當前室內店面 homeArea）；不移動或改造角色。 */
 function existingStaff(state: GameState, spot: string, location = state.location): string | undefined {
-  return Object.values(state.npcs ?? {}).filter((r) => r.location === location && !r.dead && !state.party.some((p) => p.id === r.id)
-    && npcSpot(r) === spot && (!r.at || r.at.area === state.position?.area)
+  const curArea = state.position?.area
+  const candidates = Object.values(state.npcs ?? {}).filter((r) => r.location === location && !r.dead && !state.party.some((p) => p.id === r.id)
+    && npcSpot(r) === spot && (!r.at || r.at.area === curArea)
     && (spot === 'guild' ? r.id.startsWith('clerk_') || r.spot === 'guild' : !!r.keeper || r.id.startsWith('keeper_') || !!r.tags?.includes('merchant')))
-    .sort((a, b) => a.id.localeCompare(b.id))[0]?.id
+  candidates.sort((a, b) => {
+    const aMatch = curArea && a.homeArea === curArea ? 0 : 1
+    const bMatch = curArea && b.homeArea === curArea ? 0 : 1
+    return aMatch - bMatch || a.id.localeCompare(b.id)
+  })
+  return candidates[0]?.id
 }
 
 /** 從當地既有閒置居民中挑選一位擔任設施職員（不造人、不改位置、不推進亂數） */
@@ -307,10 +400,12 @@ export function availableKeeper(state: GameState, type: ShopType): string | unde
   if (existing) return existing
   const resident = claimIdleLocalResident(state, place.id, true)
   if (resident) {
-    resident.keeper = type
-    resident.spot = spot
-    resident.facilityStaff = true
-    delete resident.haunts
+    normalizeFacilityMerchant(resident, {
+      spot,
+      shopType: type,
+      ...(state.position?.area?.startsWith(`${place.id}/`) ? { homeArea: state.position.area } : {}),
+    })
+    delete state.npcJourneys?.[resident.id]
     delete state.npcMovement?.[resident.id]
     return resident.id
   }
@@ -362,11 +457,13 @@ export function availableGuildClerk(state: GameState): string | undefined {
   const existing = existingStaff(state, 'guild', place.id)
   if (existing) return existing
   if (!place.waystation) {
-    const resident = claimIdleLocalResident(state, place.id, false)
+    const resident = claimIdleLocalResident(state, place.id, true)
     if (resident) {
-      resident.spot = 'guild'
-      resident.facilityStaff = true
-      delete resident.haunts
+      normalizeFacilityMerchant(resident, {
+        spot: 'guild',
+        ...(state.position?.area?.startsWith(`${place.id}/`) ? { homeArea: state.position.area } : {}),
+      })
+      delete state.npcJourneys?.[resident.id]
       delete state.npcMovement?.[resident.id]
       return resident.id
     }
@@ -409,13 +506,22 @@ export function ensureAreaKeepers(state: GameState, area?: { key?: string; indoo
   const localNpcs = allNpcs.filter((r) => r.location === locId && !r.dead && !inParty.has(r.id))
   if (!localNpcs.length) return
 
-  const pickIdleResident = (preferMerchant = false): NpcRecord | undefined => {
+  // 確保本城所有既有功能建築駐守 NPC（含舊存檔）職業統一校準為商人且清掉殘餘離城旅程
+  for (const r of localNpcs) {
+    if (facilityKindOfNpc(r)) {
+      normalizeFacilityMerchant(r)
+      if (state.npcJourneys?.[r.id]) delete state.npcJourneys[r.id]
+      if (state.npcMovement?.[r.id]) delete state.npcMovement[r.id]
+    }
+  }
+
+  const pickIdleResident = (preferMerchant = true): NpcRecord | undefined => {
     let best: NpcRecord | undefined
     let bestRank = Infinity
     for (const r of localNpcs) {
       if (namedIds.has(r.id)) continue
-      if (r.keeper || r.spot) continue
-      if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_')) continue
+      if (r.keeper || r.spot || r.facilityStaff) continue
+      if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_') || r.id.startsWith('staff_')) continue
       if (r.tags?.includes('slave') || r.tags?.includes('child') || r.tags?.includes('prostitute') || r.tags?.includes('royal') || r.tags?.includes('noble')) continue
       const rank = (r.kind === 'commoner' ? 0 : 2) + (preferMerchant && r.tags?.includes('merchant') ? -1 : 0)
       if (rank < bestRank || (rank === bestRank && best && r.id < best.id)) {
@@ -426,6 +532,7 @@ export function ensureAreaKeepers(state: GameState, area?: { key?: string; indoo
     return best
   }
 
+  const areaKey = area.key && area.key.startsWith(`${locId}/`) ? area.key : undefined
   const seenShops = new Set<ShopType>()
   const seenFacilities = new Set<string>()
   let hasGuild = false
@@ -439,15 +546,34 @@ export function ensureAreaKeepers(state: GameState, area?: { key?: string; indoo
     if (type) {
       if (seenShops.has(type)) continue
       seenShops.add(type)
+      const spot = type === 'general' ? 'shop' : type
+      if (area.indoor && areaKey) {
+        const fkId = fixedKeeper(state, type, locId)
+        const fkDef = fkId ? namedNpcs.find((n) => n.id === fkId) : undefined
+        const hasFixedHere = !!fkId && (!fkDef?.fixed?.area || fkDef.fixed.area === areaKey)
+        const boundHere = localNpcs.some((r) => npcSpot(r) === spot && r.homeArea === areaKey)
+        if (!hasFixedHere && !boundHere) {
+          const unbound = localNpcs.find((r) => npcSpot(r) === spot && !r.homeArea && facilityKindOfNpc(r) === spot)
+          if (unbound) {
+            normalizeFacilityMerchant(unbound, { spot, shopType: type, homeArea: areaKey })
+          } else {
+            const resident = pickIdleResident(true)
+            if (resident) {
+              normalizeFacilityMerchant(resident, { spot, shopType: type, homeArea: areaKey })
+              delete state.npcJourneys?.[resident.id]
+              delete state.npcMovement?.[resident.id]
+            }
+          }
+        }
+        continue
+      }
       if (availableKeeper(state, type)) {
         keeperFor(state, type)
       } else {
         const resident = pickIdleResident(true)
         if (resident) {
-          resident.keeper = type
-          resident.spot = type === 'general' ? 'shop' : type
-          resident.facilityStaff = true
-          delete resident.haunts
+          normalizeFacilityMerchant(resident, { spot, shopType: type, ...(areaKey ? { homeArea: areaKey } : {}) })
+          delete state.npcJourneys?.[resident.id]
           delete state.npcMovement?.[resident.id]
         }
       }
@@ -455,27 +581,49 @@ export function ensureAreaKeepers(state: GameState, area?: { key?: string; indoo
     }
     if (EXTRA_FACILITY_SPOT_SET.has(k) && !seenFacilities.has(k)) {
       seenFacilities.add(k)
-      const hasStaff = localNpcs.some((r) => npcSpot(r) === k && (r.facilityStaff || r.keeper || !r.haunts?.length))
+      const hasStaff = area.indoor && areaKey
+        ? localNpcs.some((r) => npcSpot(r) === k && r.homeArea === areaKey)
+        : localNpcs.some((r) => npcSpot(r) === k && (r.facilityStaff || r.keeper || !r.haunts?.length))
       if (!hasStaff) {
-        const resident = pickIdleResident(false)
-        if (resident) {
-          resident.spot = k
-          resident.facilityStaff = true
-          delete resident.haunts
-          delete state.npcMovement?.[resident.id]
+        const unbound = area.indoor && areaKey
+          ? localNpcs.find((r) => npcSpot(r) === k && !r.homeArea && facilityKindOfNpc(r) === k)
+          : undefined
+        if (unbound && areaKey) {
+          normalizeFacilityMerchant(unbound, { spot: k, homeArea: areaKey })
+        } else {
+          const resident = pickIdleResident(true)
+          if (resident) {
+            normalizeFacilityMerchant(resident, { spot: k, ...(areaKey ? { homeArea: areaKey } : {}) })
+            delete state.npcJourneys?.[resident.id]
+            delete state.npcMovement?.[resident.id]
+          }
         }
       }
     }
   }
   if (hasGuild) {
-    if (availableGuildClerk(state)) {
+    if (area.indoor && areaKey) {
+      const boundHere = localNpcs.some((r) => npcSpot(r) === 'guild' && r.homeArea === areaKey)
+      if (!boundHere) {
+        const unbound = localNpcs.find((r) => npcSpot(r) === 'guild' && !r.homeArea && facilityKindOfNpc(r) === 'guild')
+        if (unbound) {
+          normalizeFacilityMerchant(unbound, { spot: 'guild', homeArea: areaKey })
+        } else {
+          const resident = pickIdleResident(true)
+          if (resident) {
+            normalizeFacilityMerchant(resident, { spot: 'guild', homeArea: areaKey })
+            delete state.npcJourneys?.[resident.id]
+            delete state.npcMovement?.[resident.id]
+          }
+        }
+      }
+    } else if (availableGuildClerk(state)) {
       guildClerkFor(state)
     } else {
-      const resident = pickIdleResident(false)
+      const resident = pickIdleResident(true)
       if (resident) {
-        resident.spot = 'guild'
-        resident.facilityStaff = true
-        delete resident.haunts
+        normalizeFacilityMerchant(resident, { spot: 'guild', ...(areaKey ? { homeArea: areaKey } : {}) })
+        delete state.npcJourneys?.[resident.id]
         delete state.npcMovement?.[resident.id]
       }
     }

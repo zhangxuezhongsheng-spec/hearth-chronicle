@@ -416,8 +416,8 @@
           },
           "to": {
             "area": "rivervale/bank",
-            "x": 15,
-            "y": 7
+            "x": 16,
+            "y": 17
           },
           "requires": {
             "flags": [
@@ -630,7 +630,7 @@
           "to": {
             "area": "rivervale/upper",
             "x": 15,
-            "y": 6
+            "y": 7
           },
           "requires": {
             "flags": [
@@ -5835,7 +5835,7 @@
       "peaceful": true,
       "layer": "shallow",
       "grid": [
-        "b#bbbbbb#########bbbbbb#b",
+        "##bbbbbb#########bbbbbb##",
         "#fffffffffffffffffffffff#",
         "#fFfffffffFfffFfffffffFf#",
         "#fffffffffffffffffffffff#",
@@ -5886,8 +5886,8 @@
       "name": "灰石堡地下地牢",
       "location": "dawnlight",
       "biome": "castle",
-      "desc": "灰石堡東側守望塔底通往地下的陰冷石砌地牢。昏黃火把在潮濕石壁上搖曳，曲折連通的線性石道兩旁隔著生鏽鐵柵欄排列著牢房與軍需暗室，牢裡與隱蔽角落散落著守軍遺留的寶箱，驚魂未定的灰石堡潰兵仍持盾把守著各處拐角與盡頭逃生暗門。",
-      "lighting": "lit",
+      "desc": "灰石堡東側守望塔底通往地下的陰冷石砌地牢。入口處伸手不見五指，點起火把後才隱約映出曲折連通的線性石道與生鏽鐵柵欄牢房，牢裡散落著守軍遺留的寶箱，驚魂未定的灰石堡潰兵仍持盾把守著各處拐角與盡頭逃生暗門。",
+      "lighting": "dark",
       "refresh": false,
       "layer": "shallow",
       "table": [

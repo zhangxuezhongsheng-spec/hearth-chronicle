@@ -9,6 +9,7 @@ import {
 } from '@/fx/combatSfx'
 
 export interface AttackDiceRollMeta {
+  storyThrow?: {halfWidth:number;halfHeight:number}
   actorName: string
   actionName: string
   formulaText: string
@@ -1194,6 +1195,11 @@ export class TabletopAttackDice3D {
         startY,
         THREE.MathUtils.clamp(centerZ + oz, this.bounds.minZ + tpl.radius, this.bounds.maxZ - tpl.radius),
       )
+      if(meta.storyThrow){
+        const {halfWidth:w,halfHeight:h}=meta.storyThrow
+        this.bounds={minX:-w+.15,maxX:w-.15,minZ:-h+.2,maxZ:h+2.5}
+        pos.set(w*(.36+.28*Math.random()),surfaceY+1.55,h+1.65)
+      }
       mesh.position.copy(pos)
       mesh.quaternion.copy(quat)
       shadow.position.set(pos.x, surfaceY + 0.006, pos.z)
@@ -1204,6 +1210,10 @@ export class TabletopAttackDice3D {
         -2.7 - Math.random() * 1.4,
         1.15 + (Math.random() - 0.5) * 2.0,
       )
+      if(meta.storyThrow){
+        const h=meta.storyThrow.halfHeight
+        vel.set(-pos.x*1.95,2.7+Math.random(),-(h+1.65)*1.96)
+      }
       const angVel = new THREE.Vector3(
         (Math.random() - 0.5) * 19,
         (Math.random() - 0.5) * 14,
@@ -1433,6 +1443,8 @@ export class TabletopAttackDice3D {
           }
           d.angVel.z -= d.vel.x * 0.6
         }
+        if(this.meta?.storyThrow && d.pos.z < this.meta.storyThrow.halfHeight-pad-.2)
+          this.bounds.maxZ=this.meta.storyThrow.halfHeight-.15
         if (d.pos.z < this.bounds.minZ + pad) {
           d.pos.z = this.bounds.minZ + pad
           if (d.vel.z < 0) {

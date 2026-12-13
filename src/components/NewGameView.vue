@@ -134,15 +134,17 @@ const spent = computed(() => ATTR_IDS.reduce((s, a) => s + bonus[a], 0))
 const cls = computed(() => classes[classId.value]!)
 const racePerk = computed(() => racePerks(race.value)[0])
 
-const PREVIEW_POSES: { pose: HeroPose; label: string }[] = [
+const PREVIEW_POSES: { pose: HeroPose | string; label: string }[] = [
   { pose: 'battle_right', label: '待戰' },
   { pose: 'idle_down', label: '正面' },
   { pose: 'idle_up', label: '背面' },
   { pose: 'walk_right', label: '奔跑' },
   { pose: 'attack_right', label: '攻擊' },
+  { pose: 'skill_cast_right', label: '施法' },
   { pose: 'defend_right', label: '防禦' },
+  { pose: 'down', label: '倒地' },
 ]
-const previewPose = ref<HeroPose>('battle_right')
+const previewPose = ref<HeroPose | string>('battle_right')
 const previewSpriteId = computed(() => resolveCharSpriteId({
   role: 'pc',
   classId: classId.value,

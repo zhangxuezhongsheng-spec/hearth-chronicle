@@ -31,7 +31,7 @@ export default mergeConfig(
       exclude,
       root: fileURLToPath(new URL('./', import.meta.url)),
       projects: [
-        { extends: true, test: { name: 'isolated', include: ISOLATED } },
+        { extends: true, test: { name: 'isolated', include: ISOLATED, setupFiles: ['src/__tests__/setup/ensureStorage.ts'] } },
         { extends: true, test: { name: 'shared', isolate: false, exclude: [...exclude, ...ISOLATED], setupFiles: ['src/__tests__/setup/resetGlobals.ts'] } },
       ],
     },

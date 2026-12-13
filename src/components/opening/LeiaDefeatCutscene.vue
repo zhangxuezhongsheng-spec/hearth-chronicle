@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
+import { playCutsceneSfx } from '@/fx/cutsceneSfx'
 import { askLeiaAtAssembly, ASSEMBLY_SPEECH_BEATS, evaluateAssemblyAddress, type AssemblyTurn } from '@/engine/leiaAssemblyChat'
 import { finishDeprivedAssembly } from '@/engine/deprivedPrologue'
 import { hasFlag } from '@/engine/storyFlags'
@@ -28,6 +29,26 @@ const game = useGame()
 const settings = useSettings()
 
 const currentMood = ref<LeiaMood>(props.mode === 'assembly' ? 'angry' : LEIA_DEFEAT_OPENING.mood)
+const stageShake = ref<'light' | 'heavy' | ''>('')
+let shakeTimer: ReturnType<typeof setTimeout> | undefined
+function pulseShake(kind: 'light' | 'heavy') {
+  clearTimeout(shakeTimer)
+  stageShake.value = ''
+  requestAnimationFrame(() => {
+    stageShake.value = kind
+    shakeTimer = setTimeout(() => { stageShake.value = '' }, 420)
+  })
+}
+onMounted(() => {
+  if (props.mode === 'defeat') {
+    playCutsceneSfx('thud')
+    pulseShake('heavy')
+  } else {
+    playCutsceneSfx('sword_draw')
+    pulseShake('light')
+  }
+})
+onBeforeUnmount(() => clearTimeout(shakeTimer))
 const showCg = ref(false)
 const decision = ref<LeiaDecision | null>(null)
 
@@ -148,6 +169,10 @@ function chooseDecision(kind: 'abduct' | 'release') {
   }
   if (kind === 'abduct') {
     showCg.value = true
+    playCutsceneSfx('rope_bind')
+    pulseShake('light')
+  } else {
+    playCutsceneSfx('chime')
   }
   scrollLogToBottom()
 }
@@ -576,7 +601,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="leia-cutscene" role="dialog" aria-modal="true" :aria-label="mode === 'assembly' ? '奴隸集合・蕾婭訓話' : '地牢出口・擊敗女百夫長蕾婭'">
+  <div class="leia-cutscene" :class="stageShake ? `shake-${stageShake}` : ''" role="dialog" aria-modal="true" :aria-label="mode === 'assembly' ? '奴隸集合・蕾婭訓話' : '地牢出口・擊敗女百夫長蕾婭'">
     <!-- 頂部場景標籤與退出按鈕（比照馬車過場風格） -->
     <div class="cut-topbar">
       <div class="top-left">
@@ -810,6 +835,19 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.leia-cutscene.shake-light { animation: leia-shake-light 0.32s ease-out; }
+.leia-cutscene.shake-heavy { animation: leia-shake-heavy 0.42s ease-out; }
+@keyframes leia-shake-light {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-5px, 2px, 0); }
+  55% { transform: translate3d(5px, -2px, 0); }
+}
+@keyframes leia-shake-heavy {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-11px, 5px, 0); }
+  38% { transform: translate3d(10px, -5px, 0); }
+  62% { transform: translate3d(-6px, 4px, 0); }
+}
 .leia-cutscene {
   position: fixed;
   inset: 0;

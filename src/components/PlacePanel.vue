@@ -527,9 +527,9 @@ const shopDesc = computed(() => {
         </template>
 
         <template v-else-if="cell.kind === 'gate'">
-          <p class="muted small">出城到近郊的荒野，或從這裡啟程前往其他地點。</p>
+          <p v-if="s.location !== 'novice_village'" class="muted small">出城到近郊的荒野，或從這裡啟程前往其他地點。</p>
           <GuardStatus can-pay />
-          <button @click="game.goOutskirts()">前往{{ here.name }}近郊</button>
+          <button v-if="s.location !== 'novice_village'" @click="game.goOutskirts()">前往{{ here.name }}近郊</button>
         </template>
 
         <template v-else-if="cell.kind === 'exit' && area.kind === 'wild'">

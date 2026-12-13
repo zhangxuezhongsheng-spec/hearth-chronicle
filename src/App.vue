@@ -79,7 +79,10 @@ const StoryOriginSelect = asyncView(() => import('@/components/opening/StoryOrig
 const NewGameView = asyncView(() => import('@/components/NewGameView.vue'), '建立角色')
 const DeprivedCartCutscene = asyncModal(() => import('@/components/opening/DeprivedCartCutscene.vue'), '序章過場')
 const DeprivedAssemblyCutscene = asyncModal(() => import('@/components/opening/DeprivedAssemblyCutscene.vue'), '奴隸集合')
+const DeprivedBarracksCutscene = asyncModal(() => import('@/components/opening/DeprivedBarracksCutscene.vue'), '營房查房')
 const DragonStrikeFx = asyncModal(() => import('@/components/opening/DragonStrikeFx.vue'), '劇情特效')
+const DeprivedWeaponCutscene = asyncModal(() => import('@/components/opening/DeprivedWeaponCutscene.vue'), '緊急武裝')
+const DeprivedDungeonTorchCutscene = asyncModal(() => import('@/components/opening/DeprivedDungeonTorchCutscene.vue'), '地牢火把')
 const LeiaDefeatCutscene = asyncModal(() => import('@/components/opening/LeiaDefeatCutscene.vue'), '劇情過場')
 const CaveBossIntroCutscene = asyncModal(() => import('@/components/opening/CaveBossIntroCutscene.vue'), '洞窟過場')
 const CaveExitFarewellCutscene = asyncModal(() => import('@/components/opening/CaveExitFarewellCutscene.vue'), '洞窟過場')
@@ -442,7 +445,8 @@ onBeforeUnmount(() => {
   <BackgroundLayer />
   <!-- 手機版的提示詞、世界頁：說明文字直接壓在背景圖上，背景亮的地方讀不清楚，蓋一層暗色 -->
   <div v-if="mobileDim" class="m-dim" aria-hidden="true" />
-  <AmbientLayer v-if="game.state" />
+  <!-- 桌面端已由 3D 跑團桌面與區域天氣層完整承接光影氛圍，僅手機 2D 模式掛載全屏粒子層，避免灰石堡／地牢於底層空轉 60fps 粒子 -->
+  <AmbientLayer v-if="game.state && isMobile" />
   <Transition name="notice">
     <div v-if="game.notice" class="notice">{{ game.notice }}</div>
   </Transition>
@@ -467,8 +471,20 @@ onBeforeUnmount(() => {
     v-else-if="game.state?.pendingCutscene === 'deprived_assembly'"
     @done="game.dismissCutscene()"
   />
+  <DeprivedBarracksCutscene
+    v-else-if="game.state?.pendingCutscene === 'deprived_barracks_visit'"
+    @done="game.dismissCutscene()"
+  />
   <DragonStrikeFx
     v-else-if="game.state?.pendingCutscene === 'deprived_dragon_strike'"
+    @done="game.dismissCutscene()"
+  />
+  <DeprivedWeaponCutscene
+    v-else-if="game.state?.pendingCutscene === 'deprived_grab_weapon'"
+    @done="game.dismissCutscene()"
+  />
+  <DeprivedDungeonTorchCutscene
+    v-else-if="game.state?.pendingCutscene === 'deprived_dungeon_torch'"
     @done="game.dismissCutscene()"
   />
   <LeiaDefeatCutscene
@@ -525,6 +541,7 @@ onBeforeUnmount(() => {
   <TabletopStage
     v-if="game.state && !isMobile"
     v-show="tab === 'adventure'"
+    :cutscene-active="!!game.state?.pendingCutscene"
     :money-shown="moneyShown"
     :crime="crime"
     :event-count="eventCount"

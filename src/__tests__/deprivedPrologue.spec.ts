@@ -3,7 +3,8 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { commitReport, newGame } from '@/engine/state'
 import { applyPendingMove, startJourney } from '@/engine/road'
-import { afterCombat, afterDefeat, cellAt, currentArea, enterLocation, move, openNearbyChest, placeAt, sight, tavernSpot, walkable } from '@/engine/grid'
+import { afterCombat, afterDefeat, cellAt, currentArea, enterLocation, move, openNearbyChest, placeAt, sight, stepFreeCell, tavernSpot, walkable } from '@/engine/grid'
+import { resolvePrologueHint } from '@/engine/prologueGuide'
 import { inDarkness } from '@/engine/light'
 import { findSmoothPath } from '@/engine/freeMove'
 import {
@@ -15,7 +16,9 @@ import {
   DEPRIVED_KEEP_MAP_ID,
   DEPRIVED_PROLOGUE_STORY_ID,
   FIND_RUNE_UNLOCK_LEVEL,
+  grantDeprivedDungeonTorch,
   initDeprivedPrologue,
+  maybeTriggerBarracksVisitCutscene,
   MAIN_DRAGON_MYSTERY_ID,
   MAIN_FIND_RUNE_ID,
   MAIN_SIX_DRAGONS_ID,
@@ -166,13 +169,20 @@ describe('deprived prologue: Rune worldbook & cart AI chat, expanded 25x18 Greyr
     expect(cellAt(currentArea(state), 12, 3)?.kind).toBe('ash_ground')
     expect(cellAt(currentArea(state), 18, 10)?.storyNode).toBe(`${DEPRIVED_PROLOGUE_STORY_ID}:grab_weapon`)
     state.pendingCutscene = null
+    expect(resolvePrologueHint(state)?.step).toBe(5)
 
-    // 3. 任務二：依魯恩指示奔向東側武器架 (18, 10) 選擇武器 -> 自動裝備、魯恩入隊、解鎖抗龍戰 (12, 4)
+    // 3. 任務二：依魯恩指示奔向東側武器架，靠近 (18, 10) 時自動觸發全螢幕緊急武裝過場動畫，選擇武器後自動裝備、魯恩入隊、解鎖抗龍戰 (12, 4)
+    state.position = { area: area.key, x: 16, y: 10 }
+    stepFreeCell(state, 17, 10)
+    expect(state.pendingCutscene).toBe('deprived_grab_weapon')
+    expect(resolvePrologueHint(state)).toBeNull()
+    state.pendingCutscene = null
     state.position = { area: area.key, x: 18, y: 10 }
     playNode(state, `${DEPRIVED_PROLOGUE_STORY_ID}:grab_weapon`, 0)
     expect(state.party[0]?.gear?.main_hand?.name).toContain('守軍長劍')
     expect(state.party.some((m) => m.id === 'npc_rune')).toBe(true)
     expect(state.flags['story:deprived_armed']).toBe(true)
+    expect(resolvePrologueHint(state)?.step).toBe(6)
     expect(cellAt(currentArea(state), 12, 4)?.storyNode).toBe(`${DEPRIVED_PROLOGUE_STORY_ID}:dragon_siege`)
 
     // 4. 任務三：迎戰黑翼災龍（隊長霍克已死不會參戰，由魯恩與倖存守軍托馬斯、馬庫斯、巴倫並肩迎戰，且保證劇情必敗）
@@ -240,9 +250,25 @@ describe('deprived prologue: Rune worldbook & cart AI chat, expanded 25x18 Greyr
 
     const dungeon = currentArea(state)
     expect(dungeon.width).toBe(27)
-    expect(dungeon.lighting).toBe('lit')
-    expect(sight(state, dungeon)).toBeGreaterThanOrEqual(3)
+    // 剛踏入地下地牢時一片漆黑（無火把），邁出第一步立刻觸發魯恩點亮並遞交火把的過場
+    expect(dungeon.lighting).toBe('dark')
+    expect(sight(state, dungeon)).toBe(0)
+    expect(inDarkness(state, dungeon)).toBe(true)
+    move(state, 1, 0)
+    expect(state.pendingCutscene).toBe('deprived_dungeon_torch')
+    grantDeprivedDungeonTorch(state)
+    state.pendingCutscene = null
+    expect(state.light?.item).toBe('火把（10 根）')
+    expect(sight(state, dungeon)).toBeGreaterThanOrEqual(2)
     expect(inDarkness(state, dungeon)).toBe(false)
+    // 驗證營房查房過場觸發與魯恩 6 種立繪差分資源就位
+    const barracksState = newGame({ name: '無名者', race: 'human', classId: 'fighter', birthplace: 'dawnlight', seed: 11 })
+    setFlag(barracksState, 'deprived_tutorial_camp_started', true)
+    expect(maybeTriggerBarracksVisitCutscene(barracksState, 'sm/sm_deprived_barracks')).toBe(true)
+    expect(barracksState.pendingCutscene).toBe('deprived_barracks_visit')
+    for (const mood of ['neutral', 'serious', 'smile', 'shout', 'worried', 'smirk']) {
+      expect(existsSync(resolve(process.cwd(), `public/portraits/rune/${mood}.webp`))).toBe(true)
+    }
     expect(dungeon.height).toBe(19)
     expect(dungeon.cells.some((c) => c.kind === 'torch_wall')).toBe(true)
     expect(dungeon.cells.some((c) => c.kind === 'cell_bars')).toBe(true)

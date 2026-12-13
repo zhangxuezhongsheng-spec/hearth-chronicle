@@ -52,8 +52,9 @@ describe('TabletopStage windowed proportional HUD scaling', () => {
       expect(centerLeft, `${vw}x${vh} hero/center horizontal gap`).toBeGreaterThan(heroRight)
 
       // Right tome occupies [vw - (20+454)*s .. vw - 20*s]
-      const tomeLeft = vw - (20 + 454) * s
-      const centerRight = vw - 494 * s
+      const width = Math.min(640, Math.max(544, vw / s - 1052))
+      const tomeLeft = vw - (82 + width) * s
+      const centerRight = vw - (100 + width) * s
       expect(tomeLeft, `${vw}x${vh} center/tome horizontal gap`).toBeGreaterThan(centerRight)
 
       // Center safe zone must comfortably hold scaled DM screen (626px wide at 1:1)
@@ -66,7 +67,7 @@ describe('TabletopStage windowed proportional HUD scaling', () => {
 
       // Bottom dock center stays strictly inside [centerLeft .. centerRight]
       const dockHalfW = (580 * s) / 2
-      const dockCenterX = vw * 0.5 - 85 * s
+      const dockCenterX = vw * 0.5 - (width - 224) * .5 * s
       expect(dockCenterX - dockHalfW, `${vw}x${vh} dock left inside center`).toBeGreaterThanOrEqual(centerLeft - 1)
       expect(dockCenterX + dockHalfW, `${vw}x${vh} dock right inside center`).toBeLessThanOrEqual(centerRight + 1)
     }
@@ -82,7 +83,7 @@ describe('TabletopStage windowed proportional HUD scaling', () => {
     // to the already-scaled slot and feeding a progressively smaller height back.
     expect(src.match(/\.dm-top-slot\s*\{[^}]*align-items:\s*flex-start/s)).not.toBeNull()
     expect(src).toContain('calc(324px * var(--hud-scale, 1))')
-    expect(src).toContain('calc(554px * var(--hud-scale, 1))')
+    expect(src).toContain('calc((var(--journal-width) + 100px) * var(--hud-scale, 1))')
     expect(src).toContain('right-edge-dock')
   })
 })

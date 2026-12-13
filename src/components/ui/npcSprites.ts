@@ -531,7 +531,7 @@ export function npcCharSpriteUrl(
   return charSpriteUrl(info.spriteId, pose)
 }
 
-export function pcSpriteUrl(gender?: string, pose: HeroPose = 'idle_down', classId?: string, tags?: readonly string[]): string {
-  if (!classId && !tags?.length) return heroSpriteUrl(pose)
+export function pcSpriteUrl(gender?: string, pose: HeroPose | string = 'idle_down', classId?: string, tags?: readonly string[]): string {
+  if (!classId && !gender && !tags?.length) return heroSpriteUrl((pose as HeroPose) || 'idle_down')
   return charSpriteUrl(resolveCharSpriteId({ role: 'pc', classId, gender, tags }), pose)
 }

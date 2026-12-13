@@ -187,7 +187,22 @@ const SPRITE_ID_ALIAS: Record<string, string> = {
   npc_keep_guard_f: 'greyrock_soldier',
 }
 
-/** 依角色專屬 ID、職業、身分與性別回傳最匹配的像素差分精靈集 ID（主角一律使用專屬藍帽旅人 hero；其餘依職業／身分精確匹配） */
+/** 依主角職業與性別解析專屬 24 套統一畫風主角模型 ID（12 職業 × 男女：hero_<class>_<m|f>） */
+export function resolveHeroSpriteId(classId?: string, gender?: string): string {
+  const g = resolveGenderCode(gender)
+  const cls = classId?.toLowerCase()
+  if (cls && ADVENTURER_CLASS_SPRITES.has(cls)) {
+    const exact = `hero_${cls}_${g}`
+    if (AVAILABLE_SET.has(exact)) return exact
+    const other: CharGenderCode = g === 'm' ? 'f' : 'm'
+    if (AVAILABLE_SET.has(`hero_${cls}_${other}`)) return `hero_${cls}_${other}`
+  }
+  const fallback = `hero_fighter_${g}`
+  if (AVAILABLE_SET.has(fallback)) return fallback
+  return 'hero'
+}
+
+/** 依角色專屬 ID、職業、身分與性別回傳最匹配的像素差分精靈集 ID（主角依 12 職業 × 男女切換 24 套專屬模型；隊友／NPC 依職業／身分精確匹配） */
 export function resolveCharSpriteId(input: SpriteResolveInput): string {
   const uniqueId = resolveCharVariantId(input.id, input.outfitContext)?.toLowerCase()
   if (uniqueId) {
@@ -195,7 +210,7 @@ export function resolveCharSpriteId(input: SpriteResolveInput): string {
     const aliased = SPRITE_ID_ALIAS[uniqueId]
     if (aliased && AVAILABLE_SET.has(aliased)) return aliased
   }
-  if (input.role === 'pc') return 'hero'
+  if (input.role === 'pc') return resolveHeroSpriteId(input.classId, input.gender)
   const g = resolveGenderCode(input.gender)
   const base = resolveSpriteBaseCategory(input)
   if (base === 'hero') return 'hero'

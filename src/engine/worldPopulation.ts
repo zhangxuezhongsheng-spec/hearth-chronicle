@@ -55,11 +55,12 @@ export function reachableNearbySettlements(fromId: string): readonly string[] {
   return list
 }
 
-/** 判斷一位 NPC 是否會參與跨城流動（冒險者、小隊、行商、旅人、吟遊詩人；店主、皇族、孩童、娼妓、奴隸與固定劇情角色不亂跑） */
+/** 判斷一位 NPC 是否會參與跨城流動（冒險者、小隊、行商、旅人、吟遊詩人；店主與所有功能建築駐守商人、皇族、孩童、娼妓、奴隸與固定劇情角色絕對不離城） */
 export function canTravelCrossCity(
-  rec: Pick<NpcRecord, 'id' | 'kind' | 'class' | 'tags' | 'spot' | 'fixed' | 'landmark' | 'unhireable' | 'keeper' | 'group'>,
+  rec: Pick<NpcRecord, 'id' | 'kind' | 'class' | 'tags' | 'spot' | 'fixed' | 'landmark' | 'unhireable' | 'keeper' | 'facilityStaff' | 'group'>,
 ): boolean {
-  if (rec.spot || rec.fixed || rec.landmark || rec.keeper || rec.unhireable) return false
+  if (rec.spot || rec.fixed || rec.landmark || rec.keeper || rec.facilityStaff || rec.unhireable) return false
+  if (/^(keeper|clerk|staff)_/.test(rec.id)) return false
   const tags = rec.tags ?? []
   if (tags.includes('slave') || tags.includes('royal') || tags.includes('child') || tags.includes('prostitute') || tags.includes('bishop')) {
     return false
@@ -83,7 +84,7 @@ export function canTravelCrossCity(
  */
 export function worldTravelStatus(
   state: Pick<GameState, 'seed'>,
-  rec: Pick<NpcRecord, 'id' | 'location' | 'kind' | 'class' | 'tags' | 'spot' | 'fixed' | 'landmark' | 'unhireable' | 'keeper' | 'group'>,
+  rec: Pick<NpcRecord, 'id' | 'location' | 'kind' | 'class' | 'tags' | 'spot' | 'fixed' | 'landmark' | 'unhireable' | 'keeper' | 'facilityStaff' | 'group'>,
   day: number,
 ): CrossCityStatus {
   const home = rec.location
@@ -135,7 +136,7 @@ export function assignInitialSquadsForLocation(
   const freeAdvs: NpcRecord[] = []
   for (const id of memberIds) {
     const rec = state.npcs?.[id]
-    if (!rec || rec.dead || rec.group || rec.unhireable || rec.keeper || rec.spot || rec.fixed || rec.landmark) continue
+    if (!rec || rec.dead || rec.group || rec.unhireable || rec.keeper || rec.facilityStaff || rec.spot || rec.fixed || rec.landmark || /^(keeper|clerk|staff)_/.test(rec.id)) continue
     if (npcKind(rec) !== 'adventurer') continue
     const tags = rec.tags ?? []
     if (tags.includes('villain') || tags.includes('slave') || tags.includes('royal')) continue

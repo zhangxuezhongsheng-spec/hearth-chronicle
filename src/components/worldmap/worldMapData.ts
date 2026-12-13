@@ -9,6 +9,7 @@ export const MAP_IMG_H = overview.height // 1024
 export { WORLD_H, WORLD_SCALE, WORLD_W }
 
 export type CityLayoutKind =
+  | 'river_bank'
   | 'river_cut'      // 河流穿城＋跨河石橋（萊茵堡、河谷鎮）
   | 'white_citadel'  // 白石橢圓城牆＋日輪廣場＋晨曦聖殿（晨光城）
   | 'holy_rings'     // 四條聖河環繞＋聖環圓城（索里耶爾）
@@ -186,11 +187,11 @@ const CITY_OVERRIDES: Record<string, Partial<CityProfile>> = {
     scale: 1.42,
   },
   rhineburg: {
-    layout: 'river_cut',
+    layout: 'river_bank',
     footprint: 'star_fort',
     walled: true,
-    lore: '萊茵帝國王都，六角星形石造稜堡雄踞丘陵，萊茵河自北向南貫穿城心、雙石橋連通兩岸。',
-    landmarks: ['騎士學院', '帝國軍械院', '萊茵雙石橋', '帝國議會廳'],
+    lore: '萊茵帝國王都，六角星形石造稜堡雄踞丘陵，沿河高地上的學院俯瞰萊茵河碼頭。',
+    landmarks: ['騎士學院', '帝國軍械院', '萊茵石岸', '帝國議會廳'],
     roofColors: ['#9f4432', '#5b6878', '#b77f3c', '#7c4c38'],
     wallColor: '#c4bdb0',
     scale: 1.46,
@@ -199,9 +200,9 @@ const CITY_OVERRIDES: Record<string, Partial<CityProfile>> = {
     layout: 'holy_rings',
     footprint: 'circle',
     walled: true,
-    lore: '平原正中心的聖環教廷聖都，四條聖河呈十字環繞白石圓城，是全大陸路程基準點。',
-    landmarks: ['聖環大教堂', '四聖河水門', '朝聖大道'],
-    roofColors: ['#d1a64b', '#ebe4d2', '#4a7090', '#a95138'],
+    lore: '平原正中心的聖環教廷聖都，四條聖河繞過白石圓城，外環為朝聖者區，內環為神殿群，是全大陸路程基準點。',
+    landmarks: ['聖環主殿', '教廷聖塔', '審判迴廊', '朝聖大道'],
+    roofColors: ['#34546a', '#577683', '#79868a', '#ae8151'],
     wallColor: '#ede6d6',
     scale: 1.44,
   },
@@ -410,19 +411,19 @@ const CITY_OVERRIDES: Record<string, Partial<CityProfile>> = {
     scale: 0.68,
   },
   longan: {
-    layout: 'canal_capital',
+    layout: 'river_bank',
     footprint: 'square',
     walled: true,
-    lore: '東大陸大燁朝廷方正王都，筆直朱牆內運河穿街，皇城御街、太學貢院與瓦舍勾欄鼎盛繁華。',
+    lore: '東大陸大燁朝廷方正王都，運河沿皇城外側流淌，皇城御街、太學貢院與瓦舍勾欄鼎盛繁華。',
     landmarks: ['大燁皇城御街', '太學貢院', '瓦舍勾欄', '龍安運河'],
     scale: 1.46,
   },
   pingjiang: {
-    layout: 'canal_capital',
+    layout: 'river_bank',
     footprint: 'square',
     walled: true,
-    lore: '炎華南域方正水鄉名城，運河網與石拱橋交織，絲織、刺繡與瓷器工坊沿河林立。',
-    landmarks: ['織工行會', '萍江石拱橋', '十里瓷坊'],
+    lore: '炎華南域方正水鄉名城，臨河石岸與市街相連，絲織、刺繡與瓷器工坊沿河林立。',
+    landmarks: ['織工行會', '萍江碼頭', '十里瓷坊'],
     scale: 1.18,
   },
   quanzhou: {
@@ -548,7 +549,13 @@ export const REGION_LABELS: { id: string; name: string; px: number; py: number }
 
 /** 構建完整的 3D 世界節點清單（含 32 座聚落與所有掛接於路線上的地下城） */
 export function buildWorldGraph(): { nodes: WorldNode[]; routes: WorldRoute3D[]; nodeMap: Map<string, WorldNode> } {
-  const places = overview.places as Record<string, number[]>
+  // Atlas-only coordinates. Routes, labels and attached locations use the same bank anchor.
+  const places:Record<string,number[]> = {...overview.places,
+    rhineburg:[427,323], dawnlight:[672,422], albena:[494,560], silvermoon:[207,422],
+    longan:[1442,528], pingjiang:[1315,675], yinghe:[1323,275],
+    coast_ferry:[736,471], quanzhou:[1252,478], ashport:[545,860],
+    tidehaven:[925,418], coral_bay:[1100,486]
+  }
   const regionNameOf = (rid: string) => geography.regions.find((r) => r.id === rid)?.name ?? rid
   const nodeMap = new Map<string, WorldNode>()
   const nodes: WorldNode[] = []

@@ -1,5 +1,6 @@
+import { eligible, enterStory, settleStory } from '@/engine/dungeonStory'
 import { defineStore } from 'pinia'
-import { afterDeprivedAssemblyBrawl, avoidCaveBoss, initDeprivedPrologue, judgeDeprivedAssemblyAddress, startCaveBossCombat, startDeprivedAssemblyBrawl } from '@/engine/deprivedPrologue'
+import { afterDeprivedAssemblyBrawl, avoidCaveBoss, grantDeprivedDungeonTorch, initDeprivedPrologue, judgeDeprivedAssemblyAddress, startCaveBossCombat, startDeprivedAssemblyBrawl } from '@/engine/deprivedPrologue'
 import { toggleStoryPin } from '@/engine/storyPins'
 import { favoriteLogsOf, isFavoriteLog as isFavoriteLogInState, removeFavoriteLog as removeFavoriteLogInState, toggleFavoriteLog as toggleFavoriteLogInState } from '@/engine/favoriteLogs'
 import { cycleTrackedTask, setTrackedTask, toggleTrackedTask, type TrackedTaskRef } from '@/engine/taskTracker'
@@ -298,6 +299,9 @@ function load(s: GameState): GameState {
     }
   }
   if (!s.position) grid.enterLocation(s)
+  // Migrate only an idle entrance save; never interrupt an existing crawl.
+  if (!s.dungeonStory && !s.road && !s.combat && !s.special && !s.side && !s.pendingDefeat &&
+      eligible(s.location) && !s.expedition?.deepest && grid.currentCell(s).kind==='exit') enterStory(s)
   population.ensureRoster(s, s.location)
   population.refreshRosters(s)
   population.syncWorldNpcMovement(s)
@@ -1276,6 +1280,18 @@ export const useGame = defineStore('game', () => {
   ])
 
   /** 大世界連續自由移動跨越底層邏輯格時同步狀態、時間、迷霧與遭遇／事件觸發；回傳 true 表示觸發事件需立刻停步 */
+  // Recovery is not a walking step: it must not consume stamina or roll a street encounter.
+  function resetVillagePosition() {
+    const s = state.value
+    if (!s || !['novice_village','rivervale'].includes(s.location) || mustStop(s, here.value)) return
+    const a = grid.currentArea(s)
+    const i = a.cells.findIndex(c => a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
+    if (i < 0) return
+    stopWalk()
+    run(st => grid.placeAt(st, a, i % a.width, Math.floor(i / a.width)), { onMap: true, fastWalk: true })
+    return s.position
+  }
+
   function syncFreeCell(nx: number, ny: number, distUnits = 1): boolean {
     const s = state.value
     if (!s || mustStop(s, here.value)) return true
@@ -1365,12 +1381,21 @@ export const useGame = defineStore('game', () => {
   const dialogueNpcId = ref<string | null>(null)
   /** 從功能性建築駐守 NPC 對話面板點進場所服務時指定的設施格型（避免玩家離建築 1~2 格時場所面板只顯示空地） */
   const focusedFacilityKind = ref<grid.CellKind | null>(null)
-  // 讀檔、換城或切換區塊時自動為聚落所有功能性建築補齊駐守 NPC（相容舊存檔，絕不新造人）
+  // 讀檔、換城或切換區塊時自動為聚落所有功能性建築補齊駐守商人並校準職業與禁離城狀態（相容舊存檔，絕不新造人）
+  const reconciledTradeStates = new WeakSet<GameState>()
   watch(
     () => [state.value?.location, state.value?.position?.area] as const,
     () => {
       const s = state.value
       if (!s) return
+      if (!reconciledTradeStates.has(s) && s.npcs && Object.keys(s.npcs).length > 0) {
+        reconciledTradeStates.add(s)
+        try {
+          trade.prebuildTradeStaff(s)
+        } catch {
+          // 略過未就緒存檔
+        }
+      }
       try {
         const curArea = grid.currentArea(s)
         if (curArea.kind === 'settlement' || curArea.indoor) trade.ensureAreaKeepers(s, curArea)
@@ -2600,6 +2625,16 @@ export const useGame = defineStore('game', () => {
     reportBug,
     /** 在動作的保護下改狀態：出錯時還原、顯示訊息（測試與少數元件用） */
     runAction: run,
+    async storyRequest(feature: 'judge'|'narration', prompt: {system:string;user:string}, signal:AbortSignal){
+      const settings=useSettings()
+      if(!settings.ready(feature)) throw Error('請先設定判定及敘事模型來源')
+      const src=settings.sourceFor(feature)
+      const session=sessionRev.value
+      const {completeText}=await import('@/narrator/providers')
+      return completeText(src.provider, {...src.config,showThinking:false}, prompt, signal, u=>{
+        if(session===sessionRev.value)addUsage(OTHER_USAGE,u,originOf(feature,src))
+      })
+    },
     undoReports, redoInput, undo, redo, dismissRedo: () => (redoInput.value = null),
     state, sessionRev, narrations, error, saveWarning, flushed, pc, here, hereBase, area, cell, resumeMeta, hasProgress, continueGame, toHome, judging, intent, actionTargets, usage, totalUsage, usageBySource, slots, notice, flash, bump, bumpText, makeRoom, requireRoom,
     usageCollector, originOf,
@@ -3247,7 +3282,22 @@ export const useGame = defineStore('game', () => {
     doTownQuest: (id: string, intent?: string) => run((s) => town.doTownQuest(s, id, intent)),
     // 特殊任務：接下、進行沒有檢定的任務點（劇情、選項、戰鬥）、放棄；有檢定的走 perform({ kind: 'story' })
     startStory: (id: string) => run((s) => story.startStory(s, id)),
-    playStoryNode: (ref: string, option?: number, intent?: string) => run((s) => story.playNode(s, ref, option, intent)),
+    playStoryNode: (ref: string, option?: number, intent?: string) => {
+      if (ref === 'deprived_prologue:grab_weapon' && state.value && !state.value.flags?.['story:deprived_armed']) {
+        state.value.pendingCutscene = 'deprived_grab_weapon'
+        stepTick.value++
+        save()
+        return undefined
+      }
+      return run((s) => story.playNode(s, ref, option, intent))
+    },
+    pickPrologueWeapon: (option: number) => run((s) => {
+      if (s.position?.area === 'sm/sm_deprived_keep') {
+        s.position = { area: 'sm/sm_deprived_keep', x: 18, y: 10 }
+      }
+      story.refreshStoryMarkers(s)
+      return story.playNode(s, 'deprived_prologue:grab_weapon', option)
+    }),
     // 特殊任務的檢定：好感不到門檻時不擲骰，直接套用失敗的結果
     attemptStory: (target: string, text: string, use?: actions.ActionInput['use']) => {
       const s = state.value
@@ -3303,10 +3353,11 @@ export const useGame = defineStore('game', () => {
     finishCombat: () =>
       run((s) => {
         const report = combat.finishCombat(s)
+        settleStory(s,report.outcome.result,report.outcome.summary??'',report)
         grid.afterCombat(s, report)
         afterDeprivedAssemblyBrawl(s, report)
         return report
-      }),
+      }, {narrate:state.value?.dungeonStory?.phase!=='battle'}),
     // 序章校場：回答蕾婭的質問（魅力檢定），最壞會被衛兵圍上來
     addressLeiaAtAssembly: (answer: string, dcDelta: number) =>
       run((s) => judgeDeprivedAssemblyAddress(s, answer, dcDelta)),
@@ -3320,7 +3371,7 @@ export const useGame = defineStore('game', () => {
       stopWalk()
       return move(dx, dy)
     },
-    walkTo, stopWalk, walkTarget, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove, blockedOnMap,
+    walkTo, stopWalk, walkTarget, resetVillagePosition, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove, blockedOnMap,
     worldPaused, setWorldPaused, toggleWorldPause, acquireWorldPause, releaseWorldPause, tickRealtimeClock,
     focusedNpcId, dialogueNpcId, npcMapCommand, panCameraToNpc, walkSmoothToNpc, placeMapCommand, activeAutoRoute, panCameraToSpot, walkSmoothToBuilding, cancelAutoRoute, focusNpc, openNpcDialogue, closeNpcDialogue, pinNpcPosition,
     // NPC 自己的日子：關注、手動請 AI 寫近況
@@ -3516,6 +3567,7 @@ export const useGame = defineStore('game', () => {
     /** 灰石堡外幽暗洞窟支線 Boss 過場：選擇迎戰或聽魯恩勸告悄悄躲開 */
     startCaveBossCombat: () => run((s) => startCaveBossCombat(s)),
     avoidCaveBoss: () => run((s) => avoidCaveBoss(s)),
+    grantDeprivedDungeonTorch: () => run((s) => grantDeprivedDungeonTorch(s), { narrate: false }),
     // 戰後處置被制伏的人：處決、放過、收為奴隸，連同順便做的劫財、劫色寫成一篇（主動行動走 perform）
     resolveCaptive: (id: string, choice: captives.CaptiveChoice, text?: string, deeds?: captives.CaptiveDeed[]) => run((s) => captives.resolveCaptive(s, id, choice, text, deeds)),
     recruitDefeatedCaptive: (id: string, opts?: { text?: string; dcDelta?: number; rationale?: string }) => run((s) => captives.recruitDefeatedCaptive(s, id, opts)),

@@ -174,7 +174,7 @@ export function createWorldRoadMeshes(routes: readonly WorldRoute3D[], options: 
     const nx = -dz / length
     const nz = dx / length
     const width = route.mode === 'road' ? 0.36 : route.mode === 'trail' ? 0.25 : 0.17
-    const surfHex = route.mode === 'road' ? '#e5dcc6' : route.mode === 'trail' ? '#d0c29f' : '#b5a684'
+    const surfHex = route.mode === 'road' ? '#b69b73' : route.mode === 'trail' ? '#9e865d' : '#b5a684'
     const edgeHex = route.mode === 'road' ? '#4a4335' : route.mode === 'trail' ? '#554d3d' : '#5e5645'
 
     let steps = Math.max(2, Math.ceil(length / (options.isWater ? Math.min(spacing, 0.25) : spacing)))
@@ -270,7 +270,7 @@ export function createWorldRoadMeshes(routes: readonly WorldRoute3D[], options: 
       const b = sections[i + 1]!
       if ((a.water && !a.bridge) || (b.water && !b.bridge)) continue
       if (a.bridge || b.bridge) {
-        addQuad(bridges, bridgeColors, '#d8d0bd', a.left, a.right, b.left, b.right)
+        addQuad(bridges, bridgeColors, '#978365', a.left, a.right, b.left, b.right)
       } else {
         addQuad(surfaces, surfaceColors, surfHex, a.left, a.right, b.left, b.right)
       }

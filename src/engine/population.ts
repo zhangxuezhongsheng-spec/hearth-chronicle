@@ -18,7 +18,7 @@ import { condMet } from './storyFlags'
 import { isNight } from './light'
 import { allyPlacement, allyPlacements, type AllyPlacements } from './story'
 import { followsLeader, inActiveSquad, squadIds } from './squads'
-import { classifyScheduleArchetype, npcScheduleBoundariesBetween, resolveNpcSchedule, type ScheduleVenue } from './npcSchedule'
+import { classifyScheduleArchetype, npcScheduleBoundariesBetween, resolveNpcSchedule, resolveShopkeeperPhase, type ScheduleVenue } from './npcSchedule'
 import type { GameState, NpcRecord, Roster } from './types'
 import { isWorldBossDefeated, WORLD_BOSSES, worldBossByMap, type WorldBossDef } from './worldBoss'
 import type { GameTime } from './types'
@@ -221,9 +221,10 @@ export function madamId(locId: string): string {
 function ensureMadam(state: GameState, loc: Location, batch?: NpcGenBatch) {
   if (!zonesOf(loc).includes('brothel') || npcRecord(state, madamId(loc.id))) return
   const rng = new Rng(hashString(`${state.seed}:madam:${loc.id}`))
+  const brothelBlock = settlementBlocks(loc).find((b) => b.indoor && b.kinds.has('brothel')) ?? settlementBlocks(loc).find((b) => b.kinds.has('brothel'))
   generateNpc(state, rng, {
-    id: madamId(loc.id), kind: 'commoner', tags: ['prostitute', 'merchant'], occupation: '老鴇', level: rng.int(2, 5),
-    location: loc.id, spot: 'brothel', ...(loc.faction ? { faction: loc.faction } : {}),
+    id: madamId(loc.id), kind: 'commoner', tags: ['prostitute', 'merchant'], occupation: '商人', level: rng.int(2, 5),
+    location: loc.id, spot: 'brothel', facilityStaff: true, ...(brothelBlock ? { homeArea: brothelBlock.key } : {}), ...(loc.faction ? { faction: loc.faction } : {}),
   }, 'gen', batch)
 }
 
@@ -572,6 +573,24 @@ export function resolveSlaveMaster(
   return undefined
 }
 
+/** 解析功能性建築駐守商人／店主所屬的專屬店面建築區塊（保證永遠歸屬本城） */
+function resolveStaffHomeArea(
+  rec: NpcRecord,
+  blocks: ReturnType<typeof settlementBlocks>,
+  staffSpot?: string,
+): string | undefined {
+  if (rec.homeArea && blocks.some((b) => b.key === rec.homeArea)) {
+    return rec.homeArea
+  }
+  if (staffSpot) {
+    const indoorMatch = blocks.find((b) => b.indoor && b.kinds.has(staffSpot as CellKind))
+    if (indoorMatch) return indoorMatch.key
+    const outdoorMatch = blocks.find((b) => b.kinds.has(staffSpot as CellKind))
+    if (outdoorMatch) return outdoorMatch.key
+  }
+  return blocks[0]?.key
+}
+
 /** NPC 此刻在哪個區域（區域 key）；若此刻歸寢休息或不在地圖上時為 undefined */
 export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, allies?: AllyPlacements): string | undefined {
   if (rec.dead) return undefined
@@ -591,24 +610,30 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
   if (lead) return areaOf(state, lead, day, allies)
   // 固定 NPC：站在指定的格子
   if (fixed) return fixed.area
-  // 跨城旅途中的固定 NPC 不出現在任何城內區塊
-  if (day === state.time.day && validNpcJourney(state.npcJourneys?.[rec.id])) return undefined
-  // 功能性建築駐守職員（公會接待員／各商店店主／旅店／神殿／酒館／娼館／浴場／錢莊／馬廄／城門等）：
-  // 穩定駐守在所屬設施崗位，不被閒逛移動或夜間歸寢帶離建築
+  // 功能性建築駐守商人／店主（公會接待員／各商店店主／旅店／神殿／酒館／娼館／浴場／錢莊／馬廄／城門等）：
+  // 行動邏輯：大多數時間穩守在自己的店面建築內，少部分時間在同城內街道逛街，絕對不會離開自己所屬的城市。
   if (isFixedFacilityStaff(rec) && !state.party.some((m) => m.id === rec.id)) {
+    const loc = locationById(rec.location)
+    const blocks = settlementBlocks(loc)
     const staffSpot = npcSpot(rec)
-    if (staffSpot) {
-      const loc = locationById(rec.location)
-      const blocks = settlementBlocks(loc)
-      const curKey = state.position?.area
-      const curBlock = curKey ? blocks.find((b) => b.key === curKey && b.kinds.has(staffSpot as CellKind)) : undefined
-      const indoorMatch = blocks.find((b) => b.indoor && b.kinds.has(staffSpot as CellKind))
-      if (curBlock && (curBlock.indoor || !indoorMatch)) return curBlock.key
-      if (indoorMatch) return indoorMatch.key
-      const outdoorMatch = blocks.find((b) => b.kinds.has(staffSpot as CellKind))
-      if (outdoorMatch) return outdoorMatch.key
+    const homeArea = resolveStaffHomeArea(rec, blocks, staffSpot)
+    if (homeArea) {
+      const phase = resolveShopkeeperPhase(rec.id, day, { hour: state.time.hour ?? 9, minute: state.time.minute ?? 0 })
+      if (phase.mode === 'city_stroll') {
+        const outdoorBlocks = blocks.filter((b) => !b.indoor && b.zone !== 'outskirts' && b.zone !== 'dungeon')
+        if (outdoorBlocks.length > 0) {
+          const homeBlock = blocks.find((b) => b.key === homeArea)
+          const strollCandidates = homeBlock && !homeBlock.indoor && outdoorBlocks.length > 1
+            ? outdoorBlocks.filter((b) => b.key !== homeArea)
+            : outdoorBlocks
+          return strollCandidates[phase.strollIndex % strollCandidates.length]!.key
+        }
+      }
+      return homeArea
     }
   }
+  // 跨城旅途中的固定 NPC 不出現在任何城內區塊
+  if (day === state.time.day && validNpcJourney(state.npcJourneys?.[rec.id])) return undefined
   // 已接管的居民只以持久化的實際位置為準；日程與 Boss 流動不再重置位置。
   // 若已真實走回室內旅店／休息點且當前確屬夜間歸寢時段，則回客房歇息（從大廳與街頭消失，天亮再出門）。
   const movement = state.npcMovement?.[rec.id]
@@ -854,25 +879,30 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
     const at = npcCell(state, master, area, allies)
     return at ? besideCell(area, at, rec.id) : null
   }
-  if (validNpcJourney(state.npcJourneys?.[rec.id])) return null
-  // 功能性建築駐守 NPC 優先站在其對應設施格旁，不被一般居民移動覆蓋
+  // 功能性建築駐守商人／店主：在自己店面建築內時站穩設施崗位；少數在同城街道逛街時依城內街道可走格自然落位
   const spot = (rec.facilityStaff || rec.keeper || !rec.haunts?.length) ? npcSpot(rec) : undefined
-  if (spot && isFixedFacilityStaff(rec)) {
-    const pos = findKind(area, spot as CellKind)
-    if (pos) return pos
-  }
-  const movement = state.npcMovement?.[rec.id]
-  if (validNpcMovement(movement) && !rec.tags?.includes('slave')) {
-    const dungeonOverride = dungeonOverrideForStaleMovement(state, rec, movement, state.time.day)
-    if (!dungeonOverride) {
-      if (isSleepingInRestArea(state, movement, rec)) return null
-      return movement.position.area === area.key
-        ? { x: Math.floor(movement.position.x), y: Math.floor(movement.position.y) }
-        : null
+  if (isFixedFacilityStaff(rec)) {
+    const phase = resolveShopkeeperPhase(rec.id, state.time.day, state.time)
+    const isStrollingOutdoors = phase.mode === 'city_stroll' && !area.indoor
+    if (!isStrollingOutdoors && spot) {
+      const pos = findKind(area, spot as CellKind)
+      if (pos) return pos
     }
-    if (dungeonOverride !== area.key) return null
+  } else {
+    if (validNpcJourney(state.npcJourneys?.[rec.id])) return null
+    const movement = state.npcMovement?.[rec.id]
+    if (validNpcMovement(movement) && !rec.tags?.includes('slave')) {
+      const dungeonOverride = dungeonOverrideForStaleMovement(state, rec, movement, state.time.day)
+      if (!dungeonOverride) {
+        if (isSleepingInRestArea(state, movement, rec)) return null
+        return movement.position.area === area.key
+          ? { x: Math.floor(movement.position.x), y: Math.floor(movement.position.y) }
+          : null
+      }
+      if (dungeonOverride !== area.key) return null
+    }
+    if (spot) return findKind(area, spot as CellKind)
   }
-  if (spot) return findKind(area, spot as CellKind)
   if (area.kind === 'special' && worldBossByMap(area.special)) {
     const wbPos = worldBossFlowCell(state, rec, area)
     if (wbPos) return wbPos
@@ -1219,7 +1249,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
       const journey = state.npcJourneys[id]
       if (!validNpcJourney(journey)) continue
       const rec = state.npcs?.[id]
-      if (rec?.dead || inParty.has(id)) {
+      if (rec?.dead || inParty.has(id) || (rec && isFixedFacilityStaff(rec))) {
         delete state.npcJourneys[id]
         continue
       }
@@ -1290,6 +1320,11 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
   }
 
   for (const rec of localCandidatesFor(state, loc.id, undefined, allies)) {
+    if (isFixedFacilityStaff(rec)) {
+      if (state.npcMovement?.[rec.id]) delete state.npcMovement[rec.id]
+      if (state.npcJourneys?.[rec.id]) delete state.npcJourneys[rec.id]
+      continue
+    }
     if (rec.dead || inParty.has(rec.id) || !rec.haunts?.length || fixedCell(rec) || rec.tags?.includes('slave') || leadCast.has(rec.id)) continue
     if (frozenIds?.has(rec.id)) continue
     if (rec.at) {
@@ -1526,6 +1561,8 @@ export interface PresentNpc {
   kind: NpcKind
   /** 職員：店主、公會職員等，固定待在自己的設施 */
   staff: boolean
+  /** 店主／駐守商人此刻正處於少數「城內逛街」時段（允許在同城街道自然漫步，但仍保有店主不可雇用／不離城規則） */
+  strollingOutdoors?: boolean
   x: number
   y: number
   /** 和主角的距離（格；斜角也算一格） */
@@ -1858,9 +1895,13 @@ export function peopleHere(state: GameState): PresentNpc[] {
     if (inParty.has(rec.id) || areaOf(state, rec, state.time.day, allies) !== area.key) continue
     const cell = npcCell(state, rec, area, allies)
     if (!cell) continue
+    const fixedStaff = isFixedFacilityStaff(rec)
+    const staffPhase = fixedStaff ? resolveShopkeeperPhase(rec.id, state.time.day, state.time) : undefined
+    const isStrollingOutdoors = fixedStaff && staffPhase?.mode === 'city_stroll' && !area.indoor
     const staff = isStaffNpc(rec)
     const squadKey = npcSquadKey(state, rec)
-    const sched = !staff ? resolveNpcSchedule(rec, state.time) : undefined
+    const sched = fixedStaff ? undefined : (!staff ? resolveNpcSchedule(rec, state.time) : undefined)
+    const scheduleActivity = staffPhase?.activity ?? sched?.activity
     const followMaster = !staff && rec.tags?.includes('slave')
       ? resolveSlaveMaster(state, rec, state.time.day, allies)?.id
       : undefined
@@ -1872,12 +1913,13 @@ export function peopleHere(state: GameState): PresentNpc[] {
       rec,
       kind: npcKind(rec),
       staff,
+      ...(isStrollingOutdoors ? { strollingOutdoors: true } : {}),
       ...cell,
       dist: Math.max(Math.abs(cell.x - p.x), Math.abs(cell.y - p.y)),
       ...(squadKey ? { squadKey } : {}),
       ...(followMaster ? { followMasterId: followMaster } : {}),
       ...(followLeader ? { followLeaderId: followLeader } : {}),
-      ...(sched ? { scheduleActivity: sched.activity } : {}),
+      ...(scheduleActivity ? { scheduleActivity } : {}),
       ...(isBard ? { isBard: true } : {}),
     })
   }

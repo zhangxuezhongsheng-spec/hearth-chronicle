@@ -1,3 +1,6 @@
+import { precinct as buildPrecinct } from './precinct'
+import { sorielSanctuary } from './soriel'
+import { firTier } from './atlasModels'
 // L3 高清 3D 城邦微縮沙盤與地下城遺跡生成器（Three.js）：
 // - 1024×1024 高清手繪戰略地表貼圖（細膩田壟、等高線、石板街網、河岸石堤、地牢符文裂隙）
 // - 多樣化外輪廓（方形宮城／六角星形稜堡／不規則山城／半月海港／橢圓／圓城／無牆開放城鎮與村落）
@@ -5,7 +8,7 @@
 // - 精細多型 3D 屋舍（雙坡人字屋頂＋出簷＋木筋窗格立面貼圖＋煙囪／東方飛簷／沙漠平頂／矮人石屋／精靈木屋／草原氈帳）
 // - 專屬 4 類地牢遺跡場景（墓穴斷柱鬼火符文／巨岩洞窟晶石／半塌古殿殘垣／焦岩熔岩火山口）
 import * as THREE from 'three'
-import { sampleCoastSignedDistance, sampleSeaDirectionWorld } from './proceduralTerrain'
+import { valeChannel, sampleWaterwaysWorld, sampleCoastSignedDistance, sampleSeaDirectionWorld } from './proceduralTerrain'
 import { WORLD_H, WORLD_W, type ArchStyle, type FootprintShape, type WorldNode } from './worldMapData'
 import { disposeTexture } from './threeDispose'
 
@@ -228,12 +231,7 @@ function isInWater(layout: WorldNode['profile']['layout'], nx: number, ny: numbe
     const cx = Math.sin(ny * 1.85) * 0.13 - ny * 0.2
     return Math.abs(nx - cx) < 0.085
   }
-  if (layout === 'holy_rings') {
-    const r = Math.hypot(nx, ny)
-    if (Math.abs(r - 0.45) < 0.052) return true
-    if (r > 0.42 && (Math.abs(nx) < 0.046 || Math.abs(ny) < 0.046)) return true
-    return false
-  }
+  if (layout === 'holy_rings') return false
   if (layout === 'canal_capital') {
     if (Math.abs(nx - 0.1 * Math.sin(ny * 2.1)) < 0.048) return true
     if (Math.abs(ny + 0.07 * Math.cos(nx * 2.4)) < 0.042) return true
@@ -258,7 +256,7 @@ function createDioramaGroundTexture(
   housesForShadow: readonly { x: number; z: number; sx: number; sz: number; rot: number }[],
 ): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null
-  const size = 768
+  const size = node.category==='dungeon'?768:node.category==='village'?1024:1536
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
@@ -546,37 +544,21 @@ function createDioramaGroundTexture(
       ctx.lineWidth = 20
       ctx.stroke()
     } else if (layout === 'holy_rings') {
-      const rPx = size * 0.236
-      const rInner = size * 0.115
-      // 外聖環護城河（白石護堤＋深碧聖水，去除生硬外伸斷頭水道！）
-      ctx.strokeStyle = '#d8d0be'
-      ctx.lineWidth = 44
-      ctx.beginPath(); ctx.arc(cx, cy, rPx, 0, Math.PI * 2); ctx.stroke()
-      ctx.strokeStyle = '#1b475d'
-      ctx.lineWidth = 34
-      ctx.stroke()
-      ctx.strokeStyle = waterColor
-      ctx.lineWidth = 25
-      ctx.stroke()
-      // 城內聖泉內環水渠
-      ctx.strokeStyle = '#d6cebc'
-      ctx.lineWidth = 16
-      ctx.beginPath(); ctx.arc(cx, cy, rInner, 0, Math.PI * 2); ctx.stroke()
-      ctx.strokeStyle = waterColor
-      ctx.lineWidth = 9
-      ctx.stroke()
-      // 各城門跨越外護城河的白石拱橋（與進城官道方向 100% 對齊！）
-      ctx.lineCap = 'butt'
-      for (const ga of gateAngles) {
-        const bx0 = cx + Math.cos(ga) * (rPx - 24)
-        const by0 = cy + Math.sin(ga) * (rPx - 24)
-        const bx1 = cx + Math.cos(ga) * (rPx + 24)
-        const by1 = cy + Math.sin(ga) * (rPx + 24)
-        ctx.strokeStyle = 'rgba(42, 36, 26, 0.72)'
-        ctx.lineWidth = 18
-        ctx.beginPath(); ctx.moveTo(bx0, by0); ctx.lineTo(bx1, by1); ctx.stroke()
-        ctx.strokeStyle = '#ebe3cf'
-        ctx.lineWidth = 12
+      // Stone promenades, a gilded inner precinct and the south processional stair.
+      for(const [radiusM, width, color] of [
+        [3.57,.39,'#b7a383'],[3.57,.29,'#e5d7b9'],[2.52,.18,'#c0a77d'],
+        [1.81,.32,'#a68a56'],[1.81,.24,'#f4e8cd'],[1.02,.1,'#a28143']
+      ] as const){
+        ctx.strokeStyle=color
+        ctx.lineWidth=width*pxScale
+        ctx.beginPath();ctx.arc(cx,cy,radiusM*pxScale,0,Math.PI*2);ctx.stroke()
+      }
+      for(const ga of gateAngles){
+        ctx.strokeStyle='#e1d1b6'
+        ctx.lineWidth=.31*pxScale
+        ctx.beginPath()
+        ctx.moveTo(cx+Math.cos(ga)*1.75*pxScale,cy+Math.sin(ga)*1.75*pxScale)
+        ctx.lineTo(cx+Math.cos(ga)*4.25*pxScale,cy+Math.sin(ga)*4.25*pxScale)
         ctx.stroke()
       }
     } else if (layout === 'canal_capital') {
@@ -638,6 +620,50 @@ function createDioramaGroundTexture(
     }
   }
 
+  if(node.id==='rivervale'){
+    ctx.clearRect(0,0,size,size)
+    ctx.save()
+    ctx.translate(cx,cy);ctx.scale(pxScale,pxScale)
+    ctx.lineCap='round'
+    for(const side of [-1,1]){
+      ctx.save()
+      ctx.beginPath()
+      for(let i=0;i<=120;i++){
+        const z=-radius+i*radius/60
+        ctx.lineTo(valeChannel(z)+side*(.83+.027*Math.sin(7*z)),z)
+      }
+      ctx.lineTo(side*radius,radius);ctx.lineTo(side*radius,-radius)
+      ctx.closePath();ctx.clip()
+      ctx.fillStyle='#887b42';ctx.fill()
+      for(let j=0;j<30000;j++){
+        ctx.fillStyle=j%2?'#f1d68637':'#38270e23'
+        ctx.fillRect(side*rand()*4.6,rand()*9-4.5,.012+rand()*.039,.012+rand()*.031)
+      }
+      for(const [width,color] of [[.39,'#805c36'],[.32,'#dcc18b']] as const){
+        ctx.strokeStyle=color;ctx.lineWidth=width
+        ctx.beginPath();ctx.moveTo(side*.84,0);ctx.lineTo(side*3.05,0);ctx.stroke()
+        ctx.beginPath()
+        for(let j=-32;j<=32;j++){
+          const z=j*.08
+          ctx.lineTo(valeChannel(z)+side*1.15,z)
+        }
+        ctx.stroke()
+        for(const a of gateAngles){
+          if(Math.sign(Math.cos(a))!==side)continue
+          ctx.beginPath();ctx.moveTo(side*1.15,0)
+          ctx.lineTo(3.49*Math.cos(a),3.49*Math.sin(a));ctx.stroke()
+        }
+      }
+      for(const h of housesForShadow??[]){
+        ctx.fillStyle='#30180570'
+        ctx.fillRect(h.x-h.sx/2+.04,h.z-h.sz/2+.06,h.sx,h.sz)
+      }
+      ctx.restore()
+    }
+    ctx.restore()
+  }
+
+  const bankTown=['rhineburg','albena','silvermoon','dawnlight','longan','pingjiang','yinghe','quanzhou','coast_ferry'].includes(node.id)
   // 8. 真實海洋岸線精確裁切＋港口花崗岩海堤石岸（徹底消除假海貼片吃島，讓 L1/L2/L3 海岸線 100% 重合！）
   if (layout !== 'undersea_dome') {
     const maskStep = 4
@@ -666,9 +692,10 @@ function createDioramaGroundTexture(
         const u = Math.max(0, Math.min(1, (node.wx + lx) / WORLD_W + 0.5))
         const cDist = sampleCoastSignedDistance(u, v)
         const idx = (my * mw + mx) * 4
-        if (cDist < 0.0005) {
+        const stream=bankTown?sampleWaterwaysWorld(node.wx+lx,node.wz+lz).inlandWater:0
+        if (stream>.025||cDist < 0.0005) {
           hasOcean = true
-          const eraseAlpha = Math.round(Math.min(1, (0.0005 - cDist) / 0.003) * 255)
+          const eraseAlpha = Math.round(Math.min(1, Math.max((stream-.025)*3,(0.0005 - cDist) / 0.003)) * 255)
           oData[idx] = oData[idx + 1] = oData[idx + 2] = 255
           oData[idx + 3] = eraseAlpha
         } else if (layout === 'harbor_bay' && cDist < 0.0055 && Math.hypot(lx, lz) < radius * 0.48) {
@@ -702,9 +729,9 @@ function createDioramaGroundTexture(
   // 9. 外緣平滑羽化遮罩（消除方形貼圖邊界）
   ctx.save()
   ctx.globalCompositeOperation = 'destination-in'
-  const mask = ctx.createRadialGradient(cx, cy, size * 0.34, cx, cy, size * 0.495)
+  const mask = node.id==='rivervale'?ctx.createRadialGradient(cx,cy,size*.24,cx,cy,size*.386):ctx.createRadialGradient(cx, cy, size * 0.34, cx, cy, size * 0.495)
   mask.addColorStop(0, 'rgba(255,255,255,1)')
-  mask.addColorStop(0.76, 'rgba(255,255,255,0.98)')
+  mask.addColorStop(node.id==='rivervale'?.35:.76, 'rgba(255,255,255,0.98)')
   mask.addColorStop(0.92, 'rgba(255,255,255,0.35)')
   mask.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = mask
@@ -891,8 +918,10 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
   }
 
   // 預先排布街坊 3D 屋舍（先算座標再烘焙地面接觸投影，並嚴格讓開真實大海、主幹大街與市集廣場！）
-  const centerX = layout === 'river_cut' ? -cityR * 0.3 : layout === 'harbor_bay' ? -Math.cos(seaAngle) * cityR * 0.22 : 0
-  const centerZ = layout === 'river_cut' ? -cityR * 0.12 : layout === 'harbor_bay' ? -Math.sin(seaAngle) * cityR * 0.22 : 0
+  const vale=node.id==="rivervale"
+  const districtScale=vale?.55:Math.min(1.19,cityR*(layout==='river_cut'?.285:layout==='canal_capital'?.31:.412))
+  const centerX = vale?-2.02:layout==='canal_capital'?-cityR*.44:layout === 'river_cut' ? -cityR * 0.53 : layout === 'harbor_bay' ? -Math.cos(seaAngle) * cityR * 0.22 : 0
+  const centerZ = vale?-.79:layout==='canal_capital'?cityR*.40:layout === 'river_cut' ? -cityR * 0.12 : layout === 'harbor_bay' ? -Math.sin(seaAngle) * cityR * 0.22 : 0
   const mktWorldX = layout === 'harbor_bay' ? -Math.cos(seaAngle + 0.5) * radius * 0.16 : radius * 0.17
   const mktWorldZ = layout === 'harbor_bay' ? -Math.sin(seaAngle + 0.5) * radius * 0.16 : radius * 0.15
 
@@ -919,21 +948,33 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
       return null
     }
 
+    if(vale){
+      for(const sign of [-1,1])for(let row=-5;row<=5;row++)for(let col=0;col<5;col++){
+        if(!row)continue
+        const z=row*.404+(rand()-.5)*.07
+        const x=valeChannel(z)+sign*(1.58+.382*col)+(rand()-.5)*.06
+        if(Math.hypot(x,z)>3.04||nearAvenue(x,z)!==null)continue
+        if(x<0&&Math.hypot(x-centerX,z-centerZ)<.86)continue
+        if(x>0&&z>.12&&z<1.58&&x<2.64)continue
+        houses.push({x,z,sx:.19+rand()*.071,sz:.22+rand()*.072,sy:.15+rand()*.15,rot:-.23+rand()*.18,color:roofColors[Math.floor(rand()*roofColors.length)]!,isL:false})
+      }
+    }
     let attempts = 0
-    while (houses.length < houseTarget && attempts < houseTarget * 12) {
+    while (!vale && houses.length < houseTarget && attempts < houseTarget * 12) {
       attempts++
       const ang = rand() * Math.PI * 2
       const rFrac = 0.14 + Math.sqrt(rand()) * (walled ? 0.78 : 0.85)
       const x = Math.cos(ang) * cityR * rFrac + (layout === 'harbor_bay' ? -Math.cos(seaAngle) * cityR * 0.14 : 0)
       const z = Math.sin(ang) * cityR * rFrac + (layout === 'harbor_bay' ? -Math.sin(seaAngle) * cityR * 0.14 : 0)
-      if (isOceanLocal(x, z)) continue
+      if (isOceanLocal(x, z)||sampleWaterwaysWorld(node.wx+x,node.wz+z).inlandWater>.08) continue
+      if (node.id==='soriel' && (rFrac*cityR < 2.04 || Math.abs(rFrac*cityR-2.52)<.145 || (z>0 && Math.abs(x)<.25))) continue
       if (walled && poly.length >= 3 && footprint !== 'crescent' && !pointInPoly(x, z, poly)) continue
       if (footprint === 'crescent' && Math.hypot(x + Math.cos(seaAngle) * cityR * 0.14, z + Math.sin(seaAngle) * cityR * 0.14) > cityR * 0.90) continue
-      if (Math.hypot(x - centerX, z - centerZ) < (node.category === 'village' ? 0.42 : 0.58)) continue
+      if (Math.hypot(x - centerX, z - centerZ) < (1.29*districtScale+.17)) continue
       if (walled && Math.abs(x - mktWorldX) < 0.40 && Math.abs(z - mktWorldZ) < 0.32) continue
       if (isInWater(layout, x / radius, z / radius)) continue
       if (nearAvenue(x, z) !== null) continue
-      if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < 0.19)) continue
+      if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < (node.id==='soriel' ? .317 : .30))) continue
 
       // 朝向對齊最近的主街或環街切線，讓整座城池呈現真實中世紀街坊秩序感！
       let bestGate = gateAngles[0] ?? 0
@@ -949,7 +990,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
             ? -bestGate + (rand() - 0.5) * 0.14
             : -ang + Math.PI * 0.5 + (rand() - 0.5) * 0.22
 
-      const big = (node.category === 'capital' || node.category === 'city') && rand() < 0.28
+      const big = layout !== 'holy_rings' && (node.category === 'capital' || node.category === 'city') && rand() < 0.28
       houses.push({
         x,
         z,
@@ -1006,7 +1047,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
   } else {
     const wallMat = trackMat(new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.8, metalness: 0.08 }))
     const trimMat = trackMat(new THREE.MeshStandardMaterial({ color: '#6b5a47', roughness: 0.85 }))
-    const darkStoneMat = trackMat(new THREE.MeshStandardMaterial({ color: '#4d413b', roughness: 0.88 }))
+
     const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: '#e6be60', roughness: 0.34, metalness: 0.66 }))
 
     // 2. 首尾無縫多邊形城牆＋真實官道城門開口＋雙子城門塔樓＋角樓
@@ -1043,6 +1084,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
       const gateRoofGeo = new THREE.ConeGeometry(0.19, 0.27, 10)
       disposables.push(towerGeo, roofGeo, gateTowerGeo, gateRoofGeo)
 
+      const merlons: THREE.Matrix4[]=[]
       const addWallPiece = (ax: number, az: number, bx: number, bz: number) => {
         const len = Math.hypot(bx - ax, bz - az)
         if (len < 0.08) return
@@ -1059,6 +1101,13 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
         capSeg.position.set(mx, wallH + 0.025, mz)
         capSeg.rotation.y = -ang
         buildGroup.add(wallSeg, capSeg)
+        if(node.id!=='soriel'){
+          const n=Math.max(1,Math.round(len/.191))
+          for(let k=0;k<n;k++){
+            const t=(k+.5)/n
+            merlons.push(new THREE.Matrix4().makeRotationY(-ang).setPosition(ax+t*(bx-ax),wallH+.088,az+t*(bz-az)))
+          }
+        }
       }
 
       const addGateTower = (tx: number, tz: number) => {
@@ -1079,6 +1128,31 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
         const sx = x1 - x0
         const sz = z1 - z0
         const segLen = Math.hypot(sx, sz)
+        // Clip both adjoining wall panels when an avenue hits a polygon corner.
+        if(layout==='holy_rings'){
+          const point=(t:number):[number,number]=>[x0+sx*t,z0+sz*t]
+          let start=0
+          const openings:number[]=[]
+          for(const a of gateAngles){
+            const dx=Math.cos(a), dz=Math.sin(a)
+            const den=dx*sz-dz*sx
+            if(Math.abs(den)<1e-6 || dx*mx+dz*mz<0) continue
+            const t=(x0*dz-z0*dx)/den
+            if(t>=0 && t<1){
+              const [gx,gz]=point(t)
+              for(const side of [-1,1])addGateTower(gx-side*.42*dz,gz+side*.42*dx)
+            }
+            if(t>-.43/segLen && t<1+.43/segLen) openings.push(t)
+          }
+          for(const t of openings.sort((a,b)=>a-b)){
+            const end=t-.42/segLen
+            if(end>start)addWallPiece(...point(start),...point(end))
+            start=Math.max(start,t+.42/segLen)
+          }
+          if(start<1)addWallPiece(...point(start),...point(1))
+          if(i%2===0 && gateAngles.every(a=>angDiff(a,Math.atan2(z0,x0))>.23))addGateTower(x0,z0)
+          continue
+        }
         let gateHitT: number | null = null
         for (const ga of gateAngles) {
           const rx = Math.cos(ga)
@@ -1116,14 +1190,54 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
           }
         }
       }
+      if(merlons.length){
+        const stone=new THREE.BoxGeometry(.105,.08,wallT*1.08)
+        const battlements=new THREE.InstancedMesh(stone,wallMat,merlons.length)
+        merlons.forEach((m,i)=>battlements.setMatrixAt(i,m))
+        disposables.push(stone)
+        buildGroup.add(battlements)
+      }
     }
 
     // 3. 跨河拱橋（萊茵堡、河谷鎮、龍安府、萍江府，增設中軸主橋！）
-    if (layout === 'river_cut' || layout === 'canal_capital') {
-      const bridgeGeo = new THREE.BoxGeometry(1.12, 0.09, 0.30)
-      const railGeo = new THREE.BoxGeometry(1.12, 0.075, 0.045)
+    if(vale){
+      const blocks:THREE.Matrix4[]=[]
+      const block=(x:number,y:number,z:number,w:number,h:number,depth:number,a=0)=>{
+        const m=new THREE.Matrix4().makeRotationZ(a).scale(new THREE.Vector3(w,h,depth))
+        blocks.push(m.setPosition(x,y,z))
+      }
+      for(let i=-12;i<=12;i++){
+        const x=i*.09,y=.213*(1-(i/12)**2)
+        block(x,y,0,.094,.086,.462,-x*.31)
+        for(const side of [-1,1]){
+          block(x,y+.074,side*.214,.094,.11,.056,-x*.31)
+          if(i%4===0)block(x,y+.132,side*.214,.068,.092,.081)
+        }
+      }
+      for(const x of [-.9,-.31,.31,.9])block(x,-.052,0,.142,.32,.49)
+      for(const x of [-.605,0,.605])for(let i=0;i<15;i++){
+        const a=Math.PI*(i+.5)/15
+        block(x+.283*Math.cos(a),-.041+.218*Math.sin(a)-.14*x*x,0,.128,.067,.439,a)
+      }
+      for(const side of [-1,1])for(let j=-11;j<=11;j++){
+        const z=j*.175
+        if(Math.abs(z)>.28)block(valeChannel(z)+side*.874,-.027,z,.118,.159,.191)
+      }
+      const masonry=new THREE.BoxGeometry()
+      disposables.push(masonry)
+      const bridge=new THREE.InstancedMesh(masonry,wallMat,blocks.length)
+      blocks.forEach((m,i)=>bridge.setMatrixAt(i,m))
+      bridge.name='rivervale-old-stone-bridge'
+      buildGroup.add(bridge)
+    }else if (layout === 'river_cut' || layout === 'canal_capital') {
+      const span=layout==='river_cut'?radius*.185:1.12
+      const bridgeGeo = new THREE.BoxGeometry(span, 0.086, 0.30)
+      const arch=new THREE.TorusGeometry(.5,.06,6,20,Math.PI)
+      arch.scale(span*.48,.33,1)
+      disposables.push(arch)
+      const railGeo = new THREE.BoxGeometry(span, 0.075, 0.045)
       disposables.push(bridgeGeo, railGeo)
-      for (const bz of [-cityR * 0.32, 0, cityR * 0.32]) {
+      for (const bz of node.id==="rhineburg"?[-cityR*.32,cityR*.32]:[-cityR*.32,0,cityR*.32]) {
         const bx = layout === 'river_cut'
           ? (Math.sin((bz / radius) * 1.85) * 0.13 - (bz / radius) * 0.2) * radius
           : (0.1 * Math.sin((bz / radius) * 2.1)) * radius
@@ -1132,6 +1246,48 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
         const r1 = new THREE.Mesh(railGeo, trimMat); r1.position.set(bx, 0.18, bz - 0.13)
         const r2 = new THREE.Mesh(railGeo, trimMat); r2.position.set(bx, 0.18, bz + 0.13)
         buildGroup.add(br, r1, r2)
+        for(const sign of [-1,1])for(const side of [-1,1]){
+          const arc=new THREE.Mesh(arch,wallMat)
+          arc.position.set(bx+sign*span*.25,.01,bz+side*.137)
+          buildGroup.add(arc)
+        }
+      }
+    }
+
+    // Landings follow the sampled river edge, with no artificial channel through the town.
+    if(layout==='river_bank'||node.id==='yinghe'){
+      let angle=0, distance=Infinity
+      const depth=(x:number,z:number)=>sampleWaterwaysWorld(node.wx+x,node.wz+z).inlandWater
+      for(let j=0;j<96;j++){
+        const a=j*Math.PI/48
+        if(gateAngles.some(g=>angDiff(g,a)<.38))continue
+        for(let r=cityR;r<Math.min(distance,radius*1.25);r+=.09){
+          if(depth(r*Math.cos(a),r*Math.sin(a))>.48){distance=r;angle=a;break}
+        }
+      }
+      if(Number.isFinite(distance)){
+        const dock=new THREE.Group()
+        dock.rotation.y=-angle
+        const timber=trackMat(new THREE.MeshStandardMaterial({color:0x885838,roughness:.88}))
+        const cube=new THREE.BoxGeometry()
+        disposables.push(cube)
+        const beam=(x:number,y:number,z:number,w:number,h:number,l:number,m:THREE.Material)=>{
+          const part=new THREE.Mesh(cube,m)
+          part.position.set(x,y,z);part.scale.set(w,h,l);dock.add(part)
+        }
+        for(let i=-7;i<=7;i++){
+          const z=i*.16
+          let x=distance-.55
+          while(x<distance+1&&depth(x*Math.cos(angle)-z*Math.sin(angle),x*Math.sin(angle)+z*Math.cos(angle))<.46)x+=.04
+          beam(x-.17,-.24,z,.38,.596,.161,wallMat)
+          beam(x-.17,.075,z,.42,.044,.162,trimMat)
+          if(i%3===0)beam(x-.065,.172,z,.055,.19,.055,timber)
+        }
+        for(const side of [-1,1]){
+          for(let j=0;j<12;j++)beam(distance+.079*j,.092,side*.58,.075,.056,.34,timber)
+          for(const j of [2,10])for(const edge of [-1,1])beam(distance+.079*j,-.244,side*.58+edge*.15,.059,.81,.059,trimMat)
+        }
+        buildGroup.add(dock)
       }
     }
 
@@ -1176,76 +1332,44 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
     }
 
     // 5. 中心標誌性地標建築（村落為溫馨鐘樓／村口大樹，首都為宏偉圓頂主殿＋側翼！）
-    if (node.category === 'village') {
-      const trunkG = new THREE.CylinderGeometry(0.06, 0.1, 0.34, 7)
-      const crownG = new THREE.DodecahedronGeometry(0.28, 1)
-      const wellG = new THREE.CylinderGeometry(0.13, 0.14, 0.14, 10)
-      const trunkM = trackMat(new THREE.MeshStandardMaterial({ color: '#5c3f26', roughness: 0.92 }))
-      const crownM = trackMat(new THREE.MeshStandardMaterial({ color: '#467d3f', roughness: 0.85 }))
-      disposables.push(trunkG, crownG, wellG)
-      const tr = new THREE.Mesh(trunkG, trunkM); tr.position.set(0, 0.17, 0)
-      const cr = new THREE.Mesh(crownG, crownM); cr.position.set(0, 0.42, 0)
-      const wl = new THREE.Mesh(wellG, wallMat); wl.position.set(0.32, 0.07, 0.22)
-      buildGroup.add(tr, cr, wl)
-    } else if (layout === 'steppe_orda') {
-      const baseG = new THREE.CylinderGeometry(0.56, 0.62, 0.3, 18)
-      const topG = new THREE.ConeGeometry(0.62, 0.42, 18)
-      disposables.push(baseG, topG)
-      const bm = new THREE.Mesh(baseG, wallMat); bm.position.set(0, 0.15, 0)
-      const tm = new THREE.Mesh(topG, goldMat); tm.position.set(0, 0.51, 0)
-      buildGroup.add(bm, tm)
-    } else if (layout === 'volcanic_spire') {
-      const spireG = new THREE.ConeGeometry(0.38, 1.55, 6)
-      const wingG = new THREE.ConeGeometry(0.2, 0.95, 6)
-      const gemG = new THREE.OctahedronGeometry(0.18)
-      const gemM = trackMat(new THREE.MeshStandardMaterial({ color: '#ff4422', emissive: '#ff2a00', emissiveIntensity: 1.5 }))
-      disposables.push(spireG, wingG, gemG)
-      const sp = new THREE.Mesh(spireG, darkStoneMat); sp.position.set(0, 0.78, 0)
-      const gm = new THREE.Mesh(gemG, gemM); gm.position.set(0, 1.66, 0)
-      buildGroup.add(sp, gm)
-      for (const [wx, wz] of [[-0.45, 0.25], [0.45, 0.25], [0, -0.48]] as const) {
-        const w = new THREE.Mesh(wingG, darkStoneMat); w.position.set(wx, 0.48, wz); buildGroup.add(w)
+    const sanctuary=node.id==='soriel'
+    const monument=sanctuary?sorielSanctuary(false,gateAngles):buildPrecinct(node.id)
+    disposables.push(monument)
+    const facade=trackMat(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.075}))
+    if(!sanctuary){
+      // Fine granular stone, baked against local object coordinates, stable at every zoom.
+      facade.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec3 masonryPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n masonryPos=position;')
+        shader.fragmentShader='varying vec3 masonryPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec3 cell=floor(masonryPos*108.);
+          float grain=fract(sin(dot(cell,vec3(12.9898,78.233,43.81)))*43758.5453);
+          float wear=1.-smoothstep(.003,.016,length(fwidth(masonryPos)));
+          diffuseColor.rgb*=1.+wear*(grain-.5)*.155;
+        `)
       }
-    } else if (layout === 'forest_canopy') {
-      const trunkG = new THREE.CylinderGeometry(0.16, 0.26, 0.78, 10)
-      const crownG = new THREE.DodecahedronGeometry(0.68, 1)
-      const spireG = new THREE.ConeGeometry(0.18, 1.05, 8)
-      const trunkM = trackMat(new THREE.MeshStandardMaterial({ color: '#5c4028', roughness: 0.9 }))
-      const crownM = trackMat(new THREE.MeshStandardMaterial({ color: '#3b7b44', roughness: 0.84 }))
-      disposables.push(trunkG, crownG, spireG)
-      const tr = new THREE.Mesh(trunkG, trunkM); tr.position.set(0, 0.39, 0)
-      const cr = new THREE.Mesh(crownG, crownM); cr.position.set(0, 0.88, 0)
-      const sp = new THREE.Mesh(spireG, wallMat); sp.position.set(0.46, 0.54, -0.28)
-      buildGroup.add(tr, cr, sp)
-    } else if (layout === 'mountain_keep') {
-      const b1 = new THREE.BoxGeometry(0.95, 0.46, 0.95)
-      const b2 = new THREE.BoxGeometry(0.54, 0.42, 0.54)
-      const fireG = new THREE.CylinderGeometry(0.16, 0.19, 0.34, 12)
-      const fireM = trackMat(new THREE.MeshStandardMaterial({
-        color: waterGlow ? waterColor : '#ff8c3a',
-        emissive: waterGlow ? waterColor : '#ff5518',
-        emissiveIntensity: 1.35,
-      }))
-      disposables.push(b1, b2, fireG)
-      const m1 = new THREE.Mesh(b1, darkStoneMat); m1.position.set(0, 0.23, 0)
-      const m2 = new THREE.Mesh(b2, wallMat); m2.position.set(0, 0.66, 0)
-      const fm = new THREE.Mesh(fireG, fireM); fm.position.set(0, 0.98, 0)
-      buildGroup.add(m1, m2, fm)
-    } else {
-      const hallG = new THREE.CylinderGeometry(0.34, 0.38, 0.38, 16)
-      const wingG = new THREE.BoxGeometry(0.72, 0.28, 0.36)
-      const spireG = new THREE.ConeGeometry(0.38, 0.32, 16)
-      const facadeM = trackMat(new THREE.MeshStandardMaterial({ map: getFacadeTexture(archStyle), roughness: 0.78 }))
-      const domeM = layout === 'canal_capital'
-        ? trackMat(new THREE.MeshStandardMaterial({ color: '#b42e24', roughness: 0.6 }))
-        : layout === 'white_citadel' || layout === 'holy_rings'
-          ? goldMat
-          : trackMat(new THREE.MeshStandardMaterial({ color: '#b85b38', roughness: 0.65 }))
-      disposables.push(hallG, wingG, spireG)
-      const hall = new THREE.Mesh(hallG, facadeM); hall.position.set(centerX, 0.19, centerZ)
-      const wing = new THREE.Mesh(wingG, facadeM); wing.position.set(centerX, 0.14, centerZ)
-      const dome = new THREE.Mesh(spireG, domeM); dome.position.set(centerX, 0.54, centerZ)
-      buildGroup.add(hall, wing, dome)
+    }
+    const landmark=new THREE.Mesh(monument,facade)
+    landmark.name=node.id+'-precinct'
+    if(!sanctuary){
+      landmark.scale.setScalar(districtScale)
+      landmark.position.set(centerX,.015,centerZ)
+    }
+    buildGroup.add(landmark)
+    if(vale){
+      const granary=buildPrecinct('vale_market')
+      disposables.push(granary)
+      const market=new THREE.Mesh(granary,facade)
+      market.position.set(1.91,.02,.813);market.scale.setScalar(.565);market.rotation.y=Math.PI
+      buildGroup.add(market)
+    }
+    if(node.id==='canglue'){
+      const shell=new THREE.SphereGeometry(cityR*1.08,64,32,0,Math.PI*2,0,Math.PI/2)
+      disposables.push(shell)
+      const glass=trackMat(new THREE.MeshPhongMaterial({color:0x68e8eb,specular:0xffffff,shininess:65,depthWrite:false}),.19)
+      const barrier=new THREE.Mesh(shell,glass)
+      barrier.renderOrder=5
+      buildGroup.add(barrier)
     }
 
     // 6. 實例化街坊 3D 屋舍群（已預計算並烘焙接觸陰影）
@@ -1343,8 +1467,8 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
       : 70
     const isPine = layout === 'mountain_keep' || footprint === 'dungeon_crypt'
     const trunkGeo = new THREE.CylinderGeometry(0.025, 0.04, 0.16, 6)
-    const crown1Geo = isPine ? new THREE.ConeGeometry(0.11, 0.26, 7) : new THREE.DodecahedronGeometry(0.11, 0)
-    const crown2Geo = isPine ? new THREE.ConeGeometry(0.08, 0.22, 7) : new THREE.DodecahedronGeometry(0.085, 0)
+    const crown1Geo = isPine ? firTier(.13,.28,0) : new THREE.DodecahedronGeometry(0.11, 1)
+    const crown2Geo = isPine ? firTier(.095,.24,.6) : new THREE.DodecahedronGeometry(0.085, 1)
 
     const trunkMat = trackMat(new THREE.MeshStandardMaterial({ color: '#5c4028', roughness: 0.92 }))
     const crownMat = trackMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }))
@@ -1364,11 +1488,12 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
     let placed = 0
     for (let k = 0; k < treeCount * 3 && placed < treeCount; k++) {
       const ang = rand() * Math.PI * 2
-      const minR = layout === 'dungeon_site' ? radius * 0.28 : cityR * 1.15
+      const minR = vale?3.23:layout === 'dungeon_site' ? radius * 0.28 : cityR * 1.15
       const dist = minR + rand() * (radius * 0.86 - minR)
       const tx = Math.cos(ang) * dist
       const tz = Math.sin(ang) * dist
       if (isInWater(layout, tx / radius, tz / radius) || isOceanLocal(tx, tz)) continue
+      if (sampleWaterwaysWorld(node.wx + tx, node.wz + tz).inlandWater > .18) continue
       const sc = 0.72 + rand() * 0.85
 
       dummy.position.set(tx, 0.08 * sc, tz)

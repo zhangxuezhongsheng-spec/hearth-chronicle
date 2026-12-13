@@ -17,6 +17,7 @@ import { useGame } from '@/stores/game'
 import { NARRATE_KINDS, useSettings } from '@/stores/settings'
 import { usePartyControl } from '@/stores/partyControl'
 import AppDialog from '@/components/AppDialog.vue'
+import VillageStreet from './VillageStreet.vue'
 import AreaMap from '@/components/AreaMap.vue'
 import CombatView from '@/components/CombatView.vue'
 import ExpeditionBar from '@/components/ExpeditionBar.vue'
@@ -30,6 +31,7 @@ import Tabletop3DScene, { type AtlasFramePayload, type AtlasPhasePublic, type At
 import TabletopDmScreen from './TabletopDmScreen.vue'
 import TabletopNpcDialogue from './TabletopNpcDialogue.vue'
 import TabletopHeroCard from './TabletopHeroCard.vue'
+import DungeonBook from './DungeonBook.vue'
 import TabletopLogTome from './TabletopLogTome.vue'
 import TabletopTopHud from './TabletopTopHud.vue'
 import TabletopNpcLocator from './TabletopNpcLocator.vue'
@@ -46,7 +48,8 @@ import { seedWorldNpcJourneys, worldNpcTravelers } from '@/engine/worldNpcTravel
 import { storyMarks } from '@/engine/story'
 import type { CharTab } from '@/components/party/memberInfo'
 
-defineProps<{
+const props = defineProps<{
+  cutsceneActive?: boolean
   moneyShown: number
   crime: { text: string; title: string } | null
   eventCount: number
@@ -78,6 +81,11 @@ const emit = defineEmits<{
 }>()
 
 const game = useGame()
+const villageFlat = ref(false)
+const villageArea = computed(()=>/^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
+const streetOpacity=ref(1)
+const villageView = computed(()=>villageArea.value && !villageFlat.value && (!boardHoisted.value || atlasPhase.value==='transition'))
+const streetBlend=computed(()=>atlasPhase.value==='transition'?streetOpacity.value:1)
 const settings = useSettings()
 const s = computed(() => game.state!)
 const aiFloatOpen = ref(false)
@@ -271,7 +279,21 @@ function onRefocusTraveler() {
 }
 
 /** 是否處於「鐵鏈向上拉走」狀態：點 3D 賞桌、進入戰鬥、或打開 3D 桌面世界地圖時，DM 頂欄三卡＋沙盒地圖整體由鐵鏈由下往上拉出畫面 */
-const boardHoisted = computed(() => inCombat.value || !mapBoardOpen.value || inWorldMapView.value)
+const storyHere=computed(()=> {
+  const st=s.value
+  return !!st?.dungeonStory && st.dungeonStory.id===st.location && !st.road && !st.side && !st.special
+})
+const reading=computed(()=>storyHere.value && !inCombat.value && !inWorldMapView.value)
+watch(reading,on=>{
+  if(on){
+    drawerTab.value=null
+    game.stopWalk()
+    game.acquireWorldPause('story-book')
+  }else game.releaseWorldPause('story-book')
+})
+onMounted(()=>{if(reading.value)game.acquireWorldPause('story-book')})
+onBeforeUnmount(()=>game.releaseWorldPause('story-book'))
+const boardHoisted = computed(() => storyHere.value || inCombat.value || !mapBoardOpen.value || inWorldMapView.value)
 /** 記錄是否發生過收放切換，讓初次進遊戲靜態落位、之後每次開關／戰鬥都播放完整《魔獸爭霸3》鐵鏈升降動畫與音效 */
 const hoistToggled = ref(false)
 watch(boardHoisted, (hoisted) => {
@@ -285,9 +307,92 @@ const dmCollapsed = ref(false)
 /** 右側懸浮古籍日誌一鍵收合（賞桌或全屏戰棋時更開闊） */
 const tomeHidden = ref(false)
 const scene3dRef = ref<InstanceType<typeof Tabletop3DScene> | null>(null)
+const villageStreetRef = ref<InstanceType<typeof VillageStreet> | null>(null)
+
+/** 僅新手村 3D 街道模式：右下角半透明日誌窗可由滑鼠自由拖動調大小，並記憶於瀏覽器 */
+const VILLAGE_TOME_STORAGE_KEY = 'elondia.villageTomeSize'
+const VILLAGE_TOME_DEFAULT_W = 446
+const VILLAGE_TOME_DEFAULT_H = 420
+function loadVillageTomeSize(): { w: number; h: number } {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(VILLAGE_TOME_STORAGE_KEY) : null
+    if (raw) {
+      const parsed = JSON.parse(raw) as { w?: number; h?: number }
+      if (typeof parsed.w === 'number' && typeof parsed.h === 'number' && Number.isFinite(parsed.w) && Number.isFinite(parsed.h)) {
+        return {
+          w: Math.max(320, Math.min(760, Math.round(parsed.w))),
+          h: Math.max(240, Math.min(800, Math.round(parsed.h))),
+        }
+      }
+    }
+  } catch { /* ignore storage errors */ }
+  return { w: VILLAGE_TOME_DEFAULT_W, h: VILLAGE_TOME_DEFAULT_H }
+}
+const initTomeSize = loadVillageTomeSize()
+const villageTomeW = ref(initTomeSize.w)
+const villageTomeH = ref(initTomeSize.h)
+const villageTomeResizing = ref(false)
+
+const villageTomeStyle = computed(() => {
+  if (!villageView.value) return undefined
+  const scale = Math.max(0.5, hudScale.value || 1)
+  const maxW = Math.max(340, Math.min(760, Math.floor((vpW.value - 120) / scale)))
+  const maxH = Math.max(260, Math.min(800, Math.floor((vpH.value - 110) / scale)))
+  const w = Math.max(320, Math.min(maxW, villageTomeW.value))
+  const h = Math.max(240, Math.min(maxH, villageTomeH.value))
+  return { width: `${w}px`, height: `${h}px` }
+})
+
+function resetVillageTomeSize() {
+  villageTomeW.value = VILLAGE_TOME_DEFAULT_W
+  villageTomeH.value = VILLAGE_TOME_DEFAULT_H
+  try {
+    localStorage.removeItem(VILLAGE_TOME_STORAGE_KEY)
+  } catch { /* ignore */ }
+}
+
+function startVillageTomeResize(edge: 'left' | 'top' | 'corner', ev: PointerEvent) {
+  if (!villageView.value) return
+  ev.preventDefault()
+  ev.stopPropagation()
+  const target = ev.currentTarget as HTMLElement | null
+  try { target?.setPointerCapture(ev.pointerId) } catch { /* ignore */ }
+  const startX = ev.clientX
+  const startY = ev.clientY
+  const startW = villageTomeW.value
+  const startH = villageTomeH.value
+  const scale = Math.max(0.5, hudScale.value || 1)
+  const maxW = Math.max(340, Math.min(760, Math.floor((vpW.value - 120) / scale)))
+  const maxH = Math.max(260, Math.min(800, Math.floor((vpH.value - 110) / scale)))
+  villageTomeResizing.value = true
+
+  const onMove = (e: PointerEvent) => {
+    if (edge === 'left' || edge === 'corner') {
+      const nextW = Math.round(startW + (startX - e.clientX) / scale)
+      villageTomeW.value = Math.max(320, Math.min(maxW, nextW))
+    }
+    if (edge === 'top' || edge === 'corner') {
+      const nextH = Math.round(startH + (startY - e.clientY) / scale)
+      villageTomeH.value = Math.max(240, Math.min(maxH, nextH))
+    }
+  }
+  const onUp = () => {
+    villageTomeResizing.value = false
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+    window.removeEventListener('pointercancel', onUp)
+    try {
+      localStorage.setItem(VILLAGE_TOME_STORAGE_KEY, JSON.stringify({ w: villageTomeW.value, h: villageTomeH.value }))
+    } catch { /* ignore */ }
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+  window.addEventListener('pointercancel', onUp)
+}
 /** 懸浮互動卷宗（場所 / 此處人物；休整與意向已移至頂部桌屏右卡） */
 const drawerTab = ref<'place' | 'people' | null>(null)
 const showRestDialog = ref(false)
+const showWorldMap = ref(false)
 const showCampNotebook = ref(false)
 function openDrawer(tab: 'place' | 'people') {
   if (tab === 'place') game.focusedFacilityKind = null
@@ -415,7 +520,7 @@ watch(() => (game.state ? `${pos.value.x},${pos.value.y}` : ''), () => {
 })
 
 /** 2D 平面詳圖彈窗（西大陸／東大陸平面圖） */
-const showWorldMap = ref(false)
+
 const mapTab = ref<'overview' | 'continent' | 'east'>('continent')
 const pendingWorldFocusNode = ref<string | null>(null)
 function openWorldMap() {
@@ -506,6 +611,7 @@ function onStageKeyDown(e: KeyboardEvent) {
 }
 
 const isFreeTableView = computed(() => !inCombat.value && !inWorldMapView.value && !mapBoardOpen.value && drawerTab.value === null)
+const scene3dSuspended = computed(() => !!props.cutsceneActive || (villageView.value && !inWorldMapView.value && atlasPhase.value === 'idle'))
 
 /** 中世紀酒館原聲與環境音狀態（點擊頁面任意處自動解鎖，支援一鍵靜音與分軌開關） */
 const audioState = ref<TavernAudioState>(tavernAudio.getState())
@@ -538,6 +644,13 @@ function syncViewportSize() {
   vpH.value = window.innerHeight
 }
 
+watch(dmInnerRef,(el,old)=>{
+  if(old)dmResizeObs?.unobserve(old)
+  if(!el||typeof ResizeObserver==='undefined')return
+  dmResizeObs??=new ResizeObserver(measureDmHeight)
+  dmResizeObs.observe(el)
+  measureDmHeight()
+},{flush:'post'})
 function measureDmHeight() {
   const el = dmInnerRef.value
   if (!el) return
@@ -556,7 +669,7 @@ onMounted(() => {
   window.addEventListener('resize', syncViewportSize, { passive: true })
   measureDmHeight()
   if (typeof ResizeObserver !== 'undefined' && dmInnerRef.value) {
-    dmResizeObs = new ResizeObserver(measureDmHeight)
+    dmResizeObs ??= new ResizeObserver(measureDmHeight)
     dmResizeObs.observe(dmInnerRef.value)
   }
   unsubAudio = tavernAudio.subscribe((st) => {
@@ -590,20 +703,25 @@ onBeforeUnmount(() => {
       ref="scene3dRef"
       :map-url="tableBgUrl"
       :interactive="isFreeTableView"
-      :combat-active="inCombat"
+      :suspended="scene3dSuspended"
+      :combat-active="inCombat || reading"
+      :story-active="reading"
       :world-map-active="worldMapMode"
       :here-location="loc.id"
       :atlas-traveler="atlasTravelerState"
       :atlas-npc-travelers="atlasNpcTravelers"
       @projection-ready="combatProjection = $event"
       @webgl-lost="combatProjection = null"
-      @atlas-phase="atlasPhase = $event"
+      @atlas-phase="atlasPhase = $event" @village-flight="streetOpacity=$event"
       @atlas-frame="onAtlasFrame"
       @open-world-map="openWorldMap"
       @atlas-user-pan="fastTravel.detachCameraFollow()"
     />
 
     <!-- 3D 大木桌世界輿圖全屏懸浮 HUD（隔斷門拉開後淡入） -->
+    <VillageStreet v-if="villageView" ref="villageStreetRef" :key="game.area.key" :blocked="!!drawerTab || showRestDialog || inWorldMapView"
+      :style="{opacity:streetBlend,transform:'scale('+(0.83+streetBlend*.17)+')',filter:streetBlend===1?'none':'blur('+((1-streetBlend)*7)+'px) brightness('+(1+.48*(1-streetBlend))+')',pointerEvents:inWorldMapView?'none':'auto'}"
+      @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" />
     <WorldMapHud
       :here="loc.id"
       :visible="atlasPhase === 'open'"
@@ -645,6 +763,8 @@ onBeforeUnmount(() => {
       @engage-encounter="onEngageEncounter"
       @bypass-encounter="fastTravel.chooseBypass()"
     />
+    <DungeonBook v-if="reading" :key="game.sessionRev" :surface="combatProjection?.surface"
+      @settings="emit('openSettings','models')" @leave="openWorldMap" />
     <div v-if="inCombat && combatProjection" class="combat-orbit-controls" role="group" aria-label="戰典視角控制">
       <span class="orbit-hint">中鍵拖動旋轉・滾輪縮放</span>
       <button type="button" title="向左旋轉" aria-label="向左旋轉戰典視角" @click="combatProjection?.orbit(-0.24, 0)">↶</button>
@@ -660,12 +780,12 @@ onBeforeUnmount(() => {
 
     <!-- 魔獸爭霸 3 風格鐵鏈吊裝總成：頂部 DM 三欄位＋沙盒世界地圖作為整體，點擊 3D 賞桌或進入戰鬥時由雙鐵鏈垂直拉出畫面，結束／重開時原位垂降歸位 -->
     <div
-      class="table-center wc3-hoist-stage"
-      :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted }"
+      v-if="!storyHere" class="table-center wc3-hoist-stage"
+      :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted, 'village-centered': villageView }"
     >
       <div
         class="wc3-hoist-rig"
-        :class="{ hoisted: boardHoisted, 'has-toggled': hoistToggled }"
+        :class="{ streets: villageView, hoisted: boardHoisted, 'has-toggled': hoistToggled }"
         :inert="boardHoisted"
         :aria-hidden="boardHoisted"
       >
@@ -699,7 +819,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 連接頂部三欄與沙盒地圖板的短鐵鏈吊環，確保視覺與運動完全一體 -->
-        <div class="wc3-bridge-chains" aria-hidden="true">
+        <div v-if="!villageView" class="wc3-bridge-chains" aria-hidden="true">
           <span class="bridge-chain left" />
           <span class="bridge-chain right" />
         </div>
@@ -709,7 +829,7 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- 寬敞長方形羊皮紙測繪地圖板 -->
-        <div class="board-perspective" :class="{ tilted: tiltMode }">
+        <div v-if="!villageArea || villageFlat" class="board-perspective" :class="{ tilted: tiltMode }">
           <div class="parchment-board">
             <div class="board-pins" aria-hidden="true">
               <span class="pin tl" /><span class="pin tr" />
@@ -749,8 +869,12 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="board-map-shell">
+              <button v-if="villageArea" @click="villageFlat=false">返回 2.5D 街景</button>
               <AreaMap />
             </div>
+
+            <!-- 長休營地快捷活動列專屬槽位：流內排在羊皮紙地圖與底部墨綠卡之間，徹底避免按鈕與底欄重疊 -->
+            <div v-if="inCampMap" id="camp-board-dock" class="camp-board-dock" />
 
             <!-- 墨綠黑板場景與檢定速覽卡（自右側古籍全量移至羊皮紙地圖板底部，整合地點、天數與火漆印章） -->
             <footer class="board-slate-card">
@@ -802,7 +926,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 探索模式底部快捷動作條（正中嵌大圓形鎏金「長休／入睡」按鈕！） -->
-      <template v-if="!inCombat && !inWorldMapView">
+      <template v-if="!storyHere && !inCombat && !inWorldMapView">
         <div v-if="mapBoardOpen" class="dock-bar">
           <button type="button" class="dock-btn" :class="{ hot: spotInfo.hot, on: drawerTab === 'place' }" @click="onSpotClick">
             <GameIcon :name="inCampMap && game.cell.kind === 'bed' ? 'moon' : spotInfo.action === 'link' ? 'right' : 'door'" :size="14" />
@@ -889,7 +1013,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 探索模式：左右懸浮 HUD 與卷宗抽屜 -->
-    <template v-if="!inCombat && !inWorldMapView">
+    <template v-if="!storyHere && !inCombat && !inWorldMapView">
       <!-- 左上角懸浮 HUD（時鐘星盤 + 追蹤任務 + 隊伍成員名牌） -->
       <div class="float-tl">
         <TabletopTopHud
@@ -966,9 +1090,35 @@ onBeforeUnmount(() => {
       </div>
     </template>
 
-    <!-- 右側「帶呼吸感的懸浮羊皮紙古籍窗口」（四邊離屏懸浮，透出 3D 星空與雕花木桌！） -->
-    <div v-if="!inCombat && !inWorldMapView && !tomeHidden" class="floating-tome">
+    <!-- 右側「帶呼吸感的懸浮羊皮紙古籍窗口」（四邊離屏懸浮，透出 3D 星空與雕花木桌！新手村 3D 街道模式下自動縮為右下角半透明可拖曳縮放日誌窗） -->
+    <div
+      v-if="!storyHere && !inCombat && !inWorldMapView && !tomeHidden"
+      class="floating-tome"
+      :class="{ 'village-compact': villageView, resizing: villageTomeResizing }"
+      :style="villageTomeStyle"
+    >
+      <template v-if="villageView">
+        <div
+          class="tome-resize-left"
+          title="左右拖動調整日誌寬度"
+          @pointerdown="startVillageTomeResize('left', $event)"
+        />
+        <div
+          class="tome-resize-top"
+          title="上下拖動調整日誌高度"
+          @pointerdown="startVillageTomeResize('top', $event)"
+        />
+        <div
+          class="tome-resize-corner"
+          title="拖動調整日誌大小（雙擊還原預設大小）"
+          @pointerdown="startVillageTomeResize('corner', $event)"
+          @dblclick.stop="resetVillageTomeSize"
+        >
+          <span class="corner-grip" aria-hidden="true" />
+        </div>
+      </template>
       <TabletopLogTome
+        :compact="villageView"
         :pending-skills="pendingSkills"
         :suggestion-count="suggestionCount"
         :ready-quests="readyQuests"
@@ -991,12 +1141,14 @@ onBeforeUnmount(() => {
         @quick-save="emit('quickSave')"
         @quick-load="emit('quickLoad')"
         @go-home="emit('goHome')"
+        @hide-tome="tomeHidden = true"
       />
     </div>
     <button
-      v-else-if="!inCombat && !inWorldMapView"
+      v-else-if="!storyHere && !inCombat && !inWorldMapView"
       type="button"
       class="tome-restore-tab"
+      :class="{ 'village-compact': villageView }"
       title="展開右側冒險日誌古籍"
       @click="tomeHidden = false"
     >
@@ -1004,8 +1156,39 @@ onBeforeUnmount(() => {
       <span>展開日誌</span>
     </button>
 
-    <!-- 主介面最右側專屬醒目大按鈕耳欄：「人際關係」＋「AI 敘事」懸浮視窗總控 -->
-    <nav v-if="!inCombat && !inWorldMapView" class="right-edge-dock" aria-label="主介面右側快捷功能">
+    <!-- 僅新手村 3D 街道模式：右上角統一極簡半透明暗金膠囊功能列（整合行囊／世界／平面／人際／AI敘事／復位，與左上角時鐘水平對齊，徹底消除頂部黑條與右側紅綠豎塊） -->
+    <nav v-if="!storyHere && !inCombat && !inWorldMapView && villageView" class="village-top-right-bar" aria-label="城镇快捷功能列">
+      <button type="button" class="vtr-btn" title="開啟行囊裝備" @click="emit('openInventory')">
+        <GameIcon name="backpack" :size="14" /><span>行囊</span>
+      </button>
+      <button type="button" class="vtr-btn" title="開啟 3D 世界地圖" @click="openWorldMap">
+        <GameIcon name="map" :size="14" /><span>世界</span>
+      </button>
+      <button type="button" class="vtr-btn" title="切換至 2D 平面沙盒地圖" @click="villageFlat = true">
+        <GameIcon name="compass" :size="14" /><span>平面</span>
+      </button>
+      <span class="vtr-sep" aria-hidden="true" />
+      <button type="button" class="vtr-btn" title="開啟人際關係與相識錄" @click="emit('openRelations')">
+        <GameIcon name="heart" :size="14" /><span>人際</span>
+        <b v-if="suggestionCount" class="vtr-badge">{{ suggestionCount }}</b>
+      </button>
+      <button
+        type="button"
+        class="vtr-btn ai"
+        :class="{ on: aiFloatOpen, active: settings.aiNarration || settings.aiJudge }"
+        title="展開／收起 AI 判定與敘事懸浮開關"
+        @click="aiFloatOpen = !aiFloatOpen"
+      >
+        <GameIcon name="sparkles" :size="14" /><span>AI</span>
+        <em class="vtr-sub">{{ settings.aiNarration ? `${aiEnabledCount}/${NARRATE_KINDS.length}` : '關' }}</em>
+      </button>
+      <button type="button" class="vtr-btn icon-only" aria-label="脫困復位" title="脫困復位（卡住時傳回安全位置）" @click="villageStreetRef?.reset()">
+        <GameIcon name="undo" :size="14" />
+      </button>
+    </nav>
+
+    <!-- 主介面最右側專屬醒目大按鈕耳欄：「人際關係」＋「AI 敘事」懸浮視窗總控（其他沙盒地區維持原樣） -->
+    <nav v-if="!storyHere && !inCombat && !inWorldMapView && !villageView" class="right-edge-dock" aria-label="主介面右側快捷功能">
       <button
         type="button"
         class="edge-dock-btn rel-btn"
@@ -1032,7 +1215,7 @@ onBeforeUnmount(() => {
 
     <!-- 主頁面獨立懸浮視窗：AI 判定與描述全開關（可拖曳移動、即時勾選） -->
     <TabletopAiFloatingPanel
-      v-if="!inCombat && !inWorldMapView"
+      v-if="!storyHere && !inCombat && !inWorldMapView"
       :open="aiFloatOpen"
       @close="aiFloatOpen = false"
       @open-settings="(sec) => { aiFloatOpen = false; emit('openSettings', sec) }"
@@ -1075,7 +1258,11 @@ onBeforeUnmount(() => {
     </AppDialog>
 
     <!-- 長休營地非阻塞背景 AI 徽章、就緒提醒與營地整備活動面板 -->
-    <CampActivityOverlay @open-party="emit('openParty')" @open-bag="emit('openInventory')" />
+    <CampActivityOverlay
+      :dock-target="inCampMap && !storyHere && !inCombat && !inWorldMapView && mapBoardOpen && !boardHoisted ? '#camp-board-dock' : null"
+      @open-party="emit('openParty')"
+      @open-bag="emit('openInventory')"
+    />
 
     <!-- 長休準備轉圈＋Galgame 雙框夜話＋入睡漸變過場 -->
     <CampRestTheatre />
@@ -1154,12 +1341,15 @@ onBeforeUnmount(() => {
 }
 
 /* 右側懸浮羊皮紙古籍窗口（緊鄰最右側「人際關係／AI 敘事」專屬耳欄，絕不重疊） */
+.tabletop-root {
+  --journal-width: clamp(544px, calc(100vw / var(--hud-scale, 1) - 1052px), 640px);
+}
 .floating-tome {
   position: absolute;
   top: calc(20px * var(--hud-scale, 1));
   right: calc(82px * var(--hud-scale, 1));
   height: calc((100% - 40px * var(--hud-scale, 1)) / var(--hud-scale, 1));
-  width: 454px;
+  width: var(--journal-width);
   z-index: 16;
   display: flex;
   pointer-events: auto;
@@ -1167,6 +1357,64 @@ onBeforeUnmount(() => {
 }
 .tabletop-root.hud-scaled .floating-tome {
   transform: scale(var(--hud-scale, 1));
+}
+/* 僅新手村 3D 街道模式：日誌窗縮為右下角半透明可拖曳縮放小窗，讓出中上方大片 3D 村景視野 */
+.floating-tome.village-compact {
+  top: auto;
+  bottom: calc(16px * var(--hud-scale, 1));
+  right: calc(16px * var(--hud-scale, 1));
+  transform-origin: bottom right;
+}
+.floating-tome.village-compact.resizing {
+  user-select: none;
+}
+.floating-tome.village-compact.resizing :deep(.log-tome.compact) {
+  border-color: rgba(246, 206, 122, 0.88);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.58), 0 0 18px rgba(235, 188, 92, 0.25);
+}
+.tome-resize-left {
+  position: absolute;
+  top: 16px;
+  bottom: 12px;
+  left: -4px;
+  width: 9px;
+  cursor: ew-resize;
+  z-index: 12;
+}
+.tome-resize-top {
+  position: absolute;
+  top: -4px;
+  left: 16px;
+  right: 12px;
+  height: 9px;
+  cursor: ns-resize;
+  z-index: 12;
+}
+.tome-resize-corner {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  z-index: 14;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 5px;
+}
+.tome-resize-corner .corner-grip {
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid rgba(234, 194, 114, 0.62);
+  border-left: 2px solid rgba(234, 194, 114, 0.62);
+  border-top-left-radius: 3px;
+  transition: border-color 0.14s, transform 0.14s;
+}
+.tome-resize-corner:hover .corner-grip,
+.floating-tome.resizing .corner-grip {
+  border-color: #ffe294;
+  transform: scale(1.12);
 }
 
 .tome-restore-tab {
@@ -1187,6 +1435,104 @@ onBeforeUnmount(() => {
   cursor: pointer;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
   transform-origin: top right;
+}
+.tome-restore-tab.village-compact {
+  top: auto;
+  bottom: calc(16px * var(--hud-scale, 1));
+  right: calc(16px * var(--hud-scale, 1));
+  transform-origin: bottom right;
+  background: rgba(20, 14, 10, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(214, 174, 102, 0.56);
+  color: #f6e4bc;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+}
+
+/* 僅新手村 3D 街道模式：右上角極簡暗金磨砂膠囊快捷列（與左上角時間卡對稱齊平） */
+.village-top-right-bar {
+  position: absolute;
+  top: calc(16px * var(--hud-scale, 1));
+  right: calc(16px * var(--hud-scale, 1));
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(20, 14, 10, 0.66);
+  backdrop-filter: blur(10px) saturate(1.12);
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  border: 1.5px solid rgba(210, 170, 98, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 232, 176, 0.14);
+  pointer-events: auto;
+  transform-origin: top right;
+  white-space: nowrap;
+}
+.tabletop-root.hud-scaled .village-top-right-bar {
+  transform: scale(var(--hud-scale, 1));
+}
+.vtr-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  min-height: 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #efe1c0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.vtr-btn:hover {
+  background: rgba(214, 174, 102, 0.2);
+  border-color: rgba(226, 188, 112, 0.42);
+  color: #fff3d2;
+}
+.vtr-btn.icon-only {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  color: #d6c198;
+}
+.vtr-btn.ai.active {
+  background: rgba(54, 92, 72, 0.48);
+  border-color: rgba(218, 178, 96, 0.56);
+  color: #ffe9aa;
+}
+.vtr-btn.ai.on {
+  border-color: #ffe08a;
+  box-shadow: 0 0 10px rgba(240, 196, 92, 0.35);
+}
+.vtr-sub {
+  font-style: normal;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(12, 9, 7, 0.46);
+  color: #f2d58b;
+}
+.vtr-badge {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d13f2e;
+  color: #fff;
+  font: 800 10px/15px system-ui, sans-serif;
+  text-align: center;
+}
+.vtr-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: rgba(214, 174, 102, 0.28);
 }
 .tabletop-root.hud-scaled .tome-restore-tab {
   transform: scale(var(--hud-scale, 1));
@@ -1304,7 +1650,7 @@ onBeforeUnmount(() => {
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
 }
 
-/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本＋最右耳欄 554px 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊或頂出螢幕上緣） */
+/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本＋最右耳欄 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊或頂出螢幕上緣） */
 .table-center {
   position: absolute;
   inset: 0;
@@ -1324,7 +1670,13 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .table-center.tome-open {
-  padding-right: calc(554px * var(--hud-scale, 1));
+  padding-right: calc((var(--journal-width) + 100px) * var(--hud-scale, 1));
+}
+/* 僅新手村 3D 街道模式：中央安全區左右完全對稱，讓頂部三卡與中軸嚴格全屏置中 */
+.table-center.village-centered,
+.table-center.tome-open.village-centered {
+  padding-left: calc(86px * var(--hud-scale, 1));
+  padding-right: calc(86px * var(--hud-scale, 1));
 }
 
 .table-center.board-closed {
@@ -1346,6 +1698,7 @@ onBeforeUnmount(() => {
   will-change: transform;
   pointer-events: none;
 }
+.wc3-hoist-rig.streets {margin:0 auto auto}.wc3-hoist-rig.streets .wc3-chain{display:none}
 .wc3-hoist-rig.hoisted {
   transform: translate3d(0, calc(-100vh - 220px), 0);
   pointer-events: none;
@@ -1571,11 +1924,32 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-bottom: 6px;
 }
+.board-head > :first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.board-head :deep(.exp) {
+  margin-top: 0;
+  gap: 2px;
+  font-size: 0.76rem;
+  line-height: 1.25;
+}
+.board-head :deep(.exp .row) {
+  gap: 4px 8px;
+  flex-wrap: wrap;
+}
+.board-head :deep(.exp button.small) {
+  padding: 2px 7px;
+  min-height: 22px;
+  font-size: 0.74rem;
+}
 .board-head-acts {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 7px;
+  flex: none;
+  flex-shrink: 0;
 }
 .tilt-toggle {
   display: inline-flex;
@@ -1589,6 +1963,8 @@ onBeforeUnmount(() => {
   color: #4f3112;
   font-size: 0.8rem;
   font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: transform 0.12s, border-color 0.14s, background 0.14s, color 0.14s, box-shadow 0.14s;
 }
@@ -1630,6 +2006,16 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+.camp-board-dock {
+  flex: none;
+  margin-top: 6px;
+  display: flex;
+  justify-content: center;
+}
+.camp-board-dock:empty {
+  display: none;
+  margin-top: 0;
 }
 .board-map-shell :deep(.map-wrap) { margin-top: 0; gap: 4px; max-height: 100%; }
 .board-map-shell :deep(.cam-bar) { background: rgba(54, 36, 18, 0.85); border-color: #8c6632; color: #f3e4c4; }
@@ -1842,7 +2228,11 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 .table-center.tome-open .dock-bar {
-  left: calc(50% - 85px * var(--hud-scale, 1));
+  left: calc(50% - (var(--journal-width) - 224px) * .5 * var(--hud-scale, 1));
+}
+.table-center.village-centered .dock-bar,
+.table-center.tome-open.village-centered .dock-bar {
+  left: 50%;
 }
 .tabletop-root.hud-scaled .dock-bar {
   transform: translateX(-50%) scale(var(--hud-scale, 1));
@@ -2208,3 +2598,4 @@ onBeforeUnmount(() => {
 .wm-tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .wm-img { width: 100%; border-radius: var(--radius); }
 </style>
+

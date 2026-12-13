@@ -9,7 +9,7 @@ import { deprivedAssemblyGuide } from '@/engine/deprivedPrologue'
 import { npcRecord } from '@/engine/npcs'
 import { forCostumeShops, isCustomShopId, itemDef, landmarkDef, locationById, townQuestTemplates } from '@/engine/data'
 import { questSpot } from '@/engine/town'
-import { isPointerCell, objectivePointer } from '@/engine/objectivePointer'
+import { objectivePointer } from '@/engine/objectivePointer'
 import { cropStatus } from '@/engine/garden'
 import { storedItems, storedMoney } from '@/engine/storage'
 import { agingStatus } from '@/engine/aging'
@@ -151,13 +151,22 @@ import { builtinMonsterIcon } from '@/engine/builtinIcons'
 import { dragonFrameUrl } from './ui/dragonSprites'
 import { worldBossAt, worldBossById } from '@/engine/worldBoss'
 import { enemies, outskirtsDef, specialMapOfKey } from '@/engine/data'
+import { resolvePrologueHint } from '@/engine/prologueGuide'
 
 const game = useGame()
 const settings = useSettings()
 const area = computed(() => game.area)
 const pos = computed(() => position(game.state!))
+/** 「一無所有者」序章即時任務提示氣泡：每推進一步自動展開，玩家也可隨時收合 */
+const prologueHint = computed(() => resolvePrologueHint(game.state))
+const prologueHintCollapsed = ref(false)
+watch(() => prologueHint.value?.step, () => {
+  prologueHintCollapsed.value = false
+})
 /** 追蹤中的委託／任務：在這張圖上就指出目標格，不在、在迷霧裡或超出當前視口就給方位箭頭 */
 const pointer = computed(() => (game.state ? objectivePointer(game.state, game.hereBase) : null))
+/** 僅暴露目標格座標字串供 rows 地形層使用：玩家移動改變方位箭頭角度時，只要目標格未變就不觸發整張 228 格地形重算 */
+const pointerCellKey = computed(() => (pointer.value?.cell ? `${pointer.value.cell.x},${pointer.value.cell.y}` : ''))
 const pointerArrow = computed(() => {
   const ptr = pointer.value
   if (!ptr) return null
@@ -323,8 +332,11 @@ const camView = {
 /** 用於行緩衝切片的整數視口起點（採滯回更新，避免每跨一格就觸發整片地格與建築掛載卸載） */
 const view = ref<{ x: number; y: number; w: number; h: number }>(computeCamRect())
 const edges = ref<{ n: boolean; s: boolean; w: boolean; e: boolean }>({ n: false, s: false, w: false, e: false })
+const wrapEl = ref<HTMLElement | null>(null)
 const viewportEl = ref<HTMLElement | null>(null)
 const pcTokenEl = ref<HTMLElement | null>(null)
+/** 羊皮紙地圖板等定高外殼中留給 .map-viewport 的最大可用高度（px）；0 表示不限高 */
+const mapMaxHeightPx = ref(0)
 let lastAppliedMapTf = ''
 let lastAppliedPcTf = ''
 let lastAppliedPcZ = ''
@@ -332,6 +344,86 @@ let lastAppliedPcZ = ''
 let cachedCellPx = 0
 let cachedViewportRect: { left: number; top: number; width: number; height: number } | null = null
 let viewportRo: ResizeObserver | null = null
+
+function outerBoxHeight(el: HTMLElement | null): number {
+  if (!el) return 0
+  const cs = getComputedStyle(el)
+  if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') return 0
+  const mt = parseFloat(cs.marginTop) || 0
+  const mb = parseFloat(cs.marginBottom) || 0
+  return el.offsetHeight + mt + mb
+}
+
+function measureAvailableMapHeight(): boolean {
+  const wrap = wrapEl.value
+  if (!wrap) return false
+  const stage = wrap.closest('.wc3-hoist-stage') as HTMLElement | null
+  const board = wrap.closest('.parchment-board') as HTMLElement | null
+  if (!stage || !board || stage.clientHeight <= 0) {
+    if (mapMaxHeightPx.value !== 0) {
+      mapMaxHeightPx.value = 0
+      return true
+    }
+    return false
+  }
+  const stageCs = getComputedStyle(stage)
+  const stagePadV = (parseFloat(stageCs.paddingTop) || 0) + (parseFloat(stageCs.paddingBottom) || 0)
+
+  // 1. 精確扣除外層 .wc3-hoist-rig 中除地圖板以外的所有流內區塊（自動正確計入鐵鏈負 margin 與實際 gap）
+  let rigUsed = 0
+  const rig = board.closest('.wc3-hoist-rig') as HTMLElement | null
+  const boardPersp = board.closest('.board-perspective') as HTMLElement | null
+  if (rig) {
+    const rigGap = parseFloat(getComputedStyle(rig).rowGap) || 0
+    let flowCount = 0
+    for (const child of Array.from(rig.children) as HTMLElement[]) {
+      const cs = getComputedStyle(child)
+      if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') continue
+      flowCount++
+      if (child === boardPersp || child.contains(board)) continue
+      rigUsed += outerBoxHeight(child)
+    }
+    rigUsed += Math.max(0, flowCount - 1) * rigGap
+  }
+
+  // 2. 精確扣除羊皮紙板內除 .board-map-shell 以外的所有固定區塊（頂欄、營地快捷列、底部墨綠卡與 padding/border）
+  const boardCs = getComputedStyle(board)
+  const boardPadV = (parseFloat(boardCs.paddingTop) || 0) + (parseFloat(boardCs.paddingBottom) || 0)
+  const boardBorderV = (parseFloat(boardCs.borderTopWidth) || 0) + (parseFloat(boardCs.borderBottomWidth) || 0)
+  const boardGap = parseFloat(boardCs.rowGap) || 0
+  const mapShell = wrap.closest('.board-map-shell') as HTMLElement | null
+  let boardUsed = boardPadV + boardBorderV
+  let boardFlowCount = 0
+  for (const child of Array.from(board.children) as HTMLElement[]) {
+    const cs = getComputedStyle(child)
+    if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') continue
+    boardFlowCount++
+    if (child === mapShell || child.contains(wrap)) continue
+    boardUsed += outerBoxHeight(child)
+  }
+  boardUsed += Math.max(0, boardFlowCount - 1) * boardGap
+
+  // 3. 精確扣除 .map-wrap 內除 .stage 以外的元件（.cam-bar、.legend 與實際 rowGap）
+  const wrapGap = parseFloat(getComputedStyle(wrap).rowGap) || 0
+  let wrapUsed = 0
+  let wrapFlowCount = 0
+  for (const child of Array.from(wrap.children) as HTMLElement[]) {
+    const cs = getComputedStyle(child)
+    if (cs.display === 'none' || cs.position === 'absolute' || cs.position === 'fixed') continue
+    wrapFlowCount++
+    if (child.classList.contains('stage')) continue
+    wrapUsed += outerBoxHeight(child)
+  }
+  wrapUsed += Math.max(0, wrapFlowCount - 1) * wrapGap
+
+  // 僅預留 4px 給 .map-viewport 上下邊框，不多扣一分可用空間，既保沙盒地圖飽滿展開又防 9×9 地牢裁切
+  const avail = Math.max(160, Math.floor(stage.clientHeight - stagePadV - rigUsed - boardUsed - wrapUsed - 4))
+  if (Math.abs(avail - mapMaxHeightPx.value) > 1) {
+    mapMaxHeightPx.value = avail
+    return true
+  }
+  return false
+}
 
 function formatCellTranslate(cx: number, cy: number): string {
   if (cachedCellPx > 0) {
@@ -352,9 +444,12 @@ function measureViewportMetrics(): boolean {
   const c = computeCamRect()
   // 跑團桌面（parchment-board）帶 3D 傾斜投影，getBoundingClientRect() 量到的是「投影後」寬度（會比排版寬度大），
   // 若拿它反推格寬，主角 60fps 直寫 transform 的步長就會與地格排版座標不一致，
-  // 造成「點右上、人走到左下」這類隨距離累積的偏移。故優先直接量地格排版像素寬（offsetWidth 不受 transform 影響）。
+  // 造成「點右上、人走到左下」這類隨距離累積的偏移。故優先量取不受 transform 影響的純排版像素寬（clientWidth / offsetWidth）。
+  const layoutVpW = vp.clientWidth
   const cellEl = mapEl.value?.querySelector('.cell') as HTMLElement | null
-  const layoutCellPx = cellEl ? cellEl.offsetWidth : 0
+  const layoutCellPx = layoutVpW > 0
+    ? layoutVpW / Math.max(1, c.w)
+    : (cellEl ? cellEl.offsetWidth : 0)
   const nextCellPx = layoutCellPx > 0 ? layoutCellPx : r.width / Math.max(1, c.w)
   if (Math.abs(nextCellPx - cachedCellPx) > 0.05) {
     cachedCellPx = nextCellPx
@@ -364,7 +459,18 @@ function measureViewportMetrics(): boolean {
 }
 
 function onViewportLayoutChange() {
-  if (measureViewportMetrics()) {
+  const heightChanged = measureAvailableMapHeight()
+  const cellChanged = measureViewportMetrics()
+  if (heightChanged) {
+    void nextTick(() => {
+      measureViewportMetrics()
+      lastAppliedMapTf = ''
+      lastAppliedPcTf = ''
+      applyCameraAndTokenDom(true)
+      applyFollowerDom()
+      applyLiveEntityDom()
+    })
+  } else if (cellChanged) {
     lastAppliedMapTf = ''
     lastAppliedPcTf = ''
     applyCameraAndTokenDom(true)
@@ -2044,6 +2150,7 @@ const rows = computed(() => {
   const inCombat = !!game.state?.combat
   const flags = game.state?.flags
   const spotMap = spots.value
+  const ptrKey = pointerCellKey.value
   return Array.from({ length: endY - startY }, (_, ry) => {
     const y = startY + ry
     return Array.from({ length: endX - startX }, (_, rx) => {
@@ -2100,8 +2207,13 @@ const rows = computed(() => {
       const storyBeacon = !seen && !cell.done && cell.kind === 'quest' && !!cell.storyNode
       const questPlumbob = seen ? cellHasQuestPlumbob(cell, x, y) : storyBeacon
       // 追蹤中的委託／任務目標格：長休營房與迷霧中目標都在這裡補上黃寶石
-      const pointerCell = isPointerCell(pointer.value, x, y)
-      return { x, y, cell, seen, here, who, sprite, wbIcon, wbTip, portal, storyBeacon, questPlumbob, pointerCell, bg: cachedBg.bg, bgSize: cachedBg.size, bgPosition: cachedBg.position, bgRepeat: cachedBg.repeat, hideDoorIcon, spot: spotMap.get(`${x},${y}`), canStep: adjacent && (!seen || !blocked), canWalk, canEnter, canInteract, canOpenBoard, canOpenChest, canSearchProp }
+      const pointerCell = !!ptrKey && ptrKey === `${x},${y}`
+      const spot = spotMap.get(`${x},${y}`)
+      const title = seen
+        ? (wbTip ?? spot ?? label(cell)) + (who.length ? `\n人：${peopleTitle(who)}` : '')
+        : (storyBeacon || pointerCell ? '特殊任務的任務點（未探索區域）' : '未探索')
+      const style = { backgroundImage: cachedBg.bg, backgroundSize: cachedBg.size, backgroundPosition: cachedBg.position, backgroundRepeat: cachedBg.repeat, '--cell-x': x, '--cell-y': y }
+      return { x, y, cell, seen, here, who, sprite, wbIcon, wbTip, portal, storyBeacon, questPlumbob, pointerCell, style, hideDoorIcon, spot, title, canStep: adjacent && (!seen || !blocked), canWalk, canEnter, canInteract, canOpenBoard, canOpenChest, canSearchProp }
     })
   })
 })
@@ -2161,12 +2273,18 @@ const buildingLabels = computed(() => {
   return labels
 })
 
-const mapViewStyle = computed(() => ({
-  '--view-w': String(view.value.w),
-  '--view-h': String(view.value.h),
-  '--cols': String(area.value.width),
-  '--map-rows': String(area.value.height),
-}))
+const mapViewStyle = computed(() => {
+  const a = area.value
+  const vw = scrolling.value ? Math.min(VIEW_W, a.width) : a.width
+  const vh = scrolling.value ? Math.min(VIEW_H, a.height) : a.height
+  return {
+    '--view-w': String(vw),
+    '--view-h': String(vh),
+    '--cols': String(a.width),
+    '--map-rows': String(a.height),
+    ...(mapMaxHeightPx.value > 0 ? { '--map-max-h': `${mapMaxHeightPx.value}px` } : {}),
+  }
+})
 const walking = ref(false)
 let walkTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -2366,7 +2484,7 @@ const npcMetaMap = computed(() => {
 const PRIEST_BUBBLE_OCC = /(主教|大主教|樞機|神官|修女|修士|祭司|牧師|神殿)/
 
 function mapSimRole(p: PresentNpc, info: NpcSpriteInfo): NpcSimRole {
-  if (p.staff) return 'staff'
+  if (p.staff && !p.strollingOutdoors) return 'staff'
   if (info.age === 'child') return 'child'
   if (info.role === 'special') return 'special'
   if (info.role === 'merchant') return 'merchant'
@@ -2376,7 +2494,7 @@ function mapSimRole(p: PresentNpc, info: NpcSpriteInfo): NpcSimRole {
 
 function mapBubbleSubRole(p: PresentNpc, info: NpcSpriteInfo): NpcBubbleRole {
   if (info.age === 'child') return 'child'
-  if (p.staff) return 'staff'
+  if (p.staff && !p.strollingOutdoors) return 'staff'
   const tags = p.rec.tags ?? []
   const occ = p.rec.occupation ?? ''
   if (tags.includes('royal')) return 'royal'
@@ -2988,7 +3106,12 @@ watch([pcTokenEl, mapEl, viewportEl], () => {
   if (viewportRo) {
     viewportRo.disconnect()
     if (viewportEl.value) viewportRo.observe(viewportEl.value)
+    const stage = wrapEl.value?.closest('.wc3-hoist-stage')
+    if (stage) viewportRo.observe(stage)
+    const boardHead = wrapEl.value?.closest('.parchment-board')?.querySelector('.board-head')
+    if (boardHead) viewportRo.observe(boardHead)
   }
+  const heightChanged = measureAvailableMapHeight()
   measureViewportMetrics()
   lastAppliedMapTf = ''
   lastAppliedPcTf = ''
@@ -2996,6 +3119,16 @@ watch([pcTokenEl, mapEl, viewportEl], () => {
   applyCameraAndTokenDom(true)
   applyFollowerDom()
   applyLiveEntityDom()
+  if (heightChanged) {
+    void nextTick(() => {
+      measureViewportMetrics()
+      lastAppliedMapTf = ''
+      lastAppliedPcTf = ''
+      applyCameraAndTokenDom(true)
+      applyFollowerDom()
+      applyLiveEntityDom()
+    })
+  }
 }, { flush: 'post' })
 
 watch(() => [game.sessionRev, area.value.key, pos.value.x, pos.value.y] as const, (next, previous) => {
@@ -3161,6 +3294,19 @@ function handleNearbyCellInteraction(x: number, y: number): boolean {
     pcPath.value = []
     walking.value = false
     game.playStoryNode(cell.storyNode)
+    return true
+  }
+  if (
+    near
+    && cell?.kind === 'weapon_rack'
+    && area.value.key === 'sm/sm_deprived_keep'
+    && game.state?.flags?.deprived_dragon_arrived
+    && !game.state?.flags?.deprived_armed
+    && !game.state?.combat
+  ) {
+    pcPath.value = []
+    walking.value = false
+    game.playStoryNode('deprived_prologue:grab_weapon')
     return true
   }
   const tq = adjOne && !game.state?.combat ? townQuestForCell(cell) : undefined
@@ -3585,6 +3731,12 @@ function handleFreeCellPoint(e: MouseEvent, cx: number, cy: number) {
     || clickedCell.kind === 'stairs_down'
     || clickedCell.kind === 'stairs_up'
     || (!!clickedCell.storyNode && !clickedCell.done)
+    || (
+      clickedCell.kind === 'weapon_rack'
+      && area.value.key === 'sm/sm_deprived_keep'
+      && !!game.state?.flags?.deprived_dragon_arrived
+      && !game.state?.flags?.deprived_armed
+    )
     || !!townQuestForCell(clickedCell)
   )
   const path = findSmoothPath(area.value, pcPos.value, { x: wx, y: wy })
@@ -3777,6 +3929,7 @@ let lastFrameTs = 0
 let lastNpcSyncTs = 0
 let lastDialogCheckTs = 0
 let cachedDialogOpen = false
+let cachedViewportHidden = false
 let clockAccumSec = 0
 const movingClockIds = new Set<string>()
 
@@ -3979,6 +4132,13 @@ watch(() => game.placeMapCommand, (cmd) => {
   startAutoRouteSegment()
 })
 
+watch(() => [game.inCampMap, Boolean(game.campTheatre)] as const, () => {
+  void nextTick(() => {
+    onViewportLayoutChange()
+    window.setTimeout(() => onViewportLayoutChange(), 80)
+  })
+})
+
 watch(() => game.worldPaused, (paused) => {
   if (paused) {
     pressedKeys.clear()
@@ -3994,22 +4154,37 @@ watch([() => area.value.key, scrolling, overview], () => {
   clockAccumSec = 0
   rebuildLiveNpcViews(true)
   rebuildLiveMonsterViews(true)
-  requestAnimationFrame(() => applyCameraAndTokenDom(true))
+  requestAnimationFrame(() => {
+    measureAvailableMapHeight()
+    measureViewportMetrics()
+    lastAppliedMapTf = ''
+    lastAppliedPcTf = ''
+    applyCameraAndTokenDom(true)
+    applyFollowerDom()
+    applyLiveEntityDom()
+  })
 })
 
 function runSimFrame(ts: number) {
   simRaf = requestAnimationFrame(runSimFrame)
   if (typeof document !== 'undefined' && document.hidden) return
+  if (typeof document !== 'undefined' && ts - lastDialogCheckTs >= 220) {
+    lastDialogCheckTs = ts
+    cachedDialogOpen = !!document.querySelector('dialog[open]')
+    cachedViewportHidden = !!viewportEl.value && viewportEl.value.offsetParent === null
+  }
+  // 全屏過場動畫播映或 2D 地圖板被新手村 3D 街道／收起賞桌遮擋隱藏時，暫停底層物理與 NPC 模擬（以 220ms 快取避開 60fps 強制回流）
+  if (game.state?.pendingCutscene || cachedViewportHidden) {
+    lastFrameTs = ts
+    clockAccumSec = 0
+    return
+  }
   const dt = lastFrameTs ? Math.min(0.05, Math.max(0, (ts - lastFrameTs) / 1000)) : 0.016
   lastFrameTs = ts
 
   if (!isFreeWorld.value || !game.state || game.state.combat) {
     clockAccumSec = 0
     return
-  }
-  if (typeof document !== 'undefined' && ts - lastDialogCheckTs >= 220) {
-    lastDialogCheckTs = ts
-    cachedDialogOpen = !!document.querySelector('dialog[open]')
   }
   if (game.worldPaused || cachedDialogOpen || !game.canFreeMove()) {
     pressedKeys.clear()
@@ -4287,11 +4462,26 @@ onMounted(() => {
   if (typeof ResizeObserver !== 'undefined') {
     viewportRo = new ResizeObserver(onViewportLayoutChange)
     if (viewportEl.value) viewportRo.observe(viewportEl.value)
+    const stage = wrapEl.value?.closest('.wc3-hoist-stage')
+    if (stage) viewportRo.observe(stage)
+    const boardHead = wrapEl.value?.closest('.parchment-board')?.querySelector('.board-head')
+    if (boardHead) viewportRo.observe(boardHead)
   }
+  const heightChanged = measureAvailableMapHeight()
   measureViewportMetrics()
   applyCameraAndTokenDom(true)
   applyFollowerDom()
   applyLiveEntityDom()
+  if (heightChanged) {
+    void nextTick(() => {
+      measureViewportMetrics()
+      lastAppliedMapTf = ''
+      lastAppliedPcTf = ''
+      applyCameraAndTokenDom(true)
+      applyFollowerDom()
+      applyLiveEntityDom()
+    })
+  }
   if (typeof requestAnimationFrame !== 'undefined') {
     simRaf = requestAnimationFrame(runSimFrame)
   }
@@ -4312,7 +4502,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-wrap">
+  <div ref="wrapEl" class="map-wrap">
     <div v-if="canScroll" class="cam-bar small">
       <span class="cam-info">
         <strong v-if="subDistrict">{{ subDistrict }}</strong>
@@ -4378,6 +4568,44 @@ onBeforeUnmount(() => {
         <button v-else-if="linkTo && !game.worldPaused" class="bump-tip go small" :title="`${linkVerb}${linkTo}（E）`" @click="game.crossLink()">{{ isMobile ? '點這裡' : '按 E 或點這裡' }}{{ linkVerb }}{{ linkTo }}</button>
         <span v-else-if="dark" class="bump-tip small">一片漆黑：看不見遠處，但走過的路照樣記得——點過去就會邊走邊揭開腳下</span>
       </Transition>
+      <Teleport to="body">
+        <Transition name="prologue-hint" mode="out-in">
+          <div
+            v-if="prologueHint && !prologueHintCollapsed"
+            :key="`hint-${prologueHint.step}-${prologueHint.title}`"
+            class="prologue-hint-bubble"
+            role="status"
+            aria-live="polite"
+          >
+            <div class="ph-top">
+              <span class="ph-beacon" aria-hidden="true">✦</span>
+              <span class="ph-badge">序章指引 {{ prologueHint.step }}/{{ prologueHint.total }}</span>
+              <button
+                type="button"
+                class="ph-collapse"
+                title="暫時收起指引氣泡（下一步會自動展開）"
+                @click.stop="prologueHintCollapsed = true"
+              >
+                收起
+              </button>
+            </div>
+            <strong class="ph-title">{{ prologueHint.title }}</strong>
+            <p class="ph-detail">{{ prologueHint.detail }}</p>
+            <p v-if="prologueHint.tip" class="ph-tip">💡 {{ prologueHint.tip }}</p>
+          </div>
+          <button
+            v-else-if="prologueHint && prologueHintCollapsed"
+            key="hint-pill"
+            type="button"
+            class="prologue-hint-pill"
+            :title="`展開序章指引：${prologueHint.title}`"
+            @click.stop="prologueHintCollapsed = false"
+          >
+            <span class="ph-pill-star" aria-hidden="true">✦</span>
+            <span>序章指引 {{ prologueHint.step }}/{{ prologueHint.total }} · {{ prologueHint.title }}</span>
+          </button>
+        </Transition>
+      </Teleport>
       <div
         :key="area.key"
         ref="viewportEl"
@@ -4638,8 +4866,8 @@ onBeforeUnmount(() => {
             class="cell"
             :class="[c.seen ? c.cell.kind : 'fog', { here: !isFreeWorld && c.here, step: !isFreeWorld && (c.canStep || c.canEnter), interact: c.canInteract, walk: !isFreeWorld && c.canWalk, door: !!c.cell.doorKind, indoor: !!area.indoor, target: !isFreeWorld && game.walkTarget?.x === c.x && game.walkTarget?.y === c.y, done: c.cell.done, bump: c.here && bumping, reveal: fresh.has(`${c.x},${c.y}`), trail: area.kind === 'road' && c.x < pos.x, draw: fresh.has(`t${c.x},${c.y}`), 'has-portal': !!c.portal }]"
             :disabled="!isFreeWorld && !c.canStep && !c.canWalk && !c.canEnter && !c.canInteract"
-            :title="c.seen ? (c.wbTip ?? c.spot ?? label(c.cell)) + (c.who.length ? `\n人：${peopleTitle(c.who)}` : '') : (c.storyBeacon || c.pointerCell ? '特殊任務的任務點（未探索區域）' : '未探索')"
-            :style="{ backgroundImage: c.bg, backgroundSize: c.bgSize, backgroundPosition: c.bgPosition, backgroundRepeat: c.bgRepeat, '--cell-x': c.x, '--cell-y': c.y }"
+            :title="c.title"
+            :style="c.style"
             @pointerdown="onCellPointerDown($event, c.x, c.y)"
             @click="onCellClick($event, c.x, c.y)"
             @contextmenu="onCellContextMenu($event, c.x, c.y)"
@@ -4932,8 +5160,8 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   80% { transform: translateX(1px); }
 }
 .map-viewport {
-  --cell: min(48px, calc((100vw - 24px) / var(--view-w)));
-  --cell: min(48px, calc(100cqw / var(--view-w)));
+  --cell: min(64px, calc((100vw - 24px) / var(--view-w)), calc(var(--map-max-h, 10000px) / var(--view-h)));
+  --cell: min(64px, calc(100cqw / var(--view-w)), calc(var(--map-max-h, 10000px) / var(--view-h)));
   position: relative; width: calc(var(--cell) * var(--view-w)); height: calc(var(--cell) * var(--view-h)); max-width: 100%;
   margin: 0 auto;
   overflow: hidden; border: 1px solid #000; box-shadow: 0 0 0 1px var(--gold-lo), 0 0 0 4px #0008; background: #000;
@@ -4946,12 +5174,12 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   -webkit-touch-callout: none;
 }
 .map-viewport.zoomed {
-  --cell: min(58px, calc((100vw - 24px) / var(--view-w)));
-  --cell: min(58px, calc(100cqw / var(--view-w)));
+  --cell: min(76px, calc((100vw - 24px) / var(--view-w)), calc(var(--map-max-h, 10000px) / var(--view-h)));
+  --cell: min(76px, calc(100cqw / var(--view-w)), calc(var(--map-max-h, 10000px) / var(--view-h)));
 }
 .map-viewport.compact {
-  --cell: min(18px, calc((100vw - 24px) / var(--view-w)));
-  --cell: min(18px, calc(100cqw / var(--view-w)));
+  --cell: min(40px, calc((100vw - 24px) / var(--view-w)), calc(var(--map-max-h, 10000px) / var(--view-h)));
+  --cell: min(40px, calc(100cqw / var(--view-w)), calc(var(--map-max-h, 10000px) / var(--view-h)));
 }
 .map {
   position: absolute; left: 0; top: 0; animation: map-in 0.35s ease-out;
@@ -5149,7 +5377,6 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 }
 .npc-sprite {
   width: 108%; height: 108%; object-fit: contain; image-rendering: pixelated;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.85));
 }
 .sprite-slot.hostile .npc-sprite {
   filter: drop-shadow(0 0 4px #ff4d4d) drop-shadow(0 1px 1px #000);
@@ -5198,7 +5425,6 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   object-fit: contain;
   object-position: bottom center;
   image-rendering: auto;
-  filter: drop-shadow(0 3px 3px rgba(24, 16, 10, 0.34));
   display: block;
 }
 .map-viewport.compact .dawnlight-bldg img,
@@ -5491,7 +5717,6 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   height: 108%;
   object-fit: contain;
   image-rendering: pixelated;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.85));
 }
 .live-npc.walking .npc-sprite {
   animation: npc-walk-bob 0.24s ease-in-out infinite;
@@ -6270,5 +6495,177 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 .dem-foot {
   display: flex;
   justify-content: flex-end;
+}
+
+/* 「一無所有者」序章即時任務提示氣泡（固定在桌面左側空白處，不遮擋地圖與角色卡） */
+:global(.prologue-hint-bubble) {
+  position: fixed;
+  left: 14px;
+  top: 252px;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 226px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(32, 23, 14, 0.95), rgba(18, 13, 8, 0.97));
+  border: 1.5px solid rgba(235, 190, 96, 0.85);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 228, 152, 0.16) inset,
+    0 0 18px rgba(235, 186, 84, 0.24);
+  color: #f6ead2;
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  font-family: inherit;
+}
+:global(.prologue-hint-bubble::after) {
+  content: '';
+  position: absolute;
+  right: -6px;
+  top: 26px;
+  width: 10px;
+  height: 10px;
+  background: rgba(24, 17, 10, 0.96);
+  border-top: 1.5px solid rgba(235, 190, 96, 0.85);
+  border-right: 1.5px solid rgba(235, 190, 96, 0.85);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+:global(.prologue-hint-bubble .ph-top) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+:global(.prologue-hint-bubble .ph-beacon) {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 214, 114, 0.36), rgba(180, 122, 34, 0.18));
+  border: 1px solid rgba(246, 206, 118, 0.78);
+  color: #ffe394;
+  font-size: 11px;
+  animation: ph-pulse 2.2s ease-in-out infinite;
+}
+@keyframes ph-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(246, 206, 118, 0.45); transform: scale(1); }
+  50% { box-shadow: 0 0 10px 2px rgba(246, 206, 118, 0.25); transform: scale(1.06); }
+}
+:global(.prologue-hint-bubble .ph-badge) {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(214, 158, 56, 0.24);
+  border: 1px solid rgba(240, 196, 102, 0.65);
+  color: #ffe39a;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+}
+:global(.prologue-hint-bubble .ph-title) {
+  color: #fff3d2;
+  font-size: 13.5px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+:global(.prologue-hint-bubble .ph-detail) {
+  margin: 0;
+  color: #e6d7bb;
+  font-size: 12px;
+  line-height: 1.5;
+}
+:global(.prologue-hint-bubble .ph-tip) {
+  margin: 0;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(235, 190, 96, 0.28);
+  color: #f0ca7a;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+:global(.prologue-hint-bubble .ph-collapse) {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  min-height: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(214, 174, 100, 0.42);
+  background: rgba(58, 42, 22, 0.68);
+  color: #e4cfa2;
+  font-size: 11px;
+  cursor: pointer;
+}
+:global(.prologue-hint-bubble .ph-collapse:hover) {
+  background: rgba(92, 66, 32, 0.88);
+  border-color: rgba(244, 204, 118, 0.85);
+  color: #fff6dc;
+}
+:global(.prologue-hint-pill) {
+  position: fixed;
+  left: 14px;
+  top: 252px;
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 226px;
+  padding: 6px 11px;
+  min-height: 0;
+  border-radius: 999px;
+  background: rgba(26, 19, 11, 0.94);
+  border: 1.5px solid rgba(235, 190, 96, 0.82);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  color: #ffe8ad;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:global(.prologue-hint-pill:hover) {
+  background: rgba(46, 34, 18, 0.96);
+  border-color: #ffe298;
+  color: #fff8e2;
+}
+:global(.prologue-hint-pill .ph-pill-star) {
+  color: #ffd978;
+}
+:global(.prologue-hint-enter-active),
+:global(.prologue-hint-leave-active) {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+:global(.prologue-hint-enter-from),
+:global(.prologue-hint-leave-to) {
+  opacity: 0;
+  transform: translateX(-10px);
+}
+@media (max-width: 1024px) {
+  :global(.prologue-hint-bubble) {
+    left: 50%;
+    top: auto;
+    bottom: 66px;
+    transform: translateX(-50%);
+    width: min(460px, calc(100vw - 20px));
+    padding: 8px 11px;
+    gap: 4px;
+  }
+  :global(.prologue-hint-bubble::after) { display: none; }
+  :global(.prologue-hint-pill) {
+    left: 10px;
+    top: auto;
+    bottom: 66px;
+    max-width: calc(100vw - 20px);
+  }
+  :global(.prologue-hint-enter-from),
+  :global(.prologue-hint-leave-to) {
+    transform: translateX(-50%) translateY(8px);
+  }
 }
 </style>

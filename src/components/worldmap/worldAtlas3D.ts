@@ -1,3 +1,6 @@
+import { precinct } from './precinct'
+import { sorielSanctuary } from './soriel'
+import { woodland, crag, viaduct, cottage } from './atlasModels'
 // 可復用的高標準 3D 世界輿圖核心引擎（WorldAtlas3D）：
 // 既可直接嵌合進酒館 3D 大木桌凹槽（Tabletop3DScene.vue，由左右推拉木隔斷機關轉場揭示），
 // 也可獨立掛載於行動端／平面地圖視窗（WorldMap3D.vue）。
@@ -224,6 +227,23 @@ function createCloudCanvas(): HTMLCanvasElement | null {
 /** 遠中景（L1/L2）精緻微縮城塞／聚落／遺跡模型（含微縮環牆、主殿尖塔與錯落紅瓦街區） */
 function createPinModel(node: WorldNode): THREE.Group {
   const group = new THREE.Group()
+  if(node.id==='rivervale'){
+    const stone=new THREE.MeshStandardMaterial({color:0xceb899})
+    for(const sign of [-1,1]){
+      const bank=new THREE.Mesh(precinct(sign<0?'rivervale':'vale_market',true),new THREE.MeshStandardMaterial({vertexColors:true}))
+      bank.scale.setScalar(.56);bank.position.set(sign*1.59,0,-sign*.06)
+      group.add(bank)
+    }
+    const span=new THREE.Mesh(new THREE.BoxGeometry(2.32,.155,.42),stone)
+    span.position.y=.12;group.add(span)
+    return group
+  }
+  if(node.category!=='dungeon'&&node.category!=='village'){
+    const icon=new THREE.Mesh(node.id==='soriel'?sorielSanctuary(true):precinct(node.id,true),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.65}))
+    icon.scale.setScalar(node.id==='soriel'?.91:node.profile.scale*.67)
+    group.add(icon)
+    return group
+  }
   const stone = new THREE.MeshStandardMaterial({ color: node.profile.wallColor, roughness: 0.85 })
   const roof = new THREE.MeshStandardMaterial({ color: node.profile.roofColors[0] ?? '#9e4c36', roughness: 0.78 })
   const roofAlt = new THREE.MeshStandardMaterial({ color: node.profile.roofColors[1] ?? '#7d5a44', roughness: 0.82 })
@@ -1021,7 +1041,7 @@ export class WorldAtlas3D {
         const mz = (rp[i0 + 2]! + rp[i4 + 2]!) * 0.5
         const dbx = mx - lastBx
         const dbz = mz - lastBz
-        if (dbx * dbx + dbz * dbz < 3.24) continue
+        if (dbx * dbx + dbz * dbz < .00001) continue
         const ww = sampleWaterwaysWorld(mx, mz)
         if (ww.river < 0.58 || isWater(mx, mz)) continue
         let nearCity = false
@@ -1038,7 +1058,7 @@ export class WorldAtlas3D {
         const z1 = (rp[i2 + 2]! + rp[i4 + 2]!) * 0.5
         pose.position.set(mx, this.sampleHeight(mx, mz) + 0.16, mz)
         pose.rotation.set(0, -Math.atan2(z1 - z0, x1 - x0), 0)
-        pose.scale.set(1, 1, 1)
+        pose.scale.set(Math.hypot(x1-x0,z1-z0)+.035, 1, 1)
         pose.updateMatrix()
         pushMat16(riverBridgeFlat, pose.matrix)
         lastBx = mx
@@ -1182,7 +1202,7 @@ export class WorldAtlas3D {
 
       if (north && y > 2.15 && hashAtlas(i + 100) < 0.22) {
         target = mountains
-        sx = sz = 0.62 + hashAtlas(i + 3000) * 1.25
+        sx = sz = 1.09 + hashAtlas(i + 3000) * 1.58
         sy = 1.25 + hashAtlas(i + 4000) * 2.65
       } else if (skullIsleZone && hashAtlas(i + 180) < 0.34) {
         target = redCrags
@@ -1192,8 +1212,8 @@ export class WorldAtlas3D {
       } else if (forest && clump > -0.62 && hashAtlas(i + 900) < 0.68) {
         const pick = hashAtlas(i + 1100)
         target = pick < 0.42 ? pines : pick < 0.76 ? broadleaf : darkWoods
-        sx = sz = 0.26 + hashAtlas(i + 3000) * 0.28
-        sy = 0.44 + hashAtlas(i + 4000) * 0.48
+        sx = sz = 0.46 + hashAtlas(i + 3000) * 0.37
+        sy = 0.53 + hashAtlas(i + 4000) * 0.54
       } else if (volcanic && hashAtlas(i + 200) < 0.18) {
         target = redCrags
         sx = 0.36 + hashAtlas(i + 3000) * 0.72
@@ -1210,7 +1230,7 @@ export class WorldAtlas3D {
         sy = 0.2
       } else if (!north && !desert && clump > 0.36 && hashAtlas(i + 400) < 0.17) {
         target = hashAtlas(i + 410) < 0.52 ? pines : shrubs
-        sx = sz = 0.21 + hashAtlas(i + 500) * 0.22
+        sx = sz = 0.34 + hashAtlas(i + 500) * 0.32
         sy = 0.29 + hashAtlas(i + 600) * 0.26
       }
       if (!target) continue
@@ -1245,14 +1265,34 @@ export class WorldAtlas3D {
       dummy.scale.set(sx, sy, sz)
       dummy.rotation.set(0, hashAtlas(i + 7000) * Math.PI * 2, 0)
       dummy.updateMatrix()
-      pushMat16(target, dummy.matrix)
+      pushMat16(target === mountains && sy > 2.05 ? snowcaps : target, dummy.matrix)
 
-      if (target === mountains && sy > 2.05) {
-        dummy.position.y = y + sy * 1.02
-        dummy.scale.set(sx * 0.46, sy * 0.38, sz * 0.46)
-        dummy.updateMatrix()
-        pushMat16(snowcaps, dummy.matrix)
+    }
+
+    // Bake contact shadows into the cached surface, avoiding extra draw calls.
+    const ground = strategicCanvas?.getContext('2d')
+    if (ground && strategicCanvas) {
+      const scale = strategicCanvas.width / WORLD_W
+      ground.save()
+      ground.translate(strategicCanvas.width/2, strategicCanvas.height/2)
+      ground.scale(scale,scale)
+      for (const layer of [pines,broadleaf,darkWoods,shrubs,mountains,snowcaps,redCrags]) {
+        for (let k=0;k<layer.length;k+=16) {
+          const r = Math.hypot(layer[k]!,layer[k+2]!)
+          ground.save()
+          ground.translate(layer[k+12]!,layer[k+14]!)
+          ground.rotate(.6)
+          ground.scale(r*1.65,r*.92)
+          const shade=ground.createRadialGradient(0,0,0,.29,0,1)
+          shade.addColorStop(0,'rgba(12,18,8,.68)')
+          shade.addColorStop(.52,'rgba(23,23,9,.35)')
+          shade.addColorStop(1,'rgba(28,22,9,0)')
+          ground.fillStyle=shade
+          ground.fillRect(-1,-1,2.4,2)
+          ground.restore()
+        }
       }
+      ground.restore()
     }
 
     // 6. L2 區域級郊野人文細化層靜態矩陣烘焙
@@ -1377,22 +1417,24 @@ export class WorldAtlas3D {
     }
     terrainGeo.setAttribute('normal', new THREE.BufferAttribute(cache.terrainNormals, 3))
 
+    terrainGeo.setAttribute('riverWeight',new THREE.BufferAttribute(cache.waterwayField,1))
     const terrainMat = new THREE.MeshStandardMaterial({
       ...(strategicTex ? { map: strategicTex } : { vertexColors: true }),
-      ...(detailBump ? { bumpMap: detailBump, bumpScale: 0.22 } : {}),
+      ...(detailBump ? { bumpMap: detailBump, bumpScale: 0.12 } : {}),
       roughness: 0.86,
       metalness: 0.04,
     })
     terrainMat.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms) => {
       shader.uniforms.uDetailBoost = this.terrainDetailBoost
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainLocalPos;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrainLocalPos = position;')
+        .replace('#include <common>', '#include <common>\nattribute float riverWeight; varying float vRiver; varying vec3 vTerrainLocalPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrainLocalPos = position; vRiver=riverWeight;')
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
 varying vec3 vTerrainLocalPos;
+varying float vRiver;
 uniform float uDetailBoost;
 float terrainDetHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -1411,16 +1453,28 @@ float terrainDetNoise(vec2 p) {
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
-if (vTerrainLocalPos.y > 0.08 && uDetailBoost > 0.01) {
-  float nMeso = terrainDetNoise(vTerrainLocalPos.xz * 1.35);
-  float nMicro = terrainDetNoise(vTerrainLocalPos.xz * 6.8 + vec2(13.7, -8.3));
-  float nGrain = terrainDetNoise(vTerrainLocalPos.xz * 24.0 - vec2(5.1, 19.4));
-  float modVal = ((nMeso - 0.5) * 0.10 + (nMicro - 0.5) * 0.12 + (nGrain - 0.5) * 0.09) * uDetailBoost;
-  diffuseColor.rgb = clamp(diffuseColor.rgb * (1.0 + modVal * 1.4) + vec3(modVal * 0.035, modVal * 0.04, modVal * 0.02), 0.0, 1.0);
+vec2 p = vTerrainLocalPos.xz;
+float footprint = max(length(dFdx(p)),length(dFdy(p)));
+float nearDetail = (1.0-smoothstep(.04,.38,footprint)) * (.55+.45*uDetailBoost);
+if (vTerrainLocalPos.y > .05 && nearDetail > .001) {
+  float broken=terrainDetNoise(p*2.7);
+  vec2 drift=vec2(broken,terrainDetNoise(p*1.6+13.1));
+  float grit=terrainDetNoise(p*9.2+drift*2.3);
+  float grass=terrainDetNoise(p*vec2(24.,8.)+drift*5.);
+  float fine=1.-smoothstep(.012,.07,footprint);
+  float soil=(broken-.5)*.29+(grit-.5)*.36+(grass-.5)*.48*fine;
+  float green=smoothstep(-.022,.054,diffuseColor.g-diffuseColor.r);
+  vec3 earth=diffuseColor.rgb*(1.+soil)*mix(vec3(1.),vec3(.83,1.06,.91),green);
+  earth+=vec3(.051,.047,.023)*smoothstep(.69,.92,grass)*fine;
+  float water=smoothstep(.34,.47,vRiver+.055*(broken-.5));
+  float ripples=terrainDetNoise(p*vec2(3.,19.)+drift*1.7);
+  vec3 stream=diffuseColor.rgb*vec3(.72,1.06,1.21)*(1.+(ripples-.5)*.36);
+  stream+=vec3(.15,.23,.24)*smoothstep(.75,.94,ripples)*fine;
+  diffuseColor.rgb=mix(diffuseColor.rgb,mix(earth,stream,water),nearDetail);
 }`,
         )
     }
-    terrainMat.customProgramCacheKey = () => 'atlas-terrain-multiscale-detail-v1'
+    terrainMat.customProgramCacheKey = () => 'atlas-terrain-multiscale-detail-v2'
     this.disposables.push(terrainGeo, terrainMat)
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat)
     terrainMesh.receiveShadow = true
@@ -1569,8 +1623,8 @@ if (vTerrainLocalPos.y > 0.08 && uDetailBoost > 0.01) {
     // 跨河石拱橋（從快取直接裝填）
     const bridgeCount = cache.riverBridgeMatrices.length / 16
     if (bridgeCount > 0) {
-      const geo = new THREE.BoxGeometry(1.15, 0.15, 0.56)
-      const mat = new THREE.MeshStandardMaterial({ color: '#d6ccb8', roughness: 0.82 })
+      const geo = viaduct()
+      const mat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness: 0.89 })
       const mesh = new THREE.InstancedMesh(geo, mat, bridgeCount)
       for (let i = 0; i < bridgeCount; i++) {
         tmpMat.fromArray(cache.riverBridgeMatrices, i * 16)
@@ -1614,37 +1668,49 @@ if (vTerrainLocalPos.y > 0.08 && uDetailBoost > 0.01) {
         geometry.dispose()
         return
       }
-      const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness })
-      const mesh = new THREE.InstancedMesh(geometry, material, count)
-      for (let i = 0; i < count; i++) {
-        tmpMat.fromArray(matrices, i * 16)
-        mesh.setMatrixAt(i, tmpMat)
-        varCol.set(hex).offsetHSL(
-          (hashAtlas(i * 17 + 3) - 0.5) * 0.04,
-          (hashAtlas(i * 23 + 9) - 0.5) * 0.08,
-          (hashAtlas(i * 31 + 5) - 0.5) * colorSpread,
-        )
-        mesh.setColorAt(i, varCol)
+      const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness, vertexColors: geometry.hasAttribute('color') })
+      // Spatial buckets let the renderer cull distant forests using its camera frustum.
+      const batches=new Map<number,number[]>()
+      for(let i=0;i<count;i++){
+        const key=geometry.hasAttribute('color')
+          ? Math.floor(matrices[i*16+12]!/80)+16*Math.floor(matrices[i*16+14]!/80)
+          : 0
+        let bucket=batches.get(key)
+        if(!bucket) { bucket=[]; batches.set(key,bucket) }
+        bucket.push(i)
       }
-      mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-      this.disposables.push(geometry, material, mesh)
-      host.add(mesh)
+      this.disposables.push(geometry,material)
+      for(const indices of batches.values()){
+        const mesh=new THREE.InstancedMesh(geometry,material,indices.length)
+        indices.forEach((i,j)=>{
+          tmpMat.fromArray(matrices,i*16)
+          mesh.setMatrixAt(j,tmpMat)
+          varCol.set(hex).offsetHSL(
+            (hashAtlas(i*17+3)-.5)*.04,
+            (hashAtlas(i*23+9)-.5)*.08,
+            (hashAtlas(i*31+5)-.5)*colorSpread,
+          )
+          mesh.setColorAt(j,varCol)
+        })
+        mesh.computeBoundingSphere()
+        this.disposables.push(mesh)
+        host.add(mesh)
+      }
     }
 
-    addInstancesFlat(cache.vegLayers.pines, new THREE.ConeGeometry(0.54, 1.32, 7), '#1e3a24', 0.93, 0.10)
-    addInstancesFlat(cache.vegLayers.broadleaf, new THREE.DodecahedronGeometry(0.58, 1), '#2d4b26', 0.91, 0.11)
-    addInstancesFlat(cache.vegLayers.darkWoods, new THREE.DodecahedronGeometry(0.54, 1), '#223820', 0.93, 0.09)
-    addInstancesFlat(cache.vegLayers.mountains, new THREE.ConeGeometry(0.88, 1.52, 5), '#585652', 0.95, 0.08)
-    addInstancesFlat(cache.vegLayers.snowcaps, new THREE.ConeGeometry(0.88, 1.52, 5), '#e8ecee', 0.86, 0.04)
+    addInstancesFlat(cache.vegLayers.pines, woodland('pine'), '#f2f2ec', .94, .095)
+    addInstancesFlat(cache.vegLayers.broadleaf, woodland('oak'), '#f2f2ec', .94, .095)
+    addInstancesFlat(cache.vegLayers.darkWoods, woodland('cedar'), '#f2f2ec', .94, .095)
+    addInstancesFlat(cache.vegLayers.mountains, crag(false), '#f2f2ec', .94, .095)
+    addInstancesFlat(cache.vegLayers.snowcaps, crag(true), '#f2f2ec', .94, .095)
     addInstancesFlat(cache.vegLayers.desertRocks, new THREE.DodecahedronGeometry(0.65, 0), '#7a5d44', 0.95, 0.08)
-    addInstancesFlat(cache.vegLayers.shrubs, new THREE.DodecahedronGeometry(0.5, 0), '#435531', 0.93, 0.10)
+    addInstancesFlat(cache.vegLayers.shrubs, woodland('shrub'), '#f2f2ec', .94, .095)
     addInstancesFlat(cache.vegLayers.goldGrass, new THREE.DodecahedronGeometry(0.5, 0), '#827548', 0.94, 0.08)
-    addInstancesFlat(cache.vegLayers.redCrags, new THREE.ConeGeometry(0.76, 1.32, 5), '#3c312e', 0.95, 0.08)
+    addInstancesFlat(cache.vegLayers.redCrags, crag(false,true), '#f2f2ec', .94, .095)
 
     // 6. L2 區域級郊野人文細化層（從快取瞬間裝填）
     const cs = cache.countrysideLayers
-    addInstancesFlat(cs.wall, new THREE.BoxGeometry(1, 1, 1), '#d6cbb6', 0.88, 0.06, this.l2CountrysideGroup)
+    addInstancesFlat(cs.wall, cottage(), '#f1e8d9', 0.88, 0.06, this.l2CountrysideGroup)
     addInstancesFlat(cs.roof, new THREE.ConeGeometry(0.76, 1, 4), '#9e543a', 0.86, 0.10, this.l2CountrysideGroup)
     addInstancesFlat(cs.tower, new THREE.CylinderGeometry(0.82, 1.0, 1, 8), '#9c9589', 0.90, 0.05, this.l2CountrysideGroup)
     addInstancesFlat(cs.towerCap, new THREE.ConeGeometry(1.0, 1, 8), '#475e75', 0.84, 0.06, this.l2CountrysideGroup)
@@ -2094,7 +2160,7 @@ if (vTerrainLocalPos.y > 0.08 && uDetailBoost > 0.01) {
         : primaryNode.category === 'city' ? 0.43
         : primaryNode.category === 'village' ? 0.32
         : 0.38
-      this.roadClip.value.set(primaryNode.wx, primaryNode.wz, 5.4 * primaryNode.profile.scale * core, 1)
+      this.roadClip.value.set(primaryNode.wx, primaryNode.wz, primaryNode.id==='rivervale'?3.12:5.4 * primaryNode.profile.scale * core, 1)
     } else {
       this.roadClip.value.set(0, 0, 0, 0)
     }
@@ -2114,6 +2180,8 @@ if (vTerrainLocalPos.y > 0.08 && uDetailBoost > 0.01) {
       if (pin && node) pin.visible = filters[node.category] && w < 0.42
     }
 
+    this.hereRingGroup.visible=hereNode.category==='dungeon'||(activeWeights.get(hereNode.id)??0)<.42
+    this.selectRingMesh.visible=selectedNode.category==='dungeon'||(activeWeights.get(selectedNode.id)??0)<.42
     const activeDioramaNode = primaryNode && (activeWeights.get(primaryNode.id) ?? 0) > 0.35 ? primaryNode : null
 
     if (!projectLabels) {
@@ -2132,7 +2200,7 @@ if (vTerrainLocalPos.y > 0.08 && uDetailBoost > 0.01) {
 
       const wy =
         Math.max(0.18, this.sampleHeight(n.wx, n.wz)) +
-        (activeWeights.has(n.id) && (activeWeights.get(n.id) ?? 0) > 0.5 ? 2.15 : 1.68 * pinBoost)
+        (activeWeights.has(n.id) && (activeWeights.get(n.id) ?? 0) > 0.5 ? (n.id==='soriel'?3.15:2.65) : (n.id==='soriel'?2.65:2.1) * pinBoost)
       this.worldVec.set(n.wx, wy, n.wz).applyMatrix4(this.root.matrixWorld)
       this.projVec.copy(this.worldVec).project(camera)
       const inFront = this.projVec.z > -1 && this.projVec.z < 1

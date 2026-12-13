@@ -19,7 +19,7 @@ import { COSTUME_SHOPS, COSTUME_SHOP_NAMES, forCostumeShops, type CostumeShop,
   outskirtsDef, outskirtsLegend, type OutskirtsMapDef, townQuestTemplates,
 } from './data'
 import { endpointsIn, enterSpecial, onAreaChange, overlayConnections, specialArea, specialDefeat } from './specialMaps'
-import { DEPRIVED_CAVE_BOSS_CHEST_LOOT, DEPRIVED_CAVE_BOSS_POS, DEPRIVED_CAVE_MAP_ID, DEPRIVED_PROLOGUE_STORY_ID, advanceDeprivedAssemblyGuide, maybeTriggerCaveBossCutscene, maybeTriggerDeprivedAssembly, onCaveBossDefeated, openCaveBossChest } from './deprivedPrologue'
+import { DEPRIVED_CAVE_BOSS_CHEST_LOOT, DEPRIVED_CAVE_BOSS_POS, DEPRIVED_CAVE_MAP_ID, DEPRIVED_PROLOGUE_STORY_ID, advanceDeprivedAssemblyGuide, maybeTriggerBarracksVisitCutscene, maybeTriggerCaveBossCutscene, maybeTriggerDeprivedAssembly, maybeTriggerDungeonTorchCutscene, maybeTriggerWeaponRackCutscene, onCaveBossDefeated, openCaveBossChest } from './deprivedPrologue'
 import { chestForgeCandidates, chestForgeTable, gearRules, localLootItems, MATERIAL_KINDS, randomGear, registerGear } from './gear'
 import { blueprintName, blueprintRules, grantBlueprint, randomBlueprint } from './blueprints'
 import { gainPerkMastery } from './perkMastery'
@@ -339,7 +339,7 @@ export function palaceName(loc: Location): string {
 
 /** 一個地點有哪些地區（依地圖的區塊與設施） */
 export function zonesOf(loc: Location): Zone[] {
-  const zones = new Set<Zone>(['town', 'outskirts'])
+  const zones = new Set<Zone>(loc.id === 'novice_village' ? ['town'] : ['town', 'outskirts'])
   for (const b of blocksFor(loc)) {
     if (b.zone) zones.add(b.zone)
     if (b.grid.some((row) => row.includes('C'))) zones.add('temple')
@@ -528,6 +528,8 @@ function buildBlock(loc: Location, block: BlockDef, overlay = true): Area {
     if (cells[i]?.kind === 'floor') cells[i] = { kind: l.id as CellKind }
   }
   // 每個城市／城鎮的城門口都擺放一座公會委託公告欄（不堵路、不重複）
+  // Keep the central walkway clear and align the board with the street model.
+  if (key === 'novice_village/square' && cells[21*width+12]?.kind === 'floor') cells[21*width+12] = {kind:'board'}
   if (!block.indoor) placeGateNoticeBoard(cells, width, height)
   return {
     key: settlementKey(loc.id, block.id),
@@ -1336,23 +1338,31 @@ export function townPestTargetAreaKey(
   return (blocks.find((b) => b.indoor && b.kinds.has(sp as CellKind)) ?? blocks.find((b) => b.kinds.has(sp as CellKind)))?.key
 }
 
+const cleanSpecialPestAreas = new WeakSet<Area>()
+
 /** 在酒館室內或地標處動態疊加城內除害委託的活體怪物格（如酒館地窖竄出的巨鼠），完成後自動消失、戰敗可重打 */
 function overlayTownPestQuests(state: GameState, area: Area): Area {
   const matching = (state.quests ?? []).filter(
     (q) => q.status === 'accepted' && q.area === 'town' && q.giver === area.location && townPestTargetAreaKey(state, q) === area.key,
   )
+  // 特殊地圖（如灰石堡校場／地牢）若已確認場內無任何城內除害任務格且此刻也沒有接取相關任務，直接 O(1) 返回，避免每步觸發數萬次 Vue Proxy 遍歷造成步行頓挫
+  if (!matching.length && (area.kind !== 'special' || cleanSpecialPestAreas.has(area))) return area
   const matchingIds = new Set(matching.map((q) => q.id))
   if (area.kind === 'special') {
+    let hasPestCell = false
     for (let i = 0; i < area.cells.length; i++) {
       const c = area.cells[i]!
       if (c.kind !== 'quest' || c.storyNode || !c.questId) continue
       if (matchingIds.has(c.questId)) {
         if (c.done) area.cells[i] = { kind: 'floor' }
+        else hasPestCell = true
       } else {
         const q = state.quests.find((sq) => sq.id === c.questId)
         if (!q || (q.area === 'town' && q.status !== 'accepted')) area.cells[i] = { kind: 'floor' }
+        else hasPestCell = true
       }
     }
+    if (!hasPestCell && !matching.length) cleanSpecialPestAreas.add(area)
   }
   if (!matching.length) return area
 
@@ -1406,6 +1416,7 @@ function overlayTownPestQuests(state: GameState, area: Area): Area {
     }
     if (bestIdx >= 0) {
       area.cells[bestIdx] = { kind: 'quest', questId: q.id, group: enc }
+      cleanSpecialPestAreas.delete(area)
     }
   }
   return area
@@ -1907,7 +1918,12 @@ export function move(state: GameState, dx: number, dy: number): StepResult {
   reveal(area, nx, ny, sight(state, area))
   noteSpot(state, area, cell)
   advanceDeprivedAssemblyGuide(state, nx, ny)
-  if (maybeTriggerDeprivedAssembly(state, area, nx, ny) || maybeTriggerCaveBossCutscene(state, area, nx, ny)) {
+  if (
+    maybeTriggerDeprivedAssembly(state, area, nx, ny)
+    || maybeTriggerWeaponRackCutscene(state, area, nx, ny)
+    || maybeTriggerDungeonTorchCutscene(state, area, nx, ny)
+    || maybeTriggerCaveBossCutscene(state, area, nx, ny)
+  ) {
     return {}
   }
   return enterCell(state, area, nx, ny, cell!)
@@ -1940,7 +1956,12 @@ export function stepFreeCell(state: GameState, nx: number, ny: number, distUnits
   reveal(area, nx, ny, sight(state, area))
   noteSpot(state, area, cell)
   advanceDeprivedAssemblyGuide(state, nx, ny)
-  if (maybeTriggerDeprivedAssembly(state, area, nx, ny) || maybeTriggerCaveBossCutscene(state, area, nx, ny)) {
+  if (
+    maybeTriggerDeprivedAssembly(state, area, nx, ny)
+    || maybeTriggerWeaponRackCutscene(state, area, nx, ny)
+    || maybeTriggerDungeonTorchCutscene(state, area, nx, ny)
+    || maybeTriggerCaveBossCutscene(state, area, nx, ny)
+  ) {
     return {}
   }
   // 大世界自由漫遊已刪除靜態紅劍（encounter）與紅骷髏（elite）踩格觸發：
@@ -2410,6 +2431,7 @@ export function crossLink(state: GameState, targetPos?: { x: number; y: number }
   // 進出特殊地圖：記下回程與地點
   if (area.kind === 'special' || target.kind === 'special') onAreaChange(state, area, target, { x, y })
   placeAt(state, target, cell.link.x, cell.link.y)
+  maybeTriggerBarracksVisitCutscene(state, target.key)
   if (area.kind !== 'settlement' && area.kind !== 'wild' && (target.kind === 'settlement' || target.kind === 'wild')) {
     syncWorldNpcMovement(state)
   }
@@ -2996,6 +3018,7 @@ function passGate(state: GameState): Report | undefined {
 
 /** 從城門前往近郊（每天重新生成一次）。被衛兵攔下時回傳盤查的紀錄，不會出城。 */
 export function goOutskirts(state: GameState): Report | undefined {
+  if (state.location === 'novice_village') throw new Error('新手村没有近郊，请打开世界地图旅行')
   if (currentCell(state).kind !== 'gate') throw new Error('要在城門才能出城')
   assertNoStandoff(state)
   assertMasterAllows(state)

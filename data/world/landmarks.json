@@ -413,8 +413,8 @@
       "location": "rivervale",
       "at": {
         "area": "rivervale/bank",
-        "x": 20,
-        "y": 21
+        "x": 47,
+        "y": 35
       },
       "types": [
         "monument",
@@ -541,8 +541,8 @@
       "location": "rivervale",
       "at": {
         "area": "rivervale/bank",
-        "x": 14,
-        "y": 9
+        "x": 22,
+        "y": 21
       },
       "types": [
         "monument",
@@ -2518,8 +2518,8 @@
       "location": "rivervale",
       "at": {
         "area": "rivervale/bank",
-        "x": 18,
-        "y": 7
+        "x": 9,
+        "y": 19
       },
       "types": [
         "market"

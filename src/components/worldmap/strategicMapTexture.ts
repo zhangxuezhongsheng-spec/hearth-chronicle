@@ -1,4 +1,4 @@
-// 寫實級多頻程序化地貌材質合成器（3072×2048 PBR Micro-Splatting Terrain Texture）
+// 寫實級多頻程序化地貌材質合成器（4096×2731 PBR Micro-Splatting Terrain Texture）
 // 零外部世界地圖圖片依賴，由 3D 高程、坡度、曲率 AO、海岸距離與水系場像素級合成：
 // 1. 坡度驅動的真實裸露岩層（Stratified Cliff Rock）＋雨水沖刷溝壑＋高山碎石坡（Scree）
 // 2. 四尺度分形草甸腐殖土斑駁（Humus, Moss, Dry Thatch & Turf Mottling），徹底告別光滑卡通色塊
@@ -101,9 +101,9 @@ export function createStrategicMapCanvas(input: StrategicTextureInput): HTMLCanv
   const { gridX, gridZ, heights, baseColors, coastField, waterwayField, nodes, roadPaths } = input
   const gw = gridX + 1
 
-  // 第一階段：1280×854 寫實岩土草甸微肌理光柵合成（海洋像素快速短路跳過法線與底色插值，顯著縮短冷啟動耗時）
-  const rw = 1280
-  const rh = 854
+  // Native raster, no intermediate enlargement.
+  const rw = globalThis.matchMedia?.('(pointer: coarse)').matches ? 2048 : 4096
+  const rh = Math.round(rw * WORLD_H / WORLD_W)
   const rasterCanvas = document.createElement('canvas')
   rasterCanvas.width = rw
   rasterCanvas.height = rh
@@ -155,8 +155,8 @@ export function createStrategicMapCanvas(input: StrategicTextureInput): HTMLCanv
         // 內陸河湖深沉自然水色與岸灘卵石過渡
         const bank = 1 - clamp((water - 0.38) / 0.5, 0, 1)
         r = 0.09 + bank * 0.16 + (nMicro - 0.5) * 0.02
-        g = 0.22 + bank * 0.12 + (nMicro - 0.5) * 0.02
-        b = 0.26 + bank * 0.08 + (nMicro - 0.5) * 0.02
+        g = 0.255 + bank * 0.15 + (nMicro - 0.5) * 0.02
+        b = 0.31 + bank * 0.08 + (nMicro - 0.5) * 0.02
       } else {
         const hR = bilerp(heights, gw, gridX, gridZ, fx + stepX < gridX ? fx + stepX : gridX, fz)
         const hL = bilerp(heights, gw, gridX, gridZ, fx - stepX > 0 ? fx - stepX : 0, fz)
@@ -249,26 +249,8 @@ export function createStrategicMapCanvas(input: StrategicTextureInput): HTMLCanv
   }
   rCtx.putImageData(img, 0, 0)
 
-  // 第二階段：2048×1365 高清林冠底影、城郊＋河谷散落農莊梯田與精細碎石路網合成（搭配 GLSL 實時三級微噪聲清晰銳利且大幅降低上傳與顯存耗時）
-  const W = 2048
-  const H = 1365
-  const canvas = document.createElement('canvas')
-  canvas.width = W
-  canvas.height = H
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    rasterCanvas.width = 0
-    rasterCanvas.height = 0
-    return null
-  }
-
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(rasterCanvas, 0, 0, W, H)
-  // 中繼光柵畫布已拷貝完成，立即歸零釋放位圖緩衝
-  rasterCanvas.width = 0
-  rasterCanvas.height = 0
-
+  const W = rw, H = rh
+  const canvas = rasterCanvas, ctx = rCtx
   const wxToPx = (wx: number) => (wx / WORLD_W + 0.5) * W
   const wzToPy = (wz: number) => (wz / WORLD_H + 0.5) * H
   const sampleH = (wx: number, wz: number) =>
@@ -503,7 +485,7 @@ export function createStrategicMapCanvas(input: StrategicTextureInput): HTMLCanv
         ang += (nRand() - 0.5) * 0.45
         curX += Math.cos(ang) * (reach / 7)
         curZ += Math.sin(ang) * (reach / 7)
-        if (sampleC(curX, curZ) < 0.008 || sampleH(curX, curZ) <= 0.14) {
+        if (sampleW(curX, curZ) > .28 || sampleC(curX, curZ) < 0.008 || sampleH(curX, curZ) <= 0.14) {
           valid = false
           break
         }
@@ -523,6 +505,15 @@ export function createStrategicMapCanvas(input: StrategicTextureInput): HTMLCanv
     }
   }
 
+  // Do not bake the old approach road into the river below the bridge.
+  const vale=nodes.find(n=>n.id==='rivervale')
+  if(vale){
+    ctx.beginPath()
+    ctx.rect(0,0,canvas.width,canvas.height)
+    ctx.moveTo(wxToPx(vale.wx+3.35),wzToPy(vale.wz))
+    ctx.arc(wxToPx(vale.wx),wzToPy(vale.wz),Math.abs(wxToPx(3.35)-wxToPx(0)),0,Math.PI*2)
+    ctx.clip('evenodd')
+  }
   for (const path of roadPaths.values()) {
     if (path.length < 2) continue
     ctx.strokeStyle = 'rgba(36, 31, 22, 0.52)'

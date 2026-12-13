@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { AtmosphereState } from '@/engine/atmosphere'
+import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import { isMobile } from '@/components/mobile/mobile'
 
@@ -13,6 +14,7 @@ const props = defineProps<{
   atmosphere: AtmosphereState
 }>()
 
+const game = useGame()
 const settings = useSettings()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const full = computed(() => settings.effectsLevel() === 'full')
@@ -55,6 +57,8 @@ let ripples: { x: number; y: number; r: number; maxR: number; a: number }[] = []
 let raf = 0
 let lastTs = 0
 let lastDrawTs = 0
+let lastVisCheckTs = 0
+let cachedHidden = false
 let swapTimer: ReturnType<typeof setTimeout> | undefined
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
@@ -94,7 +98,19 @@ function tick(now: number) {
   const c = canvas.value
   const mode = runningMode.value
   if (!c || !mode || document.hidden) return
-  if (isMobile.value && lastDrawTs && now - lastDrawTs < 32) {
+  const minInterval = isMobile.value ? 40 : 33
+  if (lastDrawTs && now - lastDrawTs < minInterval) {
+    raf = requestAnimationFrame(tick)
+    return
+  }
+  if (now - lastVisCheckTs >= 300) {
+    lastVisCheckTs = now
+    cachedHidden = c.offsetParent === null
+  }
+  // 全屏過場動畫播映或地圖板隱藏時跳過天氣粒子重繪；平時平滑節流至 30fps 大幅降低 CPU/GPU 負擔
+  if (game.state?.pendingCutscene || cachedHidden) {
+    lastTs = now
+    lastDrawTs = now
     raf = requestAnimationFrame(tick)
     return
   }

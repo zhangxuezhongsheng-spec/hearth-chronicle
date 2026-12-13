@@ -543,11 +543,57 @@ export function npcScheduleBoundariesBetween(
   return out
 }
 
+export interface ShopkeeperPhase {
+  mode: 'in_shop' | 'city_stroll'
+  activity: string
+  strollIndex: number
+}
+
+/**
+ * 店主／功能建築駐守商人專屬 24 小時作息：
+ * - 大多數時間（全天約 89.6%、日間營業時段約 80%）穩守在自己的店面建築內，絕不擅離；
+ * - 少部分時間（每日 12:30–19:30 之間錯峰安排 1 段 150 分鐘的空閒時段）在所屬城市內的街道逛街透氣；
+ * - 絕對不會離開自己的城市（絕不赴郊外、地下城或跨城）。
+ */
+export function resolveShopkeeperPhase(
+  npcId: string,
+  day: number,
+  time: Pick<GameTime, 'hour' | 'minute'>,
+): ShopkeeperPhase {
+  const nowMin = minuteOfDay(time)
+  // 逛街窗口起點錯峰分佈於 12:30 (750) ～ 17:00 (1020)，持續 150 分鐘（2.5 小時）
+  const strollStart = 12 * 60 + 30 + Math.floor(detUnit(`${npcId}@${day}:shopkeeper_stroll_start`) * 270)
+  const strollEnd = strollStart + 150
+  const strollIndex = hashString(`${npcId}@${day}:shopkeeper_stroll_block`)
+  if (nowMin >= strollStart && nowMin < strollEnd) {
+    const act = detUnit(`${npcId}@${day}:shopkeeper_stroll_act`) < 0.55
+      ? '趁閒暇在城內商街逛街透氣'
+      : '在同城街道散步採買日用品'
+    return { mode: 'city_stroll', activity: act, strollIndex }
+  }
+  const shopAct = nowMin < 8 * 60
+    ? '在店內開門備貨理帳'
+    : nowMin < 18 * 60
+      ? '守在店內照看生意迎客'
+      : '在店內盤點帳本與貨物'
+  return { mode: 'in_shop', activity: shopAct, strollIndex }
+}
+
 /** 計算指定 NPC 在當前遊戲時間的完整行動日程 */
 export function resolveNpcSchedule(
-  rec: Pick<NpcRecord, 'id' | 'kind' | 'class' | 'tags' | 'occupation' | 'group'>,
+  rec: Pick<NpcRecord, 'id' | 'kind' | 'class' | 'tags' | 'occupation' | 'group' | 'keeper' | 'facilityStaff'>,
   time: Pick<GameTime, 'day' | 'hour' | 'minute'>,
 ): NpcScheduleSlot {
+  if (rec.keeper || rec.facilityStaff || /^(keeper|clerk|staff)_/.test(rec.id)) {
+    const phase = resolveShopkeeperPhase(rec.id, time.day, time)
+    const venue: ScheduleVenue = phase.mode === 'city_stroll' ? 'street' : 'shop'
+    return {
+      archetype: 'merchant',
+      venue,
+      activity: phase.activity,
+      preferredCells: preferredCellsForVenue(venue),
+    }
+  }
   const archetype = classifyScheduleArchetype(rec)
   const day = time.day
   const nowMin = minuteOfDay(time)

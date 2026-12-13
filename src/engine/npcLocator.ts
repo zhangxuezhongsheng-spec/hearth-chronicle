@@ -222,7 +222,7 @@ function buildEntry(
 
   const areaKey = areaOf(state, rec, state.time.day, allies)
   const staff = isStaffNpc(rec)
-  const sched = !staff ? resolveNpcSchedule(rec, state.time) : undefined
+  const sched = resolveNpcSchedule(rec, state.time)
 
   if (areaKey) {
     const locId = resolveLocationIdFromArea(state, areaKey, rec.location)

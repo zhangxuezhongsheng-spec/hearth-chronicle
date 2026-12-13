@@ -4,14 +4,13 @@ import GameIcon from '@/components/ui/GameIcon.vue'
 import { useGame } from '@/stores/game'
 import { hasFlag } from '@/engine/storyFlags'
 import { leiaPortraitUrl, type LeiaMood } from '@/engine/leiaDefeatChat'
+import { runePortraitUrl, type RuneMood } from '@/engine/runePortrait'
+import type { CutsceneSfxKind } from '@/fx/cutsceneSfx'
 import { useCutsceneScript } from './useCutsceneScript'
-import CutsceneAiBadge from './CutsceneAiBadge.vue'
+import GalgameCutsceneShell, { type GalgameActor } from './GalgameCutsceneShell.vue'
 
 const emit = defineEmits<{ done: [] }>()
 const game = useGame()
-
-const BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'
-const runeUrl = (mood: 'neutral' | 'serious') => `${BASE}portraits/rune/${mood}.webp`
 
 const runeDepartedHere = computed(() => !!game.state && hasFlag(game.state, 'deprived_rune_departed_at_cave'))
 const leiaMember = computed(() => game.state?.party.find((m) => m.id === 'npc_leia'))
@@ -22,8 +21,11 @@ interface Beat {
   name: string
   text: string
   showRune: boolean
-  runeMood?: 'neutral' | 'serious'
+  runeMood?: RuneMood
   leiaMood?: LeiaMood
+  sfx?: CutsceneSfxKind
+  shake?: 'light' | 'heavy'
+  showWorldGuide?: boolean
 }
 
 const beats = computed<Beat[]>(() => {
@@ -35,6 +37,8 @@ const beats = computed<Beat[]>(() => {
       showRune: runeDepartedHere.value,
       runeMood: 'neutral',
       leiaMood: 'neutral',
+      sfx: 'rumble',
+      shake: 'heavy',
     },
   ]
 
@@ -44,7 +48,7 @@ const beats = computed<Beat[]>(() => {
       name: '魯恩',
       text: '「呼……總算活著走出那片鬼地方了。身後的洞口也塌死了，灰石堡的殘兵短時間內追不上來。」',
       showRune: true,
-      runeMood: 'neutral',
+      runeMood: 'smile',
       leiaMood: 'neutral',
     })
     list.push({
@@ -60,7 +64,7 @@ const beats = computed<Beat[]>(() => {
       name: '魯恩',
       text: '「以後如果還想找我——就去**晨曦王國北方的『白銀堡』**吧，離河谷鎮不算遠。不過那兒眼下風聲緊、戒備森嚴，等你有足夠的本事（Lv.10）再往北走也不遲。」',
       showRune: true,
-      runeMood: 'neutral',
+      runeMood: 'smirk',
       leiaMood: 'surprised',
     })
 
@@ -72,6 +76,8 @@ const beats = computed<Beat[]>(() => {
         showRune: true,
         runeMood: 'serious',
         leiaMood: 'surprised',
+        sfx: 'tension',
+        shake: 'light',
       })
       list.push({
         speaker: 'rune',
@@ -86,7 +92,7 @@ const beats = computed<Beat[]>(() => {
         name: '魯恩',
         text: '「看在咱們也算共患難的份上，這事就當沒聽過。照顧好你身旁這位朋友吧——等你們羽翼豐滿的那一天，白銀堡見，後會有期！」說罷，魯恩轉身大步踏上北去的官道，很快消失在晨光之中。',
         showRune: false,
-        runeMood: 'neutral',
+        runeMood: 'smile',
         leiaMood: leiaVoluntary.value ? 'shy' : 'angry',
       })
       list.push({
@@ -102,9 +108,9 @@ const beats = computed<Beat[]>(() => {
       list.push({
         speaker: 'rune',
         name: '魯恩',
-        text: '「保重了，夥計！先去河谷鎮查清楚那頭黑翼災龍究竟為何襲擊灰石堡——等你長成能獨當一面的強者，咱們白銀堡再見！」魯恩揮手轉身，身影漸漸消失在北方官道盡頭。',
+        text: '「保重了，夥計！臨走前留張河谷鎮的落腳便簽給你——先去酒館查清楚那頭黑翼災龍究竟為何襲擊灰石堡，等你長成能獨當一面的強者，咱們白銀堡再見！」魯恩揮手轉身，身影漸漸消失在北方官道盡頭。',
         showRune: false,
-        runeMood: 'neutral',
+        runeMood: 'smile',
       })
     }
   } else {
@@ -119,10 +125,12 @@ const beats = computed<Beat[]>(() => {
 
   list.push({
     speaker: 'narrator',
-    name: '序章完結・雙主線開啟',
-    text: '✨ 序章【灰石堡災變與地牢逃亡】已階段性完結！冒險筆記中已開啟兩條主線：\n1. 【主線・巨龍傳說：河谷鎮打聽消息】—— 先前往河谷鎮酒館了解關於灰石堡巨龍的傳說；聽聞傳說後即可自由探索埃隆迪亞大陸。\n2. 【主線・北方之約：尋找魯恩】—— 🔒 目前呈灰色鎖定，須待主角達到 10 級後方可進行（解鎖前無法前往白銀堡）。',
+    name: '序章完結・河谷鎮啟程便簽',
+    text: '✨ 序章【灰石堡災變與地牢逃亡】已階段性完結！冒險筆記中已開啟兩條主線：【主線・巨龍傳說：河谷鎮打聽消息】與【主線・北方之約：尋找魯恩（Lv.10 解鎖）】。收下這份大世界啟程便簽，踏入自由廣闊的埃隆迪亞大陸吧！',
     showRune: false,
     leiaMood: leiaVoluntary.value ? 'smile' : 'neutral',
+    sfx: 'chime',
+    showWorldGuide: true,
   })
 
   return list
@@ -130,7 +138,6 @@ const beats = computed<Beat[]>(() => {
 
 const idx = ref(0)
 
-// 過場動畫的通用 AI 演出層：進入即自動用「過場動畫」來源潤色旁白與台詞。
 const { noticeVisible, elapsedMs, retry, useFallback, textAt } = useCutsceneScript({
   sceneId: 'cave_exit_farewell',
   context: () => {
@@ -139,269 +146,110 @@ const { noticeVisible, elapsedMs, retry, useFallback, textAt } = useCutsceneScri
   },
   beats,
 })
+
 const cur = computed(() => {
   const base = beats.value[Math.min(idx.value, beats.value.length - 1)]!
   return { ...base, text: textAt(idx.value) || base.text }
 })
 const atEnd = computed(() => idx.value >= beats.value.length - 1)
-const currentRuneMood = computed(() => cur.value.runeMood ?? 'neutral')
-const currentLeiaMood = computed<LeiaMood>(() => cur.value.leiaMood ?? 'neutral')
+
+const actors = computed<GalgameActor[]>(() => {
+  const list: GalgameActor[] = []
+  if (cur.value.showRune) {
+    list.push({
+      id: 'rune',
+      src: runePortraitUrl(cur.value.runeMood ?? 'neutral'),
+      alt: '魯恩',
+      active: cur.value.speaker === 'rune',
+      dim: cur.value.speaker === 'leia',
+    })
+  }
+  if (leiaMember.value) {
+    list.push({
+      id: 'leia',
+      src: leiaPortraitUrl(cur.value.leiaMood ?? 'neutral'),
+      alt: '蕾婭',
+      active: cur.value.speaker === 'leia',
+      dim: cur.value.speaker === 'rune',
+    })
+  }
+  return list
+})
 
 function nextBeat() {
   if (!atEnd.value) idx.value++
-  else finish()
-}
-
-function finish() {
-  emit('done')
+  else emit('done')
 }
 </script>
 
 <template>
-  <div class="farewell-cutscene" role="dialog" aria-modal="true" aria-label="離開幽暗洞窟・魯恩離別與雙主線開啟">
-    <div class="cut-topbar">
-      <div class="top-left">
-        <span class="cut-badge">
-          <GameIcon name="sparkles" :size="13" />
-          河谷鎮郊外・告別幽暗洞窟
-        </span>
+  <GalgameCutsceneShell
+    aria-label="離開幽暗洞窟・魯恩離別與雙主線開啟"
+    theme="meadow"
+    badge-text="河谷鎮郊外・告別幽暗洞窟"
+    badge-icon="sparkles"
+    :skip-label="atEnd ? '踏入河谷鎮郊外 →' : '跳過過場'"
+    :actors="actors"
+    :speaker-name="cur.name"
+    :speaker-tone="cur.speaker"
+    :dialogue-text="cur.text"
+    :progress-text="`${idx + 1} / ${beats.length}`"
+    :fx-key="idx"
+    :sfx="cur.sfx"
+    :shake="cur.shake"
+    :ai-notice-visible="noticeVisible"
+    :ai-elapsed-ms="elapsedMs"
+    @advance="nextBeat"
+    @skip="emit('done')"
+    @ai-retry="retry"
+    @ai-skip="useFallback"
+  >
+    <template v-if="cur.showWorldGuide" #overlay>
+      <div class="world-guide-note">
+        <div class="wgn-title"><GameIcon name="compass" :size="14" /> 魯恩的河谷鎮落腳便簽・大世界四條啟程指引</div>
+        <ol>
+          <li><b>進河谷鎮查黑龍主線</b>：順著郊外路徑進城，前往酒館打聽灰石堡黑翼災龍的線索。</li>
+          <li><b>公會公告欄賺第一桶金</b>：到冒險者公會接取 F 級委託、結識並招募可靠同伴。</li>
+          <li><b>俯瞰 3D 大陸輿圖</b>：點擊上方「開啟世界地圖」瀏覽全大陸城邦與地下城，隨時啟程遠行。</li>
+          <li><b>自由輸入「主動行動」</b>：右側日誌欄底部可隨時輸入任何想法，交由 AI 裁判即時擲骰演繹。</li>
+        </ol>
       </div>
-      <button type="button" class="skip-btn" @click="finish">
-        {{ atEnd ? '踏入河谷鎮郊外 →' : '跳過過場' }}
-      </button>
-    </div>
+    </template>
 
-    <!-- 上半部：晴朗山野視覺舞台（魯恩 + 蕾婭雙人半身立繪演出） -->
-    <div class="gal-stage" @click="nextBeat">
-      <div class="meadow-bg" aria-hidden="true">
-        <div class="sun-shafts" />
-        <div class="horizon-hills" />
-        <div class="stage-vignette" />
-      </div>
-
-      <div class="cast-row">
-        <Transition name="fade-actor">
-          <div
-            v-if="cur.showRune"
-            class="actor-slot rune"
-            :class="{ active: cur.speaker === 'rune', dim: cur.speaker === 'leia' }"
-          >
-            <img :src="runeUrl(currentRuneMood)" alt="魯恩" class="actor-bust" draggable="false" />
-          </div>
-        </Transition>
-
-        <div
-          v-if="leiaMember"
-          class="actor-slot leia"
-          :class="{ active: cur.speaker === 'leia', dim: cur.speaker === 'rune' }"
-        >
-          <img :src="leiaPortraitUrl(currentLeiaMood)" alt="蕾婭" class="actor-bust" draggable="false" />
-        </div>
-      </div>
-    </div>
-
-    <!-- 下半部：Galgame 對話框 -->
-    <div class="gal-panel">
-      <div class="speaker-line">
-        <span class="speaker-name" :class="cur.speaker">{{ cur.name }}</span>
-        <span class="progress-dots">{{ idx + 1 }} / {{ beats.length }}</span>
-      </div>
-      <p class="dialogue-text">{{ cur.text }}</p>
-
+    <template #actions>
       <div class="action-bar">
         <span class="tip-text">{{ atEnd ? '兩條主線已寫入冒險筆記，隨時可於上方查看' : '點擊畫面或按下「繼續」推進劇情' }}</span>
         <button type="button" class="btn-primary" @click="nextBeat">
           {{ atEnd ? '結束序章・展開新冒險 →' : '繼續 →' }}
         </button>
       </div>
-    </div>
-
-    <CutsceneAiBadge :visible="noticeVisible" :elapsed-ms="elapsedMs" @retry="retry" @skip="useFallback" />
-  </div>
+    </template>
+  </GalgameCutsceneShell>
 </template>
 
 <style scoped>
-.farewell-cutscene {
-  position: fixed;
-  inset: 0;
-  z-index: 955;
-  display: flex;
-  flex-direction: column;
-  background: #10161e;
-  color: #efe6d5;
-  font-family: var(--font-body, "Noto Serif TC", "Microsoft JhengHei", serif);
-  overflow: hidden;
+.world-guide-note {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(244, 232, 200, 0.96), rgba(226, 208, 166, 0.96));
+  border: 2px solid #9c7438;
+  color: #2f1f11;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+  font-size: 0.9rem;
 }
-.cut-topbar {
-  position: absolute;
-  top: 12px;
-  left: 16px;
-  right: 16px;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.top-left { display: flex; align-items: center; gap: 8px; }
-.cut-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(16, 22, 28, 0.8);
-  border: 1px solid rgba(232, 198, 122, 0.52);
-  color: #f6e0a8;
-  font-size: 12px;
-}
-.skip-btn {
-  padding: 5px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(235, 220, 188, 0.42);
-  background: rgba(20, 24, 28, 0.78);
-  color: #eae0cc;
-  font-size: 12px;
-  cursor: pointer;
-}
-.skip-btn:hover { background: rgba(74, 54, 28, 0.9); color: #fff; }
-
-.gal-stage {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  overflow: hidden;
-  cursor: pointer;
-}
-.meadow-bg {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 60% 56% at 50% 24%, rgba(255, 224, 152, 0.34) 0%, transparent 72%),
-    linear-gradient(180deg, #2d4c68 0%, #4b6e7a 42%, #3a523e 78%, #1d281e 100%);
-}
-.stage-vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 48%, rgba(8, 12, 14, 0.72) 100%);
-}
-.cast-row {
-  position: relative;
-  z-index: 2;
-  width: min(1160px, 96vw);
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: clamp(18px, 6vw, 90px);
-  padding: 24px 16px 0;
-}
-.actor-slot {
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), filter 0.42s ease, opacity 0.42s ease;
-}
-.actor-slot.active {
-  transform: translateY(-4px) scale(1.02);
-  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.68));
-}
-.actor-slot.dim {
-  filter: brightness(0.66) saturate(0.84);
-  opacity: 0.84;
-}
-.actor-bust {
-  height: min(92dvh, 880px);
-  max-height: 94dvh;
-  width: auto;
-  object-fit: contain;
-  user-select: none;
-}
-.fade-actor-enter-active, .fade-actor-leave-active { transition: opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1); }
-.fade-actor-enter-from, .fade-actor-leave-to { opacity: 0; transform: translateY(14px) scale(0.985); }
-
-.gal-panel {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 6;
-  min-height: 205px;
-  padding: 18px clamp(18px, 6vw, 72px) 22px;
-  background: linear-gradient(180deg, rgba(12, 11, 16, 0.38) 0%, rgba(9, 9, 14, 0.68) 100%);
-  border-top: 1px solid rgba(232, 198, 132, 0.3);
-  backdrop-filter: blur(5px);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.speaker-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.speaker-name {
-  display: inline-block;
-  padding: 3px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  background: rgba(74, 54, 30, 0.88);
-  border: 1px solid rgba(232, 192, 114, 0.55);
-  color: #fce8bc;
-}
-.speaker-name.rune { background: rgba(46, 62, 78, 0.88); border-color: rgba(132, 182, 224, 0.55); color: #d8eeff; }
-.speaker-name.leia { background: rgba(94, 34, 42, 0.88); border-color: rgba(232, 134, 142, 0.55); color: #ffdce0; }
-.progress-dots { font-size: 12px; color: #b6aa94; }
-
-.dialogue-text {
-  margin: 0;
-  font-size: 15.5px;
-  line-height: 1.75;
-  color: #f4ebd8;
-  min-height: 68px;
-  white-space: pre-line;
-}
-.action-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-}
-.tip-text { margin-right: auto; font-size: 12px; color: #a89c86; }
+.wgn-title { display: flex; align-items: center; gap: 6px; font-weight: 800; color: #6b3610; margin-bottom: 8px; }
+.world-guide-note ol { margin: 0; padding-left: 20px; display: grid; gap: 5px; line-height: 1.5; }
+.action-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tip-text { font-size: 0.8rem; color: #b79c72; }
 .btn-primary {
-  padding: 9px 20px;
-  border-radius: 8px;
-  border: 1px solid #f0c975;
-  background: linear-gradient(135deg, #b87e2d, #8d581a);
-  color: #fff8e8;
-  font-size: 13.5px;
-  font-weight: 700;
+  padding: 8px 22px;
+  border-radius: 9px;
+  border: 1.5px solid #e0ad52;
+  background: linear-gradient(180deg, #954b1c, #612b0d);
+  color: #fff3d2;
+  font-size: 0.92rem;
+  font-weight: 800;
   cursor: pointer;
 }
-.btn-primary:hover { filter: brightness(1.12); transform: translateY(-1px); }
-
-@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
-  .actor-bust { max-height: min(44dvh, 340px); }
-  .gal-panel {
-    min-height: 175px;
-    padding: 12px 14px max(14px, env(safe-area-inset-bottom, 0px));
-    gap: 8px;
-  }
-  .dialogue-text { font-size: 14.5px; line-height: 1.65; min-height: 48px; }
-  .tip-text { flex-basis: 100%; font-size: 11px; }
-  .btn-primary { flex: 1 1 auto; min-height: 42px; }
-}
-@media (max-height: 500px) and (pointer: coarse) {
-  .actor-bust { max-height: min(42dvh, 180px); }
-  .gal-panel { min-height: 135px; padding: 9px 14px max(10px, env(safe-area-inset-bottom, 0px)); }
-  .btn-primary { min-height: 36px; }
-}
+.btn-primary:hover { background: linear-gradient(180deg, #b05a22, #783510); }
 </style>

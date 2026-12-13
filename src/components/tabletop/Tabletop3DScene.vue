@@ -57,8 +57,11 @@ const props = defineProps<{
   mapUrl: string
   /** 是否處於「第一人稱坐姿賞桌環視模式」（固定「我」的位置不動，自由轉動頭部視角 360° 環看酒館與桌面） */
   interactive: boolean
+  /** 全屏過場動畫或新手村 3D 街道完全覆蓋底層桌面時掛起渲染與 rAF，釋放 GPU 與主執行緒 */
+  suspended?: boolean
   /** 棋格落在真實桌面；立卡獨立三維投影，操作介面保留屏幕 HUD。 */
   combatActive?: boolean
+  storyActive?: boolean
   /** 手機端 3D 戰鬥專用模式：戰典居中滿框顯示，支援雙指旋轉與雙指捏合縮放 */
   mobileCombat?: boolean
   /** 是否啟動「3D 世界地圖大木桌機關模式」（左右推拉隔斷門合攏置換後揭示真 3D 沙盤世界地圖） */
@@ -74,6 +77,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'projection-ready': [projection: CombatProjection | null]
   'atlas-phase': [phase: AtlasPhasePublic]
+  'village-flight': [opacity: number]
   'atlas-frame': [frame: AtlasFramePayload]
   'open-world-map': []
   'atlas-user-pan': []
@@ -164,7 +168,7 @@ const ATLAS_SCALE_X = TABLE_W / WORLD_W
 const ATLAS_SCALE_Z = TABLE_D / WORLD_H
 const ATLAS_SCALE_Y = 0.046
 
-type AtlasInternalPhase = 'idle' | 'closing_in' | 'hold_in' | 'opening_in' | 'open' | 'closing_out' | 'hold_out' | 'opening_out'
+type AtlasInternalPhase = 'village_in' | 'village_out' | 'idle' | 'closing_in' | 'hold_in' | 'opening_in' | 'open' | 'closing_out' | 'hold_out' | 'opening_out'
 let atlasPhase: AtlasInternalPhase = 'idle'
 let atlasPhaseElapsed = 0
 let atlasPublicPhase: AtlasPhasePublic = 'idle'
@@ -353,7 +357,26 @@ function atlasSetSelection(selectedId: string, path: Path | null) {
   worldAtlas?.setHighlightPath(path)
 }
 
+let flightFrom={...atlasCam}
 watch(() => props.worldMapActive, (on) => {
+  if(props.hereLocation && ['novice_village','rivervale'].includes(props.hereLocation) && !props.combatActive){
+    clearAtlasPanKeys()
+    ensureWorldAtlas()
+    if(worldAtlas?.nodeMap.has(props.hereLocation)){
+      if(on && !atlasSurfaceShown){
+        atlasFlyToNode(props.hereLocation)
+        Object.assign(atlasCam,{tx:atlasCam.goalTx,tz:atlasCam.goalTz,dist:9,pitch:.53,yaw:0})
+      }
+      flightFrom={...atlasCam}
+      if(on)atlasFlyToOverview()
+      else {atlasFlyToNode(props.hereLocation);atlasCam.goalDist=9;atlasCam.goalPitch=.53}
+      atlasPhase=on?'village_in':'village_out'
+      atlasPhaseElapsed=0
+      emit('village-flight',on?1:0)
+      setAtlasPublicPhase('transition')
+      return
+    }
+  }
   if (on) {
     ensureWorldAtlas()
     atlasFlyToOverview()
@@ -431,7 +454,14 @@ const standeePosition = new THREE.Vector3()
 let battleBook: BattleBookRig | null = null
 let battleDiorama: BattleDiorama3D | null = null
 let combatObject: CSS3DObject | null = null
+let storyTurn=1
+watch(()=>props.storyActive,(reading,was)=>{
+  if(was && !reading && props.combatActive)storyTurn=0
+  if(container.value)fitCombatCamera(container.value.clientWidth,container.value.clientHeight)
+})
 let combatProgress = 0
+// Terrain begins at 0.42 on its own timeline, after the final leaf settles.
+const terrainProgress = () => Math.max(0, 1 - (1-combatProgress)*(.58/.37))
 let lastCombatTime = 0
 const combatCamera = new THREE.PerspectiveCamera(45, 1, 0.2, 220)
 const combatTarget = new THREE.Vector3(BOOK_SPINE_X, OPEN_SURFACE_Y, BOOK_CENTER_Z)
@@ -462,6 +492,15 @@ function fitCombatCamera(width: number, height: number) {
   combatZoomCur = THREE.MathUtils.clamp(combatZoomCur, 0.74, 1.38)
   const w = Math.max(32, width)
   const h = Math.max(32, height)
+  if(props.storyActive){
+    combatCamera.aspect=w/h
+    combatCamera.setViewOffset(w,h,0,0,w,h)
+    const distance=Math.max(3.22,4.99*h/w)/Math.tan(combatCamera.fov*Math.PI/360)
+    combatCamera.position.copy(combatTarget).add(new THREE.Vector3(0,distance,.055*distance))
+    combatCamera.lookAt(combatTarget)
+    combatCamera.updateProjectionMatrix()
+    return
+  }
   const left = props.mobileCombat ? Math.min(8, w * 0.015) : Math.min(28, w * 0.025)
   const right = props.mobileCombat ? Math.min(8, w * 0.015) : Math.min(340, w * 0.3)
   const top = props.mobileCombat ? Math.min(36, h * 0.07) : Math.min(168, h * 0.22)
@@ -574,7 +613,7 @@ function updateStandee(entry: StandeeEntry) {
   object.scale.set(SURFACE_SCALE, scaleY, SURFACE_SCALE)
   // 角色立牌穩穩踏在對應 3D 立體方塊的實時頂面上，隨方塊升起與移動自動貼合高低差！
   const surfaceLift = battleDiorama
-    ? battleDiorama.getSurfaceHeightAtCss(x + offsetX, y + offsetY, combatProgress)
+    ? battleDiorama.getSurfaceHeightAtCss(x + offsetX, y + offsetY, terrainProgress())
     : 0
   standeePosition.set(
     (x + offsetX - 800) * SURFACE_SCALE,
@@ -2126,7 +2165,7 @@ onMounted(() => {
       battleBook.root.scale.set(1, 1, 1)
     }
     battleDiorama?.syncGrid(cfg)
-    if (battleDiorama) battleDiorama.update(combatProgress, 0)
+    if (battleDiorama) battleDiorama.update(terrainProgress(), 0)
     for (const entry of standees) updateStandee(entry)
     if (renderer) renderer.shadowMap.needsUpdate = true
     if (container.value) fitCombatCamera(container.value.clientWidth, container.value.clientHeight)
@@ -2138,29 +2177,41 @@ onMounted(() => {
     battleDiorama?.setMovePath(cells, danger)
   }
   attackDiceViewport.value = { width: Math.max(1, el.clientWidth), height: Math.max(1, el.clientHeight) }
-  if (!props.mobileCombat) {
-    try {
-      attackDice3D = new TabletopAttackDice3D(el.clientWidth, el.clientHeight)
-      el.appendChild(attackDice3D.domElement)
-    } catch (err) {
-      console.warn('3D 實體骰子無法初始化 WebGL，將自動降級為數值擲骰：', err)
-      attackDice3D = null
+  // 惰性初始化 3D 實體骰子：平時探索／灰石堡／新手村絕不白佔第二套全屏 1920x1080 MSAA WebGL Context，僅在真正擲骰子時按需建立並顯示
+  const ensureAttackDice3D = (): TabletopAttackDice3D | null => {
+    if (webglContextLost || webglUnavailable.value || document.hidden) return null
+    if (!props.mobileCombat) {
+      if (!attackDice3D && container.value) {
+        try {
+          attackDice3D = new TabletopAttackDice3D(container.value.clientWidth, container.value.clientHeight)
+          attackDice3D.domElement.style.display = 'none'
+          container.value.appendChild(attackDice3D.domElement)
+        } catch (err) {
+          console.warn('3D 實體骰子無法初始化 WebGL，將自動降級為數值擲骰：', err)
+          attackDice3D = null
+        }
+      }
+      return attackDice3D
     }
-  } else {
-    // 手機 3D 戰鬥避免同時建立第二個高解析 WebGL 上下文，防止 GPU 顯存回收導致戰鬥主畫面黑屏
-    attackDice3D = null
+    return null
   }
   const rollAttackDice = (specs: readonly AttackDieSpec[], meta: AttackDiceRollMeta) => {
     const surfaceLift = battleDiorama ? battleDiorama.getMaxTileHeight() : 0.36
     const dropSurfaceY = OPEN_SURFACE_Y + surfaceLift + 0.02
-    if (!attackDice3D || webglContextLost || webglUnavailable.value || document.hidden) {
+    const diceInst = ensureAttackDice3D()
+    if (!diceInst) {
       const vals = specs.map((s) => 1 + Math.floor(Math.random() * Math.max(1, s.sides)))
       return Promise.resolve({ values: vals, total: vals.reduce((a, b) => a + b, 0) })
     }
-    return attackDice3D.roll(specs, meta, dropSurfaceY)
+    diceInst.domElement.style.display = 'block'
+    wakeLoop()
+    return diceInst.roll(specs, meta, dropSurfaceY)
   }
   const cancelAttackDice = () => {
-    attackDice3D?.cancel()
+    if (attackDice3D) {
+      attackDice3D.cancel()
+      attackDice3D.domElement.style.display = 'none'
+    }
     attackDiceTelemetry.value = null
   }
   if (import.meta.env.DEV) {
@@ -2430,8 +2481,10 @@ onMounted(() => {
     obstacleRenderer?.setSize(nw, nh)
     unitRenderer?.setSize(nw, nh)
     attackDice3D?.resize(nw, nh)
-    attackDiceViewport.value = { width: nw, height: nh }
+    attackDiceViewport.value = { width: Math.max(1, nw), height: Math.max(1, nh) }
     fitCombatCamera(nw, nh)
+    staticFrameDirty = true
+    if (props.suspended) return
     // setSize changes the camera-element's transform origin immediately. Updating
     // its matrix only on the next rAF leaves BCR/native hit tests using the old
     // perspective against the new dimensions. Commit every layer atomically.
@@ -2453,39 +2506,58 @@ onMounted(() => {
 
   const clock = new THREE.Clock()
   let lastBgRenderTs = 0
+  let staticFrameDirty = true
   let bookWasClosed = false
-  let loopSuspended = false
+  let loopSuspended = !!props.suspended || document.hidden
   const scheduleLoop = () => {
-    if (loopSuspended || animId) return
+    if (loopSuspended || props.suspended || animId) return
     animId = requestAnimationFrame(animate)
   }
-  const onVisibilityChange = () => {
-    clearAtlasPanKeys()
-    if (document.hidden) {
+  const wakeLoop = () => {
+    staticFrameDirty = true
+    lastCombatTime = performance.now()
+    scheduleLoop()
+  }
+  const syncLoopSuspension = () => {
+    const wantSuspend = document.hidden || !!props.suspended
+    if (wantSuspend) {
       loopSuspended = true
       if (animId) {
         cancelAnimationFrame(animId)
         animId = 0
       }
-    } else if (loopSuspended) {
+    } else {
       loopSuspended = false
-      lastCombatTime = performance.now()
-      scheduleLoop()
+      wakeLoop()
     }
+  }
+  watch(
+    () => [props.suspended, props.interactive, props.combatActive, props.worldMapActive, props.mapUrl, props.hereLocation] as const,
+    () => {
+      syncLoopSuspension()
+    },
+  )
+  const onVisibilityChange = () => {
+    clearAtlasPanKeys()
+    syncLoopSuspension()
   }
   document.removeEventListener('visibilitychange', clearAtlasPanKeys)
   document.addEventListener('visibilitychange', onVisibilityChange)
   const animate = () => {
     animId = 0
-    if (loopSuspended) return
-    animId = requestAnimationFrame(animate)
+    if (loopSuspended || props.suspended) return
     // 頁面在背景或切換到「世界編輯器／提示詞」隱藏桌面時暫停 3D 渲染，釋放主執行緒與 GPU
-    if (document.hidden || !container.value || container.value.offsetParent === null) return
+    if (document.hidden || !container.value || container.value.offsetParent === null) {
+      if (props.interactive || props.combatActive || props.worldMapActive || atlasPhase !== 'idle') {
+        animId = requestAnimationFrame(animate)
+      }
+      return
+    }
 
     const now = performance.now()
     const dt = Math.min(0.05, Math.max(0, (now - lastCombatTime) / 1000))
     const previousProgress = combatProgress
-    const openDuration = props.mobileCombat ? 1.05 : 1.72
+    const openDuration = props.mobileCombat ? 1.32 : 2.12
     combatProgress = motionQuery?.matches
       ? (props.combatActive ? 1 : 0)
       : THREE.MathUtils.clamp(combatProgress + dt * (props.combatActive ? 1 / openDuration : -1 / 1.15), 0, 1)
@@ -2502,11 +2574,22 @@ onMounted(() => {
       || Math.abs(lookGoal.fov - lookCur.fov) > 0.05
       || Math.abs(eyeYGoal - eyeYCur) > 1e-4
     const inAtlasOrTransition = atlasPhase !== 'idle' || !!props.worldMapActive
-    const inCombatOrTransition = !!props.combatActive || combatProgress > 0 || previousProgress > 0 || orbitMoving || cameraMoving || inAtlasOrTransition
+    const inCombatOrTransition = !!props.combatActive || combatProgress > 0 || previousProgress > 0 || orbitMoving || cameraMoving || inAtlasOrTransition || !!attackDice3D?.isActive
 
-    // 非戰鬥且非世界地圖模式且視角平穩時：2D 沙盒地圖展開覆蓋桌面時降頻至 1fps（1000ms），自由賞桌模式維持 ~12fps（84ms），把 GPU 充分讓給 2D 地圖漫遊
-    const bgThrottleMs = props.interactive ? 84 : 1000
-    if (!inCombatOrTransition && now - lastBgRenderTs < bgThrottleMs) return
+    // 2D 沙盒地圖／灰石堡展開覆蓋且 3D 桌面完全靜止時：畫完 1 幀靜態背景即徹底停止 rAF 進入零耗電休眠（由 wakeLoop 按需喚醒）；
+    // 自由賞桌模式維持流暢 ~15fps 節流，戰鬥／世界輿圖／鏡頭過渡滿幀運作。
+    if (!inCombatOrTransition) {
+      if (!props.interactive) {
+        if (!staticFrameDirty) return
+        staticFrameDirty = false
+      } else {
+        animId = requestAnimationFrame(animate)
+        if (now - lastBgRenderTs < 66) return
+      }
+    } else {
+      staticFrameDirty = true
+      animId = requestAnimationFrame(animate)
+    }
     lastCombatTime = now
     lastBgRenderTs = now
 
@@ -2558,7 +2641,28 @@ onMounted(() => {
     }
 
     let shutterCloseAmt = 0
-    if (atlasPhase === 'closing_in') {
+    const flying=atlasPhase==='village_in'||atlasPhase==='village_out'
+    if(flying){
+      if(!atlasSurfaceShown)setDesktopMode(true)
+      atlasCamBlend=1
+      if(worldAtlas)worldAtlas.root.scale.set(ATLAS_SCALE_X,ATLAS_SCALE_Y,ATLAS_SCALE_Z)
+      atlasPhaseElapsed+=dt
+      const outward=atlasPhase==='village_in'
+      const u=Math.min(1,atlasPhaseElapsed/1.36)
+      const t=smoothstep(.03,.98,u)
+      atlasCam.dist=flightFrom.dist*Math.pow(atlasCam.goalDist/flightFrom.dist,t)
+      const pan=outward?smoothstep(.36,1,u):smoothstep(0,.64,u)
+      atlasCam.tx=flightFrom.tx+(atlasCam.goalTx-flightFrom.tx)*pan
+      atlasCam.tz=flightFrom.tz+(atlasCam.goalTz-flightFrom.tz)*pan
+      atlasCam.pitch=flightFrom.pitch+(atlasCam.goalPitch-flightFrom.pitch)*t
+      atlasCam.yaw=flightFrom.yaw+(atlasCam.goalYaw-flightFrom.yaw)*t
+      emit('village-flight',1-smoothstep(.06,.52,outward?u:1-u))
+      if(u>=1){
+        atlasPhase=outward?'open':'idle'
+        if(!outward){setDesktopMode(false);atlasCamBlend=0;restoreDesktopProps()}
+        setAtlasPublicPhase(atlasPhase)
+      }
+    } else if (atlasPhase === 'closing_in') {
       atlasPhaseElapsed += dt
       // 先留 0.16s 讓鐵鏈把 2D 沙盒板拉起，隨後左右推拉隔斷流暢合攏，畫面不被遮擋且更有節奏感
       const p = Math.max(0, Math.min(1, (atlasPhaseElapsed - 0.16) / 0.48))
@@ -2719,8 +2823,8 @@ onMounted(() => {
     }
 
     const blend = smoothstep(0, 0.92, combatProgress)
-    const gridVisible = combatProgress > 0.56
-    const gridAlpha = smoothstep(0.56, 0.92, combatProgress)
+    const gridVisible = combatProgress > 0.63 && storyTurn>=.98
+    const gridAlpha = smoothstep(0.63, 0.92, combatProgress)
     const bookIdleClosed = !props.combatActive && combatProgress === 0 && previousProgress === 0
     if (battleBook && combatObject) {
       if (props.combatActive) {
@@ -2729,8 +2833,9 @@ onMounted(() => {
         battleBook.root.scale.set(1, 1, 1)
       }
       if (!bookIdleClosed || !bookWasClosed) {
-        battleBook.update(combatProgress)
-        battleDiorama?.update(combatProgress, t)
+        storyTurn=motionQuery?.matches?1:Math.min(1,storyTurn+dt/.72)
+        battleBook.update(combatProgress,storyTurn)
+        battleDiorama?.update(props.storyActive?0:Math.min(storyTurn,terrainProgress()), t)
         combatObject.visible = gridVisible
         combatObject.position.copy(battleBook.root.localToWorld(new THREE.Vector3(0, OPEN_SURFACE_Y, 0)))
         combatObject.quaternion.copy(battleBook.root.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2))
@@ -2810,7 +2915,7 @@ onMounted(() => {
       }
 
       // 3D 世界地圖大木桌平滑阻尼運鏡：在 16.4×10.8 酒館大木桌上方自由平移、中鍵旋轉、滾輪無級俯衝進城邦沙盤！
-      const ak = 1 - Math.exp(-dt * 9.5)
+      const ak = flying ? 0 : 1 - Math.exp(-dt * 9.5)
       atlasCam.tx += (atlasCam.goalTx - atlasCam.tx) * ak
       atlasCam.tz += (atlasCam.goalTz - atlasCam.tz) * ak
       atlasCam.dist += (atlasCam.goalDist - atlasCam.dist) * ak
@@ -2894,10 +2999,14 @@ onMounted(() => {
             rect.top,
           )
         } else {
+          if (attackDice3D) attackDice3D.domElement.style.display = 'none'
           attackDiceTelemetry.value = null
         }
-      } else if (attackDiceTelemetry.value) {
-        attackDiceTelemetry.value = null
+      } else {
+        if (attackDice3D && attackDice3D.domElement.style.display !== 'none') {
+          attackDice3D.domElement.style.display = 'none'
+        }
+        if (attackDiceTelemetry.value) attackDiceTelemetry.value = null
       }
     } catch (err) {
       console.warn('[Tabletop3DScene] frame render error:', err)

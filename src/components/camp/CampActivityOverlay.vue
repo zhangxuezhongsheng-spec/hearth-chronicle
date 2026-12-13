@@ -3,7 +3,7 @@
 // 1. 角落迷你後台 AI 醞釀徽章（轉圈不擋操作 → 就緒變金色呼吸按鈕 → 點擊隨時進入 Galgame 夜話動畫）
 // 2. 後台 AI 就緒後的溫和浮動提醒卡（「立即進入夜話動畫」／「稍後再看」）
 // 3. 營地活動快捷抽屜：煮夜宵、磨刀保養、燈下冥想、爐火擲骰局、野外排班守夜、整理行囊／升級
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import CampFarkleModal from './CampFarkleModal.vue'
 import {
@@ -22,6 +22,8 @@ import { useGame } from '@/stores/game'
 
 const props = defineProps<{
   mobile?: boolean
+  /** 桌面端羊皮紙地圖板內的流內掛載槽（例如 '#camp-board-dock'）；存在時將按鈕列停靠在流內，徹底杜絕與底部欄重疊 */
+  dockTarget?: string | null
 }>()
 const emit = defineEmits<{
   openParty: []
@@ -33,6 +35,21 @@ const s = computed(() => game.state)
 const session = computed(() => s.value?.campSession ?? null)
 const bg = computed(() => game.campDramaBg)
 const showOverlay = computed(() => game.inCampMap && !game.campTheatre)
+
+const dockReady = ref(false)
+function syncDockReady() {
+  if (props.mobile || !props.dockTarget || typeof document === 'undefined') {
+    dockReady.value = false
+    return
+  }
+  dockReady.value = !!document.querySelector(props.dockTarget)
+}
+onMounted(() => { void nextTick(syncDockReady) })
+watch(() => [props.mobile, props.dockTarget, showOverlay.value] as const, () => {
+  syncDockReady()
+  void nextTick(syncDockReady)
+}, { immediate: true })
+const useBoardDock = computed(() => dockReady.value && !!props.dockTarget && !props.mobile)
 
 const panelOpen = ref(false)
 const farkleOpen = ref(false)
@@ -145,8 +162,9 @@ function doActivity(kind: CampActivityKind) {
 
 <template>
   <div v-if="showOverlay" class="camp-overlay-layer" :class="{ mobile: props.mobile }">
-    <!-- 1. 後台 AI 夜話迷你角落徽章（完全不阻擋地圖操作與隊友對話） -->
-    <div class="camp-corner-bar">
+    <!-- 1. 後台 AI 夜話迷你角落徽章＋營地快捷按鈕（桌面展開賞桌時自動停靠於羊皮紙地圖板流內槽位，絕不與底部欄重疊） -->
+    <Teleport :to="props.dockTarget || 'body'" :disabled="!useBoardDock">
+      <div class="camp-corner-bar" :class="{ docked: useBoardDock }">
       <button
         v-if="bg?.status === 'loading'"
         type="button"
@@ -206,7 +224,8 @@ function doActivity(kind: CampActivityKind) {
         <span aria-hidden="true">🎲</span>
         <span>木桌骰局</span>
       </button>
-    </div>
+      </div>
+    </Teleport>
 
     <!-- 2. 後台 AI 讀完後的溫和提醒浮卡（不鎖全屏，玩家可立即進入動畫或稍後再看） -->
     <Transition name="camp-toast">
@@ -404,6 +423,18 @@ function doActivity(kind: CampActivityKind) {
   gap: 8px;
   pointer-events: auto;
   z-index: 40;
+}
+
+.camp-corner-bar.docked {
+  position: static;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  z-index: auto;
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .camp-overlay-layer.mobile .camp-corner-bar {

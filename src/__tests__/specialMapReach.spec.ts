@@ -3,7 +3,7 @@ import { specialMaps } from '@/engine/data'
 
 // 內建的特殊地圖：從入口（entry，沒有時是第一個 E）上下左右走得到每一格可以站的地方。
 // 伯爵夫人的沙龍曾經把入口正上方畫成牆，走不進去。
-const BLOCKED = new Set(['#', '~'])
+const BLOCKED = new Set(['#', '~', 'O', 'H', 'I'])
 
 describe('built-in special maps', () => {
   it('every walkable cell can be reached from the entrance', () => {

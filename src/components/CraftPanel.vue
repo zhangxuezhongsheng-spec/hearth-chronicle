@@ -50,11 +50,15 @@ const crafter = computed(() => crafters(s.value).find((w) => w.member.id === pro
 
 // ---- 部位 → 類型 → 底材 ----
 // 委託：只列這間店做得出來的底材（鐵匠鋪：金屬、木材；裁縫店：皮革、布料；珠寶店：寶石；成人向服裝只在成人用品店）；自己動手：全部
-const bases = computed(() => Object.entries(gearRules.bases)
-  // 拘束具只能自己動手打造（委託在成人用品店的訂製畫面）；詛咒具這類專屬底材不能打造
-  .filter(([id, b]) => !b.exclusive && (!b.restraint || make.value) && baseShown(id) && (make.value || commissionHere(s.value, id)))
-  .map(([id, b]) => ({ id, ...b, type: baseType(id) }))
-  .sort((a, b) => a.price - b.price))
+// 不在可委託店面且非自己動手模式時立即回傳空陣列，避免每次在野外／灰石堡跨格移動時對上百種底材重複查詢 currentArea
+const bases = computed(() => {
+  if (!here.value) return []
+  return Object.entries(gearRules.bases)
+    // 拘束具只能自己動手打造（委託在成人用品店的訂製畫面）；詛咒具這類專屬底材不能打造
+    .filter(([id, b]) => !b.exclusive && (!b.restraint || make.value) && baseShown(id) && (make.value || commissionHere(s.value, id)))
+    .map(([id, b]) => ({ id, ...b, type: baseType(id) }))
+    .sort((a, b) => a.price - b.price)
+})
 const slots = computed(() => [
   ...CRAFT_SLOT_ORDER.filter((x) => bases.value.some((b) => b.slot === x)),
   ...[...new Set(bases.value.map((b) => b.slot))].filter((x) => !CRAFT_SLOT_ORDER.includes(x)),

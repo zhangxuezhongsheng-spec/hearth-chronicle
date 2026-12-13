@@ -68,14 +68,34 @@ describe('全職業與全身分高清像素差分系統（charSprites）', () =>
     expect(resolveCharSpriteId({ role: 'npc', kind: 'commoner', gender: 'female', tags: ['child'] })).toBe('child_f')
   })
 
-  it('主角固定使用專屬藍帽旅人 hero，隊友與 NPC 依職業與性別精確命中精靈且未入庫組別優雅回退', () => {
-    // 主角無論職業／性別，一律保留專屬藍帽旅人形象，不被通用戰士等職業差分覆蓋
-    expect(resolveCharSpriteId({ role: 'pc', classId: 'fighter', gender: 'male' })).toBe('hero')
-    expect(resolveCharSpriteId({ role: 'pc', classId: 'fighter', gender: 'female' })).toBe('hero')
-    expect(pcSpriteUrl('male', 'idle_down', 'fighter')).toMatch(/sprites\/hero\/idle_down\.webp$/)
-    expect(pcSpriteUrl('female', 'idle_down', 'ranger')).toMatch(/sprites\/hero\/idle_down\.webp$/)
+  it('主角依 12 冒險者職業 × 男女切換 24 套專屬統一像素模型（含施法擴展幀），隊友與 NPC 依職業與性別精確命中', () => {
+    const allClasses = [
+      'fighter', 'barbarian', 'paladin', 'ranger', 'rogue', 'monk',
+      'bard', 'cleric', 'druid', 'wizard', 'wufu', 'xianshi',
+    ]
+    for (const cls of allClasses) {
+      const mId = resolveCharSpriteId({ role: 'pc', classId: cls, gender: 'male' })
+      const fId = resolveCharSpriteId({ role: 'pc', classId: cls, gender: 'female' })
+      expect(mId).toBe(`hero_${cls}_m`)
+      expect(fId).toBe(`hero_${cls}_f`)
+      // 中文性別描述亦能精準識別
+      expect(resolveCharSpriteId({ role: 'pc', classId: cls, gender: '女性' })).toBe(`hero_${cls}_f`)
+      expect(resolveCharSpriteId({ role: 'pc', classId: cls, gender: '男性' })).toBe(`hero_${cls}_m`)
+      for (const sid of [mId, fId]) {
+        expect(hasCharExtraPose(sid, 'skill_cast_right')).toBe(true)
+        expect(hasCharExtraPose(sid, 'skill_cast_left')).toBe(true)
+        expect(existsSync(resolve(process.cwd(), 'public/sprites/chars', sid, 'skill_cast_right.webp'))).toBe(true)
+        expect(existsSync(resolve(process.cwd(), 'public/sprites/chars', sid, 'skill_cast_left.webp'))).toBe(true)
+      }
+    }
+    // 主角網址映射與施法連段
+    expect(pcSpriteUrl('male', 'idle_down', 'fighter')).toMatch(/sprites\/chars\/hero_fighter_m\/idle_down\.webp$/)
+    expect(pcSpriteUrl('female', 'idle_down', 'ranger')).toMatch(/sprites\/chars\/hero_ranger_f\/idle_down\.webp$/)
+    expect(charCombatActionUrl('hero_wizard_f', 'skill_cast', 'right')).toMatch(/sprites\/chars\/hero_wizard_f\/skill_cast_right\.webp$/)
+    const castPlan = pickSkillActionPlan('hero_xianshi_f', { actionKind: 'buff', actionName: '御劍護體' })
+    expect(castPlan.steps.map((s) => s.pose)).toEqual(['skill_cast'])
 
-    // 隊友與 NPC 依職業／性別精確命中
+    // 隊友與 NPC 依職業／性別精確命中（不與主角專屬 hero_* 混淆）
     expect(resolveCharSpriteId({ role: 'party', classId: 'fighter', gender: 'male' })).toBe('fighter_m')
     expect(resolveCharSpriteId({ role: 'party', classId: 'fighter', gender: 'female' })).toBe('fighter_f')
     expect(resolveCharSpriteId({ role: 'party', classId: 'ranger', gender: 'female' })).toBe('ranger_f')

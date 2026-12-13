@@ -266,9 +266,11 @@ const RIVER_POLYLINES: readonly { pts: Polyline; width: number }[] = [
       [0.312, 0.195],
       [0.348, 0.245],
       [0.365, 0.293],
-      [0.358, 0.352],
+      [0.349, 0.353],
+      [0.354, 0.386],
       [0.368, 0.408],
-      [0.408, 0.428],
+      [0.389, 0.425],
+      [0.408, 0.434],
       [0.445, 0.436],
       [0.495, 0.449],
     ],
@@ -279,7 +281,8 @@ const RIVER_POLYLINES: readonly { pts: Polyline; width: number }[] = [
       [0.168, 0.318],
       [0.225, 0.322],
       [0.277, 0.337],
-      [0.322, 0.376],
+      [0.315, 0.391],
+      [0.347, 0.412],
       [0.368, 0.408],
     ],
   },
@@ -288,7 +291,8 @@ const RIVER_POLYLINES: readonly { pts: Polyline; width: number }[] = [
     pts: [
       [0.292, 0.585],
       [0.311, 0.535],
-      [0.342, 0.472],
+      [0.362, 0.482],
+      [0.375, 0.441],
       [0.368, 0.408],
     ],
   },
@@ -417,6 +421,7 @@ export function sampleSeaDirectionWorld(wx: number, wz: number): number {
   return Math.atan2(gz, gx)
 }
 
+export const valeChannel=(z:number)=>-.29*z+.11*Math.sin(z*1.3)
 export function sampleWaterwaysUV(u: number, v: number): WaterwaySample {
   // 快速區域排除：遠離所有河谷與內陸湖泊（考慮 0.0058 擾動餘量）直接回零
   const inWestWaterZone = u >= 0.075 && u <= 0.515 && v >= 0.175 && v <= 0.625
@@ -451,6 +456,41 @@ export function sampleWaterwaysUV(u: number, v: number): WaterwaySample {
         bestRiver = strength
         bestAngle = Math.atan2(dy * WORLD_H, dx * WORLD_W)
       }
+    }
+  }
+
+  // Follow the original meander at each cross section. Blend the centreline
+  // and bank widths before rasterisation so offset channels cannot fade apart.
+  const vx=(u-560/1536)*WORLD_W,vz=(v-300/1024)*WORLD_H
+  if(Math.abs(vx)<16&&Math.abs(vz)<15){
+    const path=RIVER_BOUNDS[0]!
+    for(let i=1;i<path.pts.length;i++){
+      const [ax,ay]=path.pts[i-1]!, [bx,by]=path.pts[i]!
+      if(wv<ay||wv>by||by<=ay)continue
+      const slope=(bx-ax)/(by-ay)
+      const native=(wu-ax-slope*(wv-ay))*WORLD_W
+      const t=smooth(3.1,13.5,Math.abs(vz))
+      const offset=(vx-valeChannel(vz))*(1-t)+native*t
+      const half=path.width*WORLD_W*Math.sqrt(1+slope*slope)
+      const water=1-smooth(.66*(1-t)+half*.42*t,1.1*(1-t)+half*1.42*t,Math.abs(offset))
+      const edge=Math.max(smooth(12,16,Math.abs(vx)),smooth(12,15,Math.abs(vz)))
+      bestRiver=water*(1-edge)+bestRiver*edge
+      if(edge<.5)bestAngle=Math.atan2(1,(-.29+.143*Math.cos(vz*1.3))*(1-t)+slope*WORLD_W/WORLD_H*t)
+      break
+    }
+  }
+  // Soriel (565,418) stands on an alluvial terrace. Divert the four
+  // tributaries around its fields instead of crossing the temple precinct.
+  const sx=(u-565/1536)*WORLD_W, sz=(v-418/1024)*WORLD_H
+  if(Math.abs(sx)<17 && Math.abs(sz)<17){
+    const dist=Math.hypot(sx,sz)
+    const angle=Math.atan2(sz,sx)
+    const bend=8.7+.76*Math.sin(3*angle+.7)+.43*Math.cos(5*angle)+.23*Math.sin(sx+sz*.55)
+    const channel=1-smooth(.34,1.34,Math.abs(dist-bend))
+    bestRiver*=smooth(bend-.6,bend+.58,dist)
+    if(channel>bestRiver){
+      bestRiver=channel
+      bestAngle=angle+Math.PI/2
     }
   }
 
