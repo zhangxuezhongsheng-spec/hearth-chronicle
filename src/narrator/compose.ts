@@ -6,6 +6,7 @@ import { sexRecordsNote } from '@/engine/sexRecord'
 import { familyPrompt } from '@/engine/pregnancy'
 import { charmNote } from '@/engine/charm'
 import { protagonistText } from '@/engine/character'
+import { lifeSkillsPromptNote } from '@/engine/lifeSkills'
 import { locationById } from '@/engine/data'
 import * as social from '@/engine/social'
 import { hasFlag } from '@/engine/storyFlags'
@@ -49,7 +50,10 @@ function playerName(state: GameState | null): string {
 
 export function protagonistOf(state: GameState | null): string {
   const me = state?.party.find((m) => m.isPlayer)
-  return me ? protagonistText(me, me.birthplace ? locationById(me.birthplace).name : undefined) : ''
+  if (!me) return ''
+  const base = protagonistText(me, me.birthplace ? locationById(me.birthplace).name : undefined)
+  const life = lifeSkillsPromptNote(me)
+  return life ? `${base}\n${life}` : base
 }
 
 /** 敘事請求的人際關係與記憶 */

@@ -130,7 +130,8 @@
         "name": "女盜賊",
         "desc": "成年的人類女盜賊，穿著輕便的皮甲，腰間掛著短刀，曬黑的皮膚上有幾道舊疤；在路上攔劫旅人，大膽又粗野，搶完錢也不介意順便搶點別的。"
       },
-      "rut": "field"
+      "rut": "field",
+      "loot": []
     },
     {
       "id": "wolf",
@@ -168,6 +169,10 @@
         {
           "item": "狼皮",
           "chance": 0.8
+        },
+        {
+          "item": "霜雪狼腱子肉",
+          "chance": 0.55
         }
       ],
       "rut": true,
@@ -207,7 +212,13 @@
         "cold": 0.5
       },
       "xp": 30,
-      "kind": "beast"
+      "kind": "beast",
+      "loot": [
+        {
+          "item": "溪蛇彈嫩蛇柳",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "creek_serpent",
@@ -241,6 +252,10 @@
         {
           "item": "溪蛇魔毒囊",
           "chance": 0.8
+        },
+        {
+          "item": "溪蛇彈嫩蛇柳",
+          "chance": 0.55
         }
       ],
       "kind": "beast",
@@ -298,6 +313,10 @@
           "item": "魔獸毛皮",
           "chance": 0.8,
           "qty": 2
+        },
+        {
+          "item": "溪蛇彈嫩蛇柳",
+          "chance": 0.55
         }
       ],
       "kind": "beast",
@@ -570,6 +589,10 @@
         {
           "item": "史萊姆凝膠",
           "chance": 0.8
+        },
+        {
+          "item": "彈牙史萊姆果凍核",
+          "chance": 0.55
         }
       ],
       "desc": "半透明的黏液團，會溶解碰到的東西。",
@@ -611,6 +634,10 @@
         {
           "item": "野豬獠牙",
           "chance": 0.8
+        },
+        {
+          "item": "油花野豬腩肉",
+          "chance": 0.65
         }
       ],
       "rut": true,
@@ -655,6 +682,10 @@
         {
           "item": "鷹妖羽毛",
           "chance": 0.8
+        },
+        {
+          "item": "風暴鷹嫩胸肉",
+          "chance": 0.55
         }
       ],
       "desc": "人面鷹身的掠食者，在丘陵的岩崖上築巢，專撲落單的旅人。",
@@ -700,6 +731,10 @@
         {
           "item": "雪狼毛皮",
           "chance": 0.8
+        },
+        {
+          "item": "霜雪狼腱子肉",
+          "chance": 0.55
         }
       ],
       "rut": true,
@@ -745,6 +780,10 @@
         {
           "item": "冰嶺熊掌",
           "chance": 0.8
+        },
+        {
+          "item": "冰原雪熊肥脂",
+          "chance": 0.55
         }
       ],
       "rut": true,
@@ -926,6 +965,10 @@
         {
           "item": "林精鱗粉",
           "chance": 0.8
+        },
+        {
+          "item": "迷霧林精花蜜露",
+          "chance": 0.55
         }
       ],
       "desc": "在晨霧裡忽隱忽現的小林精，喜歡把旅人引進迷途。",
@@ -967,6 +1010,10 @@
         {
           "item": "岸礁蟹螯",
           "chance": 0.8
+        },
+        {
+          "item": "飽滿岸礁蟹肉",
+          "chance": 0.6
         }
       ],
       "rut": true,
@@ -1016,6 +1063,10 @@
         {
           "item": "魚人魚叉",
           "chance": 0.8
+        },
+        {
+          "item": "深海魚人鮮魚排",
+          "chance": 0.55
         }
       ],
       "desc": "拿著魚叉上岸搶劫的魚人，滑溜難纏。",
@@ -1856,6 +1907,10 @@
         {
           "item": "火蜥鱗片",
           "chance": 0.8
+        },
+        {
+          "item": "熾熱火蜥尾肉",
+          "chance": 0.6
         }
       ],
       "rut": true,
@@ -2414,6 +2469,10 @@
         {
           "item": "熒光菌傘",
           "chance": 0.8
+        },
+        {
+          "item": "熒光孢子傘肉",
+          "chance": 0.6
         }
       ],
       "desc": "會走路的發光蘑菇，被踩到時噴出孢子。",
@@ -2555,6 +2614,10 @@
         {
           "item": "寄生菌絲",
           "chance": 0.8
+        },
+        {
+          "item": "熒光孢子傘肉",
+          "chance": 0.6
         }
       ],
       "desc": "被異界孢子寄生的鹿，背上長滿菌絲。",
@@ -2736,6 +2799,10 @@
         {
           "item": "異界孢子囊",
           "chance": 0.8
+        },
+        {
+          "item": "熒光孢子傘肉",
+          "chance": 0.6
         }
       ],
       "desc": "異界孢子聚合成的守衛，砍斷了也會重新長回來。",
@@ -2962,6 +3029,10 @@
         {
           "item": "發光水母膠",
           "chance": 0.8
+        },
+        {
+          "item": "夜光水母傘蓋",
+          "chance": 0.55
         }
       ],
       "desc": "潮隕洞窟的淺水處漂著的發光水母，碰到會麻。",
@@ -3095,6 +3166,10 @@
         {
           "item": "深海鱗片",
           "chance": 0.8
+        },
+        {
+          "item": "深海魚人鮮魚排",
+          "chance": 0.55
         }
       ],
       "rut": true,
@@ -3185,6 +3260,10 @@
         {
           "item": "巨螯蟹殼",
           "chance": 0.8
+        },
+        {
+          "item": "飽滿岸礁蟹肉",
+          "chance": 0.6
         }
       ],
       "rut": true,
@@ -3279,6 +3358,10 @@
         {
           "item": "深淵墨囊",
           "chance": 0.8
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "從祖忘之淵伸出來的巨大觸手，沒人見過它的本體。",
@@ -4154,6 +4237,10 @@
         {
           "item": "溪蛇魔厚鱗",
           "chance": 0.8
+        },
+        {
+          "item": "溪蛇彈嫩蛇柳",
+          "chance": 0.55
         }
       ],
       "desc": "守在蛇魔母巢穴前的大蛇魔，鱗片厚得像盾。",
@@ -4201,6 +4288,10 @@
         {
           "item": "霧鱗",
           "chance": 0.8
+        },
+        {
+          "item": "溪蛇彈嫩蛇柳",
+          "chance": 0.55
         }
       ],
       "rut": true,
@@ -5154,6 +5245,10 @@
         {
           "item": "熔岩龍鱗",
           "chance": 0.8
+        },
+        {
+          "item": "霜焰飛龍里脊",
+          "chance": 0.65
         }
       ],
       "desc": "在熔岩流裡孵化的幼龍，鱗片下透出紅光。",
@@ -5445,6 +5540,10 @@
         {
           "item": "寒晶龍鱗",
           "chance": 0.8
+        },
+        {
+          "item": "霜焰飛龍里脊",
+          "chance": 0.65
         }
       ],
       "rut": true,
@@ -5648,6 +5747,10 @@
         {
           "item": "風暴鷹羽",
           "chance": 0.8
+        },
+        {
+          "item": "風暴鷹嫩胸肉",
+          "chance": 0.55
         }
       ],
       "rut": true,
@@ -6086,6 +6189,10 @@
         {
           "item": "熔岩蟹殼",
           "chance": 0.8
+        },
+        {
+          "item": "熔岩火蟹膏",
+          "chance": 0.55
         }
       ],
       "rut": true,
@@ -7918,6 +8025,10 @@
         {
           "item": "孢子囊",
           "chance": 0.8
+        },
+        {
+          "item": "熒光孢子傘肉",
+          "chance": 0.6
         }
       ],
       "desc": "背上長滿孢子的爬蟲，咬人時把孢子注進傷口。",
@@ -11357,6 +11468,10 @@
         {
           "item": "巨妖的吸盤",
           "chance": 0.8
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "從古堡地底水道伸出來的觸手，沒有人見過它連著的身體有多大。",
@@ -11782,7 +11897,8 @@
       ],
       "desc": "蒙著黑巾、手持淬毒短刃的刺客，受雇於不肯露面的貴族。（特殊任務「遇襲的樞機馬車」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "court_poisoner",
@@ -11822,7 +11938,8 @@
       ],
       "desc": "披著學者長袍的毒師，替王宮裡的人調配讓人慢慢睡去的毒藥。（特殊任務「老獅子的病」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "crimson_guard",
@@ -11862,7 +11979,8 @@
       ],
       "desc": "晨曦王國嫡皇子的近衛騎士，深藍披風上繡著銜劍的獅鷲。（特殊任務「晨曦的加冕」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "ring_templar",
@@ -11902,7 +12020,8 @@
       ],
       "desc": "聽命於晨曦教區樞機主教的聖殿騎士，白甲上鑲著金色的聖環。（特殊任務「晨曦的加冕」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "star_phantom",
@@ -11937,7 +12056,8 @@
         "central"
       ],
       "desc": "星之心從寶石裡放出的「邪惡」：一團扭曲閃爍的星光，模仿著怪物的樣子。（特殊任務「魔法少女的繼承人候選」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "star_shadow",
@@ -11973,7 +12093,8 @@
         "central"
       ],
       "desc": "留在星之心裡的歷代魔法少女的身影，穿著不同年代的魔法少女服，笑著考驗後輩。（特殊任務「魔法少女的畢業典禮」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "fake_demon_raider",
@@ -12013,7 +12134,8 @@
       ],
       "desc": "頭上綁著假角、臉上塗著黑紅油彩的傭兵，腳上穿的卻是帝國制式的軍靴；手裡的魔焰卷軸是真的。（特殊任務「南郊的夜襲」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "iron_cross_officer",
@@ -12053,7 +12175,8 @@
       ],
       "desc": "脫下軍服、拿起制式重弩的帝國軍官，覺得停戰是帝國的恥辱。（特殊任務「鐵十字會」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "iron_cross_blade",
@@ -12094,7 +12217,8 @@
       ],
       "desc": "鐵十字會的殘黨，受過帝國密探訓練的刺客，打算把刺殺偽裝成魔族的手筆。（特殊任務「四將軍的軍議」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "hohenheim_guard",
@@ -12134,7 +12258,8 @@
       ],
       "desc": "霍恩海姆侯爵家的護衛，穿著繡有家紋的藍色罩袍，被大小姐換掉之前都很盡責。（特殊任務「鞭子大小姐的護衛面試」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "este_duel_knight",
@@ -12174,7 +12299,8 @@
       ],
       "desc": "名門艾斯特家養的決鬥騎士，依帝國貴族的決鬥法替家主出劍，金色的披風上繡著獅子。（特殊任務「訂婚舞會上的假情人」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "hohenheim_knight",
@@ -12214,7 +12340,8 @@
       ],
       "desc": "霍恩海姆侯爵的騎士，奉命把私奔的大小姐帶回去，舉著火把守在城門前。（特殊任務「大小姐的私奔」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "cloister_deacon",
@@ -12253,7 +12380,8 @@
       ],
       "desc": "替審判廷跑腿的黑衣執事，帶著鐵鎚與鐐銬，專門「請」人回審判迴廊。（特殊任務「抄寫員的筆記」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "cloister_questioner",
@@ -12293,7 +12421,8 @@
       ],
       "desc": "審判迴廊的審問官，腰間掛著燒得發紅的印章，相信每個人身上都有罪。（特殊任務「真理之鏡前的審判」「港區酒館的夜晚」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "zealot_templar",
@@ -12333,7 +12462,8 @@
       ],
       "desc": "把白甲上的聖環塗成黑色的狂信騎士，認為教廷已經被異端腐蝕，要用劍「淨化」它。（特殊任務「大公會議」「最後的懺悔」「黑檀之夜」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "goldscale_mercenary",
@@ -12373,7 +12503,8 @@
       ],
       "desc": "替金秤商行押車的傭兵，肩上別著金色的天秤徽章，不問車上運的是什麼。（特殊任務「議員的條件」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "lotus_bouncer",
@@ -12413,7 +12544,8 @@
       ],
       "desc": "金蓮樓養的打手，手臂上刺著蓮花，專門處理不付錢的客人與想逃走的姑娘。（特殊任務「去看海」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "dock_enforcer",
@@ -12452,7 +12584,8 @@
       ],
       "desc": "聖帆商會雇來看倉庫的碼頭打手，拿著卸貨用的鐵鉤當武器。（特殊任務「被扣押的海燕號」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "murk_elemental",
@@ -12487,7 +12620,8 @@
         "central"
       ],
       "desc": "被打破的誓約養大的泥水，從河底站起來，發出咕嚕咕嚕的聲音。（特殊任務「河面上的少女」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "sludge_horror",
@@ -12523,7 +12657,8 @@
         "central"
       ],
       "desc": "魔導燃料工坊排出的廢液在河灘上積成一灘，慢慢站了起來，有手、有嘴，卻沒有臉。（特殊任務「上游的濁流」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "drowned_wrath",
@@ -12560,7 +12695,8 @@
       ],
       "desc": "兩百年來在河上戰死的士兵，穿著鏽蝕的盔甲從河底站起來，喊著早已不存在的國家的口號。（特殊任務「河底的怨靈」）",
       "kind": "undead",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "blacksail_smuggler",
@@ -12600,7 +12736,8 @@
       ],
       "desc": "走私王「黑帆」卡洛斯手下的水手，手臂上刺著黑色的帆。（特殊任務「白鷗號的船主」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "blacksail_enforcer",
@@ -12640,7 +12777,8 @@
       ],
       "desc": "走私王「黑帆」卡洛斯派來「談談」的打手，暴風雨夜裡甩著濕透的斗篷。（特殊任務「摘下婚戒」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "hired_raider",
@@ -12679,7 +12817,8 @@
       ],
       "desc": "蒙著臉的傭兵，拿著傭兵團的制式長矛，進退有序得一點也不像盜匪。（特殊任務「金秤商行的委託」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "counterfeit_guard",
@@ -12719,7 +12858,8 @@
       ],
       "desc": "穿著體面外套的傭兵，替人看守藏在蛇溪洞窟裡的假幣熔爐。（特殊任務「風誓塔的假幣」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "faceless_blade",
@@ -12759,7 +12899,8 @@
       ],
       "desc": "戴著光滑白面具的刺客，自由集市的掮客「無面」薩洛的手下，同一筆生意可以接三次。（特殊任務「七議席的表決」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "mana_slime",
@@ -12795,7 +12936,13 @@
       ],
       "desc": "研究室實驗的殘留物凝成的乳白色史萊姆，閃著魔力的微光，最喜歡吃蘿蔔。（特殊任務「研究室的媒介提供者」）",
       "kind": "elemental",
-      "brood": "brood_slime"
+      "brood": "brood_slime",
+      "loot": [
+        {
+          "item": "彈牙史萊姆果凍核",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "debt_collector",
@@ -12835,7 +12982,8 @@
       ],
       "desc": "酒商雇來的討債人，拿著包了鐵皮的木棍，眼睛只看值錢的東西。（特殊任務「師父的酒」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "guild_golem",
@@ -12871,7 +13019,8 @@
         "central"
       ],
       "desc": "魔導師工會會長伯納德親手改良的試煉魔像，炸過三次，胸口的符文閃著不太穩定的光。（特殊任務「重回魔導師工會」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "legion_deserter",
@@ -12910,7 +13059,8 @@
       ],
       "desc": "穿著第四軍團舊軍服的逃兵，在南方丘陵的小路上攔人搶東西。（特殊任務「白棋的信使」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "legion_skirmisher",
@@ -12950,7 +13100,8 @@
       ],
       "desc": "第四軍團的輕裝弩手，負責在演習區域外圍「請」閒人喝茶。（特殊任務「南方丘陵的演習」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "white_rook_guard",
@@ -12990,7 +13141,8 @@
       ],
       "desc": "第四軍團將軍羅莎琳德的近衛騎士，白色鎧甲的胸口刻著一枚城堡棋子。（特殊任務「保護條約」「白棋的密探頭子」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "imperial_agent",
@@ -13029,7 +13181,8 @@
       ],
       "desc": "穿著商人衣服的帝國密探，走路的樣子卻像軍人，領口裡藏著萊茵鷹徽的刺青。（特殊任務「扒手的意外收穫」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "imperial_lurker",
@@ -13069,7 +13222,8 @@
       ],
       "desc": "披著斗篷的帝國潛伏者，負責把鼴鼠送出來的文件帶出阿爾貝納。（特殊任務「集市裡的鼴鼠」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "street_thug",
@@ -13108,7 +13262,8 @@
       ],
       "desc": "在城郊遊手好閒、收保護費的流氓，拿著木棍與破酒瓶。（特殊任務「新的好朋友」「女僕長的休假」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "hired_thug",
@@ -13148,7 +13303,8 @@
       ],
       "desc": "拿錢辦事的打手，替人偷東西、收保護費，什麼都做。（特殊任務「被偷走的論文」「米米的紅茶店」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "thorn_bloom",
@@ -13184,7 +13340,8 @@
         "central"
       ],
       "desc": "比人還高的荊棘，血紅的花苞一張一合；是被眼淚澆灌、長得太用力的花。（特殊任務「輕一點的愛」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "bloodhorn_raider",
@@ -13223,7 +13380,8 @@
       ],
       "desc": "額上塗著血紅條紋的魔族戰士，屬於主張再開戰端的血角派，靠搶劫與恐嚇向議會示威。（特殊任務「堆成山的陳情書」「紅髮的貴婦人」「危險的酒友」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "prototype_golem",
@@ -13258,7 +13416,8 @@
         "south"
       ],
       "desc": "伊格妮絲的試作機偶，核心的符文刻錯了一筆，見到會動的東西就撞過去。（特殊任務「試作機偶的暴走」「胸口發熱的現象」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "dream_stalker",
@@ -13292,7 +13451,8 @@
         "south"
       ],
       "desc": "從陰影之谷居民的惡夢裡爬出來的影子，沒有固定的形狀，模仿著做夢的人最怕的東西。（特殊任務「代筆的情書」「莫菲的失眠」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "oathbreaker_guard",
@@ -13332,7 +13492,8 @@
       ],
       "desc": "跟著主人一起背棄血誓的魔族親衛，鎧甲上的家紋被自己刮掉了。（特殊任務「血誓碑谷的背誓者」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "inferno_legionnaire",
@@ -13372,7 +13533,8 @@
       ],
       "desc": "瓦爾卡斯麾下炎獄軍團的百夫長，戰斧的刃口燒得發紅，演武也照樣往死裡打。（特殊任務「炎獄軍團的演武」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "war_golem",
@@ -13408,7 +13570,8 @@
         "south"
       ],
       "desc": "照炎獄軍團的訂單打造的戰鬥機偶，手臂換成了錘與刃，不會累也不會怕。（特殊任務「軍團的訂單」「軍方的回收令」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "shadow_spy",
@@ -13448,7 +13611,8 @@
       ],
       "desc": "披著影紋斗篷的魔族密探，替血角派蒐集議員的把柄，一封私信也不放過。（特殊任務「送不出去的信」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "nightmare_moth",
@@ -13483,7 +13647,8 @@
         "south"
       ],
       "desc": "翅膀有門板那麼大的灰蛾，鱗粉落在誰身上，誰就會睡進別人的夢裡。（特殊任務「夢蛾的鱗粉」）",
-      "kind": "fey"
+      "kind": "fey",
+      "loot": []
     },
     {
       "id": "bloodhorn_champion",
@@ -13523,7 +13688,8 @@
       ],
       "desc": "血角派最兇的戰士，頭上的角削尖了包著鐵，喊著「人類只配當奴隸」衝進人群。（特殊任務「陳情日」「熔火的誓言」「永夜塔的告白」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "spine_wraith",
@@ -13558,7 +13724,8 @@
         "south"
       ],
       "desc": "大戰時死在龍脊山脈的人類與魔族士兵，怨念纏在一起，從血誓碑谷的石縫裡爬出來。（特殊任務「城牆上的遠望」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "forge_titan",
@@ -13594,7 +13761,8 @@
         "south"
       ],
       "desc": "千爐工坊地底沉睡了三百年的巨像，伊格妮絲的祖先打造的；它醒來時，還記得上一場戰爭的命令。（特殊任務「千爐的巨像」「喜歡的定義」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "dream_warden",
@@ -13629,7 +13797,8 @@
         "south"
       ],
       "desc": "夢境之龍索利安夢裡的守衛，穿著星空織成的鎧甲，考驗走進龍夢裡的人。（特殊任務「龍的夢」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "bloodhorn_cub",
@@ -13668,7 +13837,8 @@
       ],
       "desc": "角還沒長齊的年輕血角戰士，拿著練習用的斧頭，打架沒輕沒重。（特殊任務「四天王中最弱的」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "trial_lizard",
@@ -13702,7 +13872,8 @@
         "south"
       ],
       "desc": "背上冒著岩漿的大蜥蜴，鮮血試煉場用來給新人熱身。（特殊任務「新月的血祭」「挑戰校場冠軍」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "restless_soul",
@@ -13736,7 +13907,8 @@
         "south"
       ],
       "desc": "從寂墓聖堂外的石棺裡爬出來的灰白亡魂，嘴裡喃喃唸著「火要熄了」。（特殊任務「沉默的預言」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "grave_ghoul",
@@ -13770,7 +13942,8 @@
         "south"
       ],
       "desc": "在寂墓聖堂外的荒原路上翻商隊貨物的佝僂食屍鬼，連書頁都要撕來吃。（特殊任務「旅行書的收藏家」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "mire_mutant",
@@ -13804,7 +13977,8 @@
         "south"
       ],
       "desc": "渾身長滿瘤的沼地野獸，最愛吃腐沼村藥沼裡的夜息草。（特殊任務「藥婆的跑腿」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "ashport_robber",
@@ -13844,7 +14018,8 @@
       ],
       "desc": "蒙著臉的劫匪，有人類也有魔族，拿了不知道誰的錢來攪局。（特殊任務「灰港的契約」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "bloodhorn_berserker",
@@ -13884,7 +14059,8 @@
       ],
       "desc": "渾身塗滿血的血角狂戰士，認為人類不配挑戰血角，律法也只是給軟弱的人看的。（特殊任務「鐵舌薩卡」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "newmoon_beast",
@@ -13919,7 +14095,8 @@
         "south"
       ],
       "desc": "從荒原深處捕來的巨獸，渾身流著血，新月夜被放進試煉場，只會往前撞。（特殊任務「新月夜的血獸」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "flame_thief",
@@ -13959,7 +14136,8 @@
       ],
       "desc": "披著黑袍的死靈術士，用骨勺從遺火塔偷舀白焰，想讓死者永遠不會再死。（特殊任務「遺火塔的白焰」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "demon_hunter",
@@ -13999,7 +14177,8 @@
       ],
       "desc": "披著白斗篷的人類獵魔人，長劍上刻著禱文，專門抓能聽見死者的魔族換賞金。（特殊任務「第一次出門」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "clan_taxman",
@@ -14039,7 +14218,8 @@
       ],
       "desc": "穿著偷來的議會制服的魔族混混，向被放逐的人收「回歸稅」，收的錢全進自己口袋。（特殊任務「氏族的收稅官」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "ghost_sailor",
@@ -14079,7 +14259,8 @@
       ],
       "desc": "永不靠岸的船上渾身滴著海水的水手，眼窩裡是兩團綠火，不讓活人上船。（特殊任務「永不靠岸的船」）",
       "kind": "undead",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "silent_axe_guard",
@@ -14119,7 +14300,8 @@
       ],
       "desc": "「沉默之斧」戈爾的斧衛，披著黑鐵甲，斧頭和戈爾的一模一樣，也和他一樣不說話。（特殊任務「骨王殿的挑戰」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "war_spirit",
@@ -14154,7 +14336,8 @@
         "south"
       ],
       "desc": "鮮血試煉場的戰靈石裡沉睡的古代戰士，身上是幾百年前的骨甲，百年一次醒來考驗場上的人。（特殊任務「戰靈的庇佑」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "white_flame_avatar",
@@ -14189,7 +14372,8 @@
         "south"
       ],
       "desc": "遺火塔白焰裡守門的火焰，有手有臉，臉上卻什麼表情也沒有，考驗想看神的人。（特殊任務「神的一角」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "tomb_warden",
@@ -14224,7 +14408,8 @@
         "south"
       ],
       "desc": "披著石棺蓋的巨大靈體，提著燒藍火的燈籠，考驗灰燼修會的繼承人。（特殊任務「生者的世界」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "mire_wyrm",
@@ -14260,7 +14445,8 @@
       ],
       "desc": "比房子還長的巨蟲，平常睡在腐沼村的沼地深處，被祭典的香氣吵醒。（特殊任務「沼地的豐收祭」）",
       "kind": "beast",
-      "brood": "brood_worm"
+      "brood": "brood_worm",
+      "loot": []
     },
     {
       "id": "crusade_marine",
@@ -14300,7 +14486,8 @@
       ],
       "desc": "教廷聖戰艦隊的白甲陸戰隊，盾牌上的聖環在月光下發亮，奉命燒掉異端的和約。（特殊任務「深淵交易所的和約」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "bloodcrystal_worm",
@@ -14334,7 +14521,8 @@
         "south"
       ],
       "desc": "吃血晶石長大的大蟲，殼上嵌著暗紅的晶塊，被挖得太深的礦工吵醒。（特殊任務「血晶石的價格」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "scorch_wisp",
@@ -14369,7 +14557,8 @@
         "north"
       ],
       "desc": "熱量之龍卡格尼呼氣時留下的熱浪，凝成扭曲發燙的人形，所到之處草葉焦黑。（特殊任務「變了調的風錘」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "stone_mite",
@@ -14403,7 +14592,8 @@
         "north"
       ],
       "desc": "背上長著礦石的大蟲，啃食鐵爐堡舊礦道的支柱。（特殊任務「封印之門後的敲擊聲」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "snow_marauder",
@@ -14442,7 +14632,8 @@
       ],
       "desc": "裹著毛皮的山賊，拿了某個氏族的錢，在雪嵴哨站外的山路上搶冰麥。（特殊任務「酒窖門口的隊伍」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "arcane_spark",
@@ -14476,7 +14667,8 @@
         "north"
       ],
       "desc": "從迪莉婭的魔導熔爐排氣口噴出來的魔力火花，會動，碰到鐵器就讓它燙得發紅。（特殊任務「無火之鐵」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "blight_sprite",
@@ -14510,7 +14702,8 @@
         "forest"
       ],
       "desc": "葉子變成灰色的小樹精，眼睛裡沒有光，餓得見到會動的東西就撲上去。（特殊任務「少了三成的泉水」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "arms_runner",
@@ -14550,7 +14743,8 @@
       ],
       "desc": "穿著體面外套的保鑣，替軍火掮客處理「看到不該看的東西」的人。（特殊任務「兩邊的訂單」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "stillness_shade",
@@ -14585,7 +14779,8 @@
         "north"
       ],
       "desc": "被熱量之龍抽乾溫度的人，腳下爬出來的死白色影子，所到之處連聲音都會停下。（特殊任務「熾與寂」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "lightless_stalker",
@@ -14620,7 +14815,8 @@
         "north"
       ],
       "desc": "從地底「無光之層」爬上來的灰白巨獸，沒有眼睛，靠嗅覺追獵。（特殊任務「迷石的符文師」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "slag_elemental",
@@ -14655,7 +14851,8 @@
         "north"
       ],
       "desc": "心火熔源爐底積了幾百年的熔渣，被魔力喚醒，冒著黑煙站成了人形。（特殊任務「心火的考驗」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "spore_husk",
@@ -14691,7 +14888,8 @@
       ],
       "desc": "背上長滿白色孢子的鹿與熊，眼睛是白的，嘴裡吐著白霧。（特殊任務「根的另一端」）",
       "kind": "plant",
-      "brood": "brood_spore"
+      "brood": "brood_spore",
+      "loot": []
     },
     {
       "id": "crystal_corsair",
@@ -14731,7 +14929,8 @@
       ],
       "desc": "掮客請來的傭兵艦隊的水手，披著紅色鎖甲，誰出不起價就讓誰買不成。（特殊任務「最好的時代」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "heat_warden",
@@ -14767,7 +14966,8 @@
         "north"
       ],
       "desc": "守在熱量之龍卡格尼巢口的巨人：一個是燒得發白的熔岩，一個是寂靜無聲的冰。（特殊任務「卡格尼的寶藏」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "gate_warden",
@@ -14803,7 +15003,8 @@
         "north"
       ],
       "desc": "三百年前刻在封印之門上的石像，只認得三百年前的矮人，用古矮人語問：何人叩門？（特殊任務「星心礦」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "feast_brawler",
@@ -14843,7 +15044,8 @@
       ],
       "desc": "氏族宴會上喝輸了不服氣的矮人鬥士，依規矩不准用刀，但拳頭和酒桶都可以。（特殊任務「氏族宴會」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "forge_zealot",
@@ -14883,7 +15085,8 @@
       ],
       "desc": "披著鍛炎議會紅袍、戴著鐵面具的矮人，說要替傳統清理門戶。（特殊任務「鍛炎議會的裁決」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "blight_treant",
@@ -14918,7 +15121,8 @@
         "forest"
       ],
       "desc": "活了三千年的古樹人，月輝之母的兄弟，樹皮上長滿了白色的孢子，每走一步地上就多一片枯草。（特殊任務「月輝之母的新芽」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "harbor_cutpurse",
@@ -14957,7 +15161,8 @@
       ],
       "desc": "專扒外地人的港口小賊，窩在潮汐港城外的破船廠，老大是個獨眼的。（特殊任務「舞孃的打聽」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "smuggler_deckhand",
@@ -14996,7 +15201,8 @@
       ],
       "desc": "黑帆手下跑腿的年輕水手，半夜在北邊的海灣卸不經過港務的貨。（特殊任務「黑帆的貨」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "mirror_wraith",
@@ -15030,7 +15236,8 @@
         "east_sea"
       ],
       "desc": "退潮時從水窪裡爬出來的倒影，動作比你慢半拍。（特殊任務「慢半拍的倒影」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "thornguard_ranger",
@@ -15069,7 +15276,8 @@
       ],
       "desc": "披著荊棘紋披風的精靈游俠，奉翠輝議會之命「請」外族離開森林，語氣禮貌得像在道歉。（特殊任務「被人類小說教壞的孩子」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "dream_firefly",
@@ -15103,7 +15311,8 @@
         "forest"
       ],
       "desc": "圍著夢遊的精靈飛舞的光點，聚成人形時會發出像夢話一樣的嗡嗡聲。（特殊任務「不該存在的星」）",
-      "kind": "fey"
+      "kind": "fey",
+      "loot": []
     },
     {
       "id": "fog_stalker",
@@ -15137,7 +15346,8 @@
         "forest"
       ],
       "desc": "從苔語村東邊的霧裡伸出來的細長人形，沒有臉，嘴裡吐著別人的名字。（特殊任務「迷路的人」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "reef_lurker",
@@ -15172,7 +15382,8 @@
         "east_sea"
       ],
       "desc": "背上長滿珊瑚的大東西，退潮時從水窪裡站起來，平常看起來就是一塊礁石。（特殊任務「海圖上的島」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "salt_wraith",
@@ -15207,7 +15418,8 @@
         "east_sea"
       ],
       "desc": "骷髏潮島古堡裡的海盜怨靈，渾身結滿了鹽晶，嘴裡唸著「還給我」。（特殊任務「骷髏潮島的東西」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "fog_mimic",
@@ -15242,7 +15454,8 @@
         "east_sea"
       ],
       "desc": "珊瑚灣北邊礁石的霧裡走出來的灰影，沒有五官，卻用你最熟悉的聲音說話。（特殊任務「說不清的傳說」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "ash_grove_spirit",
@@ -15277,7 +15490,8 @@
         "forest"
       ],
       "desc": "三百年前死在風語崗哨古林大火裡的精靈，灰燼凝成的身體冒著火星。（特殊任務「卡蘭西爾的禮貌」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "dream_hound",
@@ -15312,7 +15526,8 @@
         "forest"
       ],
       "desc": "在夢與現實的縫隙裡遊蕩的半透明獵犬，一口一口地吃掉睡著的人的夢。（特殊任務「同一個夢」）",
-      "kind": "fey"
+      "kind": "fey",
+      "loot": []
     },
     {
       "id": "mist_sentinel",
@@ -15347,7 +15562,8 @@
         "forest"
       ],
       "desc": "迷霧之幕五百年前用苔蘚和石頭做成的哨衛，守著結界的符文石。（特殊任務「迷霧之幕」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "tide_guardian",
@@ -15382,7 +15598,8 @@
         "east_sea"
       ],
       "desc": "從珊瑚灣海靈祠的井裡升起的潮汐身影，替海靈考驗想要湧泉之心的人。（特殊任務「湧泉之心」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "riddle_phantom",
@@ -15417,7 +15634,8 @@
         "east_sea"
       ],
       "desc": "從海靈祠的鏡子裡走出來的你，濕淋淋的，帶著海底的寒氣，一舉一動都慢半拍。（特殊任務「霧鎖迷言」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "mistveil_blade",
@@ -15457,7 +15675,8 @@
       ],
       "desc": "披著霧色斗篷的流放精靈刺客，斗篷上繡著倒過來的葉子，不願任何外族進入森林。（特殊任務「新芽與古根」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "mist_scale_guardian",
@@ -15492,7 +15711,8 @@
         "forest"
       ],
       "desc": "披著霧色鱗甲的守衛，從夢境之龍索利安的投影裡走出來，不讓醒著的人進去。（特殊任務「索利安的投影」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "mist_warden",
@@ -15527,7 +15747,8 @@
         "forest"
       ],
       "desc": "五百年前把自己和家人關進霧裡的精靈術士，身體已經有一半變成了霧。（特殊任務「霧後面的東西」）",
-      "kind": "humanoid"
+      "kind": "humanoid",
+      "loot": []
     },
     {
       "id": "coral_imp",
@@ -15561,7 +15782,8 @@
         "east_sea"
       ],
       "desc": "拇指大的珊瑚小妖，最喜歡亮晶晶的東西，連客人的釦子都要搶。（特殊任務「少了一件的玉璜」）",
-      "kind": "fey"
+      "kind": "fey",
+      "loot": []
     },
     {
       "id": "barrier_leech",
@@ -15595,7 +15817,8 @@
         "east_sea"
       ],
       "desc": "從祖忘之淵爬上來的半透明海蛭，吸在礁光柱的根部偷吃結界的光。（特殊任務「有點怪的光」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "catnip_bandit",
@@ -15635,7 +15858,8 @@
       ],
       "desc": "喝了摻醉草的假貓薄荷茶、瞳孔放得老大的貓魅族戰士，見到毛線球就搶。（特殊任務「假貨」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "false_nightclaw",
@@ -15674,7 +15898,8 @@
       ],
       "desc": "頭上戴著假耳朵、腰上綁著假尾巴的人類盜賊，收了錢要讓沙堡營地亂起來。（特殊任務「協議的裂痕」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "oasis_wraith",
@@ -15708,7 +15933,8 @@
         "west"
       ],
       "desc": "渴死在荒野裡的旅人的怨靈，從乾涸的泉眼裡爬出來，聞著水的味道。（特殊任務「斷裂的月亮」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "brick_crawler",
@@ -15742,7 +15968,8 @@
         "west"
       ],
       "desc": "泥土燒成磚、磚又自己疊成的四腳獸，背上還在長著小小的尖塔。（特殊任務「一夜長高的帳篷」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "collector_diver",
@@ -15782,7 +16009,8 @@
       ],
       "desc": "喝了化形藥、長著臨時鰓的人類傭兵，替潮汐港的收藏家在結界外鑿洞運貨。（特殊任務「大宴上的客人」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "pale_jelly",
@@ -15817,7 +16045,13 @@
         "east_sea"
       ],
       "desc": "一大片蒼白的水母，觸手碰到的珊瑚都會瞬間變白。（特殊任務「珊瑚的病」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": [
+        {
+          "item": "夜光水母傘蓋",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "moon_lynx",
@@ -15852,7 +16086,8 @@
         "west"
       ],
       "desc": "和人一樣大的銀色猞猁，守著靜潮綠洲月光沙丘上的月光貓薄荷。（特殊任務「月光下的草」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "company_mercenary",
@@ -15892,7 +16127,8 @@
       ],
       "desc": "金色鐵鎬紋章的商會傭兵，替商會做不想讓人知道的事。（特殊任務「夜爪的情報」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "thunder_rhino",
@@ -15927,7 +16163,8 @@
         "west"
       ],
       "desc": "角上閃著藍白電光的巨犀，蹄子一踏，龜裂的草原就多一道縫；赤鬃部族競技的獵物。（特殊任務「赤鬃的競技」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "spire_guardian",
@@ -15962,7 +16199,8 @@
         "west"
       ],
       "desc": "用磚和沙子堆成的守衛，從巨塔的塔基上走下來，不讓不蓋塔的人靠近。（特殊任務「停不下來的工匠」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "collector_bodyguard",
@@ -16002,7 +16240,8 @@
       ],
       "desc": "穿著潛水甲的打手，趁滄月闕大宴的最後一夜鑽進結界搶寶庫。（特殊任務「潮鏡台的真相」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "abyss_ray",
@@ -16037,7 +16276,8 @@
         "east_sea"
       ],
       "desc": "從祖忘之淵游上來的巨大黑鰩，翅膀一拍就是一道漩渦。（特殊任務「結界的裂縫」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "sand_lion",
@@ -16072,7 +16312,8 @@
         "west"
       ],
       "desc": "比駱駝還大的沙漠神獸，鬃毛像燃燒的金沙；聞到月光貓薄荷就會發狂。（特殊任務「草原上的大貓」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "company_captain",
@@ -16112,7 +16353,8 @@
       ],
       "desc": "披著金鎬紋章斗篷的傭兵隊長，在沙暴之夜包圍沙堡，要接管營地。（特殊任務「沙堡之影」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "ancestor_spirit",
@@ -16147,7 +16389,8 @@
         "west"
       ],
       "desc": "祭風原上由風沙凝成的祖靈，耳朵與尾巴是千年前的樣子，考驗推舉大典的見證人。（特殊任務「祭風原的推舉」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "tower_sentinel",
@@ -16182,7 +16425,8 @@
         "west"
       ],
       "desc": "巨塔中段的磚自己疊成的哨兵，比人高三倍，頭頂還在長著尖頂。（特殊任務「巴別林的塔」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "rowdy_noble_guard",
@@ -16221,7 +16465,8 @@
       ],
       "desc": "跟著喝醉的魔族貴族出門的護衛，主人在店裡吃了虧，就由他們在外面討回來。（特殊任務「黑薔薇的客人」「姊姊的考題」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "honor_succubus",
@@ -16259,7 +16504,13 @@
         "south"
       ],
       "desc": "魅魔學院成績最好的學生，看不起考了七次還沒畢業的人。（特殊任務「魅魔百態」）",
-      "kind": "demon"
+      "kind": "demon",
+      "loot": [
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "slaver_thug",
@@ -16301,7 +16552,8 @@
       ],
       "desc": "奴隸商薩洛克手下的打手，腰上掛著鐵鍊和項圈。（特殊任務「項圈的來歷」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "rival_bouncer",
@@ -16341,7 +16593,8 @@
       ],
       "desc": "對手俱樂部紅月亭的魔族打手，被派來把唱歌的人帶回去。（特殊任務「妹妹的歌」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "noble_duelist",
@@ -16381,7 +16634,8 @@
       ],
       "desc": "收錢替貴族出面決鬥的魔族劍士，細劍上掛著主人的家紋。（特殊任務「惡作劇的代價」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "arena_enforcer",
@@ -16421,7 +16675,8 @@
       ],
       "desc": "操盤校場賭局的格倫養的魔族打手，專門教訓不肯放水的選手。（特殊任務「被操縱的比賽」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "exam_illusion",
@@ -16456,7 +16711,8 @@
         "south"
       ],
       "desc": "畢業考的考官用魔法做出來的幻影，長得就像考生自己最害怕的樣子。（特殊任務「第八次畢業考」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "slaver_captain",
@@ -16545,7 +16801,8 @@
       ],
       "desc": "被雙子拒絕的伯爵花錢請來的決鬥高手，一出手就是要人退出黑薔薇。（特殊任務「同一個人」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "incubus_enforcer",
@@ -16588,6 +16845,10 @@
         {
           "item": "夢魔氏族的角冠",
           "chance": 0.65
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ]
     },
@@ -16629,7 +16890,8 @@
       ],
       "desc": "熔火堡壘機偶校場的老牌角鬥士，等著在決賽前把挑戰者打下來。（特殊任務「校場的戰利品」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "dock_cutthroat",
@@ -16669,7 +16931,8 @@
       ],
       "desc": "潮汐港舊碼頭的割喉幫，專門綁架落單的玉璘族賣到黑市。（特殊任務「屋頂上的影子」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "dune_bandit",
@@ -16709,7 +16972,8 @@
       ],
       "desc": "包著頭巾、在沙丘後面埋伏商隊的盜賊。（特殊任務「專挑盜賊的護衛」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "jealous_wraith",
@@ -16743,7 +17007,8 @@
         "south"
       ],
       "desc": "死在寂墓聖堂墓地裡、生前沒能成婚的怨靈，聞到新娘的味道就會從土裡爬出來。（特殊任務「看得見她的人」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "mire_toad",
@@ -16778,7 +17043,8 @@
         "south"
       ],
       "desc": "比牛還大的沼地蟾蜍，舌頭一卷就能把獵物整個吞下去。（特殊任務「什麼是戀愛」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "musk_stag",
@@ -16813,7 +17079,8 @@
         "forest"
       ],
       "desc": "被精靈的月華花香吸引、紅著眼睛用鹿角撞樹的公林鹿。（特殊任務「精靈的感冒」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "tea_road_bandit",
@@ -16854,7 +17121,8 @@
       ],
       "desc": "在晨光城外攔劫商隊的強盜，以為茶葉箱裡裝的是金幣。（特殊任務「冒失的見習女僕」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "council_agent",
@@ -16894,7 +17162,8 @@
       ],
       "desc": "披著灰斗篷的議會密探，想知道冬璃宮的影子在潮汐港看什麼。（特殊任務「監視報告」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "brand_raider",
@@ -16935,7 +17204,8 @@
       ],
       "desc": "用烙鐵在「貨物」身上做記號的奴隸盜賊。（特殊任務「舊的烙印」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "tomb_robber",
@@ -16975,7 +17245,8 @@
       ],
       "desc": "帶著鐵鍬和篩子挖開寂墓聖堂舊墓的盜墓賊。（特殊任務「戒指的下落」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "mutant_slime",
@@ -17011,7 +17282,13 @@
         "south"
       ],
       "desc": "腐沼村變異藥沼裡沒有形狀也沒有臉的史萊姆，只想吸收同類。（特殊任務「約會與戒指」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": [
+        {
+          "item": "彈牙史萊姆果凍核",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "moonmad_bear",
@@ -17046,7 +17323,13 @@
         "forest"
       ],
       "desc": "被月華期的花香弄得發狂的森林巨熊，眼睛紅得像月蝕。（特殊任務「月華期」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": [
+        {
+          "item": "冰原雪熊肥脂",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "tea_guild_thug",
@@ -17086,7 +17369,8 @@
       ],
       "desc": "晨光城茶商公會養的打手，專門教訓不守「規矩」的小茶商。（特殊任務「茶商公會的規矩」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "frost_tracker",
@@ -17126,7 +17410,8 @@
       ],
       "desc": "戴著白色鱗面具的冬璃宮隱密，專門把離開的影子帶回去。（特殊任務「影子的感情」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "brand_enforcer",
@@ -17166,7 +17451,8 @@
       ],
       "desc": "烙印幫頭子札卡的親衛，手裡拿著帶鉤的長鞭。（特殊任務「不再是誰的玩物」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "tomb_warden_spirit",
@@ -17201,7 +17487,8 @@
         "south"
       ],
       "desc": "寄宿在無聲長廊最深處石像裡的守墓靈，守著生者與亡者之間的界線。（特殊任務「百年後的婚禮」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "mire_croc",
@@ -17236,7 +17523,8 @@
         "south"
       ],
       "desc": "比漁船還長的沼地巨鱷，聞到烤魚的香味就會從沼澤深處浮上來。（特殊任務「腐沼村的婚禮」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "bloom_treant",
@@ -17271,7 +17559,8 @@
         "forest"
       ],
       "desc": "沉睡了幾百年的古樹，被月華期最濃的花香喚醒，樹皮上開滿了花。（特殊任務「百年一次」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "tea_guild_merc",
@@ -17311,7 +17600,8 @@
       ],
       "desc": "茶商公會花錢雇來的傭兵，提著油桶要讓小茶店開不了張。（特殊任務「開店的那一天」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "concert_goblin",
@@ -17352,7 +17642,8 @@
       "desc": "戴著搶來的亮片頭飾、在舞台道具馬車上跳來跳去的哥布林。（特殊任務「迷路的偶像」）",
       "kind": "humanoid",
       "armed": true,
-      "brood": "brood_goblin"
+      "brood": "brood_goblin",
+      "loot": []
     },
     {
       "id": "song_harpy",
@@ -17387,7 +17678,13 @@
         "central"
       ],
       "desc": "在河谷鎮外的懸崖上唱歌的鳥妖，歌聲美得讓人想往下走。（特殊任務「寫不出來的歌」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": [
+        {
+          "item": "風暴鷹嫩胸肉",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "promoter_bouncer",
@@ -17427,7 +17724,8 @@
       ],
       "desc": "賴帳的莊園管事養的保鑣，專門把討債的人趕出門。（特殊任務「經紀人的帳本」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "highway_robber",
@@ -17468,7 +17766,8 @@
       ],
       "desc": "在萊茵堡城外劫貴族馬車的蒙面強盜。（特殊任務「沙龍的新面孔」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "grain_rat",
@@ -17503,7 +17802,8 @@
         "central"
       ],
       "desc": "比狗還大的老鼠，在城外的糧倉裡把麵粉袋咬得到處是洞。（特殊任務「麵粉袋太重了」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "pirate_printer_thug",
@@ -17543,7 +17843,8 @@
       ],
       "desc": "帝都盜印商養的打手，想知道禁書作家紫丁香是誰。（特殊任務「紫丁香的讀者」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "rival_band_thug",
@@ -17583,7 +17884,8 @@
       ],
       "desc": "對手樂團「黃金號角」雇來撕海報、砸舞台的流氓。（特殊任務「沒有觀眾的演唱會」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "stalker_hireling",
@@ -17623,7 +17925,8 @@
       ],
       "desc": "沒落男爵家的少爺雇來「接」精靈作曲家回家的打手。（特殊任務「粉絲的信」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "theater_guard",
@@ -17663,7 +17966,8 @@
       ],
       "desc": "河谷鎮上城區劇場老闆的護衛，替老闆看守兩本帳本。（特殊任務「黑心劇場的合約」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "blackmail_thug",
@@ -17703,7 +18007,8 @@
       ],
       "desc": "欠了一屁股賭債的子爵少爺雇來守獵屋的打手。（特殊任務「沒寄出的信」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "black_market_carter",
@@ -17743,7 +18048,8 @@
       ],
       "desc": "把前線的補給偷運到黑市的車夫，力氣大，手也黑。（特殊任務「寄往前線的籃子」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "censor_guard",
@@ -17783,7 +18089,8 @@
       ],
       "desc": "穿著白袍、替教廷禁書審查官跑腿的護衛。（特殊任務「取材」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "zealot_guard",
@@ -17823,7 +18130,8 @@
       ],
       "desc": "提著火把要燒掉「靡靡之音」舞台的灰袍狂信徒。（特殊任務「星星的告白」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "cursed_lute_golem",
@@ -17859,7 +18167,8 @@
         "central"
       ],
       "desc": "用樂器和骨頭拼成的魔像，只會彈一首歌，彈到聽的人瘋掉為止。（特殊任務「為誰寫的歌」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "kidnapper_bandit",
@@ -17901,7 +18210,8 @@
       ],
       "desc": "破產的劇場老闆雇來綁架偶像抵債的綁匪。（特殊任務「護衛的合約」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "slaver_catcher",
@@ -17940,7 +18250,8 @@
       ],
       "desc": "捕奴隊雇來抓人的打手，腰上掛著麻袋與繩索，專挑落單的精靈下手。（特殊任務「賞金獵人的賞金」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "grey_hound",
@@ -17985,7 +18296,8 @@
       ],
       "desc": "索里耶爾一帶最有名的捕奴隊頭目，灰髮、滿臉刀疤，三十年前在外環殺了一個逃出霧谷的精靈女人。（特殊任務「最快的精靈」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "masked_duelist",
@@ -18025,7 +18337,8 @@
       ],
       "desc": "戴著黑色面具、收錢替子爵家在化裝舞會前清場的劍手。（特殊任務「化裝舞會」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "deserter_veteran",
@@ -18065,7 +18378,8 @@
       ],
       "desc": "從南境前線逃回來的老兵，制服破爛，刀還很利。（特殊任務「收穫節」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "book_inquisitor",
@@ -18105,7 +18419,8 @@
       ],
       "desc": "教廷的禁書審查官，手裡的聖印專燒「淫書」。（特殊任務「最後一章」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "pilgrim_raider",
@@ -18146,7 +18461,8 @@
       ],
       "desc": "埋伏在索里耶爾朝聖路上、專搶朝聖者行李的盜匪。（特殊任務「團長的賭約」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "sugar_road_wolf",
@@ -18182,7 +18498,13 @@
       ],
       "desc": "盯上萊茵堡城外糖商隊的灰狼，聞到蜂蜜的味道就會跟上來。（特殊任務「霜盾的甜點」）",
       "kind": "beast",
-      "brood": "brood_beast"
+      "brood": "brood_beast",
+      "loot": [
+        {
+          "item": "霜雪狼腱子肉",
+          "chance": 0.55
+        }
+      ]
     },
     {
       "id": "dune_hyena",
@@ -18217,7 +18539,8 @@
         "west"
       ],
       "desc": "成群在烈日草原的沙丘間搶獵物的鬣狗，笑聲刺耳。（特殊任務「赤鬃的狩獵」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "shore_crab",
@@ -18251,7 +18574,8 @@
         "east_sea"
       ],
       "desc": "比人還大的礁岸巨蟹，喜歡在泉眼上做窩。（特殊任務「最像海的浴室」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "contract_breaker",
@@ -18291,7 +18615,8 @@
       ],
       "desc": "收了羅森商會的訂金、準備跳槽到別家商會的傭兵。（特殊任務「天真的問題」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "inquisition_hunter",
@@ -18331,7 +18656,8 @@
       ],
       "desc": "穿黑袍的審判廷追捕者，先定罪，再找證據。（特殊任務「擋下的公文」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "iron_cross_zealot",
@@ -18371,7 +18697,8 @@
       ],
       "desc": "佩戴鐵十字徽章的主戰派激進分子，想在騎士學院的典禮上鬧事。（特殊任務「畢業典禮的致詞」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "tribal_suitor",
@@ -18411,7 +18738,8 @@
       ],
       "desc": "身上塗著紅色戰紋、想娶赤鬃族長的部族戰士。（特殊任務「求婚者的決鬥」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "noble_lackey",
@@ -18451,7 +18779,8 @@
       ],
       "desc": "潮汐港富商區的家丁，看不慣玉璘族的女僕在街上走。（特殊任務「陸地的休假」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "old_house_retainer",
@@ -18491,7 +18820,8 @@
       ],
       "desc": "被瑪蒂爾達弄破產的老商行的家臣，制服上的家紋已經褪色。（特殊任務「小狗不見了」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "salt_wyvern",
@@ -18526,7 +18856,13 @@
         "central"
       ],
       "desc": "在索里耶爾南邊的鹽原上盤旋的飛龍，尾刺閃著毒光，專咬朝聖者。（特殊任務「最後的賭局」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": [
+        {
+          "item": "霜焰飛龍里脊",
+          "chance": 0.65
+        }
+      ]
     },
     {
       "id": "winter_troll",
@@ -18561,7 +18897,8 @@
         "north"
       ],
       "desc": "比布倫希爾德還高的冰原巨魔，揮著冰柱砸北境村子的木牆。（特殊任務「霜盾的告白」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "storm_roc",
@@ -18596,7 +18933,8 @@
         "west"
       ],
       "desc": "翅膀遮天的巨鵬，在烈日草原的雷雲裡盤旋，羽毛閃著電光。（特殊任務「鬃毛之誓」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "reef_serpent",
@@ -18632,7 +18970,8 @@
       ],
       "desc": "潮祭之夜浮上航道、等著吃落單玉璘族的巨大海蛇。（特殊任務「回到海裡」）",
       "kind": "beast",
-      "brood": "brood_snake_egg"
+      "brood": "brood_snake_egg",
+      "loot": []
     },
     {
       "id": "guild_assassin",
@@ -18672,7 +19011,8 @@
       ],
       "desc": "穿著黑衣、短刀塗毒的刺客，收了很多錢要一個議員的命。（特殊任務「沒有陷阱的契約」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "faded_wisp",
@@ -18706,7 +19046,8 @@
         "forest"
       ],
       "desc": "本該是銀色的森林鬼火，魔能枯竭之後變成了灰色，貪婪地吸著周圍的魔能。（特殊任務「女王的提問」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "field_boar",
@@ -18741,7 +19082,13 @@
         "central"
       ],
       "desc": "糟蹋晨光城外麥田的大野豬，橫衝直撞。（特殊任務「溜出城的樞機」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": [
+        {
+          "item": "油花野豬腩肉",
+          "chance": 0.65
+        }
+      ]
     },
     {
       "id": "courier_ambusher",
@@ -18781,7 +19128,8 @@
       ],
       "desc": "埋伏在萊茵堡驛道上、專搶宰相府公文的蒙面伏兵。（特殊任務「宰相的午餐」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "ash_hound",
@@ -18816,7 +19164,8 @@
         "south"
       ],
       "desc": "渾身冒著餘燼的荒原獵犬，成群在血羽城堡外遊蕩。（特殊任務「「紅」的第二封委託」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "glutton_eel",
@@ -18851,7 +19200,8 @@
         "east_sea"
       ],
       "desc": "嘴裡滿是細牙、什麼都吃的海鰻，最愛偷吃宴會的食材。（特殊任務「潮主的宴會」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "thorn_stalker",
@@ -18886,7 +19236,8 @@
         "forest"
       ],
       "desc": "潛伏在荊棘林裡的藤蔓，會纏住闖入者的腳往深處拖。（特殊任務「千年前的花園」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "court_hitman",
@@ -18926,7 +19277,8 @@
       ],
       "desc": "穿灰衣、受雇於王宮裡某個人的刺客，短刀上塗著毒。（特殊任務「替身」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "greenhouse_creeper",
@@ -18961,7 +19313,8 @@
         "central"
       ],
       "desc": "皇帝的溫室裡逃出來的魔藤，開著漂亮得不可思議的紫花，吃了一頭牛。（特殊任務「溫室裡的皇帝」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "shatterhorn_agent",
@@ -19001,7 +19354,8 @@
       ],
       "desc": "頭上的角碎了一截、包著布混進人類區的魔族刺客。（特殊任務「宮廷的暗流」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "slaver_netter",
@@ -19041,7 +19395,8 @@
       ],
       "desc": "拿著鐵網在潮汐港抓落單玉璘族的人，把他們當「活的寶石」賣。（特殊任務「迷路的妹妹」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "blight_colossus",
@@ -19076,7 +19431,8 @@
         "forest"
       ],
       "desc": "從前是森林的守護者，魔能枯萎之後身上長滿了枯藤，所過之處草木一片灰白。（特殊任務「凡人的時間」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "crown_mercenary",
@@ -19116,7 +19472,8 @@
       ],
       "desc": "佩戴金色王冠徽章的傭兵，有人出高價要公主回不了晨光城。（特殊任務「王冠與道路」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "iron_cross_assassin",
@@ -19156,7 +19513,8 @@
       ],
       "desc": "佩戴鐵十字徽章的強硬派刺客，認定宰相才是帝國真正的主人。（特殊任務「最後一道敕令」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "shatterhorn_champion",
@@ -19196,7 +19554,8 @@
       ],
       "desc": "全身塗著血紅戰紋的碎角派勇士，要魔王的伴侶站著接下他們的斧頭。（特殊任務「赤翼之誓」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "trench_horror",
@@ -19231,7 +19590,8 @@
         "east_sea"
       ],
       "desc": "從祖忘之淵爬上來、長著無數觸手的深海妖物，被祭典的歌聲引來。（特殊任務「挑潮祭」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "scandal_thug",
@@ -19271,7 +19631,8 @@
       ],
       "desc": "帝都揭醜小報雇來搶稿子、畫「醜聞」的打手，腰上掛著畫板。（特殊任務「人妻下午茶會」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "fan_club_brute",
@@ -19311,7 +19672,8 @@
       ],
       "desc": "穿著應援服、扛著棍子的狂熱粉絲，要把偶像「搶回來」。（特殊任務「三重奏的後台」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "warhawk_remnant",
@@ -19351,7 +19713,8 @@
       ],
       "desc": "鐵十字會與碎角派的殘黨，為了破壞和平，兩個本該互相仇恨的主戰派站在了一起。（特殊任務「女統治者們的茶話會」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "salt_basilisk",
@@ -19386,7 +19749,8 @@
         "central"
       ],
       "desc": "比馬車還大的鹽原巨蜥，傳說眼睛會把人看成石頭。（特殊任務「三個人的比賽」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "lotus_enforcer",
@@ -19426,7 +19790,8 @@
       ],
       "desc": "金蓮樓舊老闆的打手，拿著偽造的契約來討人。（特殊任務「主僕的契約」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "echo_legionnaire",
@@ -19461,7 +19826,8 @@
         "central"
       ],
       "desc": "兩百年前統一戰爭的亡兵，從天空的殘影裡走下來，舉著生鏽的旗幟。歷史之龍阿契隆讓過去重演。（特殊任務「風暴的前夜」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "iron_cross_fanatic",
@@ -19501,7 +19867,8 @@
       ],
       "desc": "「灰鐵」海因里希身邊的狂熱親衛，黑色板甲的胸口刻著鐵十字。（特殊任務「鐵十字會的巢穴」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "crimson_vanguard",
@@ -19541,7 +19908,8 @@
       ],
       "desc": "越過南方荒原的赤翼先鋒，赤紅的鎧甲、燃燒的戰旗。（特殊任務「河谷鎮的前線」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "crusade_vanguard",
@@ -19581,7 +19949,8 @@
       ],
       "desc": "白金色旗幟下唱著聖歌南下的聖戰軍先鋒，長槍閃著聖光。（特殊任務「灰港鎮的號角」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "bloodhorn_warlord",
@@ -19621,7 +19990,8 @@
       ],
       "desc": "全身塗滿血紅戰紋的血角派領主，相信魔族的力量該拿來征服。（特殊任務「血角的最後據點」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "crimson_garrison",
@@ -19661,7 +20031,8 @@
       ],
       "desc": "守著灰港鎮碼頭燈塔的赤翼守備兵，長戟上燃著羽紋。（特殊任務「灰港鎮之戰」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "imperial_knight",
@@ -19701,7 +20072,8 @@
       ],
       "desc": "守著河谷鎮石橋的帝國騎士，盾牌連成一道牆。（特殊任務「河谷鎮的十字路口」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "crusade_inquisitor",
@@ -19741,7 +20113,8 @@
       ],
       "desc": "穿白金色長袍、要在鐘聲裡重新宣讀聖戰詔書的審判官。（特殊任務「聖戰派的密室」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "crimson_royal_guard",
@@ -19781,7 +20154,8 @@
       ],
       "desc": "赤翼之君的近衛，黑紅的鎧甲上燃燒著羽紋，守到最後一個人。（特殊任務「血羽城堡的城下」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "rhine_royal_guard",
@@ -19821,7 +20195,8 @@
       ],
       "desc": "深藍鎧甲上刻著萊茵雙頭鷹的近衛軍，守著萊茵堡的城牆。（特殊任務「萊茵堡的城牆」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "echo_champion",
@@ -19856,7 +20231,8 @@
         "central"
       ],
       "desc": "兩百年前統一戰爭的英雄——互相殺死了對方的人類騎士與魔族領主——在阿契隆的裂縫深處一起舉起了武器。（特殊任務「阿契隆的注視」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "grand_inquisitor",
@@ -19901,7 +20277,8 @@
       ],
       "desc": "聖戰派的首領，手握兩百年前的聖戰詔書抄本，要在鐘聲裡重新宣讀它。（特殊任務「聖戰派的密室」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "crimson_guard_captain",
@@ -19946,7 +20323,8 @@
       ],
       "desc": "赤翼之君的近衛長，守在通往城牆的最後一段石階上。（特殊任務「血羽城堡的城下」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "rhine_guard_marshal",
@@ -19992,7 +20370,8 @@
       ],
       "desc": "萊茵帝國的近衛軍統領，深藍的鎧甲上刻著雙頭鷹，守在通往城牆的最後一段石階上。（特殊任務「萊茵堡的城牆」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "echo_hero_king",
@@ -20032,7 +20411,8 @@
         "central"
       ],
       "desc": "兩百年前統一了人類諸國的英雄王，在阿契隆的裂縫深處重演他最後一戰。（特殊任務「阿契隆的注視」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "kagni_projection",
@@ -20073,7 +20453,8 @@
         "north"
       ],
       "desc": "熱量之龍「熾寂兩極」卡格尼投在凡世的身影：一半是扭曲發燙的赤色熱浪，一半是連聲音都凍結的死白虛空。（特殊任務「熾寂兩極」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "kagni_stillshade",
@@ -20108,7 +20489,8 @@
         "north"
       ],
       "desc": "被熱量之龍抽乾了溫度與情緒的影子，連心跳都停在了零度。（特殊任務「熾寂兩極」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "sinor_projection",
@@ -20148,7 +20530,8 @@
         "east_sea"
       ],
       "desc": "詭秘之龍「霧鎖迷言」希諾爾的身影：沒有實體，只有一團霧，霧裡浮著人們想像中的深海：沉船、看不見底的海溝、叫你名字的聲音，和慢半拍的倒影。（特殊任務「霧鎖的真名」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "sinor_mirror_double",
@@ -20183,7 +20566,8 @@
         "east_sea"
       ],
       "desc": "從鏡子裡走出來、比你慢半拍的你自己。（特殊任務「霧鎖的真名」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "sorian_projection",
@@ -20224,7 +20608,8 @@
         "forest"
       ],
       "desc": "夢境之龍索利安的身影：半透明的霧與瑰麗的幻象，鱗片裡流動著無數人的夢。（特殊任務「夢的盡頭」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "sorian_dream_knight",
@@ -20259,7 +20644,8 @@
         "forest"
       ],
       "desc": "從精靈千年的夢裡走出來的騎士，守著夢的盡頭。（特殊任務「夢的盡頭」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "babelin_projection",
@@ -20300,7 +20686,8 @@
         "west"
       ],
       "desc": "塔之龍「尖頂執念」巴別林的身影：不是龍，是一座會走路的塔，尖頂一層一層地往天上長。（特殊任務「塔的頂端」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "babelin_brick_titan",
@@ -20335,7 +20722,8 @@
         "west"
       ],
       "desc": "巨塔塔基自己疊成的磚巨人，替尖頂擋下所有想爬上去的人。（特殊任務「塔的頂端」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "acheron_projection",
@@ -20376,7 +20764,8 @@
         "central"
       ],
       "desc": "歷史之龍「回響編年」阿契隆的身影：層層交錯的殘影，每一層都是一個消逝的時代。（特殊任務「回響的盡頭」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "acheron_echo_army",
@@ -20411,7 +20800,8 @@
         "central"
       ],
       "desc": "阿契隆重演的千年戰場上，所有死去的士兵疊成的一個身影。（特殊任務「回響的盡頭」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "first_star_heir",
@@ -20455,7 +20845,8 @@
         800
       ],
       "desc": "星之心的第一位主人留在寶石裡的身影，穿著三百年前的魔法少女服，是歷代最強的那一位。（特殊任務「魔法少女的畢業典禮」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "grey_wing_seraph",
@@ -20500,7 +20891,8 @@
       ],
       "desc": "守在聖者墓前的熾天使之首，六翼被霧染成了灰色，光矛比同伴長了一倍。（特殊任務「被抹去名字的聖者」）",
       "kind": "spirit",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "fallen_dragon_grudge",
@@ -20544,7 +20936,8 @@
         800
       ],
       "desc": "墮落龍王死前最後的怨恨，順著龍脊流進了血誓碑谷，凝成一團長著龍角的黑紅影子。（特殊任務「城牆上的遠望」）",
-      "kind": "undead"
+      "kind": "undead",
+      "loot": []
     },
     {
       "id": "forge_titan_prime",
@@ -20588,7 +20981,8 @@
         800
       ],
       "desc": "千爐工坊的第一號巨像，熔鐵的身軀比其他巨像高出一截，空洞的胸腔裡燒著最旺的火。（特殊任務「千爐的巨像、喜歡的定義」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "dream_gatekeeper",
@@ -20632,7 +21026,8 @@
         800
       ],
       "desc": "守在龍的夢門口的星光巨影，不准醒著的人往前一步。（特殊任務「夢裡的龍」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "elder_war_spirit",
@@ -20677,7 +21072,8 @@
       ],
       "desc": "血角氏族最古老的戰靈，骨甲上刻著幾百年前的戰紋，斧頭燃著紅光。血角戰士看見它都會跪下。（特殊任務「戰靈的庇佑」）",
       "kind": "spirit",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "white_flame_warden",
@@ -20722,7 +21118,8 @@
         800
       ],
       "desc": "遺火塔白焰裡最亮的那一團火，有手有臉，臉上卻沒有表情。據說是神的一角。（特殊任務「神的一角」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "tomb_warden_elder",
@@ -20767,7 +21164,8 @@
       ],
       "desc": "無聲長廊最古老的守墓靈，披著石棺蓋，提著藍火燈籠，守著生者與亡者的界線。（特殊任務「生者的世界、百年後的婚禮」）",
       "kind": "spirit",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "mire_wyrm_mother",
@@ -20812,7 +21210,8 @@
       ],
       "desc": "沼地深處最老的巨蟲，比房子還長，滿嘴的牙上掛著水草。其他巨蟲都是她生的。（特殊任務「沼地的豐收祭」）",
       "kind": "beast",
-      "brood": "brood_worm"
+      "brood": "brood_worm",
+      "loot": []
     },
     {
       "id": "blaze_warden",
@@ -20856,7 +21255,8 @@
         800
       ],
       "desc": "熾焰之龍卡格尼留在寶藏洞口的熔岩守衛，燒得發白，靠近時只聽得見岩漿沸騰的聲音。（特殊任務「卡格尼的寶藏」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "elder_gate_warden",
@@ -20900,7 +21300,8 @@
         800
       ],
       "desc": "封印之門上最古老的石像，比矮人高三倍，只說三百年前的古矮人語。（特殊任務「星心礦」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "blight_treant_elder",
@@ -20944,7 +21345,8 @@
         800
       ],
       "desc": "比城牆還高的古樹人長老，樹皮上長滿了白色的孢子，每走一步，地上就多一片枯萎的草。（特殊任務「月輝之母的新芽」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "great_tide_guardian",
@@ -20988,7 +21390,8 @@
         800
       ],
       "desc": "海靈祠井底的潮汐之靈，聲音像浪打在礁石上，考驗想要風母之贈的人。（特殊任務「湧泉之心」）",
-      "kind": "elemental"
+      "kind": "elemental",
+      "loot": []
     },
     {
       "id": "mist_scale_warden",
@@ -21033,7 +21436,8 @@
       ],
       "desc": "夢之龍索利安的投影帶下來的守衛之首，身披霧色鱗甲，沒有臉，也從不出聲。（特殊任務「索利安的投影」）",
       "kind": "spirit",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "mist_warden_patriarch",
@@ -21078,7 +21482,8 @@
       ],
       "desc": "五百年前親手把自己和家人關進霧裡的精靈術士之首，身體已經有一半變成了霧。（特殊任務「霧後面的東西」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "first_ancestor_spirit",
@@ -21122,7 +21527,8 @@
         800
       ],
       "desc": "由風沙凝成的貓魅族始祖，耳朵與尾巴是千年前的樣子，眼睛是兩團月光。（特殊任務「祭風原的推舉」）",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "great_tower_sentinel",
@@ -21166,7 +21572,8 @@
         800
       ],
       "desc": "巨塔自己疊出來的磚石哨兵，比人高三倍，頭頂還在往上長著尖頂。（特殊任務「巴別林的塔」）",
-      "kind": "construct"
+      "kind": "construct",
+      "loot": []
     },
     {
       "id": "thousand_year_bloom",
@@ -21210,7 +21617,8 @@
         800
       ],
       "desc": "森語之環旁最老的古樹，百年一次的花期讓它醒了過來，花香會讓人站著睡著。（特殊任務「百年一次」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "old_mire_king",
@@ -21254,7 +21662,8 @@
         800
       ],
       "desc": "腐沼最老的沼王鱷，比漁船還長，背上的鱗甲長滿了青苔。（特殊任務「腐沼村的婚禮」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "thunder_plume_roc",
@@ -21298,7 +21707,8 @@
         800
       ],
       "desc": "烈日草原上空雷雲裡的巨鵬之王，翅膀遮天，羽毛閃著電光。（特殊任務「鬃毛之誓」）",
-      "kind": "beast"
+      "kind": "beast",
+      "loot": []
     },
     {
       "id": "withered_forest_warden",
@@ -21342,7 +21752,8 @@
         800
       ],
       "desc": "以前是銀月城森林的守護獸，魔能枯竭之後身上長滿枯藤，所過之處草木一片灰白。（特殊任務「凡人的時間」）",
-      "kind": "plant"
+      "kind": "plant",
+      "loot": []
     },
     {
       "id": "chief_book_inquisitor",
@@ -21387,7 +21798,8 @@
       ],
       "desc": "萊茵堡的禁書總審查官，燒過的書比讀過的還多，手裡的聖印閃著白光。（特殊任務「最後一章」）",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "bloodhorn_warmaster",
@@ -21432,7 +21844,8 @@
       ],
       "desc": "血角派最後的戰帥，所有戰爭領主都聽他號令，巨斧上的血紅戰紋是他自己的血畫的。（特殊任務「血角的最後據點」）",
       "kind": "demon",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "lp_lewd_cat",
@@ -21646,6 +22059,10 @@
         {
           "item": "媚香精油",
           "chance": 0.1
+        },
+        {
+          "item": "油花野豬腩肉",
+          "chance": 0.65
         }
       ],
       "rut": true,
@@ -22093,6 +22510,10 @@
         {
           "item": "媚香精油",
           "chance": 0.1
+        },
+        {
+          "item": "粉紅媚膠蜜凍",
+          "chance": 0.6
         }
       ],
       "desc": "溫室黏液池裡長出來的史萊姆，整隻都是媚藥，會把人整個裹進去慢慢揉。",
@@ -22257,6 +22678,10 @@
         {
           "item": "《十指的特別服務》",
           "chance": 0.35
+        },
+        {
+          "item": "粉紅媚膠蜜凍",
+          "chance": 0.6
         }
       ],
       "desc": "蟲之溫室淺層的層主：佔滿整個黏液池的史萊姆，所有的淫蛞蝓都從牠身上分出來；守著往下的溫室門。",
@@ -22496,6 +22921,10 @@
         {
           "item": "清心茶",
           "chance": 0.1
+        },
+        {
+          "item": "粉紅媚膠蜜凍",
+          "chance": 0.6
         }
       ],
       "desc": "在展示水槽裡發著粉光的水母，觸鬚碰到皮膚就留下一道熱辣辣的媚毒。",
@@ -22625,6 +23054,10 @@
         {
           "item": "媚香精油",
           "chance": 0.1
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "深水槽裡伸出來的觸手，不知道本體在哪裡；吸盤上全是媚液，纏上就不放。",
@@ -22671,6 +23104,10 @@
         {
           "item": "媚香精油",
           "chance": 0.1
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "上半身是女人、下半身是八條觸手的淫妖，在水槽玻璃後面對遊客拋媚眼，出來就拖人下水。",
@@ -22745,6 +23182,10 @@
         {
           "item": "絲綢鰭紗蹄帶",
           "chance": 0.05
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "觸手水族館淺層的層主：看守展示水槽的大章魚，把想偷看的人拖進水槽裡當展品；守著往下的水道閘門。",
@@ -22906,6 +23347,10 @@
         {
           "item": "《潮之新娘》",
           "chance": 1
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "觸手水族館的最終層主：最深的水槽裡那一團看不出形狀的肉，整座水族館的觸手都是牠的一部分。",
@@ -23033,6 +23478,10 @@
         {
           "item": "清心茶",
           "chance": 0.1
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "花叢裡的藤蔓，摸到人就纏上來，把獵物拖進花叢深處。",
@@ -23440,6 +23889,10 @@
         {
           "item": "媚香精油",
           "chance": 0.1
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "劇場舞台上的魅魔舞者，跳著跳著就跳到觀眾腿上；腳踝的鈴鐺一響，人就跟著發軟。",
@@ -23483,6 +23936,10 @@
         {
           "item": "清心茶",
           "chance": 0.1
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "穿著燕尾服的小惡魔，帶位帶到一半就把人推進暗處，說是「包廂服務」。",
@@ -23525,6 +23982,10 @@
         {
           "item": "清心茶",
           "chance": 0.1
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "在觀眾席上飄來飄去的夢魔，坐到誰旁邊，誰就開始做不能說的春夢。",
@@ -23568,6 +24029,10 @@
         {
           "item": "媚香精油",
           "chance": 0.1
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "劇場的當家歌姬，歌聲甜得發膩，唱到高音的時候整排觀眾一起喘氣。",
@@ -23656,6 +24121,10 @@
         {
           "item": "媚香精油",
           "chance": 0.1
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "夢魔劇場的首席女演員，每一場都要從觀眾裡挑一個人上台「一起演」。",
@@ -23808,6 +24277,10 @@
         {
           "item": "《莊家的賭局》",
           "chance": 0.5
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "夢魔劇場中層的層主：把春夢排成戲的導演，演員不夠的時候就把闖進後台的人寫進劇本裡。",
@@ -25281,6 +25754,10 @@
         {
           "item": "清心茶",
           "chance": 0.12
+        },
+        {
+          "item": "彈滑觸手吸盤段",
+          "chance": 0.6
         }
       ],
       "desc": "一根肉色的、軟得像肉又不是肉的東西，摸起來滑溜溜的，帶著一股奇怪的甜味。沒有人說得出它是用什麼做的——不屬於這個世界的材質。",
@@ -25644,6 +26121,10 @@
         {
           "item": "媚香精油",
           "chance": 0.12
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "在宴會廳裡穿梭的魅魔，托盤上的酒杯永遠是滿的；喝過她倒的酒，就會想再喝一杯、再留一夜。",
@@ -25772,6 +26253,10 @@
         {
           "item": "清心茶",
           "chance": 0.12
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "這個世界上最早的一批魅魔。她們不是被生下來的——是「愉悅被創造出來的那一瞬間」在莉薇婭的目光下長成了形體；後來所有的魅魔，都是她們的女兒。",
@@ -25932,6 +26417,10 @@
         {
           "item": "千面的鏡珠",
           "chance": 0.2
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "歡愉秘宮中層的層主：沒有自己的臉——看著它的人，看見的是自己最想要的那一張。密室裡每一個人的妄想，它都戴過。",
@@ -25998,6 +26487,10 @@
         {
           "item": "魅魔之母的腳鍊",
           "chance": 0.2
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "歡愉秘宮的最終層主：第一個魅魔。莉薇婭的目光在這座宮殿停留得最久，凡人的愉悅在那段時間裡一層一層地堆起來，最後堆成了她——所有魅魔的源頭。她不懂得悲傷，也不懂得飽足；打倒之後，宮殿裡的愉悅會再一次把她堆起來。",
@@ -26099,6 +26592,10 @@
         {
           "item": "《傾國》",
           "chance": 0.06
+        },
+        {
+          "item": "魅魔歡愉糖霜",
+          "chance": 0.55
         }
       ],
       "desc": "縮在寶匣裡的魅魔，等著被人打開——她說這是秘宮最古老的玩法。",
@@ -27651,6 +28148,10 @@
         {
           "item": "白狼皮",
           "chance": 0.8
+        },
+        {
+          "item": "霜雪狼腱子肉",
+          "chance": 0.55
         }
       ],
       "desc": "雪窟裡的白狼，比草原狼大一圈；蒼狼部的人說它們是祖先的子孫，從不獵殺。",
@@ -28020,6 +28521,10 @@
         {
           "item": "白狼頭領的獠牙",
           "chance": 1
+        },
+        {
+          "item": "霜雪狼腱子肉",
+          "chance": 0.55
         }
       ],
       "desc": "白狼群的頭領，一隻眼睛被熊抓瞎了；牠守在淺層的冰橋上，不讓任何東西走到更深的地方。",
@@ -30380,7 +30885,8 @@
       ],
       "desc": "龍安府、瑔州港街頭收錢辦事的打手，化龍族的墨鐵鱗居多，拿的是棍棒與短刀；誰給錢就替誰砸場子、堵人。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_yamen_runner",
@@ -30415,7 +30921,8 @@
       ],
       "desc": "官府的衙役，穿著皂衣、拿著水火棍與鐵尺；奉命抓人、查封、拆堂口，上頭叫他們做什麼就做什麼。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_old_weasel",
@@ -30450,7 +30957,8 @@
         "yanhua_south"
       ],
       "desc": "青丘屯山裡修了上百年的老黃鼬精，比討封的黃皮子大上一圈，會迷人心竅、會學人說話，最愛拐屯裡的小孩。",
-      "kind": "fey"
+      "kind": "fey",
+      "loot": []
     },
     {
       "id": "yh_blade_for_hire",
@@ -30486,7 +30994,8 @@
       ],
       "desc": "拿錢替權貴辦髒事的刀客，朴刀上纏著黑布；相府、商幫、鹽梟都雇過他們，誰也不承認。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_court_soldier",
@@ -30522,7 +31031,8 @@
       ],
       "desc": "大燁的廂軍兵丁，穿著步人甲、拿著長槍；奉命押綱、鎮壓、查封，餉銀常常被剋扣，脾氣也就越來越壞。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_rampant_spirit",
@@ -30558,7 +31068,8 @@
         "yanhua_south"
       ],
       "desc": "沒有堂口供奉、四處遊蕩的仙家，附在人身上鬧事：說胡話、砸東西、要酒要肉；送不走的時候，只能先打散它。",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "yh_deathsworn",
@@ -30594,7 +31105,8 @@
       ],
       "desc": "宰相府暗中養的死士，蒙面、黑衣，刀上淬著毒；被抓住就咬破藏在牙裡的毒丸，從不留活口。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_imperial_guard",
@@ -30630,7 +31142,8 @@
       ],
       "desc": "殿前司的禁軍精兵，朱砂鱗居多，朱漆的步人甲、長柄的朴刀；聽命於上頭的人——不一定是女帝。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_palace_guard",
@@ -30666,7 +31179,8 @@
       ],
       "desc": "殿前司最精銳的甲士，朱漆的步人甲、金邊的頭盔；宰相掌兵符的那幾營，只聽相府的令。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_league_musketeer",
@@ -30702,7 +31216,8 @@
       ],
       "desc": "金墨盟激進派用火藥坊的火銃武裝起來的行會子弟，墨鐵鱗居多；他們說，議會的席位要用火藥換。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "yh_radical_firebrand",
@@ -30840,7 +31355,8 @@
       ],
       "desc": "在茶馬路上打劫商隊的人馬族馬賊，跟著黑鬃混飯吃；搶完就往草原深處跑，誰也追不上。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_smuggler_guard",
@@ -30876,7 +31392,8 @@
       ],
       "desc": "替陳茶商押送走私戰馬的護衛，人馬族與化龍族都有；拿的是一半的工錢，另一半是封口費。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_raider_veteran",
@@ -30912,7 +31429,8 @@
       ],
       "desc": "馬賊頭目黑鬃身邊最兇的幾個人，臉上都有刀疤；搶過大燁的茶隊，也搶過天可汗的馬群。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_north_rider",
@@ -30948,7 +31466,8 @@
       ],
       "desc": "北院的人馬族騎兵，挎著角弓、拿著長矛；奉命催貢、巡邊、抓人，馬蹄所到的地方，南院的令不算數。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_haidong_hunter",
@@ -30984,7 +31503,8 @@
       ],
       "desc": "海東部的鷹獵手，肩上停著海東青，手裡的角弓百步穿楊；平常獵狐獵鹿，被逼急了也獵人。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_steppe_spirit",
@@ -31020,7 +31540,8 @@
         "yanhua_north"
       ],
       "desc": "統一戰爭裡沒能回到長生天的亡魂，在夜裡的草原上遊蕩；敖包的經幡一響，它們就圍過來。",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "td_haidong_elite",
@@ -31056,7 +31577,8 @@
       ],
       "desc": "海東部最老練的鷹獵手，一張硬角弓拉得開兩石；統一戰爭時，天可汗的騎兵在他們手上吃過最大的虧。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_wrathful_ghost",
@@ -31092,7 +31614,8 @@
         "yanhua_north"
       ],
       "desc": "名字被刮掉的亡魂裡怨氣最重的那些：生前是被天可汗砍倒的部族勇士，死後連長生天都回不去，只剩下恨。",
-      "kind": "spirit"
+      "kind": "spirit",
+      "loot": []
     },
     {
       "id": "td_kheshig",
@@ -31128,7 +31651,8 @@
       ],
       "desc": "天可汗的親衛「怯薛」，蒼狼部的子弟居多，黑甲、彎刀、角弓；只聽天可汗與怯薛長鐵牙的令。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_clan_champion",
@@ -31164,7 +31688,8 @@
       ],
       "desc": "不服大法典的舊部勇士，臉上還畫著被天可汗砍倒的部族圖騰；他們說，草原的規矩是祖先定的，不是寫在紙上的。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_kheshig_captain",
@@ -31200,7 +31725,8 @@
       ],
       "desc": "怯薛裡管一百騎的百戶，黑甲上釘著銀釘，馬身披著鐵葉；鐵牙一手帶出來的人，只認天可汗的金牌與鐵牙的令箭。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_south_crossbow",
@@ -31236,7 +31762,8 @@
       ],
       "desc": "南院照大燁的兵制練出來的弩手，用的是榷場換來的神臂弩；北院的人笑他們「下了馬的人馬」，他們不理，只管上弦。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "td_south_marshal",
@@ -31425,7 +31952,8 @@
       ],
       "desc": "大燁主戰派練出來要北伐的禁軍，朱砂鱗居多，步人甲外罩著防寒的皮氅；他們說，三十年的歲幣，要用一場仗討回來。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "ns_tidan_rider",
@@ -31461,7 +31989,8 @@
       ],
       "desc": "媞丹主戰派的怯薛精騎，一人三馬、角弓長矛；他們說，鷹河以南的草，長得比北邊的肥。",
       "kind": "humanoid",
-      "armed": true
+      "armed": true,
+      "loot": []
     },
     {
       "id": "ns_yanye_general",
@@ -33768,7 +34297,8 @@
         "mythic"
       ],
       "kind": "demon",
-      "desc": "穿梭於位面裂隙邊緣的迅捷獵手，雙刃纏繞虛空暗焰，擅長突襲後排施法者。"
+      "desc": "穿梭於位面裂隙邊緣的迅捷獵手，雙刃纏繞虛空暗焰，擅長突襲後排施法者。",
+      "loot": []
     },
     {
       "id": "mythic_starborn_knight",
@@ -33810,7 +34340,8 @@
       ],
       "armed": true,
       "kind": "humanoid",
-      "desc": "以墜落星鐵鍛造重鎧的神話級聖堂衛士，長槍揮落之處皆燃起灼熱星輝。"
+      "desc": "以墜落星鐵鍛造重鎧的神話級聖堂衛士，長槍揮落之處皆燃起灼熱星輝。",
+      "loot": []
     },
     {
       "id": "mythic_ash_seraph",
@@ -33852,7 +34383,8 @@
         "mythic"
       ],
       "kind": "spirit",
-      "desc": "太陽王座熄滅後仍燃燒不熄的焦羽神使，羽翼飄落的餘燼足以點燃整片戰場。"
+      "desc": "太陽王座熄滅後仍燃燒不熄的焦羽神使，羽翼飄落的餘燼足以點燃整片戰場。",
+      "loot": []
     },
     {
       "id": "mythic_void_weaver",
@@ -33895,7 +34427,8 @@
         "mythic"
       ],
       "kind": "spirit",
-      "desc": "以星絲編織命運陷阱的高維秘法實體，能扭曲時間流速並吞噬敵方靈能。"
+      "desc": "以星絲編織命運陷阱的高維秘法實體，能扭曲時間流速並吞噬敵方靈能。",
+      "loot": []
     },
     {
       "id": "mythic_frost_leviathan_spawn",
@@ -33937,7 +34470,8 @@
         "mythic"
       ],
       "kind": "beast",
-      "desc": "棲息於無底海淵寒流中的利維坦眷族，鱗甲凝結萬年玄冰並伴隨深海雷光。"
+      "desc": "棲息於無底海淵寒流中的利維坦眷族，鱗甲凝結萬年玄冰並伴隨深海雷光。",
+      "loot": []
     },
     {
       "id": "mythic_dragon_oathbreaker",
@@ -33979,7 +34513,8 @@
       ],
       "armed": true,
       "kind": "humanoid",
-      "desc": "沐浴古龍之血卻背棄古老盟約的神話武士，每道斬擊皆帶著破甲龍威。"
+      "desc": "沐浴古龍之血卻背棄古老盟約的神話武士，每道斬擊皆帶著破甲龍威。",
+      "loot": []
     },
     {
       "id": "mythic_bloodmoon_archon",
@@ -34022,7 +34557,8 @@
         "mythic"
       ],
       "kind": "undead",
-      "desc": "永夜血后麾下執掌刑罰的猩紅高階吸血貴族，能在血霧間閃現收割生機。"
+      "desc": "永夜血后麾下執掌刑罰的猩紅高階吸血貴族，能在血霧間閃現收割生機。",
+      "loot": []
     },
     {
       "id": "mythic_chronos_sentinel",
@@ -34065,7 +34601,8 @@
         "mythic"
       ],
       "kind": "construct",
-      "desc": "守衛歷史裂隙盡頭的青銅星盤魔像，體內流轉凝時晶核，極難正面撼動。"
+      "desc": "守衛歷史裂隙盡頭的青銅星盤魔像，體內流轉凝時晶核，極難正面撼動。",
+      "loot": []
     },
     {
       "id": "mythic_abyss_behemoth",
@@ -34111,7 +34648,8 @@
       "traits": [
         "huge"
       ],
-      "desc": "從大陸最深層深淵爬出的災厄級巨獸，每一步踏地都伴隨裂隙震顫。"
+      "desc": "從大陸最深層深淵爬出的災厄級巨獸，每一步踏地都伴隨裂隙震顫。",
+      "loot": []
     },
     {
       "id": "mythic_astral_sovereign_guard",
@@ -34154,7 +34692,8 @@
         "mythic"
       ],
       "kind": "spirit",
-      "desc": "侍立於穹頂星海終端的星界禁衛，兼具無瑕劍技與星穹秘法。"
+      "desc": "侍立於穹頂星海終端的星界禁衛，兼具無瑕劍技與星穹秘法。",
+      "loot": []
     },
     {
       "id": "wb_mythic_ashen_sovereign",

@@ -1,5 +1,7 @@
-import type { ProviderConfig, ProviderId } from '@/narrator/providerInfo'
+import type { ProviderConfig, ProviderId, TokenUsage } from '@/narrator/providerInfo'
 import type { Prompt } from '@/narrator/prompt'
+import { extractGalgameReturnMeta, stripThinkingTags, type GalgameContextBundle } from '@/narrator/galgameContext'
+import { visibleNarration } from '@/narrator/judge'
 import type { LeiaMood } from './leiaDefeatChat'
 import { leiaWorldbookLore } from './leiaDefeatChat'
 
@@ -190,52 +192,143 @@ export async function evaluateAssemblyAddress(opts: {
   history: readonly AssemblyTurn[]
   answer: string
   language?: 'zh-Hant' | 'zh-Hans'
-  ai?: { ready: boolean; provider: ProviderId; config: ProviderConfig }
+  contextBundle?: GalgameContextBundle
+  ai?: { ready: boolean; provider: ProviderId; config: ProviderConfig; onUsage?: (usage: TokenUsage) => void }
   signal?: AbortSignal
-}): Promise<AssemblyAddressEval> {
+  timeoutMs?: number
+}): Promise<AssemblyAddressEval & { note?: string }> {
   const answer = opts.answer.trim()
   if (!answer || !opts.ai?.ready) return evaluateAssemblyAddressFallback(answer)
+  const timeoutMs = Math.max(10_000, opts.timeoutMs ?? 55_000)
+  const ctrl = new AbortController()
+  const onExternalAbort = () => ctrl.abort()
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort()
+    else opts.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
   try {
     const { completeText } = await import('@/narrator/providers')
+    const basePrompt = buildAssemblyAddressJudgePrompt(opts.playerName, opts.history, answer, opts.language ?? 'zh-Hant')
+    const prompt: Prompt = {
+      system: opts.contextBundle?.systemAddendum ? `${basePrompt.system}\n\n${opts.contextBundle.systemAddendum}` : basePrompt.system,
+      user: opts.contextBundle?.userContextBlock ? `${opts.contextBundle.userContextBlock}\n\n${basePrompt.user}` : basePrompt.user,
+    }
     const text = await completeText(
       opts.ai.provider,
       opts.ai.config,
-      buildAssemblyAddressJudgePrompt(opts.playerName, opts.history, answer, opts.language ?? 'zh-Hant'),
-      opts.signal,
+      prompt,
+      ctrl.signal,
+      opts.ai.onUsage,
     )
     return parseAssemblyAddressJson(text, answer)
-  } catch {
-    return evaluateAssemblyAddressFallback(answer)
+  } catch (err) {
+    if (opts.signal?.aborted && !timedOut) throw err
+    const reason = timedOut
+      ? `連線逾時（超過 ${Math.round(timeoutMs / 1000)} 秒）`
+      : err instanceof Error ? err.message : String(err)
+    return { ...evaluateAssemblyAddressFallback(answer), note: `AI 評估暫時失敗（${reason.slice(0, 60)}），改用規則判定` }
+  } finally {
+    clearTimeout(timer)
+    if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort)
   }
 }
 
 /** 集合訓話發生在龍襲之前，不能沿用戰後對峙的提示詞。 */
-export function buildLeiaAssemblyPrompt(playerName: string, history: readonly AssemblyTurn[], message: string, language: 'zh-Hant' | 'zh-Hans' = 'zh-Hant'): Prompt {
+export function buildLeiaAssemblyPrompt(
+  playerName: string,
+  history: readonly AssemblyTurn[],
+  message: string,
+  language: 'zh-Hant' | 'zh-Hans' = 'zh-Hant',
+  contextBundle?: GalgameContextBundle,
+): Prompt {
   return {
-    system: `你是奇幻遊戲中的灰石堡女百夫長蕾婭。以下世界書僅作角色背景：${leiaWorldbookLore()}\n現在是黑龍襲擊之前的晚上，你正對剛押到校場的奴隸訓話，剛當眾問過主角「你叫什麼名字、從哪兒被撿來的」。你高傲、嚴厲，言語尖刻，對奴隸（包括主角）一律不屑，只關心他們能不能幹活、會不會惹麻煩。不要提及未來黑龍、戰敗或加入隊伍等尚未發生的事，不替玩家決定行動。根據對話直接回應玩家，可有簡短動作描寫。${language === 'zh-Hans' ? '使用简体中文。' : '使用繁體中文。'}`,
-    user: `對話紀錄：\n${history.map((t) => `${t.role === 'leia' ? '蕾婭' : playerName}：${t.text}`).join('\n')}\n${playerName}：${message}\n請只輸出蕾婭的回應。`,
+    system: [
+      `你是奇幻遊戲中的灰石堡女百夫長蕾婭。以下世界書僅作角色背景：${leiaWorldbookLore()}\n現在是黑龍襲擊之前的晚上，你正對剛押到校場的奴隸訓話，剛當眾問過主角「你叫什麼名字、從哪兒被撿來的」。你高傲、嚴厲，言語尖刻，對奴隸（包括主角）一律不屑，只關心他們能不能幹活、會不會惹麻煩。不要提及未來黑龍、戰敗或加入隊伍等尚未發生的事，不替玩家決定行動。根據對話直接回應玩家，可有簡短動作描寫。${language === 'zh-Hans' ? '使用简体中文。' : '使用繁體中文。'}`,
+      ...(contextBundle?.systemAddendum ? [contextBundle.systemAddendum] : []),
+    ].join('\n\n'),
+    user: [
+      ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
+      `對話紀錄：\n${history.map((t) => `${t.role === 'leia' ? '蕾婭' : playerName}：${t.text}`).join('\n')}\n${playerName}：${message}\n請只輸出蕾婭的回應。`,
+    ].join('\n\n'),
   }
 }
 
-export async function askLeiaAtAssembly(opts: { playerName: string; history: readonly AssemblyTurn[]; message: string; language?: 'zh-Hant' | 'zh-Hans'; ai?: { ready: boolean; provider: ProviderId; config: ProviderConfig }; signal?: AbortSignal; onChunk?: (text: string) => void }): Promise<{ text: string; source: 'ai' | 'fallback'; note?: string }> {
+export async function askLeiaAtAssembly(opts: {
+  playerName: string
+  history: readonly AssemblyTurn[]
+  message: string
+  language?: 'zh-Hant' | 'zh-Hans'
+  contextBundle?: GalgameContextBundle
+  ai?: { ready: boolean; provider: ProviderId; config: ProviderConfig; onUsage?: (usage: TokenUsage) => void }
+  signal?: AbortSignal
+  timeoutMs?: number
+  onChunk?: (text: string) => void
+  onThinking?: (chunk: string) => void
+}): Promise<{
+  text: string
+  source: 'ai' | 'fallback'
+  note?: string
+  updates?: { id: string; to_player: string }[]
+  intimate?: string
+}> {
   const fallback = () => /名字|你是誰|你是谁/.test(opts.message)
     ? '「記住了，奴隸。我是灰石堡百夫長蕾婭，你只需聽令，不必打聽我的事。」'
     : /為什麼|为什么|憑什麼|凭什么/.test(opts.message)
       ? '「憑這裡是灰石堡，而你戴著鐵鐐。」蕾婭冷冷掃了你一眼，「想少受罪，就先學會守規矩。」'
       : '蕾婭皺起眉頭：「說夠了？你們來這裡不是享福的。站好，聽清楚命令，然後回營房休息。」'
   if (!opts.ai?.ready) return { text: fallback(), source: 'fallback', note: '未設定敘事模型，使用劇本備援回覆。' }
+
+  const timeoutMs = Math.max(10_000, opts.timeoutMs ?? 65_000)
+  const ctrl = new AbortController()
+  const onExternalAbort = () => ctrl.abort()
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort()
+    else opts.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
+
   try {
     const { streamNarration } = await import('@/narrator/providers')
     let text = ''
-    for await (const delta of streamNarration(opts.ai.provider, opts.ai.config, buildLeiaAssemblyPrompt(opts.playerName, opts.history, opts.message, opts.language), opts.signal)) {
+    for await (const delta of streamNarration(
+      opts.ai.provider,
+      opts.ai.config,
+      buildLeiaAssemblyPrompt(opts.playerName, opts.history, opts.message, opts.language, opts.contextBundle),
+      ctrl.signal,
+      opts.ai.onUsage,
+      opts.onThinking,
+    )) {
       text += delta
-      const visible = text.replace(/<(think[\w-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '').replace(/<(think[\w-]*)\b[^>]*>[\s\S]*$/i, '').replace(/^蕾[婭娅][：:]\s*/, '').trim()
+      const visible = visibleNarration(stripThinkingTags(text)).replace(/^蕾[婭娅][：:]\s*/, '').trim()
       if (visible) opts.onChunk?.(visible)
     }
-    const clean = text.replace(/<(think[\w-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '').replace(/<(think[\w-]*)\b[^>]*>[\s\S]*$/i, '').replace(/^蕾[婭娅][：:]\s*/, '').trim()
-    return clean ? { text: clean, source: 'ai' } : { text: fallback(), source: 'fallback', note: 'AI 未回傳文字，使用劇本備援。' }
+    const meta = extractGalgameReturnMeta(text)
+    const clean = meta.text.replace(/^蕾[婭娅][：:]\s*/, '').trim()
+    return clean
+      ? {
+          text: clean,
+          source: 'ai',
+          ...(meta.updates.length ? { updates: meta.updates } : {}),
+          ...(meta.intimate ? { intimate: meta.intimate } : {}),
+        }
+      : { text: fallback(), source: 'fallback', note: 'AI 未回傳文字，使用劇本備援。' }
   } catch (err) {
-    if (opts.signal?.aborted) throw err
-    return { text: fallback(), source: 'fallback', note: 'AI 連線失敗，使用劇本備援。' }
+    if (opts.signal?.aborted && !timedOut) throw err
+    const reason = timedOut
+      ? `連線逾時（超過 ${Math.round(timeoutMs / 1000)} 秒）`
+      : err instanceof Error ? err.message : String(err)
+    return { text: fallback(), source: 'fallback', note: `AI 連線失敗（${reason.slice(0, 60)}），使用劇本備援。` }
+  } finally {
+    clearTimeout(timer)
+    if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort)
   }
 }

@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, type ComputedRef } from 'vue'
 import { polishCutsceneScript, type CutsceneScriptBeat } from '@/engine/cutsceneScript'
+import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 
 export interface UseCutsceneScriptOptions {
@@ -22,6 +23,7 @@ export interface UseCutsceneScriptOptions {
  */
 export function useCutsceneScript(opts: UseCutsceneScriptOptions) {
   const settings = useSettings()
+  const game = useGame()
   const slowMs = opts.slowMs ?? 30_000
 
   const texts = ref<(string | null)[] | null>(null)
@@ -67,6 +69,16 @@ export function useCutsceneScript(opts: UseCutsceneScriptOptions) {
     if (!beats.length) return
 
     const src = settings.sourceFor('cutscene')
+    const participants = Array.from(new Set([
+      'pc',
+      ...(game.state?.party.filter((m) => !m.isPlayer).map((m) => m.id) ?? []),
+    ]))
+    const ctx = game.buildGalgameContextFor({
+      participants,
+      includeContinuity: false,
+      includeRelationshipUpdates: false,
+      includeIntimateFlag: false,
+    })
     ctrl?.abort()
     ctrl = new AbortController()
     polishing.value = true
@@ -77,7 +89,13 @@ export function useCutsceneScript(opts: UseCutsceneScriptOptions) {
         sceneContext: opts.context(),
         beats: beats.map((b) => ({ speaker: b.speaker, name: b.name, text: b.text })),
         language: settings.language,
-        ai: { ready: true, provider: src.provider, config: src.config },
+        contextBundle: ctx,
+        ai: {
+          ready: true,
+          provider: src.provider,
+          config: src.config,
+          onUsage: (u) => game.trackGalgameUsage('cutscene', src, u),
+        },
         signal: ctrl.signal,
         onProgress: (p) => {
           receivedChars.value = p.receivedChars

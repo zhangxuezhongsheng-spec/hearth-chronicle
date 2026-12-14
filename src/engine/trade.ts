@@ -23,6 +23,7 @@ import { askingPrice, npcRecord, npcSpot, slavePrice, weightedPick } from './npc
 import { addAffinity, pcOf } from './party'
 import { ensureRelationship } from './social'
 import { reputationBand } from './security'
+import { gainLifeSkillXp, lifeBuyDiscount, lifeSellBonus } from './lifeSkills'
 import { nearbyPlaces, pointOffers, storyOffers } from './intel'
 import { informantLeads, leadById, leadPoint, leadPoolOn } from './leads'
 import { openFor } from './storyFlags'
@@ -805,7 +806,12 @@ export function dealMoney(state: GameState, key: string, deal: Deal): number {
   const base = deal.gives.filter((g) => g.type === 'money').reduce((s, g) => s + (g.amount ?? 0), 0)
   // 主角的身分標籤：商人買得便宜、貴族被喊高價；神殿的服務看神職的身分
   const tag = pcTagMult(pcOf(state), typeOf(key) === 'temple' ? 'service_mult' : 'buy_mult')
-  return base > 0 ? Math.max(1, Math.round(base * (1 - discount(state, key)) * (1 + reputationBand(state).buy) * tag)) : 0
+  const firstItem = deal.gets.find((g) => g.type === 'item')
+  const cat = firstItem?.name ? itemCategory(state, firstItem.name) : undefined
+  const isSupply = cat === 'consumable' || cat === 'food' || cat === 'material'
+  const rep = state.reputation?.[locationById(state.location).faction ?? ''] ?? 0
+  const lifeDisc = typeOf(key) === 'temple' ? 0 : lifeBuyDiscount(state, { isSupply, reputation: rep })
+  return base > 0 ? Math.max(1, Math.round(base * (1 - discount(state, key)) * (1 - lifeDisc) * (1 + reputationBand(state).buy) * tag)) : 0
 }
 
 // ---- 收購遞減（docs/TRADE.md 3.4 節）：同一間店收購同一個貿易類別越多，下一件越便宜，每天慢慢回復 ----
@@ -860,7 +866,10 @@ function sellPriceAt(state: GameState, key: string, name: string, extra: number)
   if (!cat || value === undefined || !shopDef(type).buys.includes(cat) || isUniqueItem(state, name)) return null
   const ratio = cat === 'material' ? itemRules.material_sell_ratio : sellRatio(state)
   const glut = glutMult(state, key, tradeCategory(state, name), extra)
-  const price = Math.max(1, Math.floor(value * ratio * locationMult(state) * marketMult(state, shopPlace(state).id, name).x * glut * (1 + discount(state, key) / 2) * (1 + reputationBand(state).sell) * pcTagMult(pcOf(state), 'sell_mult')))
+  const isLootOrCraft = cat === 'gear' || cat === 'material' || !!state.inventions?.[name]
+  const isAged = !!itemDef(name)?.aging
+  const lifeBonus = lifeSellBonus(state, { isLootOrCraft, isAged })
+  const price = Math.max(1, Math.floor(value * ratio * locationMult(state) * marketMult(state, shopPlace(state).id, name).x * glut * (1 + discount(state, key) / 2) * (1 + lifeBonus) * (1 + reputationBand(state).sell) * pcTagMult(pcOf(state), 'sell_mult')))
   return capSale(state, name, price)
 }
 
@@ -1058,6 +1067,10 @@ export function buyDeal(state: GameState, type: ShopType, dealId: string, qty = 
   }
   const mRes = gainPerkMastery(pcOf(state), 'merchant_eye', 10, report, `在商店交易「${deal.title}」`)
   if (mRes?.summaryText) report.outcome.summary += ` ${mRes.summaryText}`
+  if (money > 0) {
+    const tradeXp = Math.max(10, Math.min(80, Math.round(Math.sqrt(money) * 2.2)))
+    gainLifeSkillXp(pcOf(state), 'trading', tradeXp, { actionTier: Math.min(6, Math.max(1, Math.ceil(money / 180))) })
+  }
   return commitReport(state, report)
 }
 
@@ -1077,6 +1090,10 @@ export function sellItem(state: GameState, type: ShopType, name: string, qty: nu
   recordSale(state, key, name, n)
   const mRes = gainPerkMastery(pcOf(state), 'merchant_eye', 10, report, `向商店售出${name}`)
   if (mRes?.summaryText) report.outcome.summary += ` ${mRes.summaryText}`
+  if (total > 0) {
+    const tradeXp = Math.max(10, Math.min(80, Math.round(Math.sqrt(total) * 2.2)))
+    gainLifeSkillXp(pcOf(state), 'trading', tradeXp, { actionTier: Math.min(6, Math.max(1, Math.ceil(total / 180))) })
+  }
   return commitReport(state, report)
 }
 

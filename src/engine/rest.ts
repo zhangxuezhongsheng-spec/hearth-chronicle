@@ -42,6 +42,7 @@ import { squadMates } from './squads'
 import { blockingNode } from './story'
 import { checkParts, rollBreakdown, sumParts } from './rollParts'
 import { hasFlag } from './storyFlags'
+import { bestPartyLifeLevel, gainLifeSkillXp, partyHasLifePerk } from './lifeSkills'
 
 /** 奴隸營房的床上或正交相鄰一格。 */
 export function isBarracksBed(state: GameState): boolean {
@@ -139,7 +140,7 @@ export const CAMP_AREAS = ['wild', 'road', 'side'] as const
 
 /** 隊伍裡有人會在野外紮營（特質的 camp，例如【星夜露宿】） */
 export function partyCamps(state: GameState): boolean {
-  return state.party.some((m) => perksOf(m).some((p) => p.camp))
+  return state.party.some((m) => perksOf(m).some((p) => p.camp)) || partyHasLifePerk(state, 'surv_50_camp')
 }
 
 /** 這裡能不能紮營長休（不看長休的間隔）：在野外或旅途上、隊伍裡有人會紮營 */
@@ -213,8 +214,13 @@ export function ambushChance(state: GameState): number {
   const area = currentArea(state)
   if (currentCell(state).kind === 'safe') return 0
   if (area.kind === 'special' && specialMaps[area.special ?? '']?.peaceful) return 0
-  // 存檔規則的倍率
-  const base = Math.min(1, (companionRules.rest.ambush[area.kind] ?? 0) * gameRule(state, 'ambushMult'))
+  // 存檔規則的倍率 + 野外求生熟練度與專精降襲
+  let base = Math.min(1, (companionRules.rest.ambush[area.kind] ?? 0) * gameRule(state, 'ambushMult'))
+  const survLv = bestPartyLifeLevel(state, 'survival')
+  base *= Math.max(0.85, 1 - survLv * 0.0005)
+  if (partyHasLifePerk(state, 'surv_150_scout')) base *= 0.85
+  if (partyHasLifePerk(state, 'surv_300_walker')) base *= 0.5
+  if (partyHasLifePerk(state, 'fish_300_hunter')) base *= 0.5
   // 露營類的工具（帳篷）：在城外紮營休息，被襲擊的機率減半
   return area.kind !== 'settlement' && area.kind !== 'home' && bestTool(state, 'camp') ? base / 2 : base
 }
@@ -277,7 +283,8 @@ export function shortRest(state: GameState, spend?: Record<string, number>): Rep
         continue
       }
       const before = m.hp
-      for (let i = 0; i < n; i++) m.hp = Math.min(m.maxHp, m.hp + Math.max(1, roll(rng, `1d${hitDie(m)}`).total + hitDieBonus(m)))
+      const bandageBonus = partyHasLifePerk(state, 'surv_150_bandage') ? 2 : 0
+      for (let i = 0; i < n; i++) m.hp = Math.min(m.maxHp, m.hp + Math.max(1, roll(rng, `1d${hitDie(m)}`).total + hitDieBonus(m) + bandageBonus))
       m.hitDiceUsed = (m.hitDiceUsed ?? 0) + n
       ;(report.changes.hit_dice ??= []).push({ actor: m.id, spent: n, healed: m.hp - before })
       const snap = report.party.find((p) => p.id === m.id)
@@ -293,6 +300,7 @@ export function shortRest(state: GameState, spend?: Record<string, number>): Rep
     const res = gainPerkMastery(m, 'star_sleeper', shortStarAmt, report, `在${area.name}進行短休調息`)
     if (res?.summaryText) starAwakened.push(res.summaryText)
   }
+  gainLifeSkillXp(pcOf(state), 'survival', area.kind === 'outskirts' || area.kind === 'dungeon' ? 24 : 12, { actionTier: 1 })
   report.outcome = {
     result: 'success',
     summary: [`在${area.name}短暫休息了一會兒。`, lines.length ? `${lines.join('；')}。` : state.party.every((m) => m.hp >= m.maxHp) ? '大家的生命都是滿的。' : '', ...checks, ...starAwakened].filter(Boolean).join(''),
@@ -317,13 +325,27 @@ export function campRest(state: GameState, opts?: { watchReduction?: number; fro
   const need = state.party.length
   if (!opts?.fromCampSession && (state.inventory.find((i) => i.name === '乾糧')?.qty ?? 0) < need) throw new Error(`需要 ${need} 份乾糧`)
   const area = currentArea(state)
-  const reduction = Math.max(0, Math.min(0.85, opts?.watchReduction ?? 0))
+  const reduction = Math.max(0, Math.min(0.85, (opts?.watchReduction ?? 0) + (partyHasLifePerk(state, 'surv_50_camp') ? 0.1 : 0)))
   const effectiveAmbush = ambushChance(state) * (1 - reduction)
   if (withRng(state, (rng) => rng.chance(effectiveAmbush))) {
     // 洞窟、遺跡類的臨時地圖：和短休一樣用那張地圖對應的地下城層
     return startCombat(state, ambushGroup(state), { scene: `${area.name}（紮營時遭到襲擊）`, intent: '紮營過夜時遭到襲擊', deploy: true })
   }
-  return longRest(state, 'camp', opts)
+  const rep = longRest(state, 'camp', opts)
+  // 野外紮營平安醒來：漲野外求生熟練度，並觸發營火整備／營周下套
+  gainLifeSkillXp(pcOf(state), 'survival', 45, { actionTier: 2 })
+  if (partyHasLifePerk(state, 'surv_200_warm')) {
+    for (const m of state.party) m.tempHp = Math.max(m.tempHp ?? 0, 3)
+  }
+  if (partyHasLifePerk(state, 'fish_100_snare') && withRng(state, (rng) => rng.chance(0.35))) {
+    const qty = withRng(state, (rng) => rng.int(1, 2))
+    const cur = state.inventory.find((i) => i.name === '生肉')
+    if (cur) cur.qty += qty
+    else state.inventory.push({ name: '生肉', qty })
+    gainLifeSkillXp(pcOf(state), 'fishing_hunting', 25, { actionTier: 2 })
+    rep.outcome.summary = `${rep.outcome.summary ?? ''} 醒來檢視營周套索，順手收穫了生肉 ×${qty}。`
+  }
+  return rep
 }
 
 export function longRest(state: GameState, place: RestPlace, opts?: { fromCampSession?: boolean }): Report {

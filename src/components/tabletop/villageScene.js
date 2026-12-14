@@ -1,3 +1,6 @@
+import {royalCourt} from './royalCourt.js'
+import {furnishRoom} from './roomFurnishings.js'
+import {buildSoriel} from './sorielQuarter.js'
 import {buildRiver,bridgeHeight} from './riverQuarter.js'
 import {dressingRoom} from './starlightStage.js'
 import {cottages,heightAt,district,paved} from './lanePlan.js'
@@ -92,21 +95,31 @@ for(const a of [-1,1]){
 roofs.push({start,end:boxes.length,x,z,w,f,h,name,board})
 
 }
-const backstage=area.key==="sm/sm_idol_backstage",inside=backstage||!!area.indoor,cxRoom=(area.width-1)/2-16
-const river=!inside&&area.key.startsWith('rivervale/'),bank=area.key==='rivervale/bank'
+const backstage=area.key==="sm/sm_idol_backstage",inside=backstage||!!area.indoor||area.key==='dawnlight/palace',cxRoom=(area.width-1)/2-16
+const palace=area.key==='dawnlight/palace'
+const dawn=area.key==='dawnlight/gate'
+const rhine=!inside&&area.key.startsWith("rhineburg/")
+const soriel=rhine||dawn||!inside&&area.key.startsWith('soriel/')
+const city=soriel||!inside&&area.key.startsWith('rivervale/'),bank=area.key==='rivervale/bank'
 let quarterData
-function terrace(z,x=0){return inside?0:river?(bank?(quarterData?.stageFloor?.(x,z)||bridgeHeight(x,z)):0):heightAt(z,x)}
-if(inside){
+function terrace(z,x=0){return inside?0:soriel?quarterData.floor(z):city?(bank?(quarterData?.stageFloor?.(x,z)||bridgeHeight(x,z)):0):heightAt(z,x)}
+if(palace){
+ scene.background=new T.Color(0x33202a)
+ quarterData=royalCourt({area,B,label,flowers,tub,boxes,roofs,pick})
+}else if(inside){
  const w=area.width,h=area.height,cx=(w-1)/2-16
  scene.background=new T.Color(0x261b1b)
- const accent=({bank_f_in:0x933c26,bank_g_in:teal,upper_c_in:blue,bank_d_in:0x813951,nanyuan_m_in:0x493663,bank_in:0x285344,bank_i_in:0x42628b,upper_b_in:0x7d2849,nanyuan_j_in:0x884623,upper_n_in:0x264852,bank_s_in:0x567437,bank_t_in:0x92392a})[area.key.split('/')[1]]||red
- const chapel=area.key.includes('_c_in')
+ const accent=({palace:0x762437,temple_in:0xb66b25,tavern_in:0x8d2d34,tavern_2f:0x7b3441,guild_in:teal,magic_in:0x524575,bathhouse_in:teal,apothecary_in:0x376745,sanctum_c_in:blue,harbor_c_in:blue,market_g_in:teal,market_d_in:0xa04e71,market_m_in:0x574584,market_j_in:0x22736b,market_b_in:0x348b9e,pilgrim_x_in:0x384875,bank_f_in:0x933c26,bank_g_in:teal,upper_c_in:blue,bank_d_in:0x813951,nanyuan_m_in:0x493663,bank_in:0x285344,bank_i_in:0x42628b,upper_b_in:0x7d2849,nanyuan_j_in:0x884623,upper_n_in:0x264852,bank_s_in:0x567437,bank_t_in:0x92392a})[area.key.split('/')[1]]||red
+ const furnish=/^(dawnlight|soriel|rivervale|rhineburg)\//.test(area.key)?furnishRoom(area,B,label,accent):null
+ const chapel=area.key.includes('_c_in')||area.key==='dawnlight/temple_in'||area.key==='dawnlight/palace'
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
  const x=i-16,z=j-10,k=area.cells[j*w+i].kind
+ const customShelf=furnish?.(area.cells[j*w+i],i,j)
  for(let t=-2;t<=2;t++)B(x,-.07,z+t*.2,.99,.13,.19,pick(chapel?[0xa69279,0xb09d89]:[0x875337,0x946040,0x9c6948,0x88573c]))
+ if(k==='water')B(x,.012,z,.998,.048,.998,0x388897)
  if(k==='carpet'||k==='link'){B(x,.01,z,1,.025,1,accent);for(let a of [-1,1])B(x+a*.46,.03,z,.035,.02,1,brass)}
  if(k==='wall'&&j<h-1){
- const height=j===0?4.8:i===0||i===w-1?3.3:1
+ const height=j===0?4.8:i===0||i===w-1?3.3:furnish?.63:1
  B(x,height/2,z,1,height,1,wood)
  for(let t=0;t<height*3-1;t++)B(x,.19+t*.33,z,.98,.315,1.02,pick([0xcaa06e,0xcfa975,0xb98c65]))
  B(x,height,z,1,.22,1.1,oak)
@@ -121,8 +134,8 @@ if(inside){
  }
  }
  }
- if(k==='shelf'||k==='crate'||k==='nightstand'){
- const n=k==='shelf'?4:1
+ if(!customShelf&&(k==='shelf'||k==='crate'||k==='nightstand')){
+ const n=k==='shelf'&&(!furnish||j<3)?4:1
  B(x,n*.31,z,.94,n*.62,.64,wood)
  for(let l=0;l<n;l++){
  B(x,l*.62+.08,z+.07,1,.11,.82,oak)
@@ -134,23 +147,38 @@ if(inside){
  if(k==='plant')flowers(x,z,.73)
  if(k==='bed'){B(x,.19,z,.93,.38,1,oak);B(x,.42,z,.85,.15,.96,accent);B(x,.55,z-.29,.73,.13,.32,cream)}
  }
+ if(chapel&&(area.key.startsWith('rhineburg/')||area.key.startsWith('soriel/')||area.key.startsWith('dawnlight/'))){
+  for(const a of [-1,1]){
+   for(let j=0;j<3;j++){
+    const u=cx+a*(w/2-.83),v=-8.7+j*2.16
+    B(u,2.36,v,.38,4.72,.38,0xe6d2b1)
+    for(const Y of [.2,.44,3.85,4.14])B(u,Y,v,.54,.137,.54,Y===.44||Y===3.85?brass:cream)
+    B(u,4.67,v,1.03,.26,.66,stone)
+   }
+  }
+  for(let i=0;i<32;i++){
+   const a=i*Math.PI/16
+   B(cx+.66*Math.cos(a),2.68+.66*Math.sin(a),-9.18,.15,.082,.09,brass,a+Math.PI/2)
+   B(cx+.38*Math.cos(a),2.68+.38*Math.sin(a),-9.22,.45,.071,.054,[blue,teal,brass,cream][i%4],a)
+  }
+ }
  if(backstage)dressingRoom(B,cx)
- else{
+ else if(!furnish){
  // Display stock on the rear shelves and counters, leaving the central aisle clear.
  const room=area.key.split('/')[1]
  for(const side of [-1,1]){
  const x=cx+side*2.42,z=-8.51
  B(x,1.71,z,1.05,.085,.54,wood)
- if(room==='bank_in'||room==='nanyuan_j_in'){
+ if(room==='market_j_in'||room==='market_m_in'||room==='bank_in'||room==='nanyuan_j_in'){
  for(let j=-2;j<=2;j++)for(let k=0;k<4-Math.abs(j);k++)B(x+j*.17,1.79+k*.093,z,.16,.083,.2,room==='bank_in'?brass:pick([teal,blue,red,cream]),room==='bank_in'?0:.78)
- }else if(room==='bank_g_in'||room==='upper_n_in'){
+ }else if(room==='market_g_in'||room==='bank_g_in'||room==='upper_n_in'){
  B(x,2.28,z,.97,1,.11,wood)
  for(let j=0;j<4;j++){const u=x+(j%2-.5)*.42,y=2.05+Math.floor(j/2)*.46;B(u,y,z+.1,.34,.4,.04,cream,.09*j);B(u,y+.13,z+.13,.06,.07,.04,red)}
- }else if(room==='bank_f_in'){
+ }else if(room==='market_f_in'||room==='bank_f_in'){
  B(x,1.87,z,.42,.23,.41,ink);B(x,2.05,z,.94,.17,.47,0x535560)
  }else if(chapel){
  for(let j=-1;j<=1;j++){B(x+j*.25,2.06,z,.11,.63,.11,cream);B(x+j*.25,2.45,z,.1,.15,.1,brass,.5)}
- }else if(room==='bank_d_in'||room==='bank_i_in'||room==='upper_b_in'){
+ }else if(room==='market_d_in'||room==='harbor_d_in'||room==='bank_d_in'||room==='bank_i_in'||room==='upper_b_in'){
  for(let j=0;j<4;j++)B(x,1.81+j*.13,z,.8-j*.05,.12,.46,[red,cream,teal,brass][j])
  }else{
  for(let j=-1;j<=1;j++){const u=x+j*.3;B(u,1.96,z,.23,.43,.23,pick([teal,blue,red]));B(u,2.21,z,.11,.19,.11,brass);B(u,1.95,z+.13,.13,.15,.02,cream)}
@@ -163,7 +191,9 @@ if(inside){
  B(cx+a*1.53,2.81,-9.14,.37,.37,.08,brass,.785)
  }
  }
-}else if(river){
+}else if(soriel){
+ quarterData=buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tub})
+}else if(city){
  quarterData=buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red})
 }else{
 B(8,-.33,8,66,.55,48,0x526538)
@@ -322,9 +352,10 @@ for(const {x,z} of sites.filter(s=>s.kind==='board')){
 }
 }
 const light=atmosphere(scene,r,inside,night(),quarterData?.trees)
-if(river)for(const [x,z,y] of quarterData.lamps)light.lamp(x,y,z,3.4)
-if(!inside&&!river)for(const [x,z] of [[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]])light.lamp(x,2.16,z+.2,3)
-if(!inside&&!river)for(const a of [-1,1])for(const x of [2.7,7.3]){
+if(palace)for(const [x,y,z] of quarterData.lamps)light.lamp(x,y,z,3)
+if(city)for(const [x,z,y] of quarterData.lamps)light.lamp(x,y,z,3.4)
+if(!inside&&!city)for(const [x,z] of [[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]])light.lamp(x,2.16,z+.2,3)
+if(!inside&&!city)for(const a of [-1,1])for(const x of [2.7,7.3]){
  light.lamp(a*x,3.28,-5.68,2.4)
  light.lamp(a*x,1.78,-1.71,2.25)
 }
@@ -342,7 +373,7 @@ const fixed=[]
 let cursor=0
 for(const o of roofs){
  fixed.push(...boxes.slice(cursor,o.start))
- for(const sign of [-1,1])light.lamp(o.x+sign*o.w*.333,1.17+terrace(o.z,o.x),o.f+.3,2.38)
+ if(!soriel&&!palace)for(const sign of [-1,1])light.lamp(o.x+sign*o.w*.333,1.17+terrace(o.z,o.x),o.f+.3,2.38)
  if(!o.arcade&&!/驛站|马厩|铁匠|公会|礼拜/.test(o.name))light.dress(o,terrace(o.z,o.x))
  else o.vines=[]
  o.model=batch(boxes.slice(o.start,o.end),o.stageCenter)
@@ -353,7 +384,7 @@ fixed.push(...boxes.slice(cursor))
 const mesh=batch(fixed)
 for(const o of quarterData?.canopies||[])o.mesh=batch(o.parts)
 let closed=false
-if(!inside){
+if(!inside&&!soriel){
  const names=['forge','guild','chapel','tailor','jewel','tavern','courier','rose','grocer','arcane','inn']
  quarter??=new GLTFLoader().loadAsync(quarterUrl)
  quarter.then(({scene:library})=>{
@@ -363,7 +394,7 @@ if(!inside){
  const src=library.getObjectByName(o.capKey||names[i])
  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  const top=new T.Mesh(src.geometry.clone(),mat)
- if(o.capKey)top.scale.set(o.w/({arcane:4,forge:4.3,chapel:5.1,guild:4.6,courier:3.87,inn:5.3,tailor:4.1,jewel:4.3,tavern:5.05,grocer:4.9,rose:5.1}[o.capKey]),river?1:.79,1)
+ if(o.capKey)top.scale.set(o.w/({arcane:4,forge:4.3,chapel:5.1,guild:4.6,courier:3.87,inn:5.3,tailor:4.1,jewel:4.3,tavern:5.05,grocer:4.9,rose:5.1}[o.capKey]),city?1:.79,1)
  top.position.set(o.x,terrace(o.z,o.x)+o.h,o.z)
  top.castShadow=top.receiveShadow=true
  o.cap=top;scene.add(top)
@@ -387,7 +418,7 @@ const footInk=new T.MeshBasicMaterial({color:0x251628,transparent:true,opacity:.
 function ground(s){
  const pos=s.position
  const moon=ambientPhase
- const streetLamp=river?Math.max(0,...quarterData.lamps.map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2)))):Math.max(...[[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]].map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2))),Math.exp(-.39*((Math.abs(pos.x)-3.61)**2+Math.min(...[4.86,8.13,11.6].map(z=>(pos.z-z)**2)))))
+ const streetLamp=city?Math.max(0,...quarterData.lamps.map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2)))):Math.max(...[[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]].map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2))),Math.exp(-.39*((Math.abs(pos.x)-3.61)**2+Math.min(...[4.86,8.13,11.6].map(z=>(pos.z-z)**2)))))
  const windowLight=inside?.44:Math.max(0,...roofs.map(o=>1-Math.hypot(pos.x-o.x,pos.z-o.f)/3))
  const warm=Math.min(1,streetLamp+windowLight)
  s.material.color.setRGB(1-.48*moon,.87-.25*moon,.79+.17*moon)
@@ -399,7 +430,7 @@ function ground(s){
  s.foot.scale.set(.39+warm*.09,.21+warm*.1,1)
 
  const {x,z}=s.position
- s.foot.position.set(x,terrace(z,x)+(inside?.055:!river&&Math.abs(z)<1.56?.136:.013),z)
+ s.foot.position.set(x,terrace(z,x)+(inside?.055:!city&&Math.abs(z)<1.56?.136:.013),z)
 }
 function person(x,z,k){let s=new T.Sprite(new T.SpriteMaterial({map:tex(k),alphaTest:.35,transparent:false}));s.edgeColor={value:new T.Color()}
 s.edgeStrength={value:0}
@@ -668,7 +699,7 @@ function populate(people){
  syncAuthoritativeNpcPositions(isFirstPopulate)
  isFirstPopulate=false
 }
-let keys={},extMove={x:0,z:0},zoom=inside?8.4:12.4,overview=false,near
+let keys={},extMove={x:0,z:0},zoom=palace?13:inside?8.4:soriel?14:12.4,overview=false,near
 let focusTarget=null,focusX=hero.position.x,focusZ=hero.position.z
 function clearFocus(){focusTarget=null}
 function key(e){
@@ -727,7 +758,7 @@ function free(x,z){
  const ix=Math.round(x)+16,iy=Math.round(z)+10
  if(ix<0||ix>=area.width||iy<0||iy>=area.height||!walkable(area.cells[iy*area.width+ix]))return false
  if(!inside&&!isPointWalkable(area,x+16.5,z+10.5,.16))return false
- if(river)return true
+ if(city)return true
  return inside||Math.hypot(x+1.79,z-6.8)>1.14&&x> -15.42&&x<31.42&&z>-9.4&&z<27.42&&(Math.abs(z)>1.46||[-10,0,10,18,28].some(t=>Math.abs(x-t)<.86))&&!walls.some(([a,b,w,d])=>Math.abs(a-x)<w&&Math.abs(b-z)<d)}
 
 mesh.frustumCulled=false
@@ -749,7 +780,7 @@ scene.add(markerGroup)
 let markerAge=99
 
 function showClickMarker(wx,wz){
- markerGroup.position.set(wx,terrace(wz,wx)+.07+(!inside&&!river&&Math.abs(wz)<1.55?.11:0),wz)
+ markerGroup.position.set(wx,terrace(wz,wx)+.07+(!inside&&!city&&Math.abs(wz)<1.55?.11:0),wz)
  markerGroup.visible=true
  markerAge=0
 }
@@ -764,6 +795,7 @@ function clearClickMove(notifyCancelled=false){
  if(notifyCancelled&&cb)cb(false)
 }
 
+function furnishScale(){return Math.max(1,area.width/13,area.height/10)}
 const raycaster=new T.Raycaster(),ndc=new T.Vector2()
 function pickGround(ray){
  if(Math.abs(ray.direction.y)<1e-4)return null
@@ -774,7 +806,7 @@ function pickGround(ray){
  }
  // Intersect ray with terrace(z,x) heightfield (0 on south, rising up to 1.71 on north terrace)
  const tLow=-ray.origin.y/ray.direction.y
- const tHigh=(2.42-ray.origin.y)/ray.direction.y
+ const tHigh=((soriel?8:2.42)-ray.origin.y)/ray.direction.y
  let a=Math.min(tLow,tHigh),b=Math.max(tLow,tHigh)
  if(b<=0)return null
  a=Math.max(.1,a)
@@ -1064,7 +1096,7 @@ function updateFollowers(dt,heroMoved){
   const fRise=f.walking?[0,.024,.056,.072,.056,.02,-.006,.016,.052,.068,.044,.012][fPose]:0
   f.mesh.material.rotation=T.MathUtils.damp(f.mesh.material.rotation,f.walking?(f.dir==='right'?-.048:f.dir==='left'?.048:0)+.022*Math.sin(f.stride*6.28):0,16,dt)
   f.mesh.scale.set(figure*.96-fRise*.26,figure*.96+fRise*.28,1)
-  f.mesh.position.set(f.x,ankle+terrace(f.z,f.x)+fRise+(!inside&&!river&&Math.abs(f.z)<1.55?.11:0),f.z)
+  f.mesh.position.set(f.x,ankle+terrace(f.z,f.x)+fRise+(!inside&&!city&&Math.abs(f.z)<1.55?.11:0),f.z)
   ground(f.mesh)
   f.mesh.material.map=tex(f.sprite,(f.walking&&fPose>=2&&fPose<=8?'walk_':'idle_')+f.dir)
  }
@@ -1180,7 +1212,7 @@ function tick(t){
  const rise=moving?[0,.025,.061,.078,.061,.022,-.008,.018,.058,.075,.048,.013][pose]:0
  hero.material.rotation=T.MathUtils.damp(hero.material.rotation,moving?(dir==='right'?-.054:dir==='left'?.054:0)+.025*Math.sin(stride*6.28):0,17,dt)
  hero.scale.set(figure-rise*.29,figure+rise*.3,1)
- h.y=ankle+terrace(h.z,h.x)+rise+(!inside&&!river&&Math.abs(h.z)<1.55?.11:0)
+ h.y=ankle+terrace(h.z,h.x)+rise+(!inside&&!city&&Math.abs(h.z)<1.55?.11:0)
 
  ambientPhase=T.MathUtils.damp(ambientPhase,night()?1:0,4,dt)
  ground(hero)
@@ -1219,7 +1251,7 @@ function tick(t){
   let ph=npcWalkPhases.get(a.id)||0
   if(!paused&&a.walking){ph+=dt*7.4;npcWalkPhases.set(a.id,ph)}
   const nRise=a.walking&&!paused?Math.max(0,Math.sin(ph))*.045:0
-  m.position.set(p.x,ankle+terrace(p.z,p.x)+nRise+(!inside&&!river&&Math.abs(p.z)<1.55?.11:0),p.z)
+  m.position.set(p.x,ankle+terrace(p.z,p.x)+nRise+(!inside&&!city&&Math.abs(p.z)<1.55?.11:0),p.z)
   ground(m)
   m.material.map=tex(p.sprite,(a.walking&&Math.sin(ph)>0?'walk_':'idle_')+a.dir)
  }
@@ -1252,10 +1284,18 @@ function tick(t){
  if(hit!==near){near=hit;focus(hit)}
  let ar=root.clientWidth/Math.max(root.clientHeight,1)||1
  const portraitFov=ar<0.9?Math.min(54,38+(0.9-ar)*30):38
- cam.aspect=ar;cam.fov=overview?Math.max(39,portraitFov-2):portraitFov;cam.updateProjectionMatrix()
- if(overview&&inside){cam.position.set(cxRoom,10,2);cam.lookAt(cxRoom,0,-6)}
+ const alley=area.key==='rhineburg/lower'
+ const basilicaView=rhine?(alley?.43:.72):dawn?.73*(1-T.MathUtils.smoothstep(Math.abs(h.x+.5),3,9)):area.key==='soriel/sanctum'?(1-T.MathUtils.smoothstep(Math.abs(h.x-1),4,10))*(1-.24*T.MathUtils.smoothstep(h.z,-2,6)):area.key==='soriel/pilgrim'?.57:0
+ cam.aspect=ar;cam.fov=overview?Math.max(39,portraitFov-2):portraitFov+16*basilicaView;cam.updateProjectionMatrix()
+ if(overview&&inside&&!/^(dawnlight|soriel|rivervale|rhineburg)\//.test(area.key)){cam.position.set(cxRoom,10,2);cam.lookAt(cxRoom,0,-6)}
+ else if(overview&&inside){const size=furnishScale()*(palace?Math.max(1.55,1.7/cam.aspect):1);cam.position.set(cxRoom,10*size,8*size-10+area.height/2);cam.lookAt(cxRoom,0,area.height/2-10)}
  else if(overview&&!inside){
-  if(river){const x0=area.width/2-16.5,z0=area.height/2-10.5;cam.position.set(x0,Math.max(area.height*1.59,area.width*1.62/ar),z0+area.height*.44);cam.lookAt(x0,0,z0)}
+  if(city){
+   const x0=area.width/2-16.5,z0=area.height/2-10.5-(soriel?1.6:0)
+   const altitude=Math.max(area.height*(soriel?2.14:1.59),area.width*(soriel?1.91:1.62)/ar)
+   cam.position.set(x0,altitude,z0+area.height*(soriel?1.14:.44))
+   cam.lookAt(x0,soriel?2:0,z0)
+  }
   else{cam.position.set(8,Math.max(66,87/ar),27);cam.lookAt(8,0,8)}
  }else{
   let tx=h.x,tz=h.z
@@ -1271,25 +1311,29 @@ function tick(t){
   focusX=focusTarget?T.MathUtils.damp(focusX,tx,8,dt):h.x
   focusZ=focusTarget?T.MathUtils.damp(focusZ,tz,8,dt):h.z
   cameraFloor=T.MathUtils.damp(cameraFloor,terrace(focusZ,focusX),16,dt)
-  cam.position.set(focusX,cameraFloor+zoom*(inside?.4:.352),focusZ+zoom)
-  cam.lookAt(focusX,cam.position.y-zoom*(inside?.202:.146),focusZ)
+  cam.position.set(focusX,cameraFloor+zoom*(inside?.4:alley?.49:soriel?.395:.352),focusZ+zoom)
+  cam.lookAt(focusX,cam.position.y-zoom*(rhine?(alley?.239:.129):palace?.129:inside?.202:soriel?.13-.102*basilicaView:.146),focusZ)
  }
  cam.clearViewOffset()
  const fadeAnchorX=focusTarget?focusX:h.x,fadeAnchorZ=focusTarget?focusZ:h.z
  for(const o of roofs){
-  const dz=o.z-fadeAnchorZ
-  const overlap=o.w/2+(river?2.14:1.02)-Math.abs(fadeAnchorX-o.x)
-  const target=overview?0:T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,1.1,1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
-  o.fade=T.MathUtils.damp(o.fade,target,12,dt)
+  const dz=(dawn||rhine?o.f:o.z)-fadeAnchorZ
+  const overlap=o.w/2+(alley?1.82:dawn?1.56:soriel?1.24:city?2.14:1.02)-Math.abs(fadeAnchorX-o.x)
+  const target=overview?0:T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,(palace||soriel)?.27:1.1,(palace||soriel)?.81:1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
+  o.fade=soriel&&o.firstFrame!==false?target:T.MathUtils.damp(o.fade,target,12,dt)
+  o.firstFrame=false
   if(o.fade<.001&&target===0)o.fade=0
-  for(const m of [o.model.material,o.board.material,...(o.extraSigns||[]).map(s=>s.material),...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
+  for(const m of [o.model.material,...(o.board?[o.board.material]:[]),...(o.extraSigns||[]).map(s=>s.material),...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
    const fading=o.fade>0
    if(m.transparent!==fading){m.transparent=fading;m.needsUpdate=true}
-   m.opacity=1-o.fade*.8
+   m.opacity=1-o.fade*((soriel||palace)?.994:.8)
   }
  }
- quarterData?.tick(t*.001,overview,h,paused?0:dt)
+ if(soriel)quarterData.dusk.value=ambientPhase
+ quarterData?.tick?.(t*.001,overview,h,paused?0:dt)
  light.update(t*.001,paused?0:dt,night(),overview?null:h,zoom)
+ if(palace){scene.fog.near=overview?95:26;scene.fog.far=overview?135:57}
+ if(soriel&&!overview){scene.fog.near=rhine?25:19;scene.fog.far=64}
  if(overview&&!inside){scene.fog.near=cam.position.y+48;scene.fog.far=cam.position.y+95;scene.background.set(0x241e26)}
  r.render(scene,cam)
  emitOverlays(t)
@@ -1382,6 +1426,9 @@ return {
  }
 }
 }
+
+
+
 
 
 

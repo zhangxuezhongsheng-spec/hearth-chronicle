@@ -107,6 +107,77 @@
             "level": 0,
             "xp": 0
           }
+        },
+        "lifeSkills": {
+          "skills": {
+            "forging": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "tailoring_jewel": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "cooking": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "alchemy_brewing": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "trading": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "stewardship": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "gathering_gardening": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "fishing_hunting": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "survival": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "social_street": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            },
+            "etiquette_allure": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
+            }
+          },
+          "bonusFocus": 4
         }
       },
       {

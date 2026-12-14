@@ -7,15 +7,15 @@
 // 5. watch    — 野外／安全房排班守夜（顯著降低夜襲機率，次日全隊迴避 +1／先攻 +2）
 
 import { attrOf, gainXp } from './character'
-import { companionRules, conditionName, itemDef } from './data'
+import { companionRules, conditionName, itemDef, locationById } from './data'
 import type { CellKind } from './grid'
 import { formatMoney } from './money'
 import { gainCondition, pcOf } from './party'
 import { roll } from './rng'
 import { ensureRelationship, setAffinity } from './social'
-import { addItem, withRng } from './state'
+import { addItem, commitReport, newReportId, withRng } from './state'
 import { hasFlag, setFlag } from './storyFlags'
-import type { Character, GameState } from './types'
+import type { Character, GameState, Report, TimelineEntry } from './types'
 
 export type CampActivityKind = 'cook' | 'sharpen' | 'meditate' | 'dice' | 'watch'
 
@@ -276,6 +276,21 @@ export function performCampActivity(
   return { ok: true, kind, title: '燈下研讀與冥想', summary, buffId: 'camp_meditate', buffName }
 }
 
+export interface FarkleTurnLogEntry {
+  round: number
+  actor: 'player' | 'npc'
+  actorName: string
+  rolled: number[]
+  specialNotes?: string[]
+  kind: 'pick' | 'bank' | 'bust'
+  picked?: number[]
+  comboLabel?: string
+  gainedPoints?: number
+  turnPointsAfter?: number
+  hotDice?: boolean
+  totalAfter?: number
+}
+
 export interface CampFarkleSettlementInput {
   opponentId: string | null
   opponentName: string
@@ -285,6 +300,9 @@ export interface CampFarkleSettlementInput {
   targetScore: number
   stakeCc: number
   freePlay?: boolean
+  turns?: FarkleTurnLogEntry[]
+  playerSpecialDice?: string[]
+  npcSpecialDice?: string[]
 }
 
 export interface CampFarkleSettlementResult {
@@ -292,9 +310,10 @@ export interface CampFarkleSettlementResult {
   affinityDelta: number
   summary: string
   tutorialOutcome?: 'win' | 'lose'
+  report: Report
 }
 
-/** 結算一場長休木桌六面骰（Farkle）對局：更新白鸛彩頭、隊友好感與營地紀錄（不耗整備精力） */
+/** 結算一場長休木桌六面骰（Farkle）對局：更新白鸛彩頭、隊友好感、寫入含完整逐擲紀錄的冒險日誌供正文敘事 */
 export function settleCampFarkleMatch(
   state: GameState,
   opts: CampFarkleSettlementInput,
@@ -309,11 +328,9 @@ export function settleCampFarkleMatch(
   if (effectiveStake > 0) {
     if (opts.outcome === 'win') {
       moneyDeltaCc = effectiveStake
-      state.money_cc += effectiveStake
     } else {
       const loss = Math.min(state.money_cc, effectiveStake)
       moneyDeltaCc = -loss
-      state.money_cc = Math.max(0, state.money_cc - loss)
     }
   }
   const affinityDelta = opts.opponentId ? (opts.outcome === 'win' ? 3 : 2) : 0
@@ -328,11 +345,12 @@ export function settleCampFarkleMatch(
   const affText = affinityDelta > 0 ? `，與${opts.opponentName}好感 +${affinityDelta}` : ''
   const verdict = opts.outcome === 'win' ? '勝出' : '惜敗'
   let summary = `爐火木桌骰局對${opts.opponentName}${verdict}（${opts.playerScore}：${opts.opponentScore}，目標 ${opts.targetScore}），${moneyText}${affText}。`
+  const gainedItems: { name: string; qty: number; owner: 'pc' }[] = []
   if (tutorial) {
     setFlag(state, 'deprived_tutorial_dice_done', true)
     setFlag(state, 'deprived_tutorial_dice_outcome', opts.outcome)
     if (opts.outcome === 'win') {
-      addItem(state.inventory, '幸運黃銅骰', 1)
+      gainedItems.push({ name: '幸運黃銅骰', qty: 1, owner: 'pc' })
       summary += ' 獲得「幸運黃銅骰」×1。'
     }
   }
@@ -340,7 +358,99 @@ export function settleCampFarkleMatch(
     session.diceGamesPlayed = (session.diceGamesPlayed ?? 0) + 1
     session.activityLog!.unshift(`🎲 ${summary}`)
   }
-  return { moneyDeltaCc, affinityDelta, summary, ...(tutorial ? { tutorialOutcome: opts.outcome } : {}) }
+
+  // 生成完整木桌骰局冒險日誌（比照戰鬥日誌逐回合紀錄雙方每次擲骰點數、所選組合、熱骰與爆骰）
+  const pc = pcOf(state)
+  const now = { ...state.time }
+  const loc = locationById(state.location)
+  const oppActorId = opts.opponentId || 'farkle_opponent'
+  const timeline: TimelineEntry[] = []
+  let seq = 1
+  if (opts.playerSpecialDice?.length || opts.npcSpecialDice?.length) {
+    const parts: string[] = []
+    if (opts.playerSpecialDice?.length) parts.push(`${pc.name}攜帶特殊骰：${opts.playerSpecialDice.join('、')}`)
+    if (opts.npcSpecialDice?.length) parts.push(`${opts.opponentName}攜帶特殊骰：${opts.npcSpecialDice.join('、')}`)
+    timeline.push({
+      seq: seq++,
+      time: now,
+      round: 0,
+      actor: pc.id,
+      action: `骰局開桌（目標 ${opts.targetScore} 分・${moneyText}；${parts.join('；')}）`,
+      result: 'none',
+    })
+  }
+  for (const t of opts.turns ?? []) {
+    const actorId = t.actor === 'player' ? pc.id : oppActorId
+    const rolledStr = `[${t.rolled.join(', ')}]`
+    const specStr = t.specialNotes?.length ? `（${t.specialNotes.join('、')}）` : ''
+    let action = ''
+    let result: TimelineEntry['result'] = 'success'
+    if (t.kind === 'bust') {
+      const lost = t.turnPointsAfter ?? 0
+      action = `擲出 ${rolledStr}${specStr} → 爆骰（Farkle）！${lost > 0 ? `本輪累計 ${lost} 分化為烏有` : '無任何可計分組合，直接換手'}`
+      result = 'fumble'
+    } else if (t.kind === 'bank') {
+      const pickedStr = t.picked?.length ? `[${t.picked.join(', ')}]` : ''
+      const combo = t.comboLabel ? `「${t.comboLabel}」` : ''
+      action = `擲出 ${rolledStr}${specStr} → 拿走 ${pickedStr}${combo}（+${t.gainedPoints ?? 0}），見好就收落袋 +${t.turnPointsAfter ?? 0}（總分 ${t.totalAfter ?? 0}）`
+      result = (t.turnPointsAfter ?? 0) >= 500 ? 'critical' : 'success'
+    } else {
+      const pickedStr = t.picked?.length ? `[${t.picked.join(', ')}]` : ''
+      const combo = t.comboLabel ? `「${t.comboLabel}」` : ''
+      const hotText = t.hotDice ? '，🔥 觸發清台熱骰（6 顆解鎖重擲）！' : `，本輪累計 ${t.turnPointsAfter ?? 0} 分選擇續擲`
+      action = `擲出 ${rolledStr}${specStr} → 拿走 ${pickedStr}${combo}（+${t.gainedPoints ?? 0}）${hotText}`
+      result = t.hotDice || (t.gainedPoints ?? 0) >= 500 ? 'critical' : 'success'
+    }
+    timeline.push({
+      seq: seq++,
+      time: now,
+      round: t.round,
+      actor: actorId,
+      action,
+      result,
+    })
+  }
+  if (!timeline.length) {
+    timeline.push({
+      seq: 1,
+      time: now,
+      round: 1,
+      actor: pc.id,
+      target: oppActorId,
+      action: `與${opts.opponentName}進行木桌六面骰對局（${opts.playerScore}：${opts.opponentScore}）`,
+      result: opts.outcome === 'win' ? 'success' : 'fail',
+    })
+  }
+
+  const inPartyOpp = opts.opponentId && state.party.some((m) => m.id === opts.opponentId)
+  const report: Report = {
+    schema_version: '0.1',
+    report_id: newReportId(state),
+    kind: 'social',
+    time: { start: now, end: now },
+    location: { at: state.location, region: loc.region, scene: `${loc.name}・木桌骰子棋局` },
+    party: [],
+    ...(!inPartyOpp ? { others: [{ id: oppActorId, name: opts.opponentName, role: 'npc' as const }] } : {}),
+    timeline,
+    outcome: {
+      result: opts.outcome === 'win' ? 'success' : 'failure',
+      summary,
+      tags: ['骰子棋局', '營地娛樂'],
+    },
+    changes: {
+      ...(moneyDeltaCc !== 0 ? { money_cc: moneyDeltaCc } : {}),
+      ...(gainedItems.length ? { items_gained: gainedItems } : {}),
+    },
+  }
+  const committed = commitReport(state, report)
+
+  return {
+    moneyDeltaCc,
+    affinityDelta,
+    summary,
+    ...(tutorial ? { tutorialOutcome: opts.outcome } : {}),
+    report: committed,
+  }
 }
 
 /** 黎明長休數值結算完成後，正式把昨夜營地準備好的次日 Buff 套用到全隊（避免被 longRest 清除舊狀態時誤刪） */

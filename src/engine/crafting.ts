@@ -11,6 +11,7 @@ import { homeOfArea, residentsHere, workbenchFor } from './homes'
 import { inventoryHere } from './storage'
 import type { Character, CraftSkill, GameState, NpcRecord } from './types'
 import { contractOf } from './tattoos'
+import { craftToLifeSkill, gainLifeSkillXp, hasLifePerk, lifeMaterialTier, lifeSkillLevel } from './lifeSkills'
 
 export { CRAFT_IDS }
 
@@ -40,9 +41,15 @@ export function startCrafts(tags: string[] | undefined, have?: Partial<Record<Cr
   return { ...out, ...(have ?? {}) }
 }
 
-/** 角色的某種工藝（舊存檔裡沒有工藝資料的角色算 1 級；新角色開局就有 0 級的資料） */
-export function skillOf(c: Pick<Character, 'crafts'>, id: CraftId): CraftSkill {
-  return c.crafts?.[id] ?? { level: 1, xp: 0 }
+/** 角色的某種工藝（舊存檔裡沒有工藝資料的角色算 1 級；並自動與生活技能 0～300 熟練度階位同步） */
+export function skillOf(c: Pick<Character, 'crafts' | 'lifeSkills'>, id: CraftId): CraftSkill {
+  const base = c.crafts?.[id] ?? { level: 1, xp: 0 }
+  const lsLv = c.lifeSkills?.skills?.[craftToLifeSkill(id)]?.level ?? 0
+  if (lsLv > 0) {
+    const tier = lifeMaterialTier(lsLv)
+    if (tier > base.level) return { ...base, level: tier }
+  }
+  return base
 }
 
 /** 升到下一級需要的經驗（已經滿級時 undefined） */
@@ -68,6 +75,16 @@ export function gainCraftXp(c: Character, id: CraftId, amount: number): number |
   }
   if (s.level >= craftRules.max_level) s.xp = 0
   c.crafts = { ...c.crafts, [id]: s }
+  // 同步增加對應生活技能熟練度（0～300 軌道）
+  const sid = craftToLifeSkill(id)
+  const tierHint = Math.max(1, Math.min(7, s.level || 1))
+  gainLifeSkillXp(c, sid, Math.max(12, Math.round(amount * 14)), { actionTier: tierHint })
+  // 若熟練度突破了更高的材料階位，同步反映回 crafts.level
+  const syncedTier = lifeMaterialTier(lifeSkillLevel(c, sid))
+  if (syncedTier > s.level && lifeSkillLevel(c, sid) >= 50) {
+    c.crafts[id] = { ...s, level: syncedTier }
+    leveled = syncedTier
+  }
   return leveled
 }
 
@@ -143,8 +160,18 @@ export function atSafePoint(state: GameState): boolean {
  * 這裡做這種工藝能用的工具。need：要做的東西需要的工具階級；
  * 自己的工具不夠 need 時，站在對應的店才改成租用店裡的工坊（自己的工具夠用就不收租金）
  */
-export function toolAccess(state: GameState, id: CraftId, need = 2): ToolAccess {
+export function toolAccess(state: GameState, id: CraftId, need = 2, crafter?: Character): ToolAccess {
   let best: ToolAccess = { tier: 0, source: '沒有工具' }
+  const sid = craftToLifeSkill(id)
+  // 生活專精 Lv.50「輕便鐵砧／隨身針匣」：3 階及以下裝備（need <= 2）不再需要隨身工具
+  if (need <= 2) {
+    const checkList = crafter ? [crafter] : state.party
+    if (sid === 'forging' && checkList.some((m) => hasLifePerk(m, 'forge_50_anvil'))) {
+      best = { tier: 2, source: '輕便鐵砧（免隨身工具）' }
+    } else if (sid === 'tailoring_jewel' && checkList.some((m) => hasLifePerk(m, 'tailor_50_kit'))) {
+      best = { tier: 2, source: '隨身針匣（免隨身工具）' }
+    }
+  }
   // 工具：行囊裡的，加上在自己家裡時箱子裡的
   for (const i of inventoryHere(state)) {
     const t = itemDef(i.name)?.tool

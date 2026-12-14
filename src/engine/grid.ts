@@ -2364,7 +2364,7 @@ export function linkAreaShortName(state: GameState, key: string): string {
     try {
       const loc = locationById(locId)
       const blk = blocksFor(loc).find((b) => b.id === blockId)
-      if (blk?.name) return stripTown(blk.name)
+      if (blk?.name) return stripTown(blk.name.split('{town}').join(loc.name).split('{palace}').join(palaceName(loc)))
     } catch {
       // ignore unknown location
     }

@@ -108,7 +108,7 @@
       "location": "rhineburg",
       "at": {
         "area": "rhineburg/gate",
-        "x": 26,
+        "x": 27,
         "y": 7
       },
       "types": [
@@ -151,7 +151,7 @@
       "location": "rhineburg",
       "at": {
         "area": "rhineburg/avenue",
-        "x": 33,
+        "x": 7,
         "y": 8
       },
       "types": [
@@ -196,7 +196,7 @@
       "location": "dawnlight",
       "at": {
         "area": "dawnlight/gate",
-        "x": 11,
+        "x": 16,
         "y": 11
       },
       "types": [
@@ -228,7 +228,7 @@
       "location": "dawnlight",
       "at": {
         "area": "dawnlight/gate",
-        "x": 9,
+        "x": 23,
         "y": 6
       },
       "types": [
@@ -1730,7 +1730,7 @@
       "location": "rhineburg",
       "at": {
         "area": "rhineburg/noble",
-        "x": 11,
+        "x": 6,
         "y": 8
       },
       "types": [
@@ -2972,8 +2972,8 @@
       "location": "rhineburg",
       "at": {
         "area": "rhineburg/noble",
-        "x": 5,
-        "y": 17
+        "x": 27,
+        "y": 8
       },
       "types": [
         "official"
@@ -3486,7 +3486,7 @@
       "at": {
         "area": "rhineburg/lower",
         "x": 22,
-        "y": 19
+        "y": 20
       },
       "types": [
         "market"

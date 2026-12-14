@@ -15,6 +15,7 @@ import { activeRoomAt } from './rooms'
 import { addMemory, setAffinity } from './social'
 import { commitReport } from './state'
 import { note } from './staff'
+import { partyHasLifePerk } from './lifeSkills'
 import type { GameState, Home, NpcRecord, Report } from './types'
 
 const rules = () => homeRules.cohabit
@@ -126,7 +127,8 @@ export function cohabitDc(state: GameState, id: string): number {
   const rec = npcRecord(state, id)!
   const aff = state.relationships?.[id]?.affinity ?? 0
   const r = rules()
-  return r.invite_dc - Math.floor(Math.max(0, aff - r.min_affinity) / Math.max(1, r.affinity_step)) + tagDcMod(rec, 'invite')
+  const cut = (partyHasLifePerk(state, 'stew_150_harmony') ? 2 : 0) + (partyHasLifePerk(state, 'etiq_250_invite') ? 2 : 0)
+  return Math.max(5, r.invite_dc - Math.floor(Math.max(0, aff - r.min_affinity) / Math.max(1, r.affinity_step)) + tagDcMod(rec, 'invite') - cut)
 }
 
 export function setupCohabitInvite(state: GameState, target: string | undefined) {
@@ -297,7 +299,8 @@ export function cohabitDaily(state: GameState, day: number) {
 
 /** 有人住在家裡時的舒適度（有人氣） */
 export function cohabitComfort(state: GameState, home: Home): number {
-  return cohabitantsHome(state, home.id).length ? rules().comfort : 0
+  if (!cohabitantsHome(state, home.id).length) return 0
+  return partyHasLifePerk(state, 'etiq_200_cohabit') ? Math.max(rules().comfort + 1, Math.round(rules().comfort * 1.2)) : rules().comfort
 }
 
 /** 在家長休：有同居的人在家時，主角得到「家的溫暖」；回傳說明（沒有時空字串） */

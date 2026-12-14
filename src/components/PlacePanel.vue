@@ -33,6 +33,8 @@ import AdultShopMenu from './adult/AdultShopMenu.vue'
 import GuardStatus from './GuardStatus.vue'
 import { isWanted, palacePersuadeDc } from '@/engine/security'
 import MarketPanel from './MarketPanel.vue'
+import VegetableMarketPanel from './VegetableMarketPanel.vue'
+import FoodShopPanel from './FoodShopPanel.vue'
 import NegotiationPanel from './NegotiationPanel.vue'
 import StoryPanel from './StoryPanel.vue'
 import ShopPanel from './ShopPanel.vue'
@@ -425,7 +427,7 @@ const shopDesc = computed(() => {
         </template>
 
         <template v-else-if="activeKind === 'stall'">
-          <p class="muted small">露天市集攤位：擺滿麵包、鮮果、布匹與香料，叫賣聲此起彼落。（城市機能框架・預留後續攤販交易與議價擴充）</p>
+          <VegetableMarketPanel />
         </template>
 
         <template v-else-if="activeKind === 'stable'">
@@ -437,11 +439,11 @@ const shopDesc = computed(() => {
         </template>
 
         <template v-else-if="activeKind === 'bakery'">
-          <p class="muted small">麵包房：磚窯裡飄出熱騰騰的麥香與奶油甜味，窗台擺著剛出爐的圓麵包。（城市機能框架・預留後續熱食與旅途乾糧烘焙）</p>
+          <FoodShopPanel kind="bakery" />
         </template>
 
         <template v-else-if="activeKind === 'butcher'">
-          <p class="muted small">肉鋪：案板整齊掛著燻肉、香腸與新鮮肉排，生意紅火。（城市機能框架・預留後續食材採購與獵物收購）</p>
+          <FoodShopPanel kind="butcher" />
         </template>
 
         <template v-else-if="activeKind === 'apothecary'">

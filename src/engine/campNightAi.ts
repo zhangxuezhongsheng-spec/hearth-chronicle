@@ -10,6 +10,7 @@ import type { RestPlace } from './rest'
 import type { CampNoteEntry, Character, GameState } from './types'
 import type { ProviderConfig, ProviderId, TokenUsage } from '@/narrator/providerInfo'
 import type { Prompt } from '@/narrator/prompt'
+import { extractGalgameReturnMeta, stripThinkingTags, type GalgameContextBundle } from '@/narrator/galgameContext'
 
 export interface CampAiRoute {
   ready: boolean
@@ -87,6 +88,10 @@ export interface CampNightDrama {
   linkedSummaries: string[]
   /** 若原本設定了 AI 但呼叫或解析失敗而回落，記錄具體原因供提示與診斷 */
   aiErrors?: string[]
+  /** AI 回傳的 NPC 關係／記憶更新提議（供寫回遊戲狀態） */
+  relationshipUpdates?: { id: string; to_player: string }[]
+  /** AI 標記的親密／性行為場景摘要（供觸發性經歷記錄） */
+  intimateScene?: string
 }
 
 export interface CampReplyEvaluation {
@@ -97,6 +102,8 @@ export interface CampReplyEvaluation {
   replyBeats: CampBeat[]
   source: 'dual_ai' | 'single_ai' | 'rules'
   aiErrors?: string[]
+  relationshipUpdates?: { id: string; to_player: string }[]
+  intimateScene?: string
 }
 
 /** 將可能同時包含 narration 與 dialogue 的節拍展開為嚴格的單框交替幀（先純旁白，點一下換純對話） */
@@ -691,7 +698,7 @@ function outlineToRulesDrama(outline: CampScriptOutline, place: RestPlace, plan:
 }
 
 function safeParseJson<T>(raw: string): T | null {
-  const stripped = raw.replace(/<(think[\w-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '').trim()
+  const stripped = stripThinkingTags(raw).trim()
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(stripped)
   const cleaned = (fenced ? fenced[1]! : stripped).trim()
   const first = cleaned.indexOf('{')
@@ -704,9 +711,64 @@ function safeParseJson<T>(raw: string): T | null {
     try {
       return JSON.parse(slice.replace(/,(\s*[}\]])/g, '$1')) as T
     } catch {
-      return null
+      try {
+        // 容錯：修補 JSON 字串內未跳脫的換行
+        const escaped = slice.replace(/,(\s*[}\]])/g, '$1').replace(/"([^"\\]*(?:\\.[^"\\]*)*)"/g, (m) => m.replace(/\r?\n/g, '\\n'))
+        return JSON.parse(escaped) as T
+      } catch {
+        return null
+      }
     }
   }
+}
+
+/** 兜底救場：若正文 AI 沒照 JSON 輸出而是直接寫了一段可讀小說正文，自動按段拆成旁白／對話交替幀，避免整段被丟棄 */
+function fallbackSplitProseToBeats(
+  rawText: string,
+  defaultSpeaker?: { id?: string; name?: string },
+): CampBeat[] {
+  const cleaned = extractGalgameReturnMeta(rawText).text
+    .replace(/```[a-zA-Z]*\n?/g, '')
+    .replace(/```/g, '')
+    .trim()
+  if (cleaned.length < 24 || cleaned.startsWith('{')) return []
+  const lines = cleaned.split(/\r?\n+/).map((l) => l.trim()).filter((l) => l.length >= 4)
+  if (!lines.length) return []
+  const beats: CampBeat[] = []
+  for (const line of lines.slice(0, 14)) {
+    const dlgMatch = /^([^「『“":：\n]{1,12})[：:]\s*[「『“"](.+)[」』”"]\s*$/.exec(line)
+    if (dlgMatch) {
+      beats.push({
+        kind: 'dialogue',
+        narration: '',
+        dialogue: dlgMatch[2]!.trim(),
+        ...(defaultSpeaker?.id ? { speakerId: defaultSpeaker.id } : {}),
+        speakerName: dlgMatch[1]!.trim() || defaultSpeaker?.name || '隊友',
+        mood: 'warm',
+      })
+      continue
+    }
+    const pureQuote = /^[「『“"](.+)[」』”"]$/.exec(line)
+    if (pureQuote) {
+      beats.push({
+        kind: 'dialogue',
+        narration: '',
+        dialogue: pureQuote[1]!.trim(),
+        ...(defaultSpeaker?.id ? { speakerId: defaultSpeaker.id } : {}),
+        ...(defaultSpeaker?.name ? { speakerName: defaultSpeaker.name } : {}),
+        mood: 'warm',
+      })
+      continue
+    }
+    beats.push({
+      kind: 'narration',
+      narration: line,
+      ...(defaultSpeaker?.id ? { speakerId: defaultSpeaker.id } : {}),
+      ...(defaultSpeaker?.name ? { speakerName: defaultSpeaker.name } : {}),
+      mood: 'warm',
+    })
+  }
+  return normalizeGalgameFrames(beats)
 }
 
 export type CampAiStage = 'script' | 'prose' | 'judge' | 'reply_prose' | 'free_chat'
@@ -829,10 +891,11 @@ export async function generateCampNightDrama(opts: {
   language: 'zh-Hant' | 'zh-Hans'
   scriptAi: CampAiRoute
   proseAi: CampAiRoute
+  contextBundle?: GalgameContextBundle
   signal?: AbortSignal
   monitor?: CampAiMonitor
 }): Promise<CampNightDrama> {
-  const { state, place, plan, language, scriptAi, proseAi, signal, monitor } = opts
+  const { state, place, plan, language, scriptAi, proseAi, contextBundle, signal, monitor } = opts
   const fallbackOutline = buildRulesCampOutline(state, place, plan)
   const fallbackDrama = outlineToRulesDrama(fallbackOutline, place, plan)
 
@@ -877,6 +940,7 @@ export async function generateCampNightDrama(opts: {
         '輸出 JSON 格式：{"title":"標題","sceneMood":"氛圍","linkedBridge":"串聯說明","beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narrationOutline":"kind=narration時填","dialogueOutline":"kind=dialogue時填"}]}',
       ].join('\n'),
       user: [
+        ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
         `長休地點：${locName}・${bg.placeName}（${bg.ambient}；餐點氛圍：${bg.mealText}）`,
         `主角：${pcName}`,
         `在場全體隊友：\n${partyDesc || '無'}`,
@@ -890,7 +954,7 @@ export async function generateCampNightDrama(opts: {
     try {
       const raw = await runSingleCompletion(effectiveScriptAi, scriptPrompt, 'script', signal, monitor, 90_000)
       const parsed = safeParseJson<Partial<CampScriptOutline>>(raw)
-      if (parsed?.beats && parsed.beats.length >= 6) {
+      if (parsed?.beats && parsed.beats.length >= 3) {
         workingOutline = {
           ...fallbackOutline,
           title: parsed.title?.trim() || fallbackOutline.title,
@@ -932,8 +996,10 @@ export async function generateCampNightDrama(opts: {
         '5. 絕對不要替主角回答決策問題，也不要捏造不存在的新人物。',
         `6. ${langRule}`,
         '輸出 JSON 格式：{"title":"標題","beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narration":"kind=narration填此欄","dialogue":"kind=dialogue填此欄"}]}',
+        ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
       ].join('\n'),
       user: [
+        ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
         `場景氛圍：${locName}・${bg.placeName}（${bg.ambient}）`,
         `主角：${pcName}`,
         `在場隊友：\n${partyDesc || '無'}`,
@@ -942,8 +1008,10 @@ export async function generateCampNightDrama(opts: {
     }
     try {
       const raw = await runSingleCompletion(effectiveProseAi, prosePrompt, 'prose', signal, monitor, 95_000)
-      const parsed = safeParseJson<{ title?: string; beats?: Partial<CampBeat>[] }>(raw)
-      if (parsed?.beats && parsed.beats.length >= 4) {
+      const parsed = safeParseJson<{ title?: string; beats?: Partial<CampBeat>[]; relationship_updates?: unknown; intimate_scene?: unknown }>(raw)
+      const meta = extractGalgameReturnMeta(raw, parsed as Record<string, unknown> | null)
+      let normalized: CampBeat[] = []
+      if (parsed?.beats && parsed.beats.length >= 2) {
         const mapped: CampBeat[] = parsed.beats
           .slice(0, 20)
           .map((b) => ({
@@ -954,23 +1022,28 @@ export async function generateCampNightDrama(opts: {
             ...(b.speakerName ? { speakerName: b.speakerName } : fallbackOutline.decisionNpcName ? { speakerName: fallbackOutline.decisionNpcName } : {}),
             ...(b.mood ? { mood: b.mood } : {}),
           }))
-        const normalized = normalizeGalgameFrames(mapped)
-        if (normalized.length >= 4) {
-          return {
-            title: parsed.title?.trim() || workingOutline.title,
-            place,
-            backgroundUrl: bg.url,
-            beats: normalized,
-            decisionKind: fallbackOutline.decisionKind,
-            ...(fallbackOutline.decisionNpcId ? { decisionNpcId: fallbackOutline.decisionNpcId } : {}),
-            ...(fallbackOutline.decisionNpcName ? { decisionNpcName: fallbackOutline.decisionNpcName } : {}),
-            ...(fallbackOutline.decisionSecondaryNpcId ? { decisionSecondaryNpcId: fallbackOutline.decisionSecondaryNpcId } : {}),
-            ...(fallbackOutline.decisionSecondaryNpcName ? { decisionSecondaryNpcName: fallbackOutline.decisionSecondaryNpcName } : {}),
-            ...(fallbackOutline.inputPlaceholder ? { inputPlaceholder: fallbackOutline.inputPlaceholder } : {}),
-            source: usedScriptAi ? 'dual_ai' : 'single_ai',
-            linkedSummaries: plan.linked.map((e) => e.title),
-            ...(aiErrors.length ? { aiErrors } : {}),
-          }
+        normalized = normalizeGalgameFrames(mapped)
+      }
+      if (normalized.length < 2) {
+        normalized = fallbackSplitProseToBeats(raw, { id: fallbackOutline.decisionNpcId, name: fallbackOutline.decisionNpcName })
+      }
+      if (normalized.length >= 2) {
+        return {
+          title: parsed?.title?.trim() || workingOutline.title,
+          place,
+          backgroundUrl: bg.url,
+          beats: normalized,
+          decisionKind: fallbackOutline.decisionKind,
+          ...(fallbackOutline.decisionNpcId ? { decisionNpcId: fallbackOutline.decisionNpcId } : {}),
+          ...(fallbackOutline.decisionNpcName ? { decisionNpcName: fallbackOutline.decisionNpcName } : {}),
+          ...(fallbackOutline.decisionSecondaryNpcId ? { decisionSecondaryNpcId: fallbackOutline.decisionSecondaryNpcId } : {}),
+          ...(fallbackOutline.decisionSecondaryNpcName ? { decisionSecondaryNpcName: fallbackOutline.decisionSecondaryNpcName } : {}),
+          ...(fallbackOutline.inputPlaceholder ? { inputPlaceholder: fallbackOutline.inputPlaceholder } : {}),
+          source: usedScriptAi ? 'dual_ai' : 'single_ai',
+          linkedSummaries: plan.linked.map((e) => e.title),
+          ...(aiErrors.length ? { aiErrors } : {}),
+          ...(meta.updates.length ? { relationshipUpdates: meta.updates } : {}),
+          ...(meta.intimate ? { intimateScene: meta.intimate } : {}),
         }
       }
       aiErrors.push('長休正文 AI 未回傳合法的演出 JSON 幀')
@@ -1142,10 +1215,11 @@ export async function evaluateCampPlayerReply(opts: {
   language: 'zh-Hant' | 'zh-Hans'
   judgeAi: CampAiRoute
   proseAi: CampAiRoute
+  contextBundle?: GalgameContextBundle
   signal?: AbortSignal
   monitor?: CampAiMonitor
 }): Promise<CampReplyEvaluation> {
-  const { state, drama, playerText, language, judgeAi, proseAi, signal, monitor } = opts
+  const { state, drama, playerText, language, judgeAi, proseAi, contextBundle, signal, monitor } = opts
   const npcId = drama.decisionNpcId
   const npcName = drama.decisionNpcName || '隊友'
   const secondNpcId = drama.decisionSecondaryNpcId
@@ -1215,12 +1289,18 @@ export async function evaluateCampPlayerReply(opts: {
           : `2. 讓角色（${npcName}，id:${npcId}）對玩家的回應做出真實動人的神態變化與收尾對白。`,
         `3. ${langRule}`,
         '輸出 JSON 格式：{"beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narration":"...","dialogue":"..."}]}',
+        ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
       ].join('\n'),
-      user: `本場標題：${drama.title}\n決策類型：${drama.decisionKind}\n玩家（${pcName}）說：「${playerText}」\n裁判判定意圖：${intent}`,
+      user: [
+        ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
+        `本場標題：${drama.title}\n決策類型：${drama.decisionKind}\n玩家（${pcName}）說：「${playerText}」\n裁判判定意圖：${intent}`,
+      ].join('\n\n'),
     }
     try {
       const raw = await runSingleCompletion(effectiveProse, prosePrompt, 'reply_prose', signal, monitor, 65_000)
-      const parsed = safeParseJson<{ beats?: Partial<CampBeat>[] }>(raw)
+      const parsed = safeParseJson<{ beats?: Partial<CampBeat>[]; relationship_updates?: unknown; intimate_scene?: unknown }>(raw)
+      const meta = extractGalgameReturnMeta(raw, parsed as Record<string, unknown> | null)
+      let normBeats: CampBeat[] = []
       if (parsed?.beats?.length) {
         const mapped: CampBeat[] = parsed.beats.slice(0, 5).map((b) => ({
           ...(b.kind === 'narration' || b.kind === 'dialogue' ? { kind: b.kind } : {}),
@@ -1230,15 +1310,20 @@ export async function evaluateCampPlayerReply(opts: {
           ...(b.speakerName ? { speakerName: b.speakerName } : { speakerName: npcName }),
           ...(b.mood ? { mood: b.mood } : {}),
         }))
-        const normBeats = normalizeGalgameFrames(mapped)
-        if (normBeats.length) {
-          return {
-            intent,
-            replyBeat: normBeats[0]!,
-            replyBeats: normBeats,
-            source: usedJudgeAi ? 'dual_ai' : 'single_ai',
-            ...(aiErrors.length ? { aiErrors } : {}),
-          }
+        normBeats = normalizeGalgameFrames(mapped)
+      }
+      if (!normBeats.length) {
+        normBeats = fallbackSplitProseToBeats(raw, { id: npcId, name: npcName })
+      }
+      if (normBeats.length) {
+        return {
+          intent,
+          replyBeat: normBeats[0]!,
+          replyBeats: normBeats,
+          source: usedJudgeAi ? 'dual_ai' : 'single_ai',
+          ...(aiErrors.length ? { aiErrors } : {}),
+          ...(meta.updates.length ? { relationshipUpdates: meta.updates } : {}),
+          ...(meta.intimate ? { intimateScene: meta.intimate } : {}),
         }
       }
       aiErrors.push('長休回覆正文 AI 未回傳合法的收尾幀 JSON')
@@ -1355,10 +1440,17 @@ export async function continueCampFreeChat(opts: {
   playerText: string
   language: 'zh-Hant' | 'zh-Hans'
   proseAi: CampAiRoute
+  contextBundle?: GalgameContextBundle
   signal?: AbortSignal
   monitor?: CampAiMonitor
-}): Promise<{ beats: CampBeat[]; source: 'ai' | 'rules'; aiErrors?: string[] }> {
-  const { state, drama, playerText, language, proseAi, signal, monitor } = opts
+}): Promise<{
+  beats: CampBeat[]
+  source: 'ai' | 'rules'
+  aiErrors?: string[]
+  relationshipUpdates?: { id: string; to_player: string }[]
+  intimateScene?: string
+}> {
+  const { state, drama, playerText, language, proseAi, contextBundle, signal, monitor } = opts
   const fallbackBeats = buildRulesFreeChatBeats(state, drama, playerText)
   if (!proseAi.ready) {
     return { beats: fallbackBeats, source: 'rules' }
@@ -1381,7 +1473,7 @@ export async function continueCampFreeChat(opts: {
   const prompt: Prompt = {
     system: [
       '你是奇幻 RPG《埃隆迪亞大陸》的長休 Galgame 正文主筆 AI。',
-      '目前剛結束本晚的營地主戲，玩家選擇繼續留在現場進行自由聊天或自由行動（例如互動、擁抱、閒聊、倒茶、約定明天等）。',
+      '目前剛結束本晚的營地主戲，玩家選擇繼續留在現場進行自由聊天或自由行動（例如互動、擁抱、親密相處、閒聊、倒茶、約定明天等）。',
       '請自然承接前文氛圍與雙方最新關係，寫出 2～3 幀「嚴格交替」的 Galgame 演出（一幀純旁白、下一幀純角色對話），只輸出純 JSON。',
       '規則：',
       '1. kind:"narration" 只寫環境、動作、肢體接觸與微表情（35～95 字），絕不夾帶引號台詞。',
@@ -1389,8 +1481,10 @@ export async function continueCampFreeChat(opts: {
       '3. 不要強行趕玩家去睡覺或強行結束場景，讓玩家還能接著往下互動！',
       `4. ${langRule}`,
       '輸出 JSON 格式：{"beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narration":"...","dialogue":"..."}]}',
+      ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
     ].join('\n'),
     user: [
+      ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
       `場景：${bg.placeName}（${bg.ambient}）`,
       `主角：${pcName}`,
       `主要互動角色：${npcName}（id:${npcId || 'npc'}，目前與主角關係：${roleDesc}）`,
@@ -1402,7 +1496,9 @@ export async function continueCampFreeChat(opts: {
   const aiErrors: string[] = []
   try {
     const raw = await runSingleCompletion(proseAi, prompt, 'free_chat', signal, monitor, 65_000)
-    const parsed = safeParseJson<{ beats?: Partial<CampBeat>[] }>(raw)
+    const parsed = safeParseJson<{ beats?: Partial<CampBeat>[]; relationship_updates?: unknown; intimate_scene?: unknown }>(raw)
+    const meta = extractGalgameReturnMeta(raw, parsed as Record<string, unknown> | null)
+    let normalized: CampBeat[] = []
     if (parsed?.beats?.length) {
       const mapped: CampBeat[] = parsed.beats.slice(0, 4).map((b) => ({
         ...(b.kind === 'narration' || b.kind === 'dialogue' ? { kind: b.kind } : {}),
@@ -1412,9 +1508,17 @@ export async function continueCampFreeChat(opts: {
         ...(b.speakerName ? { speakerName: b.speakerName } : { speakerName: npcName }),
         ...(b.mood ? { mood: b.mood } : {}),
       }))
-      const normalized = normalizeGalgameFrames(mapped)
-      if (normalized.length) {
-        return { beats: normalized, source: 'ai' }
+      normalized = normalizeGalgameFrames(mapped)
+    }
+    if (!normalized.length) {
+      normalized = fallbackSplitProseToBeats(raw, { id: npcId, name: npcName })
+    }
+    if (normalized.length) {
+      return {
+        beats: normalized,
+        source: 'ai',
+        ...(meta.updates.length ? { relationshipUpdates: meta.updates } : {}),
+        ...(meta.intimate ? { intimateScene: meta.intimate } : {}),
       }
     }
     aiErrors.push('長休自由續聊 AI 未回傳合法的演出幀 JSON')

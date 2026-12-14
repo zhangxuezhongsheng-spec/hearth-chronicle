@@ -21,6 +21,7 @@ import { withRng } from './state'
 import { locationMult, sellRatio } from './trade'
 import { pullFromHome, stockHere } from './storage'
 import { workshopMult } from './rooms'
+import { craftToLifeSkill, hasLifePerk } from './lifeSkills'
 import type { Character, GameState, Report } from './types'
 
 export type InventCategory = 'consumable' | 'food' | 'furniture'
@@ -424,7 +425,12 @@ export function inventPlan(state: GameState, req: InventRequest, crafter: Charac
   }
   return {
     ...(caps ? { caps } : {}), inputs, inputValue, cost, rent, fee: cost + rent,
-    dc: (craftRules.recipe.dc[req.level - 1] ?? 18) + craftRules.invention.dc_bonus, hours, skill, tool, blockers, ...(blockers.length ? { blocked: blockers.join('；') } : {}),
+    dc: Math.max(5, (craftRules.recipe.dc[req.level - 1] ?? 18) + craftRules.invention.dc_bonus - (
+      (craftToLifeSkill(req.craft) === 'forging' && hasLifePerk(crafter, 'forge_300_soul'))
+      || (craftToLifeSkill(req.craft) === 'tailoring_jewel' && hasLifePerk(crafter, 'tailor_300_soul'))
+      || (craftToLifeSkill(req.craft) === 'cooking' && hasLifePerk(crafter, 'cook_300_master'))
+      || (craftToLifeSkill(req.craft) === 'alchemy_brewing' && hasLifePerk(crafter, 'alch_300_sage'))
+      ? 2 : 0)), hours, skill, tool, blockers, ...(blockers.length ? { blocked: blockers.join('；') } : {}),
   }
 }
 

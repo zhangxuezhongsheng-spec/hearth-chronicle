@@ -4,8 +4,10 @@
 // - 無論玩家發什麼內容，系統提示詞均硬性要求魯恩自然接住對方的話，同時交代「自己是誰（得罪貴族淪為奴隸的冒險者）」與「正要前往灰石堡當苦力」
 
 import worldbookJson from '@data/worldbook/elondia.worldbook.json'
-import type { ProviderConfig, ProviderId } from '@/narrator/providerInfo'
+import type { ProviderConfig, ProviderId, TokenUsage } from '@/narrator/providerInfo'
 import type { Prompt } from '@/narrator/prompt'
+import { extractGalgameReturnMeta, stripThinkingTags, type GalgameContextBundle } from '@/narrator/galgameContext'
+import { visibleNarration } from '@/narrator/judge'
 
 export interface CartChatTurn {
   role: 'rune' | 'player'
@@ -65,6 +67,7 @@ export function buildRuneCartPrompt(
   history: readonly CartChatTurn[],
   playerMessage: string,
   language: 'zh-Hant' | 'zh-Hans' = 'zh-Hant',
+  contextBundle?: GalgameContextBundle,
 ): Prompt {
   const langRule = language === 'zh-Hans'
     ? '请全程使用简体中文回复。'
@@ -88,6 +91,7 @@ export function buildRuneCartPrompt(
     '5. 篇幅：約 90～180 字，節奏緊湊有畫面感，尾句可順口提醒主角車子快到灰石堡了、下車後先跟著押送兵前往奴隸集合點。',
     '6. 絕對不要提前劇透「黑龍襲城」——此刻魯恩對即將到來的龍災一無所知。',
     `7. ${langRule}`,
+    ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
   ].join('\n')
 
   const transcript = history
@@ -95,6 +99,7 @@ export function buildRuneCartPrompt(
     .join('\n')
 
   const user = [
+    ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock, ''] : []),
     '【目前囚車內的對話紀錄】',
     transcript || `魯恩：${RUNE_OPENING_LINE}`,
     '',
@@ -127,17 +132,27 @@ export interface AskRuneOptions {
   history: readonly CartChatTurn[]
   message: string
   language?: 'zh-Hant' | 'zh-Hans'
+  contextBundle?: GalgameContextBundle
   ai?: {
     ready: boolean
     provider: ProviderId
     config: ProviderConfig
+    onUsage?: (usage: TokenUsage) => void
   }
   signal?: AbortSignal
+  timeoutMs?: number
   onChunk?: (accText: string) => void
+  onThinking?: (chunk: string) => void
 }
 
 /** 向魯恩提問：已設定 AI 時串流呼叫 streamNarration，未設定或異常時平滑回退至擬真備援 */
-export async function askRuneOnCart(opts: AskRuneOptions): Promise<{ text: string; source: 'ai' | 'fallback'; note?: string }> {
+export async function askRuneOnCart(opts: AskRuneOptions): Promise<{
+  text: string
+  source: 'ai' | 'fallback'
+  note?: string
+  updates?: { id: string; to_player: string }[]
+  intimate?: string
+}> {
   if (!opts.ai?.ready) {
     const fallback = buildRuneFallbackReply(opts.message)
     opts.onChunk?.(fallback)
@@ -148,32 +163,62 @@ export async function askRuneOnCart(opts: AskRuneOptions): Promise<{ text: strin
     }
   }
 
-  const stripThink = (s: string) => s.replace(/<(think[\w-]*)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '').replace(/<(think[\w-]*)\b[^>]*>[\s\S]*$/i, '')
-  const prompt = buildRuneCartPrompt(opts.playerName, opts.history, opts.message, opts.language ?? 'zh-Hant')
+  const prompt = buildRuneCartPrompt(opts.playerName, opts.history, opts.message, opts.language ?? 'zh-Hant', opts.contextBundle)
+  const timeoutMs = Math.max(10_000, opts.timeoutMs ?? 65_000)
+  const ctrl = new AbortController()
+  const onExternalAbort = () => ctrl.abort()
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort()
+    else opts.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
+
   let acc = ''
   try {
     const { streamNarration } = await import('@/narrator/providers')
-    for await (const delta of streamNarration(opts.ai.provider, opts.ai.config, prompt, opts.signal)) {
+    for await (const delta of streamNarration(
+      opts.ai.provider,
+      opts.ai.config,
+      prompt,
+      ctrl.signal,
+      opts.ai.onUsage,
+      opts.onThinking,
+    )) {
       acc += delta
-      const visible = stripThink(acc).trimStart().replace(/^[魯鲁]恩[：:]\s*/, '')
+      const visible = visibleNarration(stripThinkingTags(acc)).trimStart().replace(/^[魯鲁]恩[：:]\s*/, '')
       if (visible) opts.onChunk?.(visible)
     }
-    const cleaned = stripThink(acc).trim().replace(/^[魯鲁]恩[：:]\s*/, '')
+    const meta = extractGalgameReturnMeta(acc)
+    const cleaned = meta.text.replace(/^[魯鲁]恩[：:]\s*/, '').trim()
     if (!cleaned) {
       const fallback = buildRuneFallbackReply(opts.message)
       opts.onChunk?.(fallback)
       return { text: fallback, source: 'fallback', note: 'AI 未回傳文字，已切換備援台詞' }
     }
-    return { text: cleaned, source: 'ai' }
+    return {
+      text: cleaned,
+      source: 'ai',
+      ...(meta.updates.length ? { updates: meta.updates } : {}),
+      ...(meta.intimate ? { intimate: meta.intimate } : {}),
+    }
   } catch (err) {
-    if (opts.signal?.aborted) throw err
+    if (opts.signal?.aborted && !timedOut) throw err
     const fallback = buildRuneFallbackReply(opts.message)
     opts.onChunk?.(fallback)
-    const reason = err instanceof Error ? err.message : String(err)
+    const reason = timedOut
+      ? `連線逾時（超過 ${Math.round(timeoutMs / 1000)} 秒）`
+      : err instanceof Error ? err.message : String(err)
     return {
       text: fallback,
       source: 'fallback',
       note: `AI 連線暫時失敗（${reason.slice(0, 60)}），已切換備援台詞`,
     }
+  } finally {
+    clearTimeout(timer)
+    if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort)
   }
 }

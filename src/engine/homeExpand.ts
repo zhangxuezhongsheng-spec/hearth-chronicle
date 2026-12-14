@@ -13,6 +13,7 @@ import { formatMoney } from './money'
 import { assertFree } from './party'
 import { commitReport, withRng } from './state'
 import { locationMult } from './trade'
+import { bestPartyLifeLevel, partyHasLifePerk } from './lifeSkills'
 import type { GameState, Home, Report } from './types'
 
 export type ExpandKind = 'floor' | 'basement' | 'yard'
@@ -51,21 +52,26 @@ export function expandOptions(state: GameState, home: Home): ExpandOption[] {
   const r = rules()
   const base = homeRules.districts[home.district].price_cc
   const mult = locationMult(state)
+  const stewLv = bestPartyLifeLevel(state, 'stewardship')
+  let costMult = Math.max(0.85, 1 - stewLv * 0.0005)
+  if (partyHasLifePerk(state, 'trade_250_estate')) costMult *= 0.9
+  if (partyHasLifePerk(state, 'stew_300_lord')) costMult *= 0.9
+  const dayCut = partyHasLifePerk(state, 'stew_100_build') ? 1 : 0
   const busy = home.construction ? '正在施工，一次只能做一項' : undefined
   const top = home.areas[home.floors.at(-1)!]!
   const maxFloors = r.floor.max_floors[home.district] ?? 2
   const nextFloor = FLOOR_NAMES[floorsAbove(home) + 1] ?? `${floorsAbove(home) + 1} 樓`
   return [
     {
-      kind: 'floor', label: `加蓋一層（${nextFloor}）`, price: Math.round(base * r.floor.price_ratio * mult), days: r.floor.days,
+      kind: 'floor', label: `加蓋一層（${nextFloor}）`, price: Math.round(base * r.floor.price_ratio * mult * costMult), days: Math.max(1, r.floor.days - dayCut),
       blocked: busy ?? (floorsAbove(home) >= maxFloors ? `這種房子最多蓋到地上 ${maxFloors} 層` : !freeStairSpots(home, top).length ? '頂樓沒有空間放樓梯，先收起一些家具' : undefined),
     },
     {
-      kind: 'basement', label: '挖地下室', price: Math.round(base * r.basement.price_ratio * mult), days: r.basement.days,
+      kind: 'basement', label: '挖地下室', price: Math.round(base * r.basement.price_ratio * mult * costMult), days: Math.max(1, r.basement.days - dayCut),
       blocked: busy ?? (hasBasement(home) ? '已經有地下室了' : !freeStairSpots(home, groundOf(home)).length ? '一樓沒有空間放樓梯，先收起一些家具' : undefined),
     },
     {
-      kind: 'yard', label: '院子擴大一格', price: Math.round(r.yard.price_cc * mult), days: r.yard.days,
+      kind: 'yard', label: '院子擴大一格', price: Math.round(r.yard.price_cc * mult * costMult), days: Math.max(1, r.yard.days - dayCut),
       blocked: busy ?? (yardDepth(home) === 0 ? '這棟房子沒有院子' : yardDepth(home) >= r.yard.max ? `院子最深 ${r.yard.max} 格` : undefined),
     },
   ]

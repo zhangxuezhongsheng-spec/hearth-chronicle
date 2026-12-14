@@ -27,7 +27,18 @@ import { dropStaleHomeEvent, staffDaily } from './staff'
 import { familyTick } from './pregnancy'
 import { pcTagStartItems, sanitizePcTags } from './pcTags'
 import { startCrafts } from './crafting'
+import { createLifeSkillsState, ensurePartyLifeSkills } from './lifeSkills'
 import { occupationFor } from './npcs'
+
+/** 同步此存檔的 AI 自由烹飪料理狀態定義（cook_cond_*）到執行期 companionRules.conditions */
+export function syncCookedConditions(conds?: Record<string, import('./data').ConditionDef>) {
+  for (const k of Object.keys(companionRules.conditions)) {
+    if (k.startsWith('cook_cond_')) delete companionRules.conditions[k]
+  }
+  for (const [id, def] of Object.entries(conds ?? {})) {
+    if (id.startsWith('cook_cond_') && def) companionRules.conditions[id] = def
+  }
+}
 import { syncWorldNpcMovement } from './population'
 import { characterBody, genderId, lookAppearance, sanitizeLook } from './look'
 import { BODIES, bodyOf, type Body } from './traits'
@@ -131,8 +142,10 @@ export function newGame(opts: NewGameOptions): GameState {
   if (picked.length) pc.perks = picked
   const custom = created.filter((p) => fitted.includes(p))
   if (custom.length) pc.customPerks = custom
-  // 換成新存檔：沒有自創的物品
+  // 換成新存檔：沒有自創的物品與自由烹飪狀態
   setSaveItems([])
+  syncCookedConditions(undefined)
+  pc.lifeSkills = createLifeSkillsState(pc)
   return {
     version: 1,
     seed,
@@ -664,8 +677,11 @@ export function migrate(state: GameState): GameState {
     step(state)
     state.schema = v
   }
-  // 這個存檔自創的物品
+  // 這個存檔自創的物品與 AI 自由烹飪狀態
   setSaveItems(Object.values(state.inventions ?? {}))
+  syncCookedConditions(state.cookedConditions)
+  // 生活技能熟練度無損補齊／換算
+  ensurePartyLifeSkills(state)
   // 這個世界沒有的特殊地圖
   pruneSpecialMaps(state)
   // 這個世界沒有的寄生物（刪掉的自建寄生物）：拿掉、解開鎖住的裝備

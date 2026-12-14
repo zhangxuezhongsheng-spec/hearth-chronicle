@@ -23,6 +23,7 @@ import { formatMoney } from '@/engine/money'
 import { carriedChildren, childrenAtHome, eligibleBabyCarriers, hasTemple } from '@/engine/children'
 import { marriageCandidates, spousesOf } from '@/engine/marriage'
 import { useGame } from '@/stores/game'
+import { checkCookingVenue } from '@/engine/cookingDice'
 import FoldMenu from './ui/FoldMenu.vue'
 import NameTag from './NameTag.vue'
 import ChildMovePicker from './ChildMovePicker.vue'
@@ -100,6 +101,7 @@ const tierInfo = computed(() => comfortTier(comfort.value))
 const sets = computed(() => (home.value ? setProgress(home.value) : []))
 const setOf = (name: string) => { const id = itemDef(name)?.furniture?.set; return id ? sets.value.find((x) => x.id === id) : undefined }
 const benches = computed(() => all.value.filter((f) => itemDef(f.name)?.furniture?.function === 'workbench').map((f) => `${f.name}（${craftRules.skills[itemDef(f.name)!.furniture!.craft!].name}）`))
+const homeCookVenue = computed(() => checkCookingVenue(s.value))
 const staying = computed(() => (home.value ? residents(s.value, home.value.id) : []))
 const companions = computed(() => s.value.party.filter((m) => !m.isPlayer))
 // 住在家裡的嬰兒與隨行帶在身邊的寶寶（docs/FAMILY.md 第 7.3 節）
@@ -266,6 +268,14 @@ function rename() {
       <button class="small ghost" title="改名" aria-label="改名" @click="rename"><GameIcon name="edit" :size="14" /></button>
     </div>
     <p class="muted">{{ area.name.split('・').at(-1) }}・舒適度 {{ comfort }}<template v-if="tierInfo.tier">（在家長休會{{ conditionName(tierInfo.tier.condition) }}<template v-if="tierInfo.next">，再 {{ tierInfo.next.at - comfort }} 點{{ conditionName(tierInfo.next.condition) }}</template>）</template><template v-else-if="tierInfo.next">（再 {{ tierInfo.next.at - comfort }} 點{{ conditionName(tierInfo.next.condition) }}）</template>・{{ hasBed(home) ? '有床，可以在家長休' : '還沒有床' }}<template v-if="roomSummary">・房間：{{ roomSummary }}</template><template v-if="sets.length">・成套家具：{{ sets.map((x) => `${x.name} ${x.have}／${x.need}${x.done ? '（湊齊）' : ''}`).join('、') }}</template><template v-if="benches.length">・工作台：{{ benches.join('、') }}</template><template v-if="plots.total">・苗圃 {{ plots.total }} 塊<template v-if="plots.ripe">（{{ plots.ripe }} 塊可以收成）</template></template></p>
+
+    <div class="spot" v-if="home">
+      <template v-if="homeCookVenue.ok && homeCookVenue.venue === 'home'">
+        <span>🍳 自家烹飪灶台就緒（{{ homeCookVenue.furnitureName }}・免費生火・直連箱中食材）</span>
+        <button type="button" class="primary small" @click="game.openCookingMinigame()">🔥 拉開平底鍋炒菜</button>
+      </template>
+      <span v-else class="muted">🍳 在家中擺放烹飪家具（如「磚石大灶」）後，即可在自宅免費開啟平底鍋自由烹飪小遊戲。</span>
+    </div>
 
     <div class="spot">
       <template v-if="furnCell.furniture">

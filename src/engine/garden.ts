@@ -7,6 +7,8 @@ import type { Area, Cell } from './grid'
 import { homeOfArea, homeReport, ownHomeOfArea, PLACE_NAME, placeOf } from './homes'
 import { commitReport, removeItem, withRng } from './state'
 import { inventoryHere, pullFromHome, stockHere } from './storage'
+import { pcOf } from './party'
+import { bestPartyLifeLevel, gainLifeSkillXp, partyHasLifePerk } from './lifeSkills'
 import type { GameState, GameTime, Report } from './types'
 
 const minutesOf = (t: GameTime) => ((t.day - 1) * 24 + (t.hour ?? 0)) * 60 + (t.minute ?? 0)
@@ -46,7 +48,12 @@ export function cropStatus(state: GameState, cell: Cell): CropStatus | undefined
   const crop = cell.crop
   const spec = crop ? seedOf(crop.seed) : undefined
   if (!crop || !spec) return undefined
-  const left = spec.days * 24 * 60 - (minutesOf(state.time) - minutesOf(crop.planted))
+  const lv = bestPartyLifeLevel(state, 'gathering_gardening')
+  let timeMult = Math.max(0.88, 1 - lv * 0.0004)
+  if (partyHasLifePerk(state, 'gard_50_grow')) timeMult *= 0.9
+  if (partyHasLifePerk(state, 'gard_200_cycle')) timeMult *= 0.9
+  const totalMinutes = Math.max(60, Math.round(spec.days * 24 * 60 * timeMult))
+  const left = totalMinutes - (minutesOf(state.time) - minutesOf(crop.planted))
   return { seed: crop.seed, spec, ready: left <= 0, hoursLeft: Math.max(0, Math.ceil(left / 60)) }
 }
 
@@ -85,11 +92,28 @@ export function harvest(state: GameState, area: Area, x: number, y: number): Rep
   if (!status) throw new Error('這塊苗圃沒有種東西')
   if (!status.ready) throw new Error(`還要 ${status.hoursLeft} 小時才成熟`)
   const { yields, qty } = status.spec
-  const [name, n] = withRng(state, (rng) => [rng.pick(yields), rng.int(qty[0], qty[1])] as const)
+  const [name, baseN] = withRng(state, (rng) => [rng.pick(yields), rng.int(qty[0], qty[1])] as const)
+  let n = baseN
+  const lv = bestPartyLifeLevel(state, 'gathering_gardening')
+  const extraNotes: string[] = []
+  if (withRng(state, (rng) => rng.chance(Math.min(0.15, lv * 0.0005)))) n += 1
+  if (partyHasLifePerk(state, 'gard_100_yield') && withRng(state, (rng) => rng.chance(0.2))) n += 1
+  if (status.spec.place === 'basement' && partyHasLifePerk(state, 'gard_150_shroom')) n += 1
+  if (partyHasLifePerk(state, 'gard_300_nature')) n += 1
+  const itemsGained: { name: string; qty: number; owner: 'pc' }[] = [{ name, qty: n, owner: 'pc' }]
+  if (partyHasLifePerk(state, 'gard_150_seed') && withRng(state, (rng) => rng.chance(0.25))) {
+    itemsGained.push({ name: status.seed, qty: 1, owner: 'pc' })
+    extraNotes.push(`良種留存回收 1 粒${status.seed}`)
+  }
+  const gained = gainLifeSkillXp(pcOf(state), 'gathering_gardening', Math.max(30, status.spec.days * 24), { actionTier: Math.min(5, Math.max(1, Math.ceil(status.spec.days / 2))) })
   delete cell.crop
   const home = homeOfArea(state, area)!
   const report = homeReport(state, 'action', 0.2, home.name)
-  report.changes.items_gained = [{ name, qty: n, owner: 'pc' }]
-  report.outcome = { result: 'success', summary: `在「${home.name}」的${cell.furniture}收成了 ${n} 份${name}。`, tags: ['收成'] }
+  report.changes.items_gained = itemsGained
+  report.outcome = {
+    result: 'success',
+    summary: `在「${home.name}」的${cell.furniture}收成了 ${n} 份${name}。${extraNotes.length ? `${extraNotes.join('；')}。` : ''}採集與園藝熟練度 +${gained.gainedXp} EXP${gained.leveledUp ? `（升至 ${gained.afterLevel}）` : ''}。`,
+    tags: ['收成'],
+  }
   return commitReport(state, report)
 }

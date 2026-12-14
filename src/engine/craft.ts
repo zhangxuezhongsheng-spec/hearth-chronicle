@@ -21,6 +21,11 @@ import { inventoryHere, pullFromHome, stockHere } from './storage'
 import { workshopMult } from './rooms'
 import { gainPerkMastery } from './perkMastery'
 import { gearTriggerDef, rollCraftTrigger } from './gearTriggers'
+import {
+  craftToLifeSkill, gainLifeSkillXp, hasLifePerk, lifeCheckParts, lifeCraftRarityBonus, lifeCraftTimeMult,
+} from './lifeSkills'
+import { addItem, commitReport, newReportId, removeItem } from './state'
+import { pcOf } from './party'
 import type { Character, GameState, GearSpec, LewdStat, Report } from './types'
 
 export interface CraftPlan {
@@ -220,8 +225,13 @@ export function craftPlan(state: GameState, base: string, material: string, aux:
   const craft = craftForKind(m.kind)
   // 一次做幾件：打造材料、費用、時間、經驗都乘件數
   const count = craftCount(opts.count)
-  // 打造材料：委託與自己動手一樣先用行囊裡的；委託時不夠的由工匠代備（另外收材料費），自己動手可以向站的這間店補買
-  const units = unitsFor(base) * count
+  // 生活專精 Lv.150「精打細算／精裁省料」：製作單個裝備時耗材 >=4 份減免 1 份
+  const sid = craftToLifeSkill(craft)
+  let perUnits = unitsFor(base)
+  if (crafter && perUnits >= 4 && ((sid === 'forging' && hasLifePerk(crafter, 'forge_150_frugal')) || (sid === 'tailoring_jewel' && hasLifePerk(crafter, 'tailor_150_frugal')))) {
+    perUnits -= 1
+  }
+  const units = perUnits * count
   // 選定的那種優先，其餘從便宜的開始
   const price = (n: string) => itemDef(n)?.price_cc ?? 0
   const first = (a: string, b: string) => (a === opts.use ? -1 : b === opts.use ? 1 : 0) || price(a) - price(b)
@@ -269,7 +279,7 @@ export function craftPlan(state: GameState, base: string, material: string, aux:
   const supplyCost = supplied * supplyUnit
   const loc = locationById(state.location)
   // 委託：店主的工藝等級決定做得了幾級的材料；自己動手：做的人的等級與工具
-  const self = crafter ? selfCost(state, tier, craft) : undefined
+  const self = crafter ? selfCost(state, tier, craft, crafter) : undefined
   // 自己動手：材料自己準備，只付工坊租金；委託：工錢（底材價格 × 材料等級的倍率）
   const fee = self ? self.rent * count : Math.round(gearRules.bases[base]!.price * r.fee[tier - 1]! * mult) * count
   const shop = craftShop(state, m.kind)
@@ -285,9 +295,26 @@ export function craftPlan(state: GameState, base: string, material: string, aux:
     else if (owned < x.qty) auxBlocked.push(`${x.name}不夠（還有 ${Math.max(0, owned)} 個）`)
   }
   const auxValue = aux.reduce((sum, x) => sum + (itemDef(x.name)?.price_cc ?? 0) * x.qty, 0)
-  // 輔料照總價值算：做好幾件時要多放一些才有同樣的機率
+  // 輔料照總價值算：做好幾件時要多放一些才有同樣的機率；同時疊加生活熟練度與 Lv.200 輔料引紋／輔料進化
   const plain = gearRules.bases[base]!.price * m.price * count
-  const auxChance = Math.round(Math.min(a.max_chance, (auxValue / Math.max(1, plain)) * a.chance_per_value) * 100) / 100
+  const hasElemAux = aux.length > 0 && auxElements(aux).length > 0
+  // 判斷輔料是否與主打造材料同階（依輔料單價推算對應階位或 forge 材料階位）
+  const auxTierOf = (itemName: string): number => {
+    const def = itemDef(itemName)
+    const forgeMat = def?.forge ? (Array.isArray(def.forge) ? def.forge[0] : def.forge) : undefined
+    if (forgeMat && gearRules.materials[forgeMat]) return gearRules.materials[forgeMat]!.tier
+    const p = def?.price_cc ?? 0
+    if (p >= 450) return 6
+    if (p >= 220) return 5
+    if (p >= 110) return 4
+    if (p >= 50) return 3
+    if (p >= 20) return 2
+    return 1
+  }
+  const sameTierAux = hasElemAux && aux.some((x) => auxTierOf(x.name) === tier)
+  const lifeRarityAdd = crafter ? lifeCraftRarityBonus(crafter, craft, { hasAux: hasElemAux, sameTierAux }) : 0
+  const baseAuxChance = (auxValue / Math.max(1, plain)) * a.chance_per_value
+  const auxChance = Math.round(Math.min(0.95, Math.min(a.max_chance, baseAuxChance) + lifeRarityAdd) * 100) / 100
   // 不能打造的原因全部列出來，不用改一項才發現下一項
   const blockers: string[] = []
   if (level < tier) {
@@ -309,8 +336,12 @@ export function craftPlan(state: GameState, base: string, material: string, aux:
   blockers.push(...auxBlocked)
   return {
     base, material, tier, units, uses, have, sources, ...(opts.use ? { use: opts.use } : {}), buys, buyCost, supplied, supplyUnit, supplyCost, ...(supplyAll ? { supplyAll } : {}),
-    // 自己動手打造時沒有這個底材的圖紙：DC + 5（委託店家不受影響，docs/CRAFTING.md 2.2 節）
-    fee, dc: r.dc[tier - 1]! + (crafter && !hasBlueprint(state, base) ? blueprintRules().dc_without : 0), aux, auxValue, auxChance, elements: auxElements(aux),
+    // 自己動手打造時沒有這個底材的圖紙：DC + 5（Lv.150 無圖盲打／無圖裁製降至 +3）
+    fee, dc: r.dc[tier - 1]! + (crafter && !hasBlueprint(state, base)
+      ? ((sid === 'forging' && hasLifePerk(crafter, 'forge_150_blind')) || (sid === 'tailoring_jewel' && hasLifePerk(crafter, 'tailor_150_blind'))
+          ? Math.max(0, blueprintRules().dc_without - 2)
+          : blueprintRules().dc_without)
+      : 0), aux, auxValue, auxChance, elements: auxElements(aux),
     ...(crafter ? { blueprint: hasBlueprint(state, base) } : {}),
     craft, level,
     ...(crafter && self ? { crafter: crafter.id, tool: self.tool, rent: self.rent * count } : {}),
@@ -319,8 +350,8 @@ export function craftPlan(state: GameState, base: string, material: string, aux:
 }
 
 /** 自己動手的花費：工具要在店裡租時付租金（打造材料另外用行囊裡的或當場補買） */
-function selfCost(state: GameState, tier: number, craft: CraftId) {
-  const tool = toolAccess(state, craft, toolTierFor(tier))
+function selfCost(state: GameState, tier: number, craft: CraftId, crafter?: Character) {
+  const tool = toolAccess(state, craft, toolTierFor(tier), crafter)
   const rent = tool.rentPerHour && tool.tier >= toolTierFor(tier) ? tool.rentPerHour * craftSkillRules.self.hours : 0
   return { tool, rent }
 }
@@ -418,14 +449,34 @@ export function buyHere(state: GameState, report: Report, buys: { name: string; 
   applyEffects(state, report, effects)
 }
 
-function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: Degree, gear?: Extract<RewardEffect, { type: 'gear' }>, lewd?: GearSpec['lewd']): string {
+function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: Degree, gear?: Extract<RewardEffect, { type: 'gear' }>, lewd?: GearSpec['lewd'], crafterObj?: Character): string {
   const { base, material, aux } = plan
   buyHere(state, report, plan.buys)
   const supply = plan.supplied ? `，工匠代備 ${plan.supplied} 份材料 ${formatMoney(plan.supplyCost)}` : ''
   const paid = plan.crafter ? `花了 ${formatMoney(plan.fee)}（${selfFeeName(plan)}）` : `付了 ${formatMoney(plan.fee)} 工錢${supply}`
   // 輔料：成功程度有做出東西時擲一次，擲中就再高一級
   const boosted = plan.auxChance > 0 && !!craftRarity(material, degree) && withRng(state, (rng) => rng.chance(plan.auxChance))
-  const rarity = craftRarity(material, degree, boosted)
+  let rarity = craftRarity(material, degree, boosted)
+  const sid = craftToLifeSkill(plan.craft)
+  const perkNotes: string[] = []
+  if (rarity && crafterObj) {
+    // Lv.250 爐火純青／巧奪天工：大成功固定再增加兩級品質
+    if (degree === 'critical' && ((sid === 'forging' && hasLifePerk(crafterObj, 'forge_250_masterfire')) || (sid === 'tailoring_jewel' && hasLifePerk(crafterObj, 'tailor_250_masterwork')))) {
+      rarity = shiftRarity(rarity, 2)
+      perkNotes.push(sid === 'forging' ? '爐火純青令品質連升兩階' : '巧奪天工令品質連升兩階')
+    } else if ((degree === 'success' || degree === 'critical') && ((sid === 'forging' && hasLifePerk(crafterObj, 'forge_250_spark')) || (sid === 'tailoring_jewel' && hasLifePerk(crafterObj, 'tailor_250_bloom')))) {
+      // Lv.250 千錘靈光／錦上添花：成功時 10% 機率提升一級品質
+      if (withRng(state, (rng) => rng.chance(0.1))) {
+        rarity = shiftRarity(rarity, 1)
+        perkNotes.push(sid === 'forging' ? '觸發「千錘靈光」，品質再升一階' : '觸發「錦上添花」，品質再升一階')
+      }
+    }
+    // Lv.300 宗師：6～7 階成品保底「優秀（uncommon）」起步
+    if (plan.tier >= 6 && rarity === 'common' && ((sid === 'forging' && hasLifePerk(crafterObj, 'forge_300_soul')) || (sid === 'tailoring_jewel' && hasLifePerk(crafterObj, 'tailor_300_soul')))) {
+      rarity = 'uncommon'
+      perkNotes.push('宗師保底優秀品質')
+    }
+  }
   // 損失的是自己帶來的材料（工匠代備的照樣付錢、用掉）：做出來全部用掉，失敗損失一半，大失敗全部
   const own = plan.uses.reduce((s, u) => s + u.qty, 0)
   const lost = rarity ? own : degree === 'fail' ? Math.ceil(own * craftRules().lost_on_fail) : own
@@ -463,6 +514,18 @@ function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: 
       if (enchants) spec.enchants = enchants
     }
     if (lewd) spec.lewd = lewd
+    // Lv.100 鍛造／織造三選一微幅強化（精良 rare 以上或大成功觸發，極為保守 +1）
+    if (crafterObj && !plainPiece) {
+      const bdef = gearRules.bases[base]
+      const isRareUp = rarity === 'rare' || rarity === 'epic' || rarity === 'legendary' || rarity === 'mythic'
+      const addMod = (k: 'damage' | 'dr' | 'evade' | 'save', v: number) => {
+        spec.enchants = { ...spec.enchants, mods: { ...(spec.enchants?.mods ?? {}), [k]: ((spec.enchants?.mods?.[k] ?? 0) + v) } }
+      }
+      if (sid === 'forging' && isRareUp && bdef?.weapon && hasLifePerk(crafterObj, 'forge_100_edge')) addMod('damage', 1)
+      if (sid === 'forging' && degree === 'critical' && (bdef?.armor_class === 'heavy' || bdef?.armor_class === 'shield' || bdef?.armor_class === 'shield_light') && hasLifePerk(crafterObj, 'forge_100_plate')) addMod('dr', 1)
+      if (sid === 'tailoring_jewel' && isRareUp && (bdef?.armor_class === 'light' || bdef?.kind === 'leather') && hasLifePerk(crafterObj, 'tailor_100_leather')) addMod('evade', 1)
+      if (sid === 'tailoring_jewel' && isRareUp && bdef?.kind === 'jewel' && hasLifePerk(crafterObj, 'tailor_100_gem')) addMod('save', 1)
+    }
     if (!plainPiece && !spec.triggers?.length) {
       const slot = gearRules.bases[base]?.slot ?? 'body'
       const trig = withRng(state, (rng) => rollCraftTrigger(slot, plan.tier, rarity, plan.elements, rng))
@@ -471,13 +534,23 @@ function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: 
     const name = registerGear(state, spec, gear?.name, gear?.desc)
     made.set(name, (made.get(name) ?? 0) + 1)
   }
-  applyEffects(state, report, [...made].map(([name, qty]) => ({ type: 'item' as const, name, qty })))
+  const gained: RewardEffect[] = [...made].map(([name, qty]) => ({ type: 'item' as const, name, qty }))
+  // Lv.150 精打細算／精裁省料：大成功 25% 機率返還 1 份主材
+  if (crafterObj && degree === 'critical' && plan.uses.length && ((sid === 'forging' && hasLifePerk(crafterObj, 'forge_150_frugal')) || (sid === 'tailoring_jewel' && hasLifePerk(crafterObj, 'tailor_150_frugal')))) {
+    if (withRng(state, (rng) => rng.chance(0.25))) {
+      const refunded = plan.uses[0]!.name
+      gained.push({ type: 'item', name: refunded, qty: 1 })
+      perkNotes.push(`省材返還 1 份${refunded}`)
+    }
+  }
+  applyEffects(state, report, gained)
   const list = [...made].map(([name, qty]) => {
     const trigs = state.customItems?.[name]?.gear?.triggers?.map((id) => gearTriggerDef(id)?.name).filter(Boolean)
     const trigTag = trigs?.length ? `（詞條：${trigs.join('、')}）` : ''
     return `【${name}】${trigTag}${qty > 1 ? `×${qty}` : ''}`
   }).join('、')
-  return `${plan.fee ? `${paid}，` : ''}打造出${list}。${boosted ? '輔料讓成品的品質更上一層。' : ''}`
+  const extraNote = perkNotes.length ? `（${perkNotes.join('；')}）` : ''
+  return `${plan.fee ? `${paid}，` : ''}打造出${list}。${boosted ? '輔料讓成品的品質更上一層。' : ''}${extraNote}`
 }
 
 // ---- 自己動手（行動 make，見 crafting.ts） ----
@@ -529,8 +602,11 @@ export function setupMake(state: GameState, target?: string) {
   const auxText = aux.map((x) => `${x.name}×${x.qty}`).join('、')
   return {
     actor: crafter.id,
-    attr: skill.attr, dc: plan.dc, hours: Math.max(1, Math.round(craftSkillRules.self.hours * plan.count * workshopMult(state, plan.craft))), craftCheck: 'self' as const,
-    situational: [{ label: `${crafter.name}的${skill.name}（Lv.${plan.level}）`, value: plan.level * craftSkillRules.level_bonus }],
+    attr: skill.attr, dc: plan.dc, hours: Math.max(1, Math.round(craftSkillRules.self.hours * plan.count * workshopMult(state, plan.craft) * lifeCraftTimeMult(crafter, plan.craft))), craftCheck: 'self' as const,
+    situational: [
+      { label: `${crafter.name}的${skill.name}（Lv.${plan.level}）`, value: plan.level * craftSkillRules.level_bonus },
+      ...lifeCheckParts(crafter, { craft: plan.craft }),
+    ],
     scene: `${locationById(state.location).name}・${crafter.isPlayer ? '親手' : `由${crafter.name}`}打造${name}${countText(plan)}（${plan.tool!.source}${plan.fee ? `，${selfFeeName(plan)} ${formatMoney(plan.fee)}` : ''}${used ? `，材料 ${used}` : ''}${boughtText(plan)}${auxText ? `，輔料 ${auxText}（${Math.round(plan.auxChance * 100)}% 機率品質再高一級）` : ''}）`,
     targetName: name,
     outcomes: {
@@ -549,11 +625,54 @@ export function applyMake(state: GameState, report: Report, target: string, degr
   const plan = craftPlan(state, base, material, aux, crafter, opts)
   // 自己打造成人向服裝、拘束具：選的慾望指標照做的人自己的指標加成
   const bonus = opts.lewd ? selfLewdBonus(crafter, opts.lewd, base, material) : 0
-  const text = finishCraft(state, report, plan, degree, gear, bonus ? { [opts.lewd!]: bonus } : undefined)
+  const text = finishCraft(state, report, plan, degree, gear, bonus ? { [opts.lewd!]: bonus } : undefined, crafter)
   const xp = craftXpFor(plan.tier, degree) * Math.max(1, plan.units)
   if (!xp) return text
   const level = gainCraftXp(crafter, plan.craft, xp)
   ;(report.changes.craft_xp ??= []).push({ actor: crafter.id, craft: plan.craft, amount: xp, ...(level ? { level } : {}) })
   const mRes = gainPerkMastery(crafter, 'artisan', degree === 'critical' ? 30 : 20, report, `親手打造裝備`)
   return `${text}${crafter.name}的${craftName(plan.craft)}經驗 +${xp}${level ? `，升到 Lv.${level}` : ''}。${mRes?.summaryText ? ` ${mRes.summaryText}` : ''}`
+}
+
+/** 生活專精 Lv.50「舊鐵回爐／拆衣取料」：拆解行囊中的舊裝備返還約 30% 基礎材料並獲得熟練度 */
+export function salvageGear(state: GameState, itemName: string, crafterId = 'pc'): Report {
+  const crafter = state.party.find((m) => m.id === crafterId) ?? pcOf(state)
+  const inv = state.inventory.find((i) => i.name === itemName && i.qty > 0)
+  if (!inv) throw new Error(`行囊中沒有「${itemName}」`)
+  const spec = state.customItems?.[itemName]?.gear ?? itemDef(itemName)?.gear
+  if (!spec) throw new Error(`「${itemName}」不是可拆解的裝備`)
+  const mat = gearRules.materials[spec.material]
+  if (!mat) throw new Error('無法辨識該裝備的材料結構')
+  const craft = craftForKind(mat.kind)
+  const sid = craftToLifeSkill(craft)
+  if (sid === 'forging' && !hasLifePerk(crafter, 'forge_50_salvage')) throw new Error('需要先領悟鍛造 Lv.50 專精「舊鐵回爐」')
+  if (sid === 'tailoring_jewel' && !hasLifePerk(crafter, 'tailor_50_salvage')) throw new Error('需要先領悟織造與珠寶 Lv.50 專精「拆衣取料」')
+  const mats = forgeItemsForMaterial(spec.material)
+  const recoveredName = mats[0]
+  if (!recoveredName) throw new Error('這種材料無法回收基礎原材')
+  const baseUnits = unitsFor(spec.base)
+  const recoveredQty = Math.max(1, Math.round(baseUnits * 0.35))
+  removeItem(state.inventory, itemName, 1)
+  addItem(state.inventory, recoveredName, recoveredQty)
+  const gained = gainLifeSkillXp(crafter, sid, Math.max(20, mat.tier * 28), { actionTier: mat.tier })
+  const loc = locationById(state.location)
+  const report: Report = {
+    schema_version: '0.1',
+    report_id: newReportId(state),
+    kind: 'action',
+    time: { start: { ...state.time }, end: { ...state.time } },
+    location: { at: state.location, region: loc.region, scene: loc.name },
+    party: [],
+    timeline: [],
+    outcome: {
+      result: 'success',
+      summary: `${crafter.name}拆解了【${itemName}】，回收 ${recoveredName} ×${recoveredQty}，${sid === 'forging' ? '鍛造' : '織造與珠寶'}熟練度 +${gained.gainedXp} EXP${gained.leveledUp ? `（升至 ${gained.afterLevel}）` : ''}。`,
+      tags: ['拆解', '生活技藝'],
+    },
+    changes: {
+      items_lost: [{ name: itemName, qty: 1 }],
+      items_gained: [{ name: recoveredName, qty: recoveredQty, owner: 'pc' }],
+    },
+  }
+  return commitReport(state, report)
 }

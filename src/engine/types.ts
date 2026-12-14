@@ -561,6 +561,8 @@ export interface Character {
   birthplace?: string
   /** 工藝的等級與經驗（沒有的工藝視為 1 級、0 經驗；見 engine/crafting.ts） */
   crafts?: Partial<Record<CraftId, CraftSkill>>
+  /** 生活技能熟練度系統（0～300 騎砍式專精軌道；見 engine/lifeSkills.ts） */
+  lifeSkills?: import('./lifeSkills').LifeSkillsState
   /** 入隊的時間（入隊沒多久就遣散有懲罰） */
   joined?: GameTime
   /** 特質（data/rules/perks.json 的 id） */
@@ -1579,6 +1581,18 @@ export interface GameState {
   world?: { id: string; name: string }
   /** 這個存檔自創的物品（自創配方，見 invention.ts）：完整的物品定義，配方在 recipe */
   inventions?: Record<string, ItemDef>
+  /** AI 自由烹飪產生的料理長休狀態定義（cook_cond_*，讀檔時自動掛載至 companionRules.conditions） */
+  cookedConditions?: Record<string, import('./data').ConditionDef>
+  /** 玩家收錄的自由烹飪私房食譜（烹飪 Lv.200「私房收錄」使用） */
+  privateCookingRecipes?: {
+    id: string
+    name: string
+    mains: { name: string; qty: number }[]
+    seasonings: { name: string; qty: number }[]
+    method?: string
+    desc?: string
+    sampleConditionId?: string
+  }[]
   /** 進行中與結束的談判 */
   negotiations?: Negotiation[]
   /** 長休記事本：記錄冒險期間發生的關鍵關係／戰鬥／探索事件，於下次長休時交給 AI 編排演繹 */

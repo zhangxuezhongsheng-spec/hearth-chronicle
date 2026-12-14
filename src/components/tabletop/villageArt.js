@@ -32,7 +32,7 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  // Clustered boughs, individual leaf silhouettes and highlights.
  function crown(k){
  return canvas(112,136,put=>{
- const pal=k?['#251d37','#542837','#8e3e32','#bf5c28','#e78732','#ffd05c']:['#152032','#203138','#35452f','#637135','#99a239','#d5cd62']
+ const pal=k===3?['#462d50','#793860','#aa4973','#dc7796','#f6a8ba','#ffdbce']:k===4?['#132534','#203743','#225048','#336b52','#638343','#94a755']:k?['#251d37','#542837','#8e3e32','#bf5c28','#e78732','#ffd05c']:['#152032','#203138','#35452f','#637135','#99a239','#d5cd62']
  function limb(x,y,a,len,w){
  for(let i=0;i<len;i++){
  x+=Math.cos(a);y-=Math.sin(a);a+=(rand()-.5)*.083
@@ -42,6 +42,7 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  for(let a of [-1,1])for(let j=0;j<6;j++)limb(55,110-j*9,1.57+a*(.53+rand()*.6),34+rand()*12,4)
  for(let n=0;n<98;n++){
  let angle=rand()*6.28,rad=Math.sqrt(rand()),x=56+Math.cos(angle)*rad*41,y=51+Math.sin(angle)*rad*36
+ if(k===4){y=12+89*rand();x=56+(rand()-.5)*(y*.25)}
  for(let i=0;i<175;i++){
  const u=rand()*26-13,v=rand()*24-12
  if(u*u+v*v>121+rand()*54)continue
@@ -53,11 +54,12 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  }
  if(!inside){
  const trees=[crown(0),crown(1),crown(0)]
+ if(riverTrees?.some(t=>t[3]>2))trees.push(crown(3),crown(4))
  function tree(x,y,z,h,k){
  const o=new T.Mesh(new T.PlaneGeometry(h*.824,h),new T.MeshBasicMaterial({map:trees[k],alphaTest:.5}))
- o.position.set(x,y+h/2,z);scene.add(o);leaves.push(o)
+ o.userData.sorielTree=k>2;o.position.set(x,y+h/2,z);scene.add(o);leaves.push(o)
  }
- if(riverTrees){for(const [x,z,h,k] of riverTrees)tree(x,0,z,h,k)}else{
+ if(riverTrees){for(const [x,z,h,k,y=0] of riverTrees)tree(x,y,z,h,k)}else{
  for(let i=-7;i<16;i++)tree(i*2,0,46+rand()*2,5+rand()*3,Math.abs(i)%3)
  for(let j=-10;j<=15;j++)tree(j*2.7,1,-10-rand()*2,5+rand()*5,Math.abs(j)%3)
  for(let a of [-1,1]){
@@ -111,7 +113,7 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  if(C.r>.84&&C.g>.37&&C.b<.17){
  outgoingLight+=vec3(1.,.47,.104)*(.74+wave+dusk*.79)*(.9+.1*n);
  }
- if(C.b>C.r*2.0 && C.g>C.r*2.&&P.y<0.){
+ if(C.b>C.r*2.0 && C.g>C.r*2.&&(P.y<0.||C.r<.019&&C.g>.17&&C.b<.28)){
  float ripple=grain(floor(vec2(pix.x*.13+sin(clockTime+pix.y*.18),pix.y*.74+clockTime*.85)));
  outgoingLight=mix(vec3(.032,.195,.214),vec3(.012,.042,.124),dusk)*(.6+ripple*.65);
  outgoingLight+=vec3(1.,.55,.18)*step(.84,ripple)*(.12+.8*pow(abs(cos(P.x*.88)),10.));
@@ -166,6 +168,7 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  sky.intensity=inside?1.86-k*.53:1.65-k*.8;sun.intensity=3.1-k*2.14
  scene.fog.near=inside?15:16;scene.fog.far=inside?35:46
  for(const o of leaves){
+  if(o.userData.sorielTree)o.material.color.setRGB(1-.57*k,1-.48*k,1-.22*k)
   o.rotation.z=Math.sin(t*.88+o.position.x)*.009
   if(riverTrees){
    // A crown close to the camera can fill the entire frame even at maximum zoom.

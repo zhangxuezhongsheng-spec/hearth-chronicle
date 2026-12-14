@@ -12,12 +12,12 @@ const doors = [
   [22, 25, 'tailor_in', 4, 6],
   [27, 12, 'jeweler_in', 4, 6],
   [4, 12, 'magic_in', 4, 6],
-  [10, 11, 'temple_in', 5, 6],
+  [15, 11, 'temple_in', 5, 6],
   [26, 18, 'brothel_in', 5, 8],
   [13, 4, 'informant_in', 4, 6],
   [10, 25, 'tattoo_in', 4, 6],
   [4, 17, 'carver_in', 4, 6],
-  [18, 10, 'bank_in', 5, 6],
+  [10, 10, 'bank_in', 5, 6],
   [21, 19, 'apothecary_in', 4, 6],
   [17, 22, 'bakery_in', 4, 6],
   [14, 22, 'butcher_in', 4, 6],
@@ -59,3 +59,4 @@ describe('Dawnlight building door links', () => {
     expect(currentArea(state).key).toBe(city.key)
   })
 })
+

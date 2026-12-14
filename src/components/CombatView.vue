@@ -1386,7 +1386,10 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               <h3 class="title"><GameIcon name="shield" :size="16" />戰前部署</h3>
               <p class="small muted" style="margin: 2px 0 0;">按住拖動左側前三列的隊員擺好陣型（拖到隊友上直接互換），準備好就開戰。</p>
             </div>
-            <button class="primary" @click="send({ type: 'deploy_confirm' })"><GameIcon name="sword" :size="15" /> 開始戰鬥</button>
+            <div class="row" style="gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="small" title="在開戰前享用背包裡的料理，獲得持續至下次長休前的臨時生命與加成" @click="game.openLifeSkillsDialog('cooking')">🍱 戰前享菜</button>
+              <button class="primary" @click="send({ type: 'deploy_confirm' })"><GameIcon name="sword" :size="15" /> 開始戰鬥</button>
+            </div>
           </div>
         </template>
         <template v-else-if="combat.status === 'ongoing' && actor && !actorCanAct && isDying(actor)">

@@ -8,9 +8,11 @@ import { homeRules, itemDef, itemRules, VESSEL_NAME, type AgingSpec, type Furnit
 import type { Area, Cell } from './grid'
 import { homeOfArea, homeReport, ownHomeOfArea } from './homes'
 import { resolveFurnitureAnchor } from './furnitureFootprint'
-import { commitReport, removeItem } from './state'
+import { commitReport, removeItem, withRng } from './state'
 import { pullFromHome, stockHere } from './storage'
 import { cellarMult } from './rooms'
+import { pcOf } from './party'
+import { bestPartyLifeLevel, gainLifeSkillXp, partyHasLifePerk } from './lifeSkills'
 import type { GameState, GameTime, Report } from './types'
 
 const minutesOf = (t: GameTime) => ((t.day - 1) * 24 + (t.hour ?? 0)) * 60 + (t.minute ?? 0)
@@ -73,8 +75,14 @@ export function startAging(state: GameState, area: Area, x: number, y: number, p
     pullFromHome(state, x2.name, x2.qty)
     removeItem(state.inventory, x2.name, x2.qty)
   }
-  // 生效的酒窖裡再快一些（rooms.ts）
-  cell.aging = { item: product, started: { ...state.time }, hours: Math.max(1, Math.round(agingHours(area, spec) * cellarMult(state, area, x, y))) }
+  // 生效的酒窖裡再快一些（rooms.ts），並套用煉金與釀造熟練度及專精加速
+  const alchLv = bestPartyLifeLevel(state, 'alchemy_brewing')
+  let timeMult = Math.max(0.85, 1 - alchLv * 0.0005)
+  if (partyHasLifePerk(state, 'alch_50_barrel')) timeMult *= 0.85
+  if (area.homeFloor === 'basement' && partyHasLifePerk(state, 'alch_150_cellar')) timeMult *= 0.85
+  let roomM = cellarMult(state, area, x, y)
+  if (roomM < 1 && partyHasLifePerk(state, 'stew_150_room')) roomM = Math.max(0.5, roomM * 0.85)
+  cell.aging = { item: product, started: { ...state.time }, hours: Math.max(1, Math.round(agingHours(area, spec) * roomM * timeMult)) }
 }
 
 /** 倒掉還沒熟成的東西（材料不退回） */
@@ -90,12 +98,16 @@ export function takeAged(state: GameState, area: Area, x: number, y: number): Re
   const st = agingStatus(state, cell)
   if (!st) throw new Error('桶子是空的')
   if (!st.ready) throw new Error(`還要 ${st.hoursLeft} 小時才好`)
-  const qty = itemDef(st.item)?.aging?.qty ?? 1
+  let qty = itemDef(st.item)?.aging?.qty ?? 1
+  if (partyHasLifePerk(state, 'alch_100_brew') && withRng(state, (rng) => rng.chance(0.2))) qty += 1
+  if (area.homeFloor === 'basement' && partyHasLifePerk(state, 'alch_150_cellar') && withRng(state, (rng) => rng.chance(0.15))) qty += 1
+  const agedDays = itemDef(st.item)?.aging?.days ?? 3
+  const gained = gainLifeSkillXp(pcOf(state), 'alchemy_brewing', Math.max(30, agedDays * 22), { actionTier: Math.min(5, Math.max(1, Math.ceil(agedDays / 2))) })
   delete cell.aging
   const home = homeOfArea(state, area)!
   const report = homeReport(state, 'action', 0.2, home.name)
   report.changes.items_gained = [{ name: st.item, qty, owner: 'pc' }]
-  report.outcome = { result: 'success', summary: `從「${home.name}」的${cell.furniture ?? '熟成桶'}取出 ${qty} 份${st.item}。`, tags: ['熟成'] }
+  report.outcome = { result: 'success', summary: `從「${home.name}」的${cell.furniture ?? '熟成桶'}取出 ${qty} 份${st.item}。煉金與釀造熟練度 +${gained.gainedXp} EXP${gained.leveledUp ? `（升至 ${gained.afterLevel}）` : ''}。`, tags: ['熟成'] }
   return commitReport(state, report)
 }
 

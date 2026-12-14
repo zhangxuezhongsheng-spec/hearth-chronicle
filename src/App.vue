@@ -100,6 +100,8 @@ const CharacterDialog = asyncModal(() => import('@/components/party/CharacterDia
 const CaptiveCompanionDialog = asyncModal(() => import('@/components/party/CaptiveCompanionDialog.vue'), '同行詳情')
 const MakeRoomDialog = asyncModal(() => import('@/components/party/MakeRoomDialog.vue'), '隊伍調整')
 const DiceAchievementDialog = asyncModal(() => import('@/components/DiceAchievementDialog.vue'), '骰子工坊與成就')
+const LifeSkillsDialog = asyncModal(() => import('@/components/LifeSkillsDialog.vue'), '生活技藝與小遊戲')
+const CookingMinigameModal = asyncModal(() => import('@/components/cooking/CookingMinigameModal.vue'), '平底鐵鍋自由烹飪')
 
 const game = useGame()
 // 成人向開關變更時重畫遊戲畫面（娼館／按摩店等名稱）
@@ -643,6 +645,8 @@ onBeforeUnmount(() => {
   <MakeRoomDialog />
   <UnsavedDialog />
   <DiceAchievementDialog />
+  <LifeSkillsDialog />
+  <CookingMinigameModal :open="game.cookingMinigameOpen" @close="game.closeCookingMinigame()" />
   <AchievementToast />
   <EventCenter v-if="game.state" @open-party="onOpenParty" @open-relations="tab = 'adventure'; showRelations = true" />
   <div v-if="openingReveal !== 'none'" class="opening-fade-in-veil" :class="openingReveal" aria-hidden="true" />

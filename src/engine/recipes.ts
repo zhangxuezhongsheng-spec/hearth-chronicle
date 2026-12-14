@@ -15,6 +15,8 @@ import { formatMoney } from './money'
 import { locationMult } from './trade'
 import { homeQtyHere, pullFromHome, stockHere } from './storage'
 import { workshopMult } from './rooms'
+import { hasLifePerk, lifeCheckParts, lifeCraftTimeMult } from './lifeSkills'
+import { withRng } from './state'
 import type { Character, GameState, Report } from './types'
 
 /** 有配方的物品（包含自訂內容與 Phase 4 煉金秘藥） */
@@ -63,7 +65,8 @@ export function recipePlan(state: GameState, name: string, batches: number, craf
   const recipe = recipeOf(name)
   if (!recipe) throw new Error(`${name}沒有配方`)
   const rules = craftRules.recipe
-  const n = Math.max(1, Math.min(rules.max_batches, Math.round(batches) || 1))
+  const maxBatches = recipe.craft === 'alchemy' && hasLifePerk(crafter, 'alch_200_batch') ? Math.max(rules.max_batches, 8) : rules.max_batches
+  const n = Math.max(1, Math.min(maxBatches, Math.round(batches) || 1))
   const inputs = recipe.inputs.map((x) => {
     const need = x.qty * n
     // 持有：行囊加上家裡的箱子（站在自己的房子裡時，storage.ts）
@@ -75,10 +78,10 @@ export function recipePlan(state: GameState, name: string, batches: number, craf
   })
   const buys = inputs.filter((x) => x.buy > 0).map((x) => ({ name: x.name, qty: x.buy, price: x.offer!.price }))
   const buyCost = buys.reduce((s, b) => s + b.qty * b.price, 0)
-  // 生效的工坊裡有這種工藝的工作台：工時打折（rooms.ts）
-  const hours = Math.max(1, Math.round((recipe.hours ?? 2) * n * workshopMult(state, recipe.craft)))
+  // 生效的工坊裡有這種工藝的工作台：工時打折（rooms.ts），再疊加生活技能耗時減免
+  const hours = Math.max(1, Math.round((recipe.hours ?? 2) * n * workshopMult(state, recipe.craft) * lifeCraftTimeMult(crafter, recipe.craft)))
   const needTier = toolTierFor(recipe.level)
-  const tool = toolAccess(state, recipe.craft, needTier)
+  const tool = toolAccess(state, recipe.craft, needTier, crafter)
   const cost = Math.round((recipe.cost_cc ?? 0) * n * locationMult(state) * gameRule(state, 'recipeCostMult'))
   const rent = tool.rentPerHour && tool.tier >= needTier ? tool.rentPerHour * hours : 0
   const level = skillOf(crafter, recipe.craft).level
@@ -92,9 +95,11 @@ export function recipePlan(state: GameState, name: string, batches: number, craf
     blockers.push(`${x.name}不夠（需要 ${x.need}，持有 ${x.have}${x.home ? `，其中家裡的箱子 ${x.home}` : ''}${hint}）`)
   }
   if (state.money_cc < cost + rent + buyCost) blockers.push(`${buyCost ? '費用加上補買的材料' : '費用'}不夠（需要 ${formatMoney(cost + rent + buyCost)}）`)
+  let dc = rules.dc[recipe.level - 1] ?? 18
+  if (recipe.craft === 'alchemy' && recipe.level >= 4 && hasLifePerk(crafter, 'alch_250_catalyst')) dc = Math.max(5, dc - 2)
   return {
     name, recipe, batches: n, qty: (recipe.qty ?? 1) * n, inputs, buys, buyCost, cost, rent, fee: cost + rent,
-    dc: rules.dc[recipe.level - 1] ?? 18, hours, level, tool, blockers, ...(blockers.length ? { blocked: blockers.join('；') } : {}),
+    dc, hours, level, tool, blockers, ...(blockers.length ? { blocked: blockers.join('；') } : {}),
   }
 }
 
@@ -145,7 +150,10 @@ export function setupProduce(state: GameState, target?: string) {
   return {
     actor: crafter.id,
     attr: skill.attr, dc: plan.dc, hours: plan.hours, craftCheck: 'self' as const,
-    situational: [{ label: `${crafter.name}的${skill.name}（Lv.${plan.level}）`, value: plan.level * craftRules.level_bonus }],
+    situational: [
+      { label: `${crafter.name}的${skill.name}（Lv.${plan.level}）`, value: plan.level * craftRules.level_bonus },
+      ...lifeCheckParts(crafter, { craft: plan.recipe.craft }),
+    ],
     scene: `${locationById(state.location).name}・${crafter.isPlayer ? '' : `由${crafter.name}`}依配方製作${name}×${plan.qty}（${plan.tool.source}，材料 ${used}${paid}）`,
     targetName: name,
     outcomes: {
@@ -165,13 +173,21 @@ export function applyProduce(state: GameState, report: Report, target: string, d
   // 先補買（放進行囊），再照一般的材料用掉
   buyHere(state, report, plan.buys)
   const effects: RewardEffect[] = plan.fee ? [{ type: 'money', amount: -Math.min(plan.fee, state.money_cc) }] : []
+  const failKeep = plan.recipe.craft === 'alchemy' && hasLifePerk(crafter, 'alch_150_keep')
   for (const x of plan.inputs) {
-    const q = Math.min(x.have + x.buy, lostQty(x.need, degree))
+    const q = Math.min(x.have + x.buy, degree === 'fail' && failKeep ? Math.ceil(x.need * 0.25) : lostQty(x.need, degree))
     // 行囊不夠的先從家裡的箱子補進行囊，再照一般的材料用掉
     if (q) pullFromHome(state, x.name, q)
     if (q) effects.push({ type: 'item', name: x.name, qty: -q })
   }
-  const made = producedQty(plan.qty, degree)
+  let made = producedQty(plan.qty, degree)
+  if (degree === 'critical' && plan.recipe.craft === 'alchemy' && hasLifePerk(crafter, 'alch_250_catalyst')) {
+    made = Math.max(made, plan.qty + Math.max(1, Math.ceil(plan.qty * 0.75)))
+  }
+  if ((degree === 'success' || degree === 'critical') && made > 0) {
+    if (plan.recipe.craft === 'alchemy' && plan.recipe.level <= 2 && hasLifePerk(crafter, 'alch_50_pure') && withRng(state, (rng) => rng.chance(0.2))) made += 1
+    if (plan.recipe.craft === 'cooking' && hasLifePerk(crafter, 'cook_50_extra') && withRng(state, (rng) => rng.chance(0.25))) made += 1
+  }
   if (made) effects.push({ type: 'item', name, qty: made })
   applyEffects(state, report, effects)
   const paid = plan.fee ? `花了 ${formatMoney(plan.fee)}（${[plan.cost ? '耗材費' : '', plan.rent ? '工坊租金' : ''].filter(Boolean).join('、')}），` : ''

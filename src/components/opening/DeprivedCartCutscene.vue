@@ -94,16 +94,23 @@ async function sendCustomMessage() {
   abortCtrl?.abort()
   abortCtrl = new AbortController()
   const src = settings.sourceFor('cutscene')
+  const ctx = game.buildGalgameContextFor({
+    participants: ['pc', 'npc_rune'],
+    includeContinuity: false,
+    jsonMode: false,
+  })
   try {
     const res = await askRuneOnCart({
       playerName: playerName.value,
       history: historySnapshot,
       message: raw,
       language: settings.language,
+      contextBundle: ctx,
       ai: {
         ready: aiReady.value,
         provider: src.provider,
         config: src.config,
+        onUsage: (u) => game.trackGalgameUsage('cutscene', src, u),
       },
       signal: abortCtrl.signal,
       onChunk: (acc) => {
@@ -118,6 +125,17 @@ async function sendCustomMessage() {
       entry.source = res.source
     }
     if (res.note) statusNote.value = res.note
+    game.commitGalgameNarrative({
+      sceneKey: 'cutscene_deprived_cart_rune',
+      sceneTitle: '奴隸囚車・與魯恩同行',
+      summary: `在押往灰石堡的囚車上與魯恩交談`,
+      text: `${playerName.value}：「${raw}」\n\n魯恩：${res.text}`,
+      kind: 'social',
+      tags: ['過場對話', '魯恩'],
+      participants: [{ id: 'npc_rune', name: '魯恩' }],
+      updates: res.updates,
+      intimate: res.intimate,
+    })
     canProceed.value = true
     scrollLogToBottom()
   } catch {

@@ -12848,6 +12848,131 @@
       "appearance": "留著一頭耀眼金髮高馬尾與精緻麻花辮、眸色清冷如紫晶的年輕女騎士。身著銀白雕花胸甲與肩甲，披著滾金繡紋的深紅長斗篷，裙擺繡有金色雄獅徽記，腰佩金柄十字長劍；巡防備戰時會戴上紅羽飾鉚釘鐵盔並左手持灰石堡紅白四格方盾。",
       "background": "出身晨光王國邊境騎士世家的年輕女百夫長，因鋒芒太露被派駐灰石堡歷練。黑翼災龍襲擊灰石堡後，她迅速收攏四名未散的灰石堡士兵守住地下地牢出口，企圖攔截所有趁亂越獄的奴隸與逃兵。",
       "faction": "dawn_kingdom"
+    },
+    {
+      "id": "npc_farmer_mai",
+      "name": "老麥",
+      "gender": "male",
+      "race": "human",
+      "class": "commoner",
+      "level": 1,
+      "location": "rivervale",
+      "kind": "commoner",
+      "occupation": "露天菜市菜農",
+      "unhireable": true,
+      "tags": [
+        "farmer"
+      ],
+      "haunts": [
+        {
+          "location": "rivervale",
+          "zone": "town",
+          "weight": 1
+        },
+        {
+          "location": "dawnlight",
+          "zone": "town",
+          "weight": 0.6
+        }
+      ],
+      "personality": "嗓門洪亮、憨厚熱心的中年菜農，天沒亮就推著竹筐進城擺攤，最喜歡看冒險者買了他的新鮮蔬果後做出一頓好飯，總愛順手塞兩根蔥薑。",
+      "appearance": "頭戴一頂寬簷金黃草編斗笠、圓臉笑成兩道彎月的結實中年菜農。穿著粗麻土褐長衫與沾了些許田土的米白圍裙，臂彎裡穩穩挎著塞滿紅番茄、橙胡蘿蔔、翠綠大白菜與青蔥的竹編菜籃。",
+      "background": "世代在河谷鎮與晨光城周邊田壟種菜的老把式，跟各地露天菜市場的攤主都熟絡，負責把最新鮮的蔬菜肉蛋擺上街邊露天攤位。"
+    },
+    {
+      "id": "npc_farmer_qinghe",
+      "name": "青禾",
+      "gender": "female",
+      "race": "human",
+      "class": "commoner",
+      "level": 1,
+      "location": "dawnlight",
+      "kind": "commoner",
+      "occupation": "露天菜市香料與鮮菜攤主",
+      "unhireable": true,
+      "tags": [
+        "farmer"
+      ],
+      "haunts": [
+        {
+          "location": "dawnlight",
+          "zone": "town",
+          "weight": 1
+        },
+        {
+          "location": "soriel",
+          "zone": "town",
+          "weight": 0.5
+        },
+        {
+          "location": "rivervale",
+          "zone": "town",
+          "weight": 0.5
+        }
+      ],
+      "personality": "活潑麻利、嘴巴甜又懂搭配火候與調料的農家姑娘，對哪種香料配哪塊肉瞭若指掌，遇到客人誇她菜新鮮會不好意思地臉紅擦汗。",
+      "appearance": "紮著兩條栗色麻花辮、戴著青綠色碎布頭巾的可愛農家少女。身穿橄欖綠粗布裙配乾淨米色圍裙，手裡端著裝滿香草束、紫皮蒜、海鹽罐、紅辣椒與水靈青菜的木編攤盤。",
+      "background": "老麥的同鄉晚輩，憑著對香草與乾濕調料的靈敏嗅覺在各大城鎮的露天菜市支起香料鮮菜攤，專門招呼愛下廚的冒險者與酒館掌勺。"
+    },
+    {
+      "id": "npc_butcher_hawk",
+      "name": "霍克",
+      "gender": "male",
+      "race": "human",
+      "class": "commoner",
+      "level": 2,
+      "location": "dawnlight",
+      "kind": "commoner",
+      "occupation": "城南肉鋪掌櫃",
+      "unhireable": true,
+      "tags": [
+        "merchant"
+      ],
+      "haunts": [
+        {
+          "location": "dawnlight",
+          "zone": "town",
+          "weight": 1
+        }
+      ],
+      "fixed": {
+        "area": "dawnlight/butcher_in",
+        "x": 4,
+        "y": 1
+      },
+      "personality": "嗓門洪亮、刀法俐落豪爽的肉鋪老闆，對哪塊肉適合猛火爆炒、哪塊適合小火慢燉如數家珍，案板永遠擦得雪亮。",
+      "appearance": "留著濃密棕色短髮與翹八字鬍的壯實中年漢子，繫著厚實皮帶帆布圍裙，手裡總端著擺滿煙燻香腸與帶油花鮮肉排的木托盤，笑起來露出一口白牙。",
+      "background": "在晨光城南門商街經營「城南肉鋪」十餘年的老屠夫，除了供應新鮮生肉主材，每天還會現烤香腸、燻火腿排與炭烤羊排給趕路的冒險者墊肚子。"
+    },
+    {
+      "id": "npc_bakery_meli",
+      "name": "梅莉",
+      "gender": "female",
+      "race": "human",
+      "class": "commoner",
+      "level": 1,
+      "location": "dawnlight",
+      "kind": "commoner",
+      "occupation": "晨光麵包房店主",
+      "unhireable": true,
+      "tags": [
+        "merchant"
+      ],
+      "haunts": [
+        {
+          "location": "dawnlight",
+          "zone": "town",
+          "weight": 1
+        }
+      ],
+      "fixed": {
+        "area": "dawnlight/bakery_in",
+        "x": 4,
+        "y": 1
+      },
+      "personality": "溫柔愛笑、身上總帶著烤麥香與奶油甜味的烘焙師，只要有人推開麵包房木門，她就會笑眯眯端出剛出爐的熱點心。",
+      "appearance": "戴著蓬鬆米白烘焙帽、穿著暖蜜色長裙與沾著少許麵粉的圍裙的親切女子，雙手捧著剛出爐的金黃圓麵包、牛角包與奶油焗派。",
+      "background": "晨光城「晨光麵包房」的女主人，熟練掌控磚窯火候，既賣現烤基礎菜餚與甜鹹派點，也順帶出售麵粉、鮮奶、土雞蛋與黃油蜂蜜給愛下廚的熟客。"
     }
   ]
 }

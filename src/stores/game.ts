@@ -43,6 +43,11 @@ import * as questChain from '@/engine/questChain'
 import { playerRank } from '@/engine/guild'
 import { buildQuestChainPrompt, repairQuestChainPrompt } from '@/narrator/questChainPrompt'
 import * as trade from '@/engine/trade'
+import * as lifeSkills from '@/engine/lifeSkills'
+import * as freeCooking from '@/engine/freeCooking'
+import * as cookingDice from '@/engine/cookingDice'
+import * as fishing from '@/engine/fishing'
+import { salvageGear } from '@/engine/craft'
 import { learnCraft } from '@/engine/craftLessons'
 import * as negotiation from '@/engine/negotiation'
 import * as inventory from '@/engine/inventory'
@@ -53,7 +58,7 @@ import * as slaveEvents from '@/engine/slaveEvents'
 import * as ownerTraining from '@/engine/ownerTraining'
 import * as brothelLife from '@/engine/brothelLife'
 import * as meals from '@/engine/meals'
-import { attrName, classes, locationName, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
+import { attrName, classes, locationById, locationName, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
 import { templePurify } from '@/engine/purify'
 import { templeRespec } from '@/engine/respec'
 import * as subclasses from '@/engine/subclasses'
@@ -63,7 +68,7 @@ import { refundSpareAttrPoints, spendXp, type XpSink } from '@/engine/xpSinks'
 import { takeVoluntarySlave } from '@/engine/voluntarySlave'
 import { pledgeSelf } from '@/engine/selfPledge'
 import { syncGear } from '@/engine/gear'
-import { advanceTime, migrate, newGame, player, withRng } from '@/engine/state'
+import { advanceTime, commitReport, migrate, newGame, newReportId, player, withRng } from '@/engine/state'
 import { hasFlag, setFlag } from '@/engine/storyFlags'
 import { takeLocationNotice } from '@/engine/pruneLocations'
 import { askAround } from '@/engine/askAround'
@@ -111,6 +116,7 @@ import type { CustomDifficulty, DefeatLoot, Difficulty, GameState, GearSlot, Lew
 import {
   buildNegotiationPrompt, buildNewsPrompt, buildRosterPrompt, buildShopPrompt, extractJson, splitSuggestions,
 } from '@/narrator/judge'
+import { buildGalgameContext, type GalgameContextBundle } from '@/narrator/galgameContext'
 import type { Prompt } from '@/narrator/prompt'
 import { applyRegex, type RegexScope } from '@/narrator/regex'
 import { providerInfo, type ProviderId, type TokenUsage } from '@/narrator/providerInfo'
@@ -516,6 +522,165 @@ export const useGame = defineStore('game', () => {
     campTheatre.value = null
   }
 
+  const galgameReportIds = new Map<string, string>()
+
+  function formatCampBeatsToText(beats: readonly campNightAi.CampBeat[], playerLine?: string): string {
+    const lines: string[] = []
+    if (playerLine?.trim()) {
+      const pcName = state.value?.party.find((m) => m.isPlayer)?.name ?? '你'
+      lines.push(`${pcName}：「${playerLine.trim()}」`)
+    }
+    for (const b of beats) {
+      if (b.kind === 'dialogue' && b.dialogue?.trim()) {
+        const who = b.speakerName?.trim() || '隊友'
+        const raw = b.dialogue.trim()
+        const quoted = /^[「『“"]/.test(raw) ? raw : `「${raw}」`
+        lines.push(`${who}：${quoted}`)
+      } else if (b.narration?.trim()) {
+        lines.push(b.narration.trim())
+      }
+    }
+    return lines.join('\n\n')
+  }
+
+  /** 組裝 Galgame 過場／長休夜話共用的記憶、近期正文、夜話重要事件與玩家提示詞組 */
+  function buildGalgameContextFor(opts: {
+    participants: string[]
+    includeContinuity?: boolean
+    continuityCount?: number
+    includeCampHistory?: boolean
+    jsonMode?: boolean
+    adult?: boolean
+  }): GalgameContextBundle {
+    const settings = useSettings()
+    const promptCfg = usePrompts().config
+    const allowIntimate = settings.sexRecords && (settings.sexRecordAi || settings.ready('sexlog'))
+    return buildGalgameContext({
+      state: state.value ? toRaw(state.value) : null,
+      participants: opts.participants,
+      narrations: narrations.value,
+      promptConfig: promptCfg,
+      includeContinuity: opts.includeContinuity ?? false,
+      continuityCount: opts.continuityCount ?? 3,
+      includeCampHistory: opts.includeCampHistory ?? false,
+      includeRelationshipUpdates: true,
+      includeIntimateFlag: allowIntimate,
+      jsonMode: opts.jsonMode ?? false,
+      adult: opts.adult ?? settings.sexRecords,
+    })
+  }
+
+  function trackGalgameUsage(feature: AiFeature, src: { index: number; name: string; provider: ProviderId; config: { model: string } }, u: TokenUsage) {
+    addUsage(OTHER_USAGE, u, originOf(feature, src as ReturnType<ReturnType<typeof useSettings>['sourceFor']>))
+  }
+
+  /**
+   * 將 Galgame 過場對話或長休夜話的正文，比照「常規冒險日誌正文」的完整管線回寫至遊戲程式碼：
+   * 1) 寫入／追加至對應冒險日誌（state.reports + narrations），套用玩家自訂正則；
+   * 2) 寫入 NPC 關係與記憶更新提議（social.addSuggestions）；
+   * 3) 若標記了親密／性行為場景（<intimate_scene>），標記並觸發 recordSex 寫入性經歷帳本；
+   * 4) 背景執行 checkNarrativeRomance 檢查是否推進戀人關係。
+   */
+  function commitGalgameNarrative(opts: {
+    sceneKey: string
+    sceneTitle: string
+    summary: string
+    text: string
+    kind?: Report['kind']
+    tags?: string[]
+    participants?: { id: string; name: string }[]
+    updates?: { id: string; to_player: string }[]
+    intimate?: string
+  }): Report | null {
+    const s = state.value
+    if (!s) return null
+    const split = splitSuggestions(opts.text)
+    const cleaned = cleanText(split.text, 'narration').trim()
+    if (!cleaned && !opts.updates?.length && !split.updates.length && !opts.intimate && !split.intimate) return null
+
+    const existingId = galgameReportIds.get(opts.sceneKey)
+    let report = existingId ? s.reports.find((r) => r.report_id === existingId) : undefined
+    if (!report) {
+      const loc = locationById(s.location)
+      const now = { ...s.time }
+      const others = (opts.participants ?? [])
+        .filter((p) => p.id && p.id !== 'pc' && !s.party.some((m) => m.id === p.id))
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          role: 'npc' as const,
+        }))
+      const fresh: Report = {
+        schema_version: '0.1',
+        report_id: newReportId(s),
+        kind: opts.kind ?? 'social',
+        time: { start: now, end: now },
+        location: { at: s.location, region: loc.region, scene: opts.sceneTitle },
+        party: [],
+        ...(others.length ? { others } : {}),
+        timeline: [
+          {
+            seq: 1,
+            time: now,
+            actor: 'pc',
+            action: opts.sceneTitle,
+            result: 'none',
+          },
+        ],
+        outcome: {
+          result: 'neutral',
+          summary: opts.summary,
+          tags: opts.tags ?? ['Galgame劇情'],
+        },
+        changes: {},
+      }
+      report = commitReport(s, fresh)
+      galgameReportIds.set(opts.sceneKey, report.report_id)
+    } else {
+      // 若後續多輪互動補進了新在場 NPC，合併到 others 供性經歷／戀人檢查辨識
+      for (const p of opts.participants ?? []) {
+        if (!p.id || p.id === 'pc' || s.party.some((m) => m.id === p.id)) continue
+        report.others ??= []
+        if (!report.others.some((o) => o.id === p.id)) {
+          report.others.push({ id: p.id, name: p.name, role: 'npc' })
+        }
+      }
+      report.time.end = { ...s.time }
+      if (opts.summary) report.outcome.summary = opts.summary
+    }
+
+    if (cleaned) {
+      const prev = narrations.value[report.report_id]
+      const mergedText = prev?.text?.trim() ? `${prev.text.trimEnd()}\n\n${cleaned}` : cleaned
+      narrations.value[report.report_id] = { text: mergedText, status: 'done' }
+    }
+
+    const mergedUpdates = [...(opts.updates ?? []), ...split.updates]
+    if (mergedUpdates.length) {
+      for (const u of mergedUpdates) {
+        const part = opts.participants?.find((p) => p.id === u.id)
+        const partyMember = s.party.find((m) => m.id === u.id)
+        if (!s.relationships?.[u.id] && (part || partyMember)) {
+          social.ensureRelationship(s, { id: u.id, name: part?.name || partyMember?.name || u.id })
+        }
+      }
+      social.addSuggestions(s, mergedUpdates, report.report_id)
+    }
+
+    const intimateNote = opts.intimate || split.intimate
+    const fullText = narrations.value[report.report_id]?.text ?? cleaned
+    const target = noteIntimate(report, intimateNote)
+    save()
+
+    if (intimateNote && fullText.trim()) {
+      void recordSex(target, fullText)
+    }
+    if (fullText.trim()) {
+      void checkNarrativeRomance(target, fullText)
+    }
+    return target
+  }
+
   function launchCampDramaBackground(
     s: GameState,
     place: rest.RestPlace,
@@ -553,11 +718,22 @@ export const useGame = defineStore('game', () => {
         })
       : null
 
+    const campParticipants = ['pc', ...s.party.filter((m) => !m.isPlayer).map((m) => m.id)]
+    const campCtx = buildGalgameContextFor({
+      participants: campParticipants,
+      includeContinuity: true,
+      continuityCount: 3,
+      includeCampHistory: true,
+      jsonMode: true,
+      adult: settings.sexRecords,
+    })
+
     void campNightAi.generateCampNightDrama({
       state: toRaw(s),
       place,
       plan,
       language: settings.language,
+      contextBundle: campCtx,
       signal: myCtrl.signal,
       monitor: watch ? { stageTimeoutMs: 90_000, onProgress: watch.onProgress } : undefined,
       scriptAi: {
@@ -594,6 +770,21 @@ export const useGame = defineStore('game', () => {
           thinkingChars: snap?.thinkingChars ?? 0,
           firstTokenMs: snap?.firstTokenMs ?? null,
         }
+      }
+      // 將本晚夜話正文、記憶關係提議與親密事件回寫至冒險日誌與遊戲狀態
+      const dramaText = formatCampBeatsToText(drama.beats)
+      if (dramaText) {
+        commitGalgameNarrative({
+          sceneKey: `camp_night_${s.time.day}_${place}`,
+          sceneTitle: `長休夜話・${drama.title}`,
+          summary: `${drama.title}（${drama.linkedSummaries.length ? `串聯：${drama.linkedSummaries.join('、')}` : '營地夜話'}）`,
+          text: dramaText,
+          kind: 'rest',
+          tags: ['長休夜話', '營地劇情'],
+          participants: s.party.filter((m) => !m.isPlayer).map((m) => ({ id: m.id, name: m.name })),
+          updates: drama.relationshipUpdates,
+          intimate: drama.intimateScene,
+        })
       }
       const shouldOpenNow = autoOpen || campTheatre.value?.phase === 'prep'
       campDramaBg.value = {
@@ -1318,9 +1509,9 @@ export const useGame = defineStore('game', () => {
   // Recovery is not a walking step: it must not consume stamina or roll a street encounter.
   function resetVillagePosition() {
     const s = state.value
-    if (!s || !['novice_village','rivervale'].includes(s.location) || mustStop(s, here.value)) return
+    if (!s || !['novice_village','rivervale','soriel','dawnlight','rhineburg'].includes(s.location) || mustStop(s, here.value)) return
     const a = grid.currentArea(s)
-    const i = a.cells.findIndex(c => a.key==='sm/sm_idol_backstage' ? c.kind==='exit' : a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
+    const i = a.cells.findIndex(c => a.key.startsWith('rhineburg/') && a.key!=='rhineburg/gate' ? c.kind==='link' && (a.indoor ? c.dir!=='up' : !c.bldg) : a.key==='dawnlight/palace' ? c.kind==='link' : a.key==='sm/sm_idol_backstage' ? c.kind==='exit' : a.key.startsWith('soriel/') && !a.indoor && a.key!=='soriel/pilgrim' ? c.link?.area==='soriel/pilgrim' : a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
     if (i < 0) return
     stopWalk()
     run(st => grid.placeAt(st, a, i % a.width, Math.floor(i / a.width)), { onMap: true, fastWalk: true })
@@ -1416,6 +1607,9 @@ export const useGame = defineStore('game', () => {
   const dialogueNpcId = ref<string | null>(null)
   /** 從功能性建築駐守 NPC 對話面板點進場所服務時指定的設施格型（避免玩家離建築 1~2 格時場所面板只顯示空地） */
   const focusedFacilityKind = ref<grid.CellKind | null>(null)
+  const lifeSkillsDialogOpen = ref(false)
+  const lifeSkillsDialogTab = ref<'skills' | 'cooking' | 'fishing'>('skills')
+  const cookingMinigameOpen = ref(false)
   // 讀檔、換城或切換區塊時自動為聚落所有功能性建築補齊駐守商人並校準職業與禁離城狀態（相容舊存檔，絕不新造人）
   const reconciledTradeStates = new WeakSet<GameState>()
   watch(
@@ -2177,6 +2371,7 @@ export const useGame = defineStore('game', () => {
     resume.value = null
     narrations.value = {}
     usage.value = {}
+    galgameReportIds.clear()
     pendingWrite = null
     void (async () => {
       await flushed()
@@ -2826,6 +3021,9 @@ export const useGame = defineStore('game', () => {
     campApiAlert,
     raiseAiAlert,
     setGalgameAiHooks,
+    buildGalgameContextFor,
+    trackGalgameUsage,
+    commitGalgameNarrative,
     inCampMap,
     campLogEntries,
     /** 啟動非阻塞長休全流程：立刻秒進該地點專屬營地地圖讓玩家自由整備互動，同時在後台靜默醞釀 AI 夜話，就緒後彈出輕提醒隨時進入 Galgame 動畫 */
@@ -3012,13 +3210,17 @@ export const useGame = defineStore('game', () => {
       flash(res.summary, 4200)
       return res
     },
-    /** 結算長休《天國：拯救》風格木桌六面骰（Farkle）完整對局 */
+    /** 結算長休《天國：拯救》風格木桌六面骰（Farkle）完整對局並接入冒險日誌正文敘事 */
     settleCampFarkle: (opts: campActivities.CampFarkleSettlementInput) => {
       const s = state.value
       if (!s) return null
       const res = campActivities.settleCampFarkleMatch(s, opts)
       save()
       flash(res.summary, 4800)
+      const settings = useSettings()
+      if (res.report && settings.autoNarrates(res.report) && settings.ready(settings.narrationFeature(res.report))) {
+        void narrate(res.report)
+      }
       return res
     },
     /** 玩家在長休 Galgame 關係轉折節點自由打字回應：裁判判定意圖 → 正文潤飾 → 程式碼精確落盤關係 */
@@ -3041,6 +3243,15 @@ export const useGame = defineStore('game', () => {
             model: (judgeReady ? judgeSrc.config.model : proseSrc.config.model) || '未指定模型',
           })
         : null
+      const campParticipants = ['pc', ...s.party.filter((m) => !m.isPlayer).map((m) => m.id)]
+      const replyCtx = buildGalgameContextFor({
+        participants: campParticipants,
+        includeContinuity: true,
+        continuityCount: 3,
+        includeCampHistory: true,
+        jsonMode: true,
+        adult: settings.sexRecords,
+      })
       let evalRes: campNightAi.CampReplyEvaluation
       try {
         evalRes = await campNightAi.evaluateCampPlayerReply({
@@ -3048,6 +3259,7 @@ export const useGame = defineStore('game', () => {
           drama: cur.drama,
           playerText,
           language: settings.language,
+          contextBundle: replyCtx,
           signal: myCtrl.signal,
           monitor: watch ? { stageTimeoutMs: 65_000, onProgress: watch.onProgress } : undefined,
           judgeAi: {
@@ -3113,6 +3325,18 @@ export const useGame = defineStore('game', () => {
         cur.outcomeBanner = outcome.banner
         cur.outcomeDetail = outcome.detail
       }
+      const replyLogText = formatCampBeatsToText(appended, playerText)
+      commitGalgameNarrative({
+        sceneKey: `camp_night_${s.time.day}_${cur.place}`,
+        sceneTitle: `長休夜話・${cur.drama.title}`,
+        summary: `${cur.drama.title}${outcome?.banner ? `（${outcome.banner}）` : ''}`,
+        text: replyLogText,
+        kind: 'rest',
+        tags: ['長休夜話', '營地劇情'],
+        participants: s.party.filter((m) => !m.isPlayer).map((m) => ({ id: m.id, name: m.name })),
+        updates: evalRes.relationshipUpdates,
+        intimate: evalRes.intimateScene,
+      })
       save()
     },
     /** 關係轉折完成後（或日常夜話末尾），繼續在長休 Galgame 劇場裡自由聊天／自由行動，不強迫立刻切換到營地地圖 */
@@ -3134,13 +3358,29 @@ export const useGame = defineStore('game', () => {
             model: proseSrc.config.model || '未指定模型',
           })
         : null
-      let res: { beats: campNightAi.CampBeat[]; source: 'ai' | 'rules'; aiErrors?: string[] }
+      const chatParticipants = ['pc', ...s.party.filter((m) => !m.isPlayer).map((m) => m.id)]
+      const chatCtx = buildGalgameContextFor({
+        participants: chatParticipants,
+        includeContinuity: true,
+        continuityCount: 3,
+        includeCampHistory: true,
+        jsonMode: true,
+        adult: settings.sexRecords,
+      })
+      let res: {
+        beats: campNightAi.CampBeat[]
+        source: 'ai' | 'rules'
+        aiErrors?: string[]
+        relationshipUpdates?: { id: string; to_player: string }[]
+        intimateScene?: string
+      }
       try {
         res = await campNightAi.continueCampFreeChat({
           state: toRaw(s),
           drama: cur.drama,
           playerText,
           language: settings.language,
+          contextBundle: chatCtx,
           signal: myCtrl.signal,
           monitor: watch ? { stageTimeoutMs: 65_000, onProgress: watch.onProgress } : undefined,
           proseAi: {
@@ -3179,6 +3419,18 @@ export const useGame = defineStore('game', () => {
         ...cur.drama,
         beats: [...cur.drama.beats, ...res.beats],
       }
+      const chatLogText = formatCampBeatsToText(res.beats, playerText)
+      commitGalgameNarrative({
+        sceneKey: `camp_night_${s.time.day}_${cur.place}`,
+        sceneTitle: `長休夜話・${cur.drama.title}`,
+        summary: `${cur.drama.title}（營地自由互動）`,
+        text: chatLogText,
+        kind: 'rest',
+        tags: ['長休夜話', '營地劇情'],
+        participants: s.party.filter((m) => !m.isPlayer).map((m) => ({ id: m.id, name: m.name })),
+        updates: res.relationshipUpdates,
+        intimate: res.intimateScene,
+      })
       save()
     },
     /** 結束長休 Galgame 正文演繹，返回長休營地地圖繼續自由整備或直接入睡 */
@@ -3697,6 +3949,197 @@ export const useGame = defineStore('game', () => {
     deleteMemory: (id: string) => run((s) => social.deleteMemory(s, id)),
     dismissCutscene: () => { if (state.value) { state.value.pendingCutscene = null; stepTick.value++; save() } },
     focusedFacilityKind,
+    // ---- 生活技藝熟練度、AI 自由烹飪與垂釣小遊戲 ----
+    lifeSkillsDialogOpen,
+    lifeSkillsDialogTab,
+    cookingMinigameOpen,
+    openLifeSkillsDialog: (tab: 'skills' | 'cooking' | 'fishing' = 'skills') => {
+      lifeSkillsDialogTab.value = tab
+      lifeSkillsDialogOpen.value = true
+    },
+    closeLifeSkillsDialog: () => { lifeSkillsDialogOpen.value = false },
+    openCookingMinigame: () => {
+      const s = state.value
+      if (!s) return false
+      const check = cookingDice.checkCookingVenue(s)
+      if (!check.ok) {
+        flash(check.reason ?? '目前此處無法生火烹飪', 3600)
+        return false
+      }
+      if (check.feeCc > 0 && s.money_cc < check.feeCc) {
+        flash(`借用${check.label}需要 ${check.feeCc} 白鸛柴火費，目前白鸛不足`, 3200)
+        return false
+      }
+      lifeSkillsDialogOpen.value = false
+      cookingMinigameOpen.value = true
+      return true
+    },
+    closeCookingMinigame: () => { cookingMinigameOpen.value = false },
+    addLifeFocus: (skillId: lifeSkills.LifeSkillId, charId?: string) => {
+      const s = state.value
+      if (!s) return false
+      const c = s.party.find((m) => m.id === (charId ?? 'pc')) ?? s.party[0]
+      if (!c) return false
+      const ok = lifeSkills.addFocusStar(c, skillId)
+      if (ok) {
+        stepTick.value++
+        save()
+        flash(`★ 已為「${lifeSkills.lifeSkillDef(skillId).name}」投入 1 顆專注星`, 2400)
+      }
+      return ok
+    },
+    chooseLifePerk: (skillId: lifeSkills.LifeSkillId, perkId: string, charId?: string) => {
+      const s = state.value
+      if (!s) return { ok: false as const, reason: '尚未開始遊戲' }
+      const c = s.party.find((m) => m.id === (charId ?? 'pc')) ?? s.party[0]
+      if (!c) return { ok: false as const, reason: '找不到角色' }
+      const res = lifeSkills.chooseLifePerk(c, skillId, perkId)
+      if (res.ok) {
+        stepTick.value++
+        save()
+        flash(`✦ 已領悟生活專精【${res.perk.name}】！`, 3200)
+      } else {
+        flash(res.reason, 2600)
+      }
+      return res
+    },
+    respecLifeSkill: (skillId: lifeSkills.LifeSkillId, charId?: string) => {
+      const s = state.value
+      if (!s) return { ok: false as const, reason: '尚未開始遊戲' }
+      const c = s.party.find((m) => m.id === (charId ?? 'pc')) ?? s.party[0]
+      if (!c) return { ok: false as const, reason: '找不到角色' }
+      const res = lifeSkills.respecLifeSkill(s, c, skillId)
+      if (res.ok) {
+        stepTick.value++
+        save()
+        flash(`已花費 ${res.cost} 白鸛重置「${lifeSkills.lifeSkillDef(skillId).name}」全部專精`, 2800)
+      } else {
+        flash(res.reason, 2600)
+      }
+      return res
+    },
+    salvageGear: (itemName: string, crafterId?: string) => run((s) => salvageGear(s, itemName, crafterId), { narrate: false }),
+    evalFreeCooking: async (
+      mains: freeCooking.CookingIngredientPick[],
+      seasonings: freeCooking.CookingIngredientPick[],
+      method = '',
+    ): Promise<freeCooking.CookingEvalResult> => {
+      const settings = useSettings()
+      if (!settings.ready('judge')) {
+        return freeCooking.fallbackCookingEval(mains, seasonings, method)
+      }
+      try {
+        const src = settings.sourceFor('judge')
+        const ac = new AbortController()
+        const timer = setTimeout(() => ac.abort(), 35000)
+        const { completeText } = await import('@/narrator/providers')
+        const raw = await completeText(
+          src.provider,
+          { ...src.config, showThinking: false },
+          freeCooking.buildCookingEvalPrompt(mains, seasonings, method),
+          ac.signal,
+          (u) => addUsage(OTHER_USAGE, u, originOf('judge', src)),
+        ).finally(() => clearTimeout(timer))
+        return freeCooking.parseCookingEval(raw, mains, seasonings, method)
+      } catch {
+        return freeCooking.fallbackCookingEval(mains, seasonings, method)
+      }
+    },
+    executeFreeCooking: async (
+      mains: freeCooking.CookingIngredientPick[],
+      seasonings: freeCooking.CookingIngredientPick[],
+      method: string,
+      evalInfo: freeCooking.CookingEvalResult,
+      opts: { fromPrivateRecipe?: boolean; panSummary?: cookingDice.PanCookingSummary; venueFeeCc?: number } = {},
+    ): Promise<freeCooking.CookingFinalResult | undefined> => {
+      const s = state.value
+      if (!s) return undefined
+      const cook = s.party.find((m) => m.isPlayer) ?? s.party[0]!
+      const adj = freeCooking.adjustedCookingDc(cook, evalInfo, mains, seasonings, !!opts.fromPrivateRecipe)
+      const rollInfo = freeCooking.rollCookingCheck(s, cook, adj.dc, {
+        fromPrivateRecipe: !!opts.fromPrivateRecipe,
+        panSummary: opts.panSummary,
+      })
+      const allowSecond = lifeSkills.hasLifePerk(cook, 'cook_250_boost') || lifeSkills.hasLifePerk(cook, 'cook_300_master')
+      const settings = useSettings()
+      let aiRawOrPick: string | freeCooking.CookingAiEffectPick = freeCooking.fallbackCookingResult(
+        mains,
+        seasonings,
+        evalInfo,
+        rollInfo,
+        opts.panSummary,
+      )
+      if (settings.ready('judge')) {
+        try {
+          const src = settings.sourceFor('judge')
+          const ac = new AbortController()
+          const timer = setTimeout(() => ac.abort(), 40000)
+          const { completeText } = await import('@/narrator/providers')
+          aiRawOrPick = await completeText(
+            src.provider,
+            { ...src.config, showThinking: false },
+            freeCooking.buildCookingResultPrompt(mains, seasonings, method, evalInfo, rollInfo, allowSecond, opts.panSummary),
+            ac.signal,
+            (u) => addUsage(OTHER_USAGE, u, originOf('judge', src)),
+          ).finally(() => clearTimeout(timer))
+        } catch {
+          aiRawOrPick = freeCooking.fallbackCookingResult(mains, seasonings, evalInfo, rollInfo, opts.panSummary)
+        }
+      }
+      const res = freeCooking.finalizeFreeCooking(s, cook, mains, seasonings, evalInfo, rollInfo, aiRawOrPick, {
+        panSummary: opts.panSummary,
+        venueFeeCc: opts.venueFeeCc,
+      })
+      if (adj.notes.length) res.extraNotes.unshift(...adj.notes)
+      stepTick.value++
+      save()
+      flash(`🍳 做出【${res.dishName}】×${res.qty}！`, 3600)
+      if (res.report && settings.autoNarrates(res.report) && settings.ready(settings.narrationFeature(res.report))) {
+        void narrate(res.report)
+      }
+      return res
+    },
+    savePrivateCookingRecipe: (recipe: { name: string; mains: freeCooking.CookingIngredientPick[]; seasonings: freeCooking.CookingIngredientPick[]; method?: string; desc?: string; sampleConditionId?: string }) => {
+      const s = state.value
+      if (!s) return { ok: false as const, reason: '尚未開始遊戲' }
+      const cook = s.party.find((m) => m.isPlayer) ?? s.party[0]!
+      const res = freeCooking.savePrivateCookingRecipe(s, cook, recipe)
+      if (res.ok) {
+        stepTick.value++
+        save()
+        flash(`📖 已收錄私房食譜「${recipe.name}」`, 2600)
+      } else {
+        flash(res.reason, 2600)
+      }
+      return res
+    },
+    eatMealItem: (itemName: string, targetId?: string) => {
+      const s = state.value
+      if (!s) return { ok: false as const, reason: '尚未開始遊戲' }
+      const res = freeCooking.eatMealItem(s, itemName, targetId)
+      if (res.ok) {
+        stepTick.value++
+        save()
+        flash(res.text, 3400)
+      } else {
+        flash(res.reason, 2600)
+      }
+      return res
+    },
+    castFishingLine: (opts: { bait?: string; timingBonus?: 0 | 1 | 2 } = {}) => {
+      const s = state.value
+      if (!s) return undefined
+      try {
+        const res = fishing.castFishingLine(s, opts)
+        stepTick.value++
+        save()
+        flash(res.caughtName ? `🎣 釣起【${res.caughtName}】${res.coinsGained ? `（+${res.coinsGained} 白鸛）` : `×${res.caughtQty}`}` : '🎣 這回沒咬鉤，再接再厲！', 3200)
+        return res
+      } catch (e) {
+        flash(e instanceof Error ? e.message : String(e), 2800)
+        return undefined
+      }
+    },
   }
 })
 

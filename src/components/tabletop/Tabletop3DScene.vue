@@ -378,7 +378,7 @@ function atlasSetSelection(selectedId: string, path: Path | null) {
 
 let flightFrom={...atlasCam}
 watch(() => props.worldMapActive, (on) => {
-  if(props.hereLocation && ['novice_village','rivervale'].includes(props.hereLocation) && !props.combatActive){
+  if(props.hereLocation && ['novice_village','rivervale','soriel','dawnlight','rhineburg'].includes(props.hereLocation) && !props.combatActive){
     clearAtlasPanKeys()
     ensureWorldAtlas()
     if(worldAtlas?.nodeMap.has(props.hereLocation)){

@@ -17,6 +17,7 @@ import { useGame } from '@/stores/game'
 import { NARRATE_KINDS, useSettings } from '@/stores/settings'
 import { usePartyControl } from '@/stores/partyControl'
 import { useAchievements } from '@/stores/achievements'
+import { totalPendingLifePerks } from '@/engine/lifeSkills'
 import AppDialog from '@/components/AppDialog.vue'
 import VillageStreet from './VillageStreet.vue'
 import AreaMap from '@/components/AreaMap.vue'
@@ -84,7 +85,7 @@ const emit = defineEmits<{
 const game = useGame()
 const villageFlat = ref(false)
 const streetKey = computed(() => game.area.key === 'rivervale/bank' && game.area.cells.some(c => String(c.kind) === 'lm_idol_backstage') ? game.area.key+'-backstage' : game.area.key)
-const villageArea = computed(()=>game.area.key==="sm/sm_idol_backstage" || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
+const villageArea = computed(()=>game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
 const streetOpacity=ref(1)
 const villageView = computed(()=>villageArea.value && !villageFlat.value && (!boardHoisted.value || atlasPhase.value==='transition'))
 const streetBlend=computed(()=>atlasPhase.value==='transition'?streetOpacity.value:1)
@@ -307,6 +308,14 @@ watch(boardHoisted, (hoisted) => {
 const tiltMode = ref(true)
 /** DM 桌屏收合切換 */
 const dmCollapsed = ref(false)
+const sorielCollapsed = ref(true)
+const dmPanelCollapsed = computed({
+  get: () => villageView.value && /^(soriel|dawnlight|rhineburg)\//.test(game.area.key) ? sorielCollapsed.value : dmCollapsed.value,
+  set: (value: boolean) => {
+    if (villageView.value && /^(soriel|dawnlight|rhineburg)\//.test(game.area.key)) sorielCollapsed.value = value
+    else dmCollapsed.value = value
+  },
+})
 /** 右側懸浮古籍日誌一鍵收合（賞桌或全屏戰棋時更開闊） */
 const tomeHidden = ref(false)
 const scene3dRef = ref<InstanceType<typeof Tabletop3DScene> | null>(null)
@@ -805,8 +814,8 @@ onBeforeUnmount(() => {
         <div class="dm-top-slot">
           <div ref="dmInnerRef" class="dm-top-inner">
             <TabletopDmScreen
-              :collapsed="dmCollapsed"
-              @toggle="dmCollapsed = !dmCollapsed"
+              :collapsed="dmPanelCollapsed"
+              @toggle="dmPanelCollapsed = !dmPanelCollapsed"
               @open-world-map="openWorldMap"
               @open-notebook="emit('openNotebook')"
               @open-rest-more="showRestDialog = true"
@@ -964,6 +973,15 @@ onBeforeUnmount(() => {
           <button type="button" class="dock-btn" title="收起區域地圖，第一人稱拖拽瀏覽 3D 雕花木桌與世界地圖" @click="mapBoardOpen = false">
             <GameIcon name="compass" :size="14" />
             <span>3D 賞桌</span>
+          </button>
+          <button
+            type="button"
+            class="dock-btn"
+            title="打開生活技藝熟練度軌道（0～300 騎砍式專精）、AI 自由烹飪小遊戲與垂釣小遊戲"
+            @click="game.openLifeSkillsDialog('skills')"
+          >
+            <span>⚒️ 生活技藝</span>
+            <small v-if="totalPendingLifePerks(game.pc) > 0" class="dock-num">{{ totalPendingLifePerks(game.pc) }}</small>
           </button>
           <button
             type="button"

@@ -69,7 +69,9 @@ const lightButtonLabel = computed(() => {
 const area = game.area
 const key = area.key
 const backstage = key === 'sm/sm_idol_backstage'
+const capital = key.startsWith('rhineburg/') || key.startsWith('soriel/') || key.startsWith('dawnlight/')
 const river = key.startsWith('rivervale/')
+const city = river || capital
 const enabled = () =>
   !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && game.area.key === key && !!root.value?.offsetWidth
 
@@ -221,12 +223,13 @@ const sites = computed(() => {
     const isSearchable = SEARCHABLE_PROPS.has(c.kind) && !c.done
     const isStory = c.kind === 'quest' && !!c.storyNode && !c.done
     const include =
+      (capital && (!!c.home || c.kind === 'lot')) ||
       (backstage && (c.kind === 'exit' || !!spot(i))) ||
       c.kind === 'link' ||
       isChest ||
       isSearchable ||
       isStory ||
-      (river && !a.indoor && (landmarkDef(c.kind) || ['stall', 'bank', 'butcher', 'cart', 'well'].includes(c.kind))) ||
+      (city && !a.indoor && (landmarkDef(c.kind) || ['stall', 'bank', 'butcher', 'cart', 'well'].includes(c.kind))) ||
       (a.indoor &&
         !['floor', 'wall', 'carpet', 'counter', 'plant', 'bed', 'shelf', 'crate', 'table', 'nightstand', 'barrel', 'fireplace', 'board', 'fence'].includes(
           c.kind,
@@ -235,12 +238,14 @@ const sites = computed(() => {
       ['board', 'gate', 'bakery', 'manor', 'apothecary', 'stable', 'fountain'].includes(c.kind)
     if (!include) return []
     const indoorReturnName =
-      c.kind === 'link' && a.indoor
+      city && (c.dir === 'up' || c.dir === 'down') ? c.name : c.kind === 'link' && a.indoor
         ? c.link && s
           ? `返回${linkAreaShortName(s, c.link.area) || '室外'}`
           : '出門'
         : ''
-    const label = backstage
+    const label = capital && c.kind === 'link' && c.link && s && !a.indoor && !c.doorKind && !c.bldg
+      ? '前往' + linkAreaShortName(s, c.link.area)
+      : backstage
       ? c.kind === 'exit'
         ? '返回河岸舞台'
         : spot(i)
@@ -253,7 +258,7 @@ const sites = computed(() => {
           : indoorReturnName
             ? indoorReturnName
             : c.kind === 'gate'
-              ? river
+              ? city
                 ? '城门 · 旅行与近郊'
                 : '世界地图'
               : c.name || cellName(c.kind)
@@ -325,11 +330,12 @@ function act(s: any) {
   else if (s.kind === 'link') {
     const blocked = game.state ? linkEntryBlock(game.state) : null
     if (blocked) {
-      game.blockedOnMap(blocked.reason)
+      if (blocked.zone === 'palace') emit('place')
+      else game.blockedOnMap(blocked.reason)
       return
     }
     game.crossLink({ x, y })
-  } else if (s.kind === 'gate' && !river) emit('atlas')
+  } else if (s.kind === 'gate' && !city) emit('atlas')
   else emit('place')
 }
 
@@ -415,7 +421,8 @@ function onAutoRouteSegmentReached() {
     const blocked = game.state ? linkEntryBlock(game.state) : null
     if (blocked) {
       game.cancelAutoRoute()
-      game.blockedOnMap(blocked.reason)
+      if (blocked.zone === 'palace') emit('place')
+      else game.blockedOnMap(blocked.reason)
       return
     }
     const nextIdx = route.index + 1

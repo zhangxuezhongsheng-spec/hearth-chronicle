@@ -1681,7 +1681,7 @@ function baseLabel(cell: Cell): string {
     return `家具：${activeCell.furniture}${dirNote}`
   }
   if (cell.kind === 'bldg' && cell.bldg) return `${cell.bldg.name}${cell.bldg.hasDoor ? '（建築主體，請從正門進入）' : '（城中民宅建築）'}`
-  if (cell.kind === 'stall') return '露天市集攤位（城市機能框架）'
+  if (cell.kind === 'stall') return '街邊露天菜市場攤位（老麥鮮菜肉蛋・青禾香草調料）'
   if (cell.kind === 'stable') return '城市馬廄（城市機能框架）'
   if (cell.kind === 'well') return '街角石砌水井（走近或點擊可翻找）'
   if (cell.kind === 'cart') return '裝滿貨袋的木貨車（走近或點擊可翻找）'

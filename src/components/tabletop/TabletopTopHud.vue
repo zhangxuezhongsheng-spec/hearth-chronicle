@@ -55,6 +55,18 @@ const weatherLabel = computed(() => {
 })
 
 /** 目前正在追蹤的委託或特殊任務（與頂部桌屏左卡、冒險筆記共用同一套追蹤狀態） */
+const districtName = computed(() => {
+  const area = game.area
+  const pos = game.state?.position
+  if (area.key !== 'dawnlight/gate' || pos?.area !== area.key) return area.name
+  const { x, y } = pos
+  const district = y <= 2 && x >= 13 && x <= 18 ? '王城門前'
+    : y <= 6 ? (x >= 21 ? '學院區' : x >= 17 ? '北道貴族街' : '北道街區')
+    : y <= 12 && x >= 13 && x <= 18 ? '晨曦聖殿'
+    : y <= 17 ? (x < 12 ? '西鐘樓街' : x > 19 ? '東公會街' : '日輪廣場')
+    : y >= 29 ? '南門區' : x < 12 ? '西工坊街' : x > 19 ? '東坊' : '南門商街'
+  return area.name + '・' + district
+})
 const trackedQuest = computed(() => {
   void s.value.time.minute
   void s.value.flags
@@ -224,7 +236,7 @@ function memberTitle(m: Character): string {
       </button>
       <button type="button" class="track-pill" :class="{ ready: trackedReady }" @click="emit('openNotebook')">
         <span class="track-k">{{ trackedQuest ? '在追' : '所在地' }}</span>
-        <span class="track-v">{{ trackedQuest ? trackedQuest.title : game.area.name }}</span>
+        <span class="track-v">{{ trackedQuest ? trackedQuest.title : districtName }}</span>
         <span v-if="trackedReady" class="track-badge">可交付</span>
       </button>
     </div>
@@ -861,3 +873,4 @@ function memberTitle(m: Character): string {
   flex: 0 0 auto;
 }
 </style>
+

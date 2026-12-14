@@ -181,7 +181,7 @@ const roadEnd = computed(() => (s.value.position?.x ?? 0) >= area.value.width - 
 
 // ── 手機端 3D 街道（新手村三橋街與室內、河谷鎮河岸區／議事區）：支援陀螺儀傾斜移動、虛擬搖桿、點擊尋路、雙指縮放與 2D 平面自由切換
 const villageArea = computed(() =>
-  /^rivervale\/(bank|upper)(_|$)/.test(area.value.key)
+  (area.value.key.startsWith('dawnlight/') && (area.value.indoor || area.value.key==='dawnlight/gate' || area.value.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(area.value.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(area.value.key) || /^rivervale\/(bank|upper)(_|$)/.test(area.value.key)
   || (area.value.key.startsWith('novice_village/') && (area.value.indoor || area.value.key === 'novice_village/square')),
 )
 const villageFlat = ref(false)
@@ -272,6 +272,9 @@ const moreItems = computed<MoreItem[]>(() => [
   { icon: 'heart', label: '關係', open: 'relations', badge: props.badges.relations },
   { icon: 'notebook', label: '筆記', open: 'notebook', badge: props.badges.notebook },
   { icon: 'tools', label: '工藝', open: 'craft' },
+  { icon: 'sparkle', label: '生活技藝', run: () => game.openLifeSkillsDialog('skills') },
+  { icon: 'fire', label: '自由烹飪', run: () => { if (!game.openCookingMinigame()) game.openLifeSkillsDialog('cooking') } },
+  { icon: 'compass', label: '垂釣', run: () => game.openLifeSkillsDialog('fishing') },
   { icon: 'star', label: '骰子與成就', run: () => achievements.openDialog('dice'), badge: achievements.unreadCount || undefined },
   ...(props.enslaved ? [{ icon: 'lock' as IconName, label: '契約', open: 'contract' as MobileOpen, badge: props.badges.contract ? '!' : undefined }] : []),
   ...(props.ownsSlaves ? [{ icon: 'link' as IconName, label: '奴隸', open: 'slaves' as MobileOpen }] : []),

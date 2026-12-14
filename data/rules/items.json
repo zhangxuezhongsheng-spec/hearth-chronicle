@@ -34542,6 +34542,778 @@
       },
       "desc": "河畔畫室的模特兒們傳抄的守則：怎麼站、怎麼被看、怎麼讓看的人移不開眼睛。讀完（約 4 小時）有機會學會入門特質；已經入門的人，有機會學會進階特質。",
       "charm_min": 3
+    },
+    {
+      "name": "新鮮番茄",
+      "category": "food",
+      "price_cc": 3,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "菜農剛從露水地裡摘下的飽滿紅番茄，酸甜多汁，最適合入鍋炒蛋或燉湯。"
+    },
+    {
+      "name": "土雞蛋",
+      "category": "food",
+      "price_cc": 3,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "蛋黃橙亮厚實的農莊土雞蛋，煎、炒、蒸、打花都能提鮮。"
+    },
+    {
+      "name": "嫩綠青菜",
+      "category": "food",
+      "price_cc": 2,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "菜葉還帶著晨露的鮮脆小油菜，大火快炒清香爽口。"
+    },
+    {
+      "name": "新鮮大白菜",
+      "category": "food",
+      "price_cc": 3,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "幫厚葉嫩的田間大白菜，無論猛火爆炒或小火煨燉都甘甜解膩。"
+    },
+    {
+      "name": "甜脆胡蘿蔔",
+      "category": "food",
+      "price_cc": 2,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "帶著泥土清香的橙紅胡蘿蔔，切塊同燉能讓湯汁透出自然甜味。"
+    },
+    {
+      "name": "山野土豆",
+      "category": "food",
+      "price_cc": 2,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "表皮沾著田土的粉糯馬鈴薯，煎得焦黃酥脆或燉得綿軟都百搭。"
+    },
+    {
+      "name": "鮮嫩豆腐",
+      "category": "food",
+      "price_cc": 4,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "清晨石磨現點的白嫩水豆腐，最能吸飽鍋裡的肉香與醬汁。"
+    },
+    {
+      "name": "森林白蘑菇",
+      "category": "food",
+      "price_cc": 6,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "林間現採的肥厚白菇，滑油下鍋香氣四溢，是提鮮好搭檔。"
+    },
+    {
+      "name": "帶皮五花肉",
+      "category": "food",
+      "price_cc": 10,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "肥瘦相間的三層五花，熱鍋煸出焦香豬油後滿屋生香。"
+    },
+    {
+      "name": "鮮切牛腩",
+      "category": "food",
+      "price_cc": 15,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "帶筋帶油花的鮮嫩牛腩塊，文火慢燉或猛火爆炒皆是一絕。"
+    },
+    {
+      "name": "帶骨羊排",
+      "category": "food",
+      "price_cc": 18,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "牧場新宰的嫩羊排，配香草與黑胡椒煎烤至微焦最勾人食慾。"
+    },
+    {
+      "name": "肥美河蝦",
+      "category": "food",
+      "price_cc": 12,
+      "tags": [
+        "market_produce",
+        "general"
+      ],
+      "desc": "活蹦亂跳的鮮甜河蝦，大火快炒即泛起誘人金紅。"
+    },
+    {
+      "name": "粗海鹽",
+      "category": "material",
+      "price_cc": 3,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "雪白晶瑩的細碎海鹽粒，百味之首，烹飪第三輪收尾調味必備。"
+    },
+    {
+      "name": "現磨黑胡椒",
+      "category": "material",
+      "price_cc": 5,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "辛香濃郁的現磨黑胡椒碎，煎肉炒菜撒上一撮瞬間提振鍋氣。"
+    },
+    {
+      "name": "蔥薑蒜束",
+      "category": "material",
+      "price_cc": 3,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "菜農紮好的一小把香蔥、老薑與紫皮蒜，爆香去腥少不了它。"
+    },
+    {
+      "name": "野生蜂蜜",
+      "category": "material",
+      "price_cc": 8,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "琥珀透亮的山林野蜜，收汁時淋上幾滴能裹出金黃亮澤與溫潤回甘。"
+    },
+    {
+      "name": "陳釀料酒",
+      "category": "material",
+      "price_cc": 6,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "醇香去腥的麥芽烹飪料酒，沿滾燙鍋邊淋入能激起濃烈酒香鍋氣。"
+    },
+    {
+      "name": "香草調味包",
+      "category": "material",
+      "price_cc": 7,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "迷迭香、百里香與月桂葉配成的小香包，燉肉烤魚皆宜。"
+    },
+    {
+      "name": "火紅辣椒粉",
+      "category": "material",
+      "price_cc": 6,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "烈日曬乾研磨的鮮紅椒粉，嗜辣者最愛，猛火爆炒時格外帶勁。"
+    },
+    {
+      "name": "金黃奶油塊",
+      "category": "material",
+      "price_cc": 8,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "牧場手打的醇厚黃油，入熱鍋融化時散發濃郁奶香。"
+    },
+    {
+      "name": "釀造果醋",
+      "category": "material",
+      "price_cc": 5,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "果香清爽的陳釀蘋果醋，提味解膩、點亮酸甜層次。"
+    },
+    {
+      "name": "秘製醬油",
+      "category": "material",
+      "price_cc": 7,
+      "tags": [
+        "market_spice",
+        "general"
+      ],
+      "desc": "陶缸發酵的濃郁釀造醬油，一勺下鍋便能替菜餚添上誘人醬色與鮮香。"
+    },
+    {
+      "name": "小麥麵粉",
+      "category": "material",
+      "price_cc": 3,
+      "tags": [
+        "bakery_ing",
+        "market_produce",
+        "general"
+      ],
+      "desc": "細磨過篩的雪白小麥粉，烘焙麵包或勾芡裹漿做菜皆好用。"
+    },
+    {
+      "name": "新鮮牛奶",
+      "category": "food",
+      "price_cc": 4,
+      "tags": [
+        "bakery_ing",
+        "market_produce",
+        "general"
+      ],
+      "desc": "清晨現擠的香濃鮮奶，燉奶油濃湯或烘焙點心都能增添絲滑奶香。"
+    },
+    {
+      "name": "嫩雞胸肉",
+      "category": "food",
+      "price_cc": 8,
+      "tags": [
+        "butcher_ing",
+        "market_produce",
+        "general"
+      ],
+      "desc": "城南肉鋪處理得乾乾淨淨的鮮嫩雞肉，快炒滑嫩不柴。"
+    },
+    {
+      "name": "香料烤肉腸",
+      "category": "food",
+      "price_cc": 10,
+      "tags": [
+        "butcher_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_light"
+      },
+      "desc": "肉鋪炭火現烤的多汁香腸，咬開瞬間油香四溢，可直接食用（果腹至下次長休前）。"
+    },
+    {
+      "name": "煙燻火腿排",
+      "category": "food",
+      "price_cc": 18,
+      "tags": [
+        "butcher_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_well"
+      },
+      "desc": "橡木慢燻厚切火腿排，鹹香紮實，買完即可在戰前或長休前大快朵頤（飽足）。"
+    },
+    {
+      "name": "燉肉濃湯罐",
+      "category": "food",
+      "price_cc": 20,
+      "tags": [
+        "butcher_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_well"
+      },
+      "desc": "肉鋪大鍋熬了半天的胡蘿蔔燉肉濃湯，喝下去全身立刻暖呼呼的（飽足）。"
+    },
+    {
+      "name": "炭烤嫩羊排",
+      "category": "food",
+      "price_cc": 36,
+      "tags": [
+        "butcher_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_fine"
+      },
+      "desc": "撒滿迷迭香與黑胡椒現烤的招牌羊排，外焦裡嫩（美食狀態至下次長休前）。"
+    },
+    {
+      "name": "熱騰騰麥香圓麵包",
+      "category": "food",
+      "price_cc": 6,
+      "tags": [
+        "bakery_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_light"
+      },
+      "desc": "剛從磚窯鏟出的酥脆麥香圓麵包，掰開還冒著熱氣，可直接食用（果腹）。"
+    },
+    {
+      "name": "蜂蜜奶油厚吐司",
+      "category": "food",
+      "price_cc": 15,
+      "tags": [
+        "bakery_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_well"
+      },
+      "desc": "抹上牧場黃油與山林野蜜烤得金黃焦脆的厚吐司，香甜管飽（飽足）。"
+    },
+    {
+      "name": "焦糖蘋果甜派",
+      "category": "food",
+      "price_cc": 18,
+      "tags": [
+        "bakery_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_well"
+      },
+      "desc": "酥皮層層起酥、裹滿溫熱肉桂焦糖蘋果餡的麵包房人氣點心（飽足）。"
+    },
+    {
+      "name": "奶油蘑菇焗派",
+      "category": "food",
+      "price_cc": 34,
+      "tags": [
+        "bakery_dish",
+        "prepared_dish"
+      ],
+      "use": {
+        "condition": "fed_fine"
+      },
+      "desc": "晨光麵包房每日限量烤製的招牌鹹派，酥皮裡滿是濃郁白醬蘑菇與雞肉（美食）。"
+    },
+    {
+      "name": "彈牙史萊姆果凍核",
+      "category": "material",
+      "price_cc": 10,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】史萊姆體內剔除雜質後的晶瑩果凍核心，下鍋炒製彈牙爽滑，亦可煉製回復凝膠膏。"
+    },
+    {
+      "name": "夜光水母傘蓋",
+      "category": "material",
+      "price_cc": 14,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】泛著微弱藍光的半透明水母傘蓋，快炒脆嫩彈牙，亦是夜視明目藥劑的珍稀輔料。"
+    },
+    {
+      "name": "油花野豬腩肉",
+      "category": "material",
+      "price_cc": 14,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】平原野豬肥瘦均勻的厚切野味腩肉，猛火爆炒油香撲鼻，提煉豬脂也可作煉金膏底。"
+    },
+    {
+      "name": "霜雪狼腱子肉",
+      "category": "material",
+      "price_cc": 16,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】緊實富含野性魔力的狼腿腱肉，文火慢煨或乾煎皆大補體力，亦可入強健體魄藥劑。"
+    },
+    {
+      "name": "風暴鷹嫩胸肉",
+      "category": "material",
+      "price_cc": 15,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】帶著輕盈疾風魔息的禽類鮮肉，滑炒鮮嫩不柴，亦可用於調配敏捷迅捷藥水。"
+    },
+    {
+      "name": "冰原雪熊肥脂",
+      "category": "material",
+      "price_cc": 24,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】冰嶺熊積蓄暖身魔力的雪白熊脂，化油煎炒香透整條街，也是高階抗寒藥膏的上品基底。"
+    },
+    {
+      "name": "飽滿岸礁蟹肉",
+      "category": "material",
+      "price_cc": 18,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】敲開厚實蟹螯取出的雪白蟹腿鮮肉，鮮甜無比，亦常被煉金師拿來穩定水系魔藥。"
+    },
+    {
+      "name": "熔岩火蟹膏",
+      "category": "material",
+      "price_cc": 32,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】自帶灼熱辛香的橘紅熔岩蟹黃，入鍋滋滋爆香、吃後熱血沸騰，亦是火抗與狂戰藥酒主料。"
+    },
+    {
+      "name": "深海魚人鮮魚排",
+      "category": "material",
+      "price_cc": 20,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】從魚人營地與深海掠奪者身上繳獲的彈嫩深海魚排，毫無土腥味，煎烤熬湯一絕。"
+    },
+    {
+      "name": "熒光孢子傘肉",
+      "category": "material",
+      "price_cc": 15,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】蘑菇人掉落的肥厚奇幻菌肉，煎炒後迸出堪比牛排的濃鮮菌汁，亦可煉製魔力與明目藥劑。"
+    },
+    {
+      "name": "迷霧林精花蜜露",
+      "category": "material",
+      "price_cc": 22,
+      "tags": [
+        "monster_cook_spice",
+        "market_spice",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・調料／煉金】迷霧林精釀出的微光花蜜，烹飪第三輪淋入能賦予清甜回甘，煉金亦為極佳療傷溶劑。"
+    },
+    {
+      "name": "溪蛇彈嫩蛇柳",
+      "category": "material",
+      "price_cc": 22,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】剔除毒腺後的潔白溪蛇嫩脊，肉質如玉彈滑，爆炒鮮嫩爽口，亦可煉製解毒與靈巧藥劑。"
+    },
+    {
+      "name": "熾熱火蜥尾肉",
+      "category": "material",
+      "price_cc": 28,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・烹飪／煉金】餘燼火蜥脫落再生的辛香尾肉，天生帶炭烤火氣，猛火爆炒最過癮，也是烈焰藥酒主材。"
+    },
+    {
+      "name": "霜焰飛龍里脊",
+      "category": "material",
+      "price_cc": 65,
+      "tags": [
+        "monster_cook_main",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・頂級烹飪／煉金】蘊含真龍血脈的稀世飛龍嫩里脊，香氣與魔力交織，能炒出傳奇級絕品大菜或高階秘藥！"
+    },
+    {
+      "name": "彈滑觸手吸盤段",
+      "category": "material",
+      "price_cc": 34,
+      "adult": true,
+      "tags": [
+        "monster_cook_main",
+        "lust_cook_arouse",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・慾望烹飪／煉金】深淵與巨妖觸手切下的肥嫩吸盤段，滑溜彈脆且帶微麻催情汁液，下鍋爆炒鮮辣撩人，吃下後渾身燥熱敏感！"
+    },
+    {
+      "name": "粉紅媚膠蜜凍",
+      "category": "material",
+      "price_cc": 38,
+      "adult": true,
+      "tags": [
+        "monster_cook_spice",
+        "market_spice",
+        "lust_cook_arouse",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・慾望調料／煉金】媚藥史萊姆與粉紅母體凝出的桃香蜜凍，第三輪淋鍋能裹出魅惑光澤並勾起強烈慾火，亦可煉製桃粉歡愉秘釀。"
+    },
+    {
+      "name": "魅魔歡愉糖霜",
+      "category": "material",
+      "price_cc": 42,
+      "adult": true,
+      "tags": [
+        "monster_cook_spice",
+        "market_spice",
+        "lust_cook_arouse",
+        "alchemy_mat"
+      ],
+      "desc": "【魔物掉落・慾望調料／煉金】夢魔與魅魔掉落的玫紅微醺糖霜，入菜帶令人臉紅心跳的甜膩餘韻，吃後既添戰意又令身心變得格外敏感。"
+    },
+    {
+      "name": "星輝魔法鹽晶",
+      "category": "material",
+      "price_cc": 18,
+      "tags": [
+        "magic",
+        "market_spice",
+        "fantasy_cook"
+      ],
+      "desc": "【魔法店限定・奇幻調料】閃爍細碎星芒的秘法海鹽晶，第三輪撒入平底鍋能點亮整盤菜的鮮味並帶一絲魔力回甘。"
+    },
+    {
+      "name": "龍息辣椒油",
+      "category": "material",
+      "price_cc": 24,
+      "tags": [
+        "magic",
+        "market_spice",
+        "fantasy_cook"
+      ],
+      "desc": "【魔法店限定・奇幻調料】以火蜥辣腺與紅椒煉製的紅亮秘油，淋上一勺瞬間鍋氣衝天，最配猛火爆炒菜系！"
+    },
+    {
+      "name": "月露秘香草粉",
+      "category": "material",
+      "price_cc": 22,
+      "tags": [
+        "magic",
+        "market_spice",
+        "fantasy_cook"
+      ],
+      "desc": "【魔法店限定・奇幻調料】滿月露水調和的銀白香草細粉，入菜香氣幽遠清甜，能讓食客思緒澄澈靈光乍現。"
+    },
+    {
+      "name": "秘銀地底松露",
+      "category": "material",
+      "price_cc": 45,
+      "tags": [
+        "magic",
+        "market_produce",
+        "fantasy_cook"
+      ],
+      "desc": "【魔法店限定・珍稀主材】矮人礦脈幽處生長的銀紋黑松露，與任意肉類或蛋奶同炒都能瞬間昇華成宮廷珍饈。"
+    },
+    {
+      "name": "春宵玫瑰媚蜜",
+      "category": "material",
+      "price_cc": 28,
+      "adult": true,
+      "tags": [
+        "adult_shop",
+        "market_spice",
+        "lust_cook_arouse"
+      ],
+      "desc": "【成人用品店限定・慾望調料】濃稠透亮的玫紅催情花蜜，第三輪淋入熱菜會蒸騰出桃粉甜香，吃後臉紅心跳、淫亂與敏感微幅上升！"
+    },
+    {
+      "name": "秘製催情辛椒粉",
+      "category": "material",
+      "price_cc": 26,
+      "adult": true,
+      "tags": [
+        "adult_shop",
+        "market_spice",
+        "lust_cook_arouse"
+      ],
+      "desc": "【成人用品店限定・慾望調料】混入淫獸香腺與赤椒研磨的禁忌辛料，撒進爆炒鍋酥麻撩人，讓食客體內湧起難以按捺的燥熱慾望。"
+    },
+    {
+      "name": "純白濃醇魔乳",
+      "category": "food",
+      "price_cc": 32,
+      "adult": true,
+      "tags": [
+        "adult_shop",
+        "market_produce",
+        "lust_cook_stamina"
+      ],
+      "desc": "【成人用品店限定・慾望主材】溫熱香醇、奶香濃郁得近乎犯規的特選魔乳，燉湯或做奶香料理絲滑誘人，吃後能大幅強化情慾忍耐與戰鬥慾望上限！"
+    },
+    {
+      "name": "歡愉粉紅香菇",
+      "category": "food",
+      "price_cc": 30,
+      "adult": true,
+      "tags": [
+        "adult_shop",
+        "market_produce",
+        "lust_cook_arouse"
+      ],
+      "desc": "【成人用品店限定・慾望主材】地下溫室培育的粉嫩肉質奇菇，切塊下鍋滲出微甜桃色鮮汁，口感銷魂且帶有酥軟敏感的催情後勁。"
+    },
+    {
+      "name": "清心冰薄荷露",
+      "category": "material",
+      "price_cc": 24,
+      "adult": true,
+      "tags": [
+        "adult_shop",
+        "market_spice",
+        "lust_cook_stamina"
+      ],
+      "desc": "【成人用品店限定・穩心抗慾調料】清涼沁心的秘製薄荷露，入菜爽口醒神，專為抵禦魅魔與慾望攻勢設計——吃後顯著提升戰鬥慾望上限與定力！"
+    },
+    {
+      "name": "矮人烈麥黑啤汁",
+      "category": "material",
+      "price_cc": 12,
+      "tags": [
+        "tavern",
+        "market_spice"
+      ],
+      "desc": "【酒館限定・特色調料】濃縮收汁的矮人黑麥啤酒烹飪醬，沿滾燙鍋邊淋入能激起濃郁麥芽焦香，燉牛腩炒五花皆絕配。"
+    },
+    {
+      "name": "魔物凝膠回復膏",
+      "category": "consumable",
+      "price_cc": 32,
+      "tags": [
+        "magic",
+        "alchemy_crafted"
+      ],
+      "use": {
+        "heal": "2d4+2"
+      },
+      "recipe": {
+        "craft": "alchemy",
+        "level": 1,
+        "inputs": [
+          {
+            "name": "彈牙史萊姆果凍核",
+            "qty": 1
+          },
+          {
+            "name": "藥草",
+            "qty": 1
+          }
+        ],
+        "hours": 1
+      },
+      "desc": "用史萊姆果凍核與藥草調成的清涼創傷膏，塗抹或內服皆可快速止痛回血（回復 2d4+2 生命）。"
+    },
+    {
+      "name": "夜光水母明目劑",
+      "category": "consumable",
+      "price_cc": 55,
+      "tags": [
+        "magic",
+        "alchemy_crafted"
+      ],
+      "use": {
+        "temp_hp": 6,
+        "status": {
+          "id": "focused",
+          "turns": 3
+        }
+      },
+      "recipe": {
+        "craft": "alchemy",
+        "level": 2,
+        "inputs": [
+          {
+            "name": "夜光水母傘蓋",
+            "qty": 1
+          },
+          {
+            "name": "熒光孢子傘肉",
+            "qty": 1
+          }
+        ],
+        "hours": 1.5
+      },
+      "desc": "泛著螢藍微光的魔物煉金合劑，飲下後雙目澄亮、獲得 6 點臨時生命並進入專注狀態。"
+    },
+    {
+      "name": "熔岩火蜥狂熱酒",
+      "category": "consumable",
+      "price_cc": 95,
+      "tags": [
+        "magic",
+        "alchemy_crafted"
+      ],
+      "use": {
+        "temp_hp": 10,
+        "ap": 1
+      },
+      "recipe": {
+        "craft": "alchemy",
+        "level": 3,
+        "inputs": [
+          {
+            "name": "熔岩火蟹膏",
+            "qty": 1
+          },
+          {
+            "name": "熾熱火蜥尾肉",
+            "qty": 1
+          }
+        ],
+        "hours": 2
+      },
+      "desc": "以熔岩蟹膏與火蜥尾肉熱煉的烈性秘釀，戰中飲下頓覺熱血沸騰（+10 臨時生命、本回合額外 +1 行動點）。"
+    },
+    {
+      "name": "桃粉歡愉秘釀",
+      "category": "consumable",
+      "price_cc": 110,
+      "adult": true,
+      "tags": [
+        "adult_shop",
+        "alchemy_crafted"
+      ],
+      "use": {
+        "lewd": {
+          "lewdness": 3,
+          "sensitivity": 3
+        },
+        "lust": 20
+      },
+      "recipe": {
+        "craft": "alchemy",
+        "level": 3,
+        "inputs": [
+          {
+            "name": "粉紅媚膠蜜凍",
+            "qty": 1
+          },
+          {
+            "name": "魅魔歡愉糖霜",
+            "qty": 1
+          }
+        ],
+        "hours": 2
+      },
+      "desc": "以媚膠蜜凍與魅魔糖霜精煉的桃紅色甘甜秘釀，飲下後酥麻熱意瞬間傳遍全身（冥想提升淫亂與敏感各 +3，戰中飲用大幅挑動慾火）。"
     }
   ]
 }

@@ -4,8 +4,10 @@
 // - 自動解析 AI 回覆開頭的 [mood:...] 標記，即時切換 6 種上半身立繪差分（neutral / smile / angry / surprised / shy / combat）
 
 import worldbookJson from '@data/worldbook/elondia.worldbook.json'
-import type { ProviderConfig, ProviderId } from '@/narrator/providerInfo'
+import type { ProviderConfig, ProviderId, TokenUsage } from '@/narrator/providerInfo'
 import type { Prompt } from '@/narrator/prompt'
+import { extractGalgameReturnMeta, stripThinkingTags, type GalgameContextBundle } from '@/narrator/galgameContext'
+import { visibleNarration } from '@/narrator/judge'
 
 export type LeiaMood = 'neutral' | 'smile' | 'angry' | 'surprised' | 'shy' | 'combat'
 
@@ -166,6 +168,7 @@ export function buildLeiaDefeatPrompt(
   playerMessage: string,
   decision: LeiaDecision | null,
   language: 'zh-Hant' | 'zh-Hans' = 'zh-Hant',
+  contextBundle?: GalgameContextBundle,
 ): Prompt {
   const langRule = language === 'zh-Hans'
     ? '请全程使用简体中文回复。'
@@ -194,8 +197,9 @@ export function buildLeiaDefeatPrompt(
     '   [mood:angry]（憤怒斥責）／[mood:surprised]（震驚意外）／[mood:shy]（羞憤臉紅、被調戲或被綁縛）／[mood:smile]（淡笑、動容或讚許）／[mood:combat]（強撐威嚴、戒備挑釁）／[mood:neutral]（冷靜沉思）',
     '   範例：[mood:surprised]「你說什麼……霍克隊長真的已經陣亡了？」',
     '4. 語氣：高傲、倔強、軍人做派，帶一點外冷內剛的反差感。用第一人稱扮演，可穿插簡短神態動作描寫；嚴禁輸出系統提示、數值面板或跳戲說明。',
-    '5. 篇幅：約 70～160 字，自然接住主角的問題或行動，節奏有 Galgame 對話感。',
+    `5. 篇幅：約 70～160 字，自然接住主角的問題或行動，節奏有 Galgame 對話感。`,
     `6. ${langRule}`,
+    ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
   ].join('\n')
 
   const transcript = history
@@ -203,6 +207,7 @@ export function buildLeiaDefeatPrompt(
     .join('\n')
 
   const user = [
+    ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock, ''] : []),
     '【目前地牢出口的對話紀錄】',
     transcript || `蕾婭：${LEIA_DEFEAT_OPENING.text}`,
     '',
@@ -434,28 +439,54 @@ export async function evaluateLeiaPersuasion(opts: {
   history: readonly LeiaChatTurn[]
   approach: string
   language?: 'zh-Hant' | 'zh-Hans'
+  contextBundle?: GalgameContextBundle
   ai?: {
     ready: boolean
     provider: ProviderId
     config: ProviderConfig
+    onUsage?: (usage: TokenUsage) => void
   }
   signal?: AbortSignal
-}): Promise<LeiaPersuasionEval> {
+  timeoutMs?: number
+}): Promise<LeiaPersuasionEval & { note?: string }> {
   const approach = opts.approach.trim()
   if (!approach || !opts.ai?.ready) {
     return evaluateLeiaPersuasionFallback(approach)
   }
-  const prompt = buildLeiaPersuasionJudgePrompt(opts.playerName, opts.history, approach, opts.language ?? 'zh-Hant')
+  const basePrompt = buildLeiaPersuasionJudgePrompt(opts.playerName, opts.history, approach, opts.language ?? 'zh-Hant')
+  const prompt: Prompt = {
+    system: opts.contextBundle?.systemAddendum ? `${basePrompt.system}\n\n${opts.contextBundle.systemAddendum}` : basePrompt.system,
+    user: opts.contextBundle?.userContextBlock ? `${opts.contextBundle.userContextBlock}\n\n${basePrompt.user}` : basePrompt.user,
+  }
+  const timeoutMs = Math.max(10_000, opts.timeoutMs ?? 55_000)
+  const ctrl = new AbortController()
+  const onExternalAbort = () => ctrl.abort()
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort()
+    else opts.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
+
   let acc = ''
   try {
     const { streamNarration } = await import('@/narrator/providers')
-    for await (const delta of streamNarration(opts.ai.provider, opts.ai.config, prompt, opts.signal)) {
+    for await (const delta of streamNarration(opts.ai.provider, opts.ai.config, prompt, ctrl.signal, opts.ai.onUsage)) {
       acc += delta
     }
     return parseLeiaPersuasionJson(acc, approach)
   } catch (err) {
-    if (opts.signal?.aborted) throw err
-    return evaluateLeiaPersuasionFallback(approach)
+    if (opts.signal?.aborted && !timedOut) throw err
+    const reason = timedOut
+      ? `連線逾時（超過 ${Math.round(timeoutMs / 1000)} 秒）`
+      : err instanceof Error ? err.message : String(err)
+    return { ...evaluateLeiaPersuasionFallback(approach), note: `AI 評估暫時失敗（${reason.slice(0, 60)}），改用規則判定` }
+  } finally {
+    clearTimeout(timer)
+    if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort)
   }
 }
 
@@ -465,12 +496,15 @@ export interface AskLeiaOptions {
   message: string
   decision: LeiaDecision | null
   language?: 'zh-Hant' | 'zh-Hans'
+  contextBundle?: GalgameContextBundle
   ai?: {
     ready: boolean
     provider: ProviderId
     config: ProviderConfig
+    onUsage?: (usage: TokenUsage) => void
   }
   signal?: AbortSignal
+  timeoutMs?: number
   onChunk?: (mood: LeiaMood, accText: string) => void
   /** 串流進度：給「太久沒有任何回應」的診斷彈窗用（首字時間、已收字數、思考字數） */
   onProgress?: (p: LeiaAiProgress) => void
@@ -484,7 +518,14 @@ export interface LeiaAiProgress {
   elapsedMs: number
 }
 
-export async function askLeiaAfterDefeat(opts: AskLeiaOptions): Promise<{ mood: LeiaMood; text: string; source: 'ai' | 'fallback'; note?: string }> {
+export async function askLeiaAfterDefeat(opts: AskLeiaOptions): Promise<{
+  mood: LeiaMood
+  text: string
+  source: 'ai' | 'fallback'
+  note?: string
+  updates?: { id: string; to_player: string }[]
+  intimate?: string
+}> {
   const defaultMood: LeiaMood = opts.decision === 'release' ? 'neutral' : 'angry'
   if (!opts.ai?.ready) {
     const fb = buildLeiaFallbackReply(opts.message, opts.decision)
@@ -496,50 +537,87 @@ export async function askLeiaAfterDefeat(opts: AskLeiaOptions): Promise<{ mood: 
     }
   }
 
-  const prompt = buildLeiaDefeatPrompt(opts.playerName, opts.history, opts.message, opts.decision, opts.language ?? 'zh-Hant')
+  const prompt = buildLeiaDefeatPrompt(opts.playerName, opts.history, opts.message, opts.decision, opts.language ?? 'zh-Hant', opts.contextBundle)
   const startedAt = Date.now()
   let firstTokenMs: number | null = null
   let acc = ''
+  let streamThinkingChars = 0
+  let timedOut = false
+  const timeoutMs = Math.max(10_000, opts.timeoutMs ?? 65_000)
+
+  const ctrl = new AbortController()
+  const onExternalAbort = () => ctrl.abort()
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort()
+    else opts.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
+
   const reportProgress = () => {
     if (!opts.onProgress) return
-    const plain = stripThinkBlocks(acc)
+    const plain = stripThinkingTags(acc)
     opts.onProgress({
       stageLabel: '蕾婭的台詞生成',
       receivedChars: plain.trimStart().length,
-      thinkingChars: Math.max(0, acc.length - plain.length),
+      thinkingChars: streamThinkingChars + Math.max(0, acc.length - plain.length),
       firstTokenMs,
       elapsedMs: Date.now() - startedAt,
     })
   }
   try {
     const { streamNarration } = await import('@/narrator/providers')
-    for await (const delta of streamNarration(opts.ai.provider, opts.ai.config, prompt, opts.signal)) {
+    for await (const delta of streamNarration(
+      opts.ai.provider,
+      opts.ai.config,
+      prompt,
+      ctrl.signal,
+      opts.ai.onUsage,
+      (tChunk) => {
+        if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt
+        streamThinkingChars += tChunk.length
+        reportProgress()
+      },
+    )) {
       acc += delta
       if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt
       reportProgress()
-      const visible = stripThinkBlocks(acc).trimStart()
+      const visible = visibleNarration(stripThinkingTags(acc)).trimStart()
       if (!visible) continue
       // 若開頭的 [mood:...] 還沒收完整，暫緩輸出前綴避免閃現標記文字
       if (visible.startsWith('[') && !visible.includes(']') && visible.length < 24) continue
-      const parsed = parseLeiaMoodReply(acc, defaultMood)
+      const parsed = parseLeiaMoodReply(visible, defaultMood)
       opts.onChunk?.(parsed.mood, parsed.text)
     }
-    const parsed = parseLeiaMoodReply(acc, defaultMood)
+    const meta = extractGalgameReturnMeta(acc)
+    const parsed = parseLeiaMoodReply(meta.text, defaultMood)
     if (!parsed.text) {
       const fb = buildLeiaFallbackReply(opts.message, opts.decision)
       opts.onChunk?.(fb.mood, fb.text)
       return { ...fb, source: 'fallback', note: 'AI 未回傳文字，已切換備援台詞' }
     }
-    return { ...parsed, source: 'ai' }
+    return {
+      ...parsed,
+      source: 'ai',
+      ...(meta.updates.length ? { updates: meta.updates } : {}),
+      ...(meta.intimate ? { intimate: meta.intimate } : {}),
+    }
   } catch (err) {
-    if (opts.signal?.aborted) throw err
+    if (opts.signal?.aborted && !timedOut) throw err
     const fb = buildLeiaFallbackReply(opts.message, opts.decision)
     opts.onChunk?.(fb.mood, fb.text)
-    const reason = err instanceof Error ? err.message : String(err)
+    const reason = timedOut
+      ? `連線逾時（超過 ${Math.round(timeoutMs / 1000)} 秒）`
+      : err instanceof Error ? err.message : String(err)
     return {
       ...fb,
       source: 'fallback',
       note: `AI 連線暫時失敗（${reason.slice(0, 60)}），已切換備援台詞`,
     }
+  } finally {
+    clearTimeout(timer)
+    if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort)
   }
 }

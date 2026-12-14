@@ -23,7 +23,7 @@ import {
   type TableDieInstance,
 } from '@/engine/farkleEngine'
 import { pickFarkleLine, type FarkleDialogueEvent } from '@/engine/farkleDialogue'
-import type { CampFarkleSettlementResult } from '@/engine/campActivities'
+import type { CampFarkleSettlementResult, FarkleTurnLogEntry } from '@/engine/campActivities'
 import { tavernAudio } from '@/engine/tavernAudio'
 import {
   playFarkleBank,
@@ -72,6 +72,9 @@ const dice = ref<TableDieInstance[]>([])
 const playerLoadout = ref<FarkleDieId[]>(buildDiceLoadout([]))
 const npcLoadout = ref<FarkleDieId[]>(buildDiceLoadout([]))
 const npcSpecialIds = ref<FarkleDieId[]>([])
+const matchTurns = ref<FarkleTurnLogEntry[]>([])
+const matchRound = ref(1)
+const lastRolledSnapshot = ref<{ values: number[]; specialNotes: string[] }>({ values: [], specialNotes: [] })
 
 // NPC 隱藏性格與台詞氣泡
 const npcPersonality = ref<FarklePersonality>('steady')
@@ -316,6 +319,9 @@ async function startMatch() {
   turn.value = 'player'
   winner.value = null
   settlement.value = null
+  matchTurns.value = []
+  matchRound.value = 1
+  lastRolledSnapshot.value = { values: [], specialNotes: [] }
   showRules.value = false
   phase.value = 'opening'
 
@@ -355,6 +361,14 @@ async function performRoll(who: 'player' | 'npc') {
       ? { ...d, selected: false }
       : { ...d, value: rollDieFace(d.dieId), selected: false },
   )
+  const freshActive = dice.value.filter((d) => !d.locked)
+  const specNotes = freshActive
+    .filter((d) => isDieWildActive(d.dieId, d.value))
+    .map((d) => `${getFarkleDieDef(d.dieId).name}觸發鬼面百搭`)
+  lastRolledSnapshot.value = {
+    values: freshActive.map((d) => d.value),
+    specialNotes: specNotes,
+  }
   rolledThisStep.value = true
 
   if (board3D) {
@@ -369,6 +383,17 @@ async function performRoll(who: 'player' | 'npc') {
 
   // 檢查是否啞火爆掉（Bust）
   if (tableAnalysis.value.isBust) {
+    const lostPts = turnPoints.value
+    matchTurns.value.push({
+      round: matchRound.value,
+      actor: who,
+      actorName: who === 'player' ? pcName.value : currentOpponent.value.name,
+      rolled: [...lastRolledSnapshot.value.values],
+      ...(lastRolledSnapshot.value.specialNotes.length ? { specialNotes: [...lastRolledSnapshot.value.specialNotes] } : {}),
+      kind: 'bust',
+      turnPointsAfter: lostPts,
+      totalAfter: who === 'player' ? playerScore.value : npcScore.value,
+    })
     bustBanner.value = true
     turnPoints.value = 0
     playFarkleBust()
@@ -379,6 +404,7 @@ async function performRoll(who: 'player' | 'npc') {
     if (who === 'player') {
       await beginNpcTurn()
     } else {
+      matchRound.value += 1
       turn.value = 'player'
       resetDiceForTurn('player')
       scheduleIdleTaunt(10500)
@@ -426,8 +452,25 @@ async function onPlayerRollOrContinue() {
   if (!selectionEval.value.valid || selectionEval.value.score <= 0) return
 
   const gained = selectionEval.value.score
+  const pickedVals = selectedDiceList.value.map((d) => d.value)
+  const comboLabel = selectionEval.value.labels.join('＋')
   turnPoints.value += gained
   const isHot = willTriggerHotDice.value
+
+  matchTurns.value.push({
+    round: matchRound.value,
+    actor: 'player',
+    actorName: pcName.value,
+    rolled: [...lastRolledSnapshot.value.values],
+    ...(lastRolledSnapshot.value.specialNotes.length ? { specialNotes: [...lastRolledSnapshot.value.specialNotes] } : {}),
+    kind: 'pick',
+    picked: pickedVals,
+    comboLabel,
+    gainedPoints: gained,
+    turnPointsAfter: turnPoints.value,
+    hotDice: isHot,
+    totalAfter: playerScore.value,
+  })
 
   // 鎖定所選骰子
   for (const d of dice.value) {
@@ -463,6 +506,9 @@ async function onPlayerBank() {
   if (!canLockOrBank.value) return
   clearIdleTimer()
   const banked = previewTurnTotal.value
+  const gained = selectionEval.value.score
+  const pickedVals = selectedDiceList.value.map((d) => d.value)
+  const comboLabel = selectionEval.value.labels.join('＋')
   for (const d of dice.value) {
     if (!d.locked && d.selected) {
       d.locked = true
@@ -472,6 +518,19 @@ async function onPlayerBank() {
   syncBoardVisuals()
   playerScore.value += banked
   turnPoints.value = 0
+  matchTurns.value.push({
+    round: matchRound.value,
+    actor: 'player',
+    actorName: pcName.value,
+    rolled: [...lastRolledSnapshot.value.values],
+    ...(lastRolledSnapshot.value.specialNotes.length ? { specialNotes: [...lastRolledSnapshot.value.specialNotes] } : {}),
+    kind: 'bank',
+    picked: pickedVals,
+    comboLabel,
+    gainedPoints: gained,
+    turnPointsAfter: banked,
+    totalAfter: playerScore.value,
+  })
   playFarkleBank(banked >= 500)
 
   if (playerScore.value >= currentStake.value.targetScore) {
@@ -533,6 +592,11 @@ async function beginNpcTurn() {
     await sleep(720)
     if (tok !== runToken || phase.value !== 'playing') return
 
+    const npcPickedVals = decision.pick.indices
+      .map((i) => activeDiceList.value[i]?.value)
+      .filter((v): v is number => typeof v === 'number')
+    const npcComboLabel = decision.pick.labels.join('＋')
+
     turnPoints.value += decision.pick.score
     for (const d of dice.value) {
       if (!d.locked && d.selected) {
@@ -543,14 +607,42 @@ async function beginNpcTurn() {
     syncBoardVisuals()
 
     if (decision.winsImmediately || npcScore.value + turnPoints.value >= currentStake.value.targetScore) {
-      npcScore.value += turnPoints.value
+      const bankedWin = turnPoints.value
+      npcScore.value += bankedWin
       turnPoints.value = 0
+      matchTurns.value.push({
+        round: matchRound.value,
+        actor: 'npc',
+        actorName: currentOpponent.value.name,
+        rolled: [...lastRolledSnapshot.value.values],
+        ...(lastRolledSnapshot.value.specialNotes.length ? { specialNotes: [...lastRolledSnapshot.value.specialNotes] } : {}),
+        kind: 'bank',
+        picked: npcPickedVals,
+        comboLabel: npcComboLabel,
+        gainedPoints: decision.pick.score,
+        turnPointsAfter: bankedWin,
+        totalAfter: npcScore.value,
+      })
       playFarkleBank(true)
       finishMatch('npc')
       return
     }
 
     if (decision.continueRolling) {
+      matchTurns.value.push({
+        round: matchRound.value,
+        actor: 'npc',
+        actorName: currentOpponent.value.name,
+        rolled: [...lastRolledSnapshot.value.values],
+        ...(lastRolledSnapshot.value.specialNotes.length ? { specialNotes: [...lastRolledSnapshot.value.specialNotes] } : {}),
+        kind: 'pick',
+        picked: npcPickedVals,
+        comboLabel: npcComboLabel,
+        gainedPoints: decision.pick.score,
+        turnPointsAfter: turnPoints.value,
+        hotDice: decision.isHotDice,
+        totalAfter: npcScore.value,
+      })
       if (decision.isHotDice) {
         hotBanner.value = true
         playFarkleHotDice()
@@ -571,10 +663,24 @@ async function beginNpcTurn() {
     const banked = turnPoints.value
     npcScore.value += banked
     turnPoints.value = 0
+    matchTurns.value.push({
+      round: matchRound.value,
+      actor: 'npc',
+      actorName: currentOpponent.value.name,
+      rolled: [...lastRolledSnapshot.value.values],
+      ...(lastRolledSnapshot.value.specialNotes.length ? { specialNotes: [...lastRolledSnapshot.value.specialNotes] } : {}),
+      kind: 'bank',
+      picked: npcPickedVals,
+      comboLabel: npcComboLabel,
+      gainedPoints: decision.pick.score,
+      turnPointsAfter: banked,
+      totalAfter: npcScore.value,
+    })
     playFarkleBank(banked >= 500)
     sayLine('npc_bank')
     await sleep(980)
     if (tok !== runToken) return
+    matchRound.value += 1
     turn.value = 'player'
     resetDiceForTurn('player')
     scheduleIdleTaunt(10500)
@@ -600,6 +706,9 @@ function finishMatch(who: 'player' | 'npc') {
     targetScore: currentStake.value.targetScore,
     stakeCc: effectiveStakeCc.value,
     freePlay: effectiveStakeCc.value <= 0,
+    turns: [...matchTurns.value],
+    playerSpecialDice: selectedSpecials.value.map((id) => getFarkleDieDef(id).name),
+    npcSpecialDice: npcSpecialIds.value.map((id) => getFarkleDieDef(id).name),
   })
   settlement.value = settled
   if (settled) emit('settled', settled.summary, outcome)

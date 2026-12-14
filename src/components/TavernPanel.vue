@@ -7,6 +7,7 @@ import { abilityDef, attributeRules, className, companionRules, conditionName, g
 import { landmarkHidden } from '@/engine/grid'
 import { underworldAskBlocked, underworldEntryBlocked, underworldEscorted, underworldKnown, underworldLandmarks, underworldOf } from '@/engine/underworld'
 import { mealMenu } from '@/engine/meals'
+import { checkCookingVenue } from '@/engine/cookingDice'
 import { CURRENCY, formatMoney } from '@/engine/money'
 import { ASK_COST, ASK_DC, askAroundBlock } from '@/engine/askAround'
 import { leadPoolOn } from '@/engine/leads'
@@ -181,8 +182,17 @@ const bestMeal = computed(() => {
   return list.length ? conditionName(list[0]!) : ''
 })
 const menuItems = computed<MenuItem[]>(() => {
+  const cookVenue = checkCookingVenue(s.value)
   const items: MenuItem[] = [
     { id: 'meals', icon: 'mug', label: '用餐', detail: `今天的菜單 ${menu.value.filter((m) => !m.unavailable).length} 道（全隊一起吃）`, badge: bestMeal.value, tone: 'good' },
+    {
+      id: 'pan_cook',
+      icon: 'fire',
+      label: '借後廚平底鍋炒菜',
+      detail: '進入 3D 平底鐵鍋・三輪風味骰自由烹飪小遊戲（自帶食材與調料，出菜持續至下次長休前）',
+      badge: cookVenue.feeCc > 0 ? `柴火費 ${formatMoney(cookVenue.feeCc)}` : '免費借灶',
+      tone: 'gold',
+    },
   ]
   if (bound.value) {
     items.push({ id: 'recruit', icon: 'users', label: '向主人提議雇人', detail: partyFull.value ? `隊伍已滿（${maxParty.value} 人）` : visible.value.length ? `請${master.value?.name ?? '主人'}出錢雇用今天城裡的冒險者（${visible.value.length} 位）` : '今天城裡沒有可以雇用的冒險者', badge: visible.value.length || '', tone: 'gold' })
@@ -224,6 +234,7 @@ const keeper = computed(() => {
 const off = computed(() => Math.round(discount(s.value, shopKey(s.value, 'tavern')) * 100))
 const discountBlocked = computed(() => canNegotiate(s.value, 'shop_discount', { shop: 'tavern' }))
 function pick(id: string) {
+  if (id === 'pan_cook') { game.openCookingMinigame(); return }
   if (id === 'trade' && !tradeAvailable.value) return
   if (id === 'discount') game.startNegotiation('shop_discount', { shop: 'tavern' })
   else if (id === 'ask') game.askAround()

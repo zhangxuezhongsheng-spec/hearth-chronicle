@@ -102,10 +102,17 @@ async function* streamAnthropic(config: ProviderConfig, prompt: Prompt, signal?:
         { signal },
       )
     : client.messages.stream(params as Params, { signal })
+  let emittedText = 0
+  let emittedThinking = 0
   for await (const event of stream) {
     if (event.type !== 'content_block_delta') continue
-    if (event.delta.type === 'text_delta') yield event.delta.text
-    else if (event.delta.type === 'thinking_delta' && event.delta.thinking) onThinking?.(event.delta.thinking)
+    if (event.delta.type === 'text_delta') {
+      emittedText += event.delta.text.length
+      yield event.delta.text
+    } else if (event.delta.type === 'thinking_delta' && event.delta.thinking) {
+      emittedThinking += event.delta.thinking.length
+      onThinking?.(event.delta.thinking)
+    }
   }
   const final = await stream.finalMessage()
   const u = final.usage
@@ -116,6 +123,9 @@ async function* streamAnthropic(config: ProviderConfig, prompt: Prompt, signal?:
   })
   if (final.stop_reason === 'refusal') {
     throw new NarrationRefusedError(final.stop_details?.category ?? undefined)
+  }
+  if (emittedText === 0 && emittedThinking > 0 && final.stop_reason === 'max_tokens') {
+    throw new Error(`模型思考耗盡了輸出額度（已思考 ${emittedThinking} 字、正文為空），請調大 maxTokens 或降低思考強度`)
   }
 }
 
@@ -158,7 +168,14 @@ async function* streamOpenAI(provider: ProviderId, config: ProviderConfig, promp
     const thought = msg?.reasoning_content ?? msg?.reasoning
     if (thought) onThinking?.(thought)
     if (choice?.finish_reason === 'content_filter' && !msg?.content) throw new NarrationRefusedError('content_filter')
-    if (msg?.content) yield msg.content
+    if (msg?.content) {
+      yield msg.content
+      if (choice?.finish_reason === 'content_filter') throw new NarrationRefusedError('content_filter')
+      return
+    }
+    if (choice?.finish_reason === 'length' && thought) {
+      throw new Error(`模型思考耗盡了輸出額度（已思考 ${thought.length} 字、正文為空），請調大 maxTokens 或降低思考強度`)
+    }
     if (choice?.finish_reason === 'content_filter') throw new NarrationRefusedError('content_filter')
     return
   }
@@ -172,6 +189,9 @@ async function* streamOpenAI(provider: ProviderId, config: ProviderConfig, promp
     { signal },
   )
   let usage: TokenUsage | undefined
+  let emittedText = 0
+  let emittedThinking = 0
+  let lastFinishReason: string | null = null
   try {
     for await (const chunk of stream) {
       if (chunk.usage) {
@@ -184,13 +204,24 @@ async function* streamOpenAI(provider: ProviderId, config: ProviderConfig, promp
         // 只記最後一份有效累計值、於串流結束時單次上報，避免把同一次請求重複加總幾百倍。
         if (next.input || next.output || next.cached || !usage) usage = next
       }
-      const delta = chunk.choices[0]?.delta as { content?: string | null; reasoning_content?: string; reasoning?: string } | undefined
+      const c0 = chunk.choices[0]
+      if (c0?.finish_reason) lastFinishReason = c0.finish_reason
+      const delta = c0?.delta as { content?: string | null; reasoning_content?: string; reasoning?: string } | undefined
       // 思考過程：DeepSeek、GLM、千問是 reasoning_content，OpenRouter 是 reasoning
       const thought = delta?.reasoning_content ?? delta?.reasoning
-      if (thought) onThinking?.(thought)
+      if (thought) {
+        emittedThinking += thought.length
+        onThinking?.(thought)
+      }
       const text = delta?.content
-      if (text) yield text
-      if (chunk.choices[0]?.finish_reason === 'content_filter') throw new NarrationRefusedError('content_filter')
+      if (text) {
+        emittedText += text.length
+        yield text
+      }
+      if (c0?.finish_reason === 'content_filter') throw new NarrationRefusedError('content_filter')
+    }
+    if (emittedText === 0 && emittedThinking > 0 && lastFinishReason === 'length') {
+      throw new Error(`模型思考耗盡了輸出額度（已思考 ${emittedThinking} 字、正文為空），請調大 maxTokens 或降低思考強度`)
     }
   } finally {
     if (usage) onUsage?.(usage)
@@ -231,6 +262,9 @@ async function* streamGemini(provider: 'gemini' | 'vertex', config: ProviderConf
   const stream = sa ? streamVertexService(sa, config, vertexBody(config, prompt.system, prompt.user, thinkingConfig), signal)
     : config.stream === false ? once() : await ai!.models.generateContentStream(request)
   let usage: TokenUsage | undefined
+  let emittedText = 0
+  let emittedThinking = 0
+  let lastFinishReason: string | undefined
   try {
     for await (const chunk of stream) {
       // 每一段都帶著累計的用量，取最後一段有效值
@@ -243,13 +277,28 @@ async function* streamGemini(provider: 'gemini' | 'vertex', config: ProviderConf
         }
         if (next.input || next.output || next.cached || !usage) usage = next
       }
+      const cand0 = chunk.candidates?.[0]
+      if (cand0?.finishReason) lastFinishReason = String(cand0.finishReason)
       // 思考摘要是 thought 為 true 的部分，其餘是正文
-      for (const part of chunk.candidates?.[0]?.content?.parts ?? []) {
+      for (const part of cand0?.content?.parts ?? []) {
         if (!part.text) continue
-        if (part.thought) onThinking?.(part.text)
-        else yield part.text
+        if (part.thought) {
+          emittedThinking += part.text.length
+          onThinking?.(part.text)
+        } else {
+          emittedText += part.text.length
+          yield part.text
+        }
       }
       if (chunk.promptFeedback?.blockReason) throw new NarrationRefusedError(String(chunk.promptFeedback.blockReason))
+    }
+    if (emittedText === 0 && lastFinishReason) {
+      if (/SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII|RECITATION/i.test(lastFinishReason)) {
+        throw new NarrationRefusedError(lastFinishReason)
+      }
+      if (lastFinishReason === 'MAX_TOKENS' && emittedThinking > 0) {
+        throw new Error(`模型思考耗盡了輸出額度（已思考 ${emittedThinking} 字、正文為空），請調大 maxTokens 或降低思考強度`)
+      }
     }
   } finally {
     if (usage) onUsage?.(usage)
@@ -319,7 +368,13 @@ export async function completeText(
  * 成功時回傳模型的回答（可能是空的：思考用掉了全部的輸出額度也算連得上）
  */
 export async function testConnection(provider: ProviderId, config: ProviderConfig): Promise<string> {
-  const text = await completeText(provider, { ...config, maxTokens: 256, showThinking: false }, { system: '這是連線測試。', user: '請只回答「OK」。' })
-  return text.trim()
+  try {
+    const text = await completeText(provider, { ...config, maxTokens: 256, showThinking: false }, { system: '這是連線測試。', user: '請只回答「OK」。' })
+    return text.trim()
+  } catch (e) {
+    // 測試連線只用 256 tokens：若思考耗盡額度，其實已經連得上
+    if (e instanceof Error && e.message.includes('思考耗盡了輸出額度')) return ''
+    throw e
+  }
 }
 

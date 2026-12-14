@@ -282,9 +282,15 @@ function load(): SavedSettings {
       const s = sources![i] ?? cloneSource(sources![0] ?? base.sources[0]!, `來源 ${i + 1}`)
       return { name: s.name || `來源 ${i + 1}`, provider: s.provider ?? 'anthropic', configs: { ...defaultConfigs(), ...s.configs } }
     })
-    // 舊版沒有「成人場景正文」：和敘事正文用同一個來源
+    // 舊版沒有「過場動畫」「成人場景正文」：和敘事正文用同一個來源
     // 舊版沒有「性經歷記錄」：和成人場景正文用同一個來源
-    const routes = { ...defaultRoutes(), ...(saved.routes ? { adult: saved.routes.narration ?? 0 } : {}), ...(saved.routes ? { sexlog: saved.routes.adult ?? saved.routes.narration ?? 0 } : {}), ...saved.routes }
+    const routes = {
+      ...defaultRoutes(),
+      ...(saved.routes ? { cutscene: saved.routes.narration ?? 0 } : {}),
+      ...(saved.routes ? { adult: saved.routes.narration ?? 0 } : {}),
+      ...(saved.routes ? { sexlog: saved.routes.adult ?? saved.routes.narration ?? 0 } : {}),
+      ...saved.routes,
+    }
     for (const k of Object.keys(routes) as AiFeature[]) if (!(routes[k] >= 0 && routes[k] < sources.length)) routes[k] = 0
     // 舊版的「成人向」開關已經拿掉
     const { autoNarrate: _a, provider: _p, configs: _c, adult: _adult, ...rest } = saved

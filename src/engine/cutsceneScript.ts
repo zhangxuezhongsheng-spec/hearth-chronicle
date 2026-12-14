@@ -1,5 +1,7 @@
 import type { Prompt } from '@/narrator/prompt'
-import type { ProviderConfig, ProviderId } from '@/narrator/providerInfo'
+import type { ProviderConfig, ProviderId, TokenUsage } from '@/narrator/providerInfo'
+import type { GalgameContextBundle } from '@/narrator/galgameContext'
+import { stripThinkingTags } from '@/narrator/galgameContext'
 
 /** 過場動畫裡的一條演出節拍（旁白或角色台詞）。各過場組件自己的 Beat 只要帶這三個欄位就能接。 */
 export interface CutsceneScriptBeat {
@@ -23,12 +25,15 @@ export interface PolishCutsceneScriptOptions {
   sceneContext: string
   beats: readonly CutsceneScriptBeat[]
   language?: 'zh-Hant' | 'zh-Hans'
+  contextBundle?: GalgameContextBundle
   ai?: {
     ready: boolean
     provider: ProviderId
     config: ProviderConfig
+    onUsage?: (usage: TokenUsage) => void
   }
   signal?: AbortSignal
+  timeoutMs?: number
   onProgress?: (p: CutsceneScriptProgress) => void
 }
 
@@ -41,27 +46,47 @@ export interface PolishCutsceneScriptResult {
 
 /** 把模型輸出裡常見的包裝（思考塊、程式碼圍欄）清掉。 */
 function stripNoise(raw: string): string {
-  return raw
-    .replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '')
+  return stripThinkingTags(raw)
     .replace(/```[a-zA-Z]*\n?/g, '')
     .replace(/```/g, '')
 }
 
 /**
- * 解析 `#1|台詞` 這種逐行格式，回傳與 count 等長的陣列。
+ * 解析 `#1|台詞` / `1. 台詞` / `1、台詞` / `1：台詞` 等逐行格式，回傳與 count 等長的陣列。
  * 認不出來的行、超出範圍的序號一律丟棄；缺的條目是 null，呼叫端回退到預設台詞。
  */
 export function parseCutsceneScriptLines(raw: string, count: number): (string | null)[] {
   const out: (string | null)[] = new Array(count).fill(null)
   const text = stripNoise(raw)
   for (const line of text.split(/\r?\n/)) {
-    const m = line.match(/^\s*#?\s*(\d{1,3})\s*[|｜:：]\s*(.+?)\s*$/)
+    const m = line.match(/^\s*#?\s*(\d{1,3})\s*(?:[|｜:：.、)）])\s*(.+?)\s*$/)
     if (!m) continue
     const index = Number(m[1]) - 1
     if (index < 0 || index >= count) continue
     const body = (m[2] ?? '').replace(/^\s*[-*·]\s*/, '').trim()
     if (!body) continue
     out[index] = body
+  }
+  // 容錯：若模型以 JSON 陣列回傳（["...", "..."]），嘗試補救解析
+  if (out.every((x) => !x)) {
+    const trimmed = text.trim()
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const arr = JSON.parse(trimmed) as unknown
+        if (Array.isArray(arr)) {
+          for (let i = 0; i < Math.min(count, arr.length); i++) {
+            const v = arr[i]
+            if (typeof v === 'string' && v.trim()) out[i] = v.trim()
+            else if (v && typeof v === 'object' && typeof (v as { text?: unknown }).text === 'string') {
+              const t = ((v as { text: string }).text).trim()
+              if (t) out[i] = t
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
   }
   return out
 }
@@ -70,6 +95,7 @@ export function buildCutscenePolishPrompt(opts: {
   sceneContext: string
   beats: readonly CutsceneScriptBeat[]
   language?: 'zh-Hant' | 'zh-Hans'
+  contextBundle?: GalgameContextBundle
 }): Prompt {
   const langRule = opts.language === 'zh-Hans' ? '请全程使用简体中文输出。' : '請全程使用繁體中文輸出。'
   const total = opts.beats.length
@@ -94,9 +120,11 @@ export function buildCutscenePolishPrompt(opts: {
     '1|岩道深處傳來沉重的低吼，火堆的光在濕壁上抖了一下。',
     '2|「噓——停步！」魯恩抬手按住你的肩。',
     '除這些行之外不要輸出任何說明、標題或程式碼圍欄。',
+    ...(opts.contextBundle?.systemAddendum ? ['', opts.contextBundle.systemAddendum] : []),
   ].join('\n')
 
   const user = [
+    ...(opts.contextBundle?.userContextBlock ? [opts.contextBundle.userContextBlock, ''] : []),
     `【原始演出節拍（共 ${total} 條）】`,
     ...opts.beats.map((b, i) => `${i + 1}|${b.name}：${b.text}`),
     '',
@@ -121,17 +149,33 @@ export async function polishCutsceneScript(opts: PolishCutsceneScriptOptions): P
     sceneContext: opts.sceneContext,
     beats: opts.beats,
     language: opts.language ?? 'zh-Hant',
+    contextBundle: opts.contextBundle,
   })
   const startedAt = Date.now()
   let firstTokenMs: number | null = null
   let acc = ''
+  let streamThinkingChars = 0
+  let timedOut = false
+  const timeoutMs = Math.max(10_000, opts.timeoutMs ?? 90_000)
+
+  const ctrl = new AbortController()
+  const onExternalAbort = () => ctrl.abort()
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort()
+    else opts.signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    ctrl.abort()
+  }, timeoutMs)
+
   const report = () => {
     if (!opts.onProgress) return
     const plain = stripNoise(acc)
     opts.onProgress({
       stageLabel: '過場動畫的台詞生成',
       receivedChars: plain.trimStart().length,
-      thinkingChars: Math.max(0, acc.length - plain.length),
+      thinkingChars: streamThinkingChars + Math.max(0, acc.length - plain.length),
       firstTokenMs,
       elapsedMs: Date.now() - startedAt,
     })
@@ -139,7 +183,18 @@ export async function polishCutsceneScript(opts: PolishCutsceneScriptOptions): P
 
   try {
     const { streamNarration } = await import('@/narrator/providers')
-    for await (const delta of streamNarration(opts.ai.provider, opts.ai.config, prompt, opts.signal)) {
+    for await (const delta of streamNarration(
+      opts.ai.provider,
+      opts.ai.config,
+      prompt,
+      ctrl.signal,
+      opts.ai.onUsage,
+      (tChunk) => {
+        if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt
+        streamThinkingChars += tChunk.length
+        report()
+      },
+    )) {
       acc += delta
       if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt
       report()
@@ -155,8 +210,13 @@ export async function polishCutsceneScript(opts: PolishCutsceneScriptOptions): P
       note: filled < count ? `AI 只回傳了 ${filled}/${count} 段，其餘沿用預設台詞` : undefined,
     }
   } catch (err) {
-    if (opts.signal?.aborted) throw err
-    const reason = err instanceof Error ? err.message : String(err)
+    if (opts.signal?.aborted && !timedOut) throw err
+    const reason = timedOut
+      ? `連線逾時（超過 ${Math.round(timeoutMs / 1000)} 秒未完成）`
+      : err instanceof Error ? err.message : String(err)
     return { texts: empty, source: 'fallback', note: `AI 連線暫時失敗（${reason.slice(0, 60)}），這段過場改用預設台詞` }
+  } finally {
+    clearTimeout(timer)
+    if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort)
   }
 }

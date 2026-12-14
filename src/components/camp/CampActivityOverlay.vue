@@ -293,6 +293,14 @@ function doActivity(kind: CampActivityKind) {
             >
               {{ doneActions.has('cook') ? '今晚已煮過夜宵' : '動手煮夜宵（耗 1 精力）' }}
             </button>
+            <button
+              type="button"
+              class="act-btn gold"
+              style="margin-top: 6px;"
+              @click="game.openCookingMinigame()"
+            >
+              🍳 架起平底鐵鍋・自由炒菜小遊戲（不耗精力）
+            </button>
           </div>
 
           <!-- 磨刀保養 -->

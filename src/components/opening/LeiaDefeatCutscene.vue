@@ -201,15 +201,24 @@ async function submitRecruitPersuasion() {
       ? 'AI 正在依據你的說服方式調整 DC 難度…'
       : '正在依規則計算說服難度並擲出魅力檢定…'
 
+    const recruitCtx = game.buildGalgameContextFor({
+      participants: ['pc', 'npc_leia'],
+      includeContinuity: true,
+      continuityCount: 2,
+      includeRelationshipUpdates: false,
+      includeIntimateFlag: false,
+    })
     const evalRes = await evaluateLeiaPersuasion({
       playerName: playerName.value,
       history: messages.value,
       approach,
       language: settings.language,
+      contextBundle: recruitCtx,
       ai: {
         ready: judgeReady.value,
         provider: src.provider,
         config: src.config,
+        onUsage: (u) => game.trackGalgameUsage(useJudge ? 'judge' : 'cutscene', src, u),
       },
       signal: abortCtrl.signal,
     })
@@ -382,6 +391,13 @@ async function runAsk() {
   const mySeq = ++askSeq
   sending.value = true
   const src = settings.sourceFor('cutscene')
+  const ctx = game.buildGalgameContextFor({
+    participants: ['pc', 'npc_leia'],
+    includeContinuity: true,
+    continuityCount: 2,
+    jsonMode: false,
+    adult: settings.sexRecords,
+  })
   abortCtrl?.abort()
   abortCtrl = new AbortController()
   const myCtrl = abortCtrl
@@ -393,10 +409,12 @@ async function runAsk() {
       message: ask.raw,
       decision: decision.value,
       language: settings.language,
+      contextBundle: ctx,
       ai: {
         ready: aiReady.value,
         provider: src.provider,
         config: src.config,
+        onUsage: (u) => game.trackGalgameUsage('cutscene', src, u),
       },
       signal: myCtrl.signal,
       onProgress: (p) => {
@@ -428,6 +446,17 @@ async function runAsk() {
       entry.source = res.source
     }
     if (res.note) statusNote.value = res.note
+    game.commitGalgameNarrative({
+      sceneKey: 'cutscene_leia_defeat',
+      sceneTitle: '地牢出口・與蕾婭對峙',
+      summary: `在灰石堡地牢出口與女百夫長蕾婭交涉互動`,
+      text: `${playerName.value}：「${ask.raw}」\n\n蕾婭：${res.text}`,
+      kind: 'social',
+      tags: ['過場對話', '蕾婭'],
+      participants: [{ id: 'npc_leia', name: '蕾婭' }],
+      updates: res.updates,
+      intimate: res.intimate,
+    })
     scrollLogToBottom()
   } catch {
     // 取消或退出過場時靜默結束
@@ -478,11 +507,27 @@ async function runAssemblyAddress(raw: string, historySnapshot: LeiaChatTurn[]) 
   const controller = new AbortController()
   abortCtrl = controller
   const src = settings.sourceFor('cutscene')
+  const ctx = game.buildGalgameContextFor({
+    participants: ['pc', 'npc_leia'],
+    includeContinuity: false,
+    jsonMode: false,
+    adult: settings.sexRecords,
+  })
   try {
     statusNote.value = '蕾婭正在掂量你這句話……'
     const evalRes = await evaluateAssemblyAddress({
-      playerName: playerName.value, history, answer: raw, language: settings.language,
-      ai: { ready: aiReady.value, provider: src.provider, config: src.config }, signal: controller.signal,
+      playerName: playerName.value,
+      history,
+      answer: raw,
+      language: settings.language,
+      contextBundle: ctx,
+      ai: {
+        ready: aiReady.value,
+        provider: src.provider,
+        config: src.config,
+        onUsage: (u) => game.trackGalgameUsage('cutscene', src, u),
+      },
+      signal: controller.signal,
     })
     if (controller.signal.aborted) return
     const res = game.addressLeiaAtAssembly(raw, evalRes.dcDelta)
@@ -519,8 +564,17 @@ async function runAssemblyAddress(raw: string, historySnapshot: LeiaChatTurn[]) 
           : '兩名衛兵把槍桿橫過來，穩穩堵住你向後的退路。',
       source: 'preset',
     })
+    game.commitGalgameNarrative({
+      sceneKey: 'cutscene_leia_assembly',
+      sceneTitle: '灰石堡校場・蕾婭訓話',
+      summary: `在灰石堡校場接受百夫長蕾婭點名訓話`,
+      text: `${playerName.value}：「${raw}」\n\n蕾婭：${evalRes.replies[tone]}`,
+      kind: 'social',
+      tags: ['過場對話', '蕾婭'],
+      participants: [{ id: 'npc_leia', name: '蕾婭' }],
+    })
     pendingBrawl.value = res.attacked
-    statusNote.value = res.attacked ? '' : '接下來可以繼續與蕾婭對話，或結束訓話回營房。'
+    statusNote.value = evalRes.note || (res.attacked ? '' : '接下來可以繼續與蕾婭對話，或結束訓話回營房。')
     scrollLogToBottom()
   } catch { /* 離開時取消請求 */ }
   finally { sending.value = false; if (abortCtrl === controller) abortCtrl = null }
@@ -535,6 +589,12 @@ async function runAssemblyChat(raw: string, historySnapshot: LeiaChatTurn[]) {
   const controller = new AbortController()
   abortCtrl = controller
   const src = settings.sourceFor('cutscene')
+  const ctx = game.buildGalgameContextFor({
+    participants: ['pc', 'npc_leia'],
+    includeContinuity: false,
+    jsonMode: false,
+    adult: settings.sexRecords,
+  })
   const replyIndex = messages.value.length
   messages.value.push({
     role: 'leia',
@@ -545,8 +605,18 @@ async function runAssemblyChat(raw: string, historySnapshot: LeiaChatTurn[]) {
   scrollLogToBottom()
   try {
     const result = await askLeiaAtAssembly({
-      playerName: playerName.value, history, message: raw, language: settings.language,
-      ai: { ready: aiReady.value, provider: src.provider, config: src.config }, signal: controller.signal,
+      playerName: playerName.value,
+      history,
+      message: raw,
+      language: settings.language,
+      contextBundle: ctx,
+      ai: {
+        ready: aiReady.value,
+        provider: src.provider,
+        config: src.config,
+        onUsage: (u) => game.trackGalgameUsage('cutscene', src, u),
+      },
+      signal: controller.signal,
       onChunk: (text) => {
         if (controller.signal.aborted) return
         const entry = messages.value[replyIndex]
@@ -558,6 +628,17 @@ async function runAssemblyChat(raw: string, historySnapshot: LeiaChatTurn[]) {
     const entry = messages.value[replyIndex]
     if (entry) { entry.text = result.text; entry.source = result.source }
     statusNote.value = result.note ?? ''
+    game.commitGalgameNarrative({
+      sceneKey: 'cutscene_leia_assembly',
+      sceneTitle: '灰石堡校場・蕾婭訓話',
+      summary: `在灰石堡校場與百夫長蕾婭對話`,
+      text: `${playerName.value}：「${raw}」\n\n蕾婭：${result.text}`,
+      kind: 'social',
+      tags: ['過場對話', '蕾婭'],
+      participants: [{ id: 'npc_leia', name: '蕾婭' }],
+      updates: result.updates,
+      intimate: result.intimate,
+    })
     scrollLogToBottom()
   } catch { /* 離開時取消請求 */ }
   finally { sending.value = false; if (abortCtrl === controller) abortCtrl = null }
