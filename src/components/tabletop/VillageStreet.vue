@@ -1,12 +1,29 @@
 <script setup lang="ts">
-import { ref, shallowRef, onMounted, onBeforeUnmount, watch, computed } from 'vue'
+import { ref, shallowRef, onMounted, onBeforeUnmount, watch, computed, nextTick } from 'vue'
 import { useGame } from '@/stores/game'
+import { usePartyControl, orderPartyForMap } from '@/stores/partyControl'
 import { resolveCharSpriteId } from '../ui/charSprites'
+import { classifyNpcSprite, type NpcSpriteInfo } from '../ui/npcSprites'
 import { extractPartyVisualMembers } from '../worldmap/partyCartoonModels'
+import { MAX_LOCAL_FOLLOWERS } from '../partyFollowTrain'
 import { street } from './villageScene.js'
 import { sceneSpots } from '@/engine/landmarks'
-import { landmarkDef } from '@/engine/data'
-import { walkable, cellName } from '@/engine/grid'
+import { enemies, landmarkDef, townQuestTemplates } from '@/engine/data'
+import { questSpot } from '@/engine/town'
+import { storyMarks } from '@/engine/story'
+import { isHostile, type PresentNpc } from '@/engine/population'
+import { resolveAtmosphere } from '@/engine/atmosphere'
+import {
+  cellAt,
+  cellName,
+  linkAreaShortName,
+  linkEntryBlock,
+  questRunnableHere,
+  SEARCHABLE_PROPS,
+  walkable,
+} from '@/engine/grid'
+import type { NpcSimRole } from '@/engine/freeMove'
+import type { NpcBubbleRole } from '@/engine/npcBubbles'
 import { isMobile, isTouchDevice } from '../mobile/mobile'
 
 const props = withDefaults(
@@ -22,28 +39,102 @@ const props = withDefaults(
 )
 
 const game = useGame()
+const partyControl = usePartyControl()
 const root = ref<HTMLElement>()
 const near = shallowRef<any>()
 const emit = defineEmits(['atlas', 'flat', 'place', 'bag', 'rest', 'toggle-expand', 'talk'])
 
 const touchUi = computed(() => props.mobileMode || isMobile.value || isTouchDevice.value)
-const night = ref(localStorage.getItem('villageLight') === 'night')
-watch(night, (n) => localStorage.setItem('villageLight', n ? 'night' : 'dusk'))
+
+type LightMode = 'auto' | 'dusk' | 'night'
+const savedLight = localStorage.getItem('villageLight')
+const lightMode = ref<LightMode>(savedLight === 'night' || savedLight === 'dusk' ? savedLight : 'auto')
+watch(lightMode, (m) => localStorage.setItem('villageLight', m))
+
+const isNightEffective = computed(() => {
+  if (lightMode.value === 'night') return true
+  if (lightMode.value === 'dusk') return false
+  return resolveAtmosphere(game.state, game.area).phase === 'night'
+})
+
+function cycleLightMode() {
+  lightMode.value = lightMode.value === 'auto' ? 'dusk' : lightMode.value === 'dusk' ? 'night' : 'auto'
+}
+
+const lightButtonLabel = computed(() => {
+  if (lightMode.value === 'auto') return isNightEffective.value ? '☾ 自動·夜' : '☀ 自動·晝'
+  return lightMode.value === 'night' ? '☾ 黑夜' : '☀ 黃昏'
+})
 
 const area = game.area
 const key = area.key
-const backstage = key==='sm/sm_idol_backstage'
+const backstage = key === 'sm/sm_idol_backstage'
 const river = key.startsWith('rivervale/')
 const enabled = () =>
   !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && game.area.key === key && !!root.value?.offsetWidth
 
+// ── 小隊領隊與跟隨陣列（對齊 partyControl 切換自機與列隊跟隨）
+const partySprites = computed(() => {
+  const ordered = orderPartyForMap(
+    game.state?.party,
+    partyControl.leaderId,
+    partyControl.followEnabled,
+  )
+  const visuals = extractPartyVisualMembers(ordered)
+  return {
+    leader: visuals[0]?.spriteId || 'hero',
+    followers: partyControl.followEnabled
+      ? visuals.slice(1, 1 + MAX_LOCAL_FOLLOWERS).map((m) => m.spriteId)
+      : [],
+  }
+})
+
+// ── NPC 分類與完整生活邏輯種子（對齊 AreaMap.vue，確保河谷鎮日程與氣泡全數生效）
+const PRIEST_BUBBLE_OCC = /(主教|大主教|樞機|神官|修女|修士|祭司|牧師|神殿)/
+
+function mapSimRole(p: PresentNpc, info: NpcSpriteInfo): NpcSimRole {
+  if (p.staff && !p.strollingOutdoors) return 'staff'
+  if (info.age === 'child') return 'child'
+  if (info.role === 'special') return 'special'
+  if (info.role === 'merchant') return 'merchant'
+  if (info.role === 'adventurer') return 'adventurer'
+  return 'commoner'
+}
+
+function mapBubbleSubRole(p: PresentNpc, info: NpcSpriteInfo): NpcBubbleRole {
+  if (info.age === 'child') return 'child'
+  if (p.staff && !p.strollingOutdoors) return 'staff'
+  const tags = p.rec.tags ?? []
+  const occ = p.rec.occupation ?? ''
+  if (tags.includes('royal')) return 'royal'
+  if (tags.includes('noble')) return 'noble'
+  if (tags.includes('bishop') || tags.includes('priest') || (occ && PRIEST_BUBBLE_OCC.test(occ))) return 'priest'
+  if (info.role === 'merchant') return 'merchant'
+  if (p.kind === 'adventurer' || info.role === 'adventurer') return 'adventurer'
+  if (info.role === 'special') return 'special'
+  return 'commoner'
+}
+
+const marks = computed(() => (game.state ? storyMarks(game.state) : { npcs: new Set<string>(), cells: new Set<string>() }))
+
 const people = computed(() =>
   game.hereBase.map((p) => {
     const { rec, x, y, kind, staff } = p
+    const info = classifyNpcSprite(p)
+    const cls = (rec.character?.class ?? (rec as { class?: string }).class)?.toLowerCase()
+    const hostile = game.state ? isHostile(game.state, rec) : false
     return {
       ...p,
-      role: staff ? 'staff' : kind === 'adventurer' ? 'adventurer' : rec.tags?.includes('merchant') ? 'merchant' : 'commoner',
-      classId: rec.character?.class,
+      role: mapSimRole(p, info),
+      subRole: mapBubbleSubRole(p, info),
+      classId: cls,
+      hostile,
+      isAdventurer: kind === 'adventurer',
+      squadKey: p.squadKey,
+      followMasterId: p.followMasterId,
+      followLeaderId: p.followLeaderId,
+      isBard: p.isBard || cls === 'bard',
+      hasQuest: marks.value.npcs.has(rec.id),
       x: x - 16,
       z: y - 10,
       id: rec.id,
@@ -53,10 +144,142 @@ const people = computed(() =>
   }),
 )
 
+const peopleRosterSig = computed(() =>
+  people.value
+    .map((p) => `${p.id}:${p.sprite}:${p.squadKey ?? ''}:${p.followMasterId ?? ''}:${p.followLeaderId ?? ''}:${p.hasQuest ? 1 : 0}:${p.hostile ? 1 : 0}`)
+    .join('|'),
+)
+
+// ── 城內除害委託活體怪
+const activeHuntEncounters = computed(() => {
+  const s = game.state
+  const map = new Map<string, [string, number][]>()
+  if (!s) return map
+  for (const q of s.quests) {
+    if (q.status !== 'accepted') continue
+    if ((q.area === 'outskirts' || q.area === 'town') && (q.kind === 'hunt' || q.kind === 'pest')) {
+      const tpl = q.template ? townQuestTemplates[q.template] : undefined
+      if (tpl?.encounter?.length) {
+        map.set(q.id, tpl.encounter.map(([id, n]) => [id, n] as [string, number]))
+      }
+    }
+  }
+  return map
+})
+
+function resolveHuntQuestGroup(questId: string): [string, number][] | undefined {
+  return activeHuntEncounters.value.get(questId)
+}
+
+const monsterMetas = computed(() => {
+  const a = game.area
+  if (a.key !== key) return []
+  const hunts = activeHuntEncounters.value
+  const list: Array<{ id: string; name: string; count: number; questTarget: boolean }> = []
+  for (let i = 0; i < a.cells.length; i++) {
+    const c = a.cells[i]
+    if (!c || c.done) continue
+    let enc: [string, number][] | undefined
+    let questTarget = false
+    if (c.kind === 'monster' && c.encounter?.length) {
+      enc = c.encounter
+    } else if (c.kind === 'quest' && c.questId && hunts.has(c.questId)) {
+      enc = hunts.get(c.questId)
+      questTarget = true
+    }
+    if (!enc?.length) continue
+    const gx = i % a.width
+    const gy = Math.floor(i / a.width)
+    const leadId = enc[0]![0]
+    const total = enc.reduce((sum, [, n]) => sum + n, 0)
+    list.push({
+      id: `mon:${gx},${gy}`,
+      name: c.name || enemies[leadId]?.name || '魔物',
+      count: total,
+      questTarget,
+    })
+  }
+  return list
+})
+
+const monsterSig = computed(() =>
+  monsterMetas.value.map((m) => `${m.id}:${m.name}:${m.count}:${m.questTarget ? 1 : 0}`).join('|'),
+)
+
+// ── 動態交互點（修正室內返回標籤，並納入寶箱／可搜查道具／劇情節點）
+const sites = computed(() => {
+  const a = game.area
+  if (a.key !== key) return []
+  const s = game.state
+  const spots = backstage && s ? sceneSpots(s) : new Map<string, string>()
+  const spot = (i: number) => spots.get([i % a.width, Math.floor(i / a.width)].join(','))
+  return a.cells.flatMap((c, i) => {
+    if (c.done && (c.kind === 'chest' || SEARCHABLE_PROPS.has(c.kind) || (c.kind === 'quest' && c.storyNode))) {
+      return []
+    }
+    const isChest = c.kind === 'chest' && !c.done
+    const isSearchable = SEARCHABLE_PROPS.has(c.kind) && !c.done
+    const isStory = c.kind === 'quest' && !!c.storyNode && !c.done
+    const include =
+      (backstage && (c.kind === 'exit' || !!spot(i))) ||
+      c.kind === 'link' ||
+      isChest ||
+      isSearchable ||
+      isStory ||
+      (river && !a.indoor && (landmarkDef(c.kind) || ['stall', 'bank', 'butcher', 'cart', 'well'].includes(c.kind))) ||
+      (a.indoor &&
+        !['floor', 'wall', 'carpet', 'counter', 'plant', 'bed', 'shelf', 'crate', 'table', 'nightstand', 'barrel', 'fireplace', 'board', 'fence'].includes(
+          c.kind,
+        ) &&
+        walkable(c)) ||
+      ['board', 'gate', 'bakery', 'manor', 'apothecary', 'stable', 'fountain'].includes(c.kind)
+    if (!include) return []
+    const indoorReturnName =
+      c.kind === 'link' && a.indoor
+        ? c.link && s
+          ? `返回${linkAreaShortName(s, c.link.area) || '室外'}`
+          : '出門'
+        : ''
+    const label = backstage
+      ? c.kind === 'exit'
+        ? '返回河岸舞台'
+        : spot(i)
+      : c.kind === 'board'
+        ? '委托公告栏'
+        : c.kind === 'link' && river && !c.doorKind && !a.indoor
+          ? c.link?.area === 'rivervale/upper'
+            ? '前往议事区'
+            : '返回河岸区'
+          : indoorReturnName
+            ? indoorReturnName
+            : c.kind === 'gate'
+              ? river
+                ? '城门 · 旅行与近郊'
+                : '世界地图'
+              : c.name || cellName(c.kind)
+    return [
+      {
+        x: (i % a.width) - 16,
+        z: Math.floor(i / a.width) - 10,
+        kind: c.kind,
+        interactable: isChest || isSearchable || isStory,
+        storyNode: c.storyNode,
+        name: label,
+      },
+    ]
+  })
+})
+
+let selfSyncing = false
 function step(x: number, y: number) {
   const a = game.area
   if (!enabled() || !walkable(a.cells[y * a.width + x])) return false
-  game.syncFreeCell(x, y)
+  selfSyncing = true
+  try {
+    game.syncFreeCell(x, y)
+  } finally {
+    selfSyncing = false
+  }
   return game.state?.position?.x === x && game.state.position.y === y
 }
 
@@ -67,7 +290,12 @@ function act(s: any) {
     return
   }
   if (s.id) {
-    game.pinNpcPosition(s.id, key, s.x + 16.5, s.z + 10.5, true)
+    focusLabel.value = ''
+    view?.focusCamera(null)
+    const livePos = view?.getNpcWorldPos(s.id)
+    const px = livePos ? livePos.fx : s.x + 16.5
+    const py = livePos ? livePos.fy : s.z + 10.5
+    game.pinNpcPosition(s.id, key, px, py, true)
     if (props.mobileMode) {
       emit('talk', s.id)
     } else {
@@ -75,24 +303,203 @@ function act(s: any) {
     }
     return
   }
-  const x = s.x + 16
-  const y = s.z + 10
+  const x = Math.round(s.x) + 16
+  const y = Math.round(s.z) + 10
+  const a = game.area
+  const cell = cellAt(a, x, y)
+  if (cell?.kind === 'chest' && !cell.done) {
+    game.openNearbyChest(x, y)
+    return
+  }
+  if (cell && SEARCHABLE_PROPS.has(cell.kind) && !cell.done) {
+    game.searchProp(x, y)
+    return
+  }
+  if (cell?.kind === 'quest' && cell.storyNode && !cell.done) {
+    game.playStoryNode(cell.storyNode)
+    return
+  }
   const p = game.state!.position!
   if ((p.x !== x || p.y !== y) && !step(x, y)) return
-  if (backstage && s.kind==='exit') game.leaveSpecial()
-  else if (s.kind === 'link') game.crossLink({ x, y })
-  else if (s.kind === 'gate' && !river) emit('atlas')
+  if (backstage && s.kind === 'exit') game.leaveSpecial()
+  else if (s.kind === 'link') {
+    const blocked = game.state ? linkEntryBlock(game.state) : null
+    if (blocked) {
+      game.blockedOnMap(blocked.reason)
+      return
+    }
+    game.crossLink({ x, y })
+  } else if (s.kind === 'gate' && !river) emit('atlas')
   else emit('place')
 }
 
 let view: ReturnType<typeof street> | undefined
-let timer = 0
 const overviewOn = ref(false)
+const focusLabel = ref('')
+
+interface StreetOverlayItem {
+  kind: 'npc' | 'monster'
+  id: string
+  name: string
+  bubble?: string
+  hasQuest?: boolean
+  hostile?: boolean
+  focused?: boolean
+  count?: number
+  tier?: string
+  questTarget?: boolean
+  cellX?: number
+  cellY?: number
+  x: number
+  y: number
+  zIndex?: number
+  dist: number
+}
+const overlays = shallowRef<StreetOverlayItem[]>([])
+
+function onOverlayClick(item: StreetOverlayItem) {
+  if (!enabled() || !view) return
+  if (game.worldPaused) game.setWorldPaused(false)
+  if (item.kind === 'monster' && item.cellX !== undefined && item.cellY !== undefined) {
+    if (item.dist <= 1.55) {
+      game.engageLiveMonster(item.cellX, item.cellY)
+    } else {
+      view.walkToGrid(item.cellX, item.cellY, (arrived: boolean) => {
+        if (arrived && item.cellX !== undefined && item.cellY !== undefined) {
+          game.engageLiveMonster(item.cellX, item.cellY)
+        }
+      })
+    }
+    return
+  }
+  if (item.kind === 'npc') {
+    game.cancelAutoRoute()
+    focusLabel.value = ''
+    game.focusNpc(item.id)
+    view.walkToNpc(item.id)
+  }
+}
+
+function clearFocusToHero() {
+  focusLabel.value = ''
+  view?.focusCamera(null)
+  game.focusNpc(null)
+}
+
+function cancelAutoRouteNow() {
+  view?.cancelWalk()
+  game.cancelAutoRoute()
+}
+
+// ── 跨門自動尋路狀態機（完全對齊 AreaMap.vue）
+function onAutoRouteSegmentReached() {
+  const route = game.activeAutoRoute
+  if (!route) return
+  const seg = route.steps[route.index]
+  if (!seg || seg.areaKey !== key) {
+    game.cancelAutoRoute()
+    return
+  }
+  selfSyncing = true
+  let stopped = false
+  try {
+    stopped = game.syncFreeCell(seg.x, seg.y, 0.25)
+  } finally {
+    selfSyncing = false
+  }
+  if (stopped) {
+    game.cancelAutoRoute()
+    return
+  }
+  if (seg.crossAfter) {
+    const blocked = game.state ? linkEntryBlock(game.state) : null
+    if (blocked) {
+      game.cancelAutoRoute()
+      game.blockedOnMap(blocked.reason)
+      return
+    }
+    const nextIdx = route.index + 1
+    if (nextIdx >= route.steps.length) {
+      game.cancelAutoRoute()
+      return
+    }
+    route.index = nextIdx
+    const prevKey = game.area.key
+    game.crossLink({ x: seg.x, y: seg.y })
+    if (game.area.key === prevKey) {
+      game.cancelAutoRoute()
+    }
+    return
+  }
+  const destLabel = route.label
+  game.cancelAutoRoute()
+  const s = game.state
+  const runnable = s
+    ? s.quests.find((q) => q.status === 'accepted' && q.area !== 'dungeon' && questRunnableHere(s, { ...q, spot: questSpot(q) }))
+    : undefined
+  if (runnable) {
+    game.flash(`🧭 已抵達：${destLabel}（可打開「場所」或點擊執行委託「${runnable.title}」）`, 3600)
+  } else {
+    game.flash(`🧭 已抵達：${destLabel}`, 2200)
+  }
+}
+
+let pendingNpcWalkId: string | null = null
+
+function startAutoRouteSegment() {
+  const route = game.activeAutoRoute
+  if (!route || !view) return
+  const seg = route.steps[route.index]
+  if (!seg || seg.areaKey !== key) {
+    game.cancelAutoRoute()
+    return
+  }
+  if (game.worldPaused) game.setWorldPaused(false)
+  if (props.blocked || game.guildDialog || game.dialogueNpcId) {
+    // 行動端查找抽屜或彈窗尚在關閉過渡中，等解除 blocked 後由 watcher 自動接手起步
+    return
+  }
+  if (!game.canFreeMove()) {
+    game.cancelAutoRoute()
+    return
+  }
+  overviewOn.value = false
+  focusLabel.value = ''
+  const started = view.walkToGrid(seg.x, seg.y, (arrived: boolean) => {
+    if (arrived) onAutoRouteSegmentReached()
+    else if (game.activeAutoRoute && !props.blocked) game.cancelAutoRoute()
+  })
+  if (!started) {
+    game.cancelAutoRoute()
+    game.blockedOnMap(`暫時找不到前往「${route.label}」的可行道路`)
+  }
+}
+
+// ── 批次化實時時鐘推進（與 AreaMap.vue 同流速：每秒 +2 分鐘，每 1.5s/2.5s 批次推進消除卡頓）
+const REALTIME_MIN_INTERVAL_SEC = 0.5
+let clockAccumSec = 0
+function onClockTick(dt: number, moving: boolean, didCrossCell: boolean) {
+  if (document.hidden || game.dialogueNpcId || game.worldPaused) {
+    clockAccumSec = 0
+    return
+  }
+  clockAccumSec += dt
+  const threshold = moving ? (props.mobileMode ? 3.0 : 2.5) : 1.5
+  if (!didCrossCell && clockAccumSec >= threshold) {
+    const mins = Math.min(moving ? 6 : 4, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
+    if (mins > 0) {
+      clockAccumSec -= mins * REALTIME_MIN_INTERVAL_SEC
+      game.tickRealtimeClock(mins)
+    }
+  }
+}
 
 function reset() {
   if (game.area.key !== key || game.state?.combat || game.dialogueNpcId || props.blocked) return
   const p = game.resetVillagePosition()
   if (p) {
+    focusLabel.value = ''
+    game.cancelAutoRoute()
     view?.reset(p.x, p.y)
     overviewOn.value = false
   }
@@ -101,6 +508,7 @@ function reset() {
 function toggleOverview() {
   if (!view) return
   overviewOn.value = !!view.toggleOverview()
+  if (overviewOn.value) focusLabel.value = ''
 }
 
 // =========================================================================
@@ -334,7 +742,7 @@ function onJoyUp(e: PointerEvent) {
 }
 
 watch(
-  () => [props.blocked, game.guildDialog, game.dialogueNpcId] as const,
+  () => [props.blocked, game.guildDialog, game.dialogueNpcId, game.worldPaused] as const,
   () => {
     if (!enabled()) {
       joyActive.value = false
@@ -342,63 +750,59 @@ watch(
       joyKnob.value = { x: 0, y: 0 }
       joyVec = { x: 0, z: 0 }
       view?.setMoveVector(0, 0)
+    } else if (view) {
+      if (pendingNpcWalkId) {
+        const nid = pendingNpcWalkId
+        pendingNpcWalkId = null
+        view.walkToNpc(nid)
+      } else if (game.activeAutoRoute) {
+        startAutoRouteSegment()
+      }
     }
   },
 )
 
 onMounted(() => {
-  const a = game.area
-  const spots=backstage&&game.state?sceneSpots(game.state):new Map<string,string>()
-  const spot=(i:number)=>spots.get([i%a.width,Math.floor(i/a.width)].join(','))
-  const sites = a.cells.flatMap((c, i) =>
-    (backstage && (c.kind==='exit'||spot(i))) ||
-    c.kind === 'link' ||
-    (river && !a.indoor && (landmarkDef(c.kind) || ['stall', 'bank', 'butcher', 'chest', 'cart', 'well'].includes(c.kind))) ||
-    (a.indoor &&
-      !['floor', 'wall', 'carpet', 'counter', 'plant', 'bed', 'shelf', 'crate', 'table', 'nightstand', 'barrel', 'fireplace', 'board', 'fence'].includes(
-        c.kind,
-      ) &&
-      walkable(c)) ||
-    ['board', 'gate', 'bakery', 'manor', 'apothecary', 'stable', 'fountain'].includes(c.kind)
-      ? [
-          {
-            x: (i % a.width) - 16,
-            z: Math.floor(i / a.width) - 10,
-            kind: c.kind,
-            name:
-              backstage ? (c.kind==='exit'?'返回河岸舞台':spot(i)) : c.kind === 'board'
-                ? '委托公告栏'
-                : c.kind === 'link' && river && !c.doorKind
-                  ? c.link?.area === 'rivervale/upper'
-                    ? '前往议事区'
-                    : '返回河岸区'
-                  : c.kind === 'link' && a.indoor
-                    ? '返回三桥街'
-                    : c.kind === 'gate'
-                      ? river
-                        ? '城门 · 旅行与近郊'
-                        : '世界地图'
-                      : c.name || cellName(c.kind),
-          },
-        ]
-      : [],
-  )
   try {
     view = street(root.value!, {
-      night: () => night.value,
+      night: () => isNightEffective.value,
       area,
-      sites,
+      sites: sites.value,
       start: game.state!.position!,
-      leader: extractPartyVisualMembers(game.state!.party)[0]?.spriteId || 'hero',
+      leader: partySprites.value.leader,
+      followers: partySprites.value.followers,
       step,
       act,
       enabled,
       focus: (s: any) => (near.value = s),
+      getNpcMovement: () => game.state?.npcMovement,
+      getClockKey: () => {
+        const t = game.state?.time
+        return t ? `${key}|${t.day}:${t.hour ?? 0}:${t.minute ?? 0}` : ''
+      },
+      getLockedNpcId: () => game.dialogueNpcId ?? game.focusedNpcId,
+      isPaused: () => game.worldPaused,
+      onTogglePause: () => game.toggleWorldPause(),
+      onManualMove: () => {
+        if (focusLabel.value) focusLabel.value = ''
+        if (game.activeAutoRoute) game.cancelAutoRoute()
+      },
+      onEngageMonster: (cx: number, cy: number) => {
+        game.cancelAutoRoute()
+        game.engageLiveMonster(cx, cy)
+      },
+      onOverlayFrame: (items: StreetOverlayItem[]) => {
+        overlays.value = items
+      },
+      resolveHuntQuestGroup,
+      onClockTick,
     })
     view.populate(people.value)
-    timer = window.setInterval(() => {
-      if (enabled() && !document.hidden) game.tickRealtimeClock(1)
-    }, 500)
+    view.syncMonsters(monsterMetas.value)
+    // 若剛透過跨門自動尋路進入本區域，自動銜接下一段步行
+    if (game.activeAutoRoute) {
+      void nextTick(() => startAutoRouteSegment())
+    }
   } catch (e) {
     console.error(e)
     emit('flat')
@@ -406,10 +810,67 @@ onMounted(() => {
   window.addEventListener('orientationchange', onOrientationChange)
 })
 
-watch(people, (p) => view?.populate(p))
+// ── 響應式同步：NPC 名冊、怪物、小隊領隊/跟班、動態交互點、外部位置變動
+watch(peopleRosterSig, () => view?.populate(people.value))
+watch(monsterSig, () => view?.syncMonsters(monsterMetas.value))
+watch(partySprites, (ps) => view?.setPartySprites(ps.leader, ps.followers), { deep: true })
+watch(sites, (nextSites) => view?.setSites(nextSites))
+
+watch(
+  () => [game.state?.position?.area, game.state?.position?.x, game.state?.position?.y] as const,
+  ([areaKey, gx, gy]) => {
+    if (selfSyncing || !view || areaKey !== key || gx == null || gy == null) return
+    view.syncHeroGrid(gx, gy)
+  },
+)
+
+// ── 響應式對接定位器／任務指引指令（聚焦 & 自動尋路）
+watch(
+  () => game.npcMapCommand,
+  (cmd) => {
+    if (!cmd || !view || game.area.key !== key) return
+    const target = people.value.find((p) => p.id === cmd.npcId)
+    if (!target) return
+    if (cmd.kind === 'pan') {
+      overviewOn.value = false
+      focusLabel.value = target.name
+      game.focusNpc(cmd.npcId)
+      view.focusCamera({ npcId: cmd.npcId })
+      return
+    }
+    if (game.worldPaused) game.setWorldPaused(false)
+    focusLabel.value = ''
+    overviewOn.value = false
+    game.cancelAutoRoute()
+    game.focusNpc(cmd.npcId)
+    if (props.blocked || game.guildDialog || game.dialogueNpcId) {
+      pendingNpcWalkId = cmd.npcId
+    } else {
+      pendingNpcWalkId = null
+      view.walkToNpc(cmd.npcId)
+    }
+  },
+)
+
+watch(
+  () => game.placeMapCommand,
+  (cmd) => {
+    if (!cmd || !view || game.area.key !== key) return
+    if (cmd.kind === 'pan') {
+      overviewOn.value = false
+      focusLabel.value = cmd.label
+      game.focusNpc(null)
+      view.focusCamera({ x: cmd.x - 16, z: cmd.y - 10 })
+      return
+    }
+    focusLabel.value = ''
+    overviewOn.value = false
+    game.focusNpc(null)
+    startAutoRouteSegment()
+  },
+)
 
 onBeforeUnmount(() => {
-  clearInterval(timer)
   clearTimeout(gyroNoticeTimer)
   clearTimeout(gyroProbeTimer)
   disableGyro(true)
@@ -424,10 +885,71 @@ defineExpose({ reset, toggleOverview })
   <div class="street" :class="{ 'is-mobile': mobileMode, 'is-touch': touchUi }">
     <div ref="root" class="view"></div>
 
-    <!-- 手機專屬頂部半透明黑金微膠囊列（光照／全景／陀螺儀／2D平面／復位／全屏展開） -->
+    <!-- 2D 投影疊加層：NPC 名牌、河谷鎮日常台詞氣泡、任務星標、敵對標記與 3D 委託怪名牌 -->
+    <div v-if="overlays.length" class="street-overlays">
+      <div
+        v-for="item in overlays"
+        :key="item.id"
+        class="so-anchor"
+        :style="{ transform: `translate(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px)`, zIndex: item.zIndex ?? 10 }"
+      >
+        <div class="so-stack">
+          <template v-if="item.kind === 'npc'">
+            <div v-if="item.bubble" class="so-bubble">{{ item.bubble }}</div>
+            <button
+              type="button"
+              class="so-tag npc"
+              :class="{ quest: item.hasQuest, hostile: item.hostile, focused: item.focused }"
+              @pointerdown.stop
+              @click.stop="onOverlayClick(item)"
+            >
+              <span v-if="item.hasQuest" class="so-star">★</span>
+              <span v-if="item.hostile" class="so-danger">⚔</span>
+              <span>{{ item.name }}</span>
+            </button>
+          </template>
+          <button
+            v-else
+            type="button"
+            class="so-tag monster"
+            :class="{ elite: item.tier === 'elite', quest: item.questTarget }"
+            @pointerdown.stop
+            @click.stop="onOverlayClick(item)"
+          >
+            <span v-if="item.questTarget" class="so-star">◆</span>
+            <span>{{ item.name }}<template v-if="(item.count ?? 1) > 1"> ×{{ item.count }}</template></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 頂部狀態橫幅：世界暫停／正在聚焦／自動尋路 -->
+    <div v-if="game.worldPaused" class="street-status-banner paused" :class="{ mobile: mobileMode }">
+      <span>⏸ 時間已暫停</span>
+      <button type="button" @click="game.setWorldPaused(false)">繼續</button>
+    </div>
+    <div v-else-if="focusLabel" class="street-status-banner focus" :class="{ mobile: mobileMode }">
+      <span>👁 正在聚焦：{{ focusLabel }}</span>
+      <button type="button" @click="clearFocusToHero">回到主角</button>
+    </div>
+    <div v-else-if="game.activeAutoRoute" class="street-status-banner route" :class="{ mobile: mobileMode }">
+      <span>🧭 正在前往：{{ game.activeAutoRoute.label }}</span>
+      <button type="button" @click="cancelAutoRouteNow">取消</button>
+    </div>
+
+    <!-- 手機專屬頂部半透明黑金微膠囊列（暫停／光照／全景／陀螺儀／2D平面／復位／全屏展開） -->
     <div v-if="mobileMode" class="m-street-bar" @pointerdown.stop>
-      <button type="button" class="m-chip" :title="night ? '切換黃昏光照' : '切換黑夜光照'" @click="night = !night">
-        {{ night ? '☾ 夜' : '☀ 昏' }}
+      <button
+        type="button"
+        class="m-chip"
+        :class="{ active: game.worldPaused }"
+        :title="game.worldPaused ? '恢復世界時間' : '暫停世界時間'"
+        @click="game.toggleWorldPause()"
+      >
+        {{ game.worldPaused ? '▶ 繼續' : '⏸ 暫停' }}
+      </button>
+      <button type="button" class="m-chip" title="切換自動／黃昏／黑夜光照" @click="cycleLightMode">
+        {{ lightButtonLabel }}
       </button>
       <button type="button" class="m-chip" :class="{ active: overviewOn }" @click="toggleOverview">
         🗺 {{ overviewOn ? '跟隨' : '全景' }}
@@ -441,9 +963,9 @@ defineExpose({ reset, toggleOverview })
       <button type="button" class="m-chip" @click="emit('toggle-expand')">{{ expanded ? '⤡ 收起' : '⤢ 全屏' }}</button>
     </div>
 
-    <!-- 桌面版：保留原有光照按鈕；觸控平板額外附帶陀螺儀開關 -->
+    <!-- 桌面版：保留原有光照按鈕（支援自動隨晝夜同步）；觸控平板額外附帶陀螺儀開關 -->
     <template v-else>
-      <button class="sunset" title="仅切换场景光照" @click="night = !night">{{ night ? '☾ 黑夜' : '☀ 黄昏' }}　⇄</button>
+      <button class="sunset" title="點擊切換：自動隨遊戲晝夜 / 黃昏 / 黑夜" @click="cycleLightMode">{{ lightButtonLabel }}　⇄</button>
       <button v-if="touchUi" type="button" class="gyro-float" :class="{ active: gyroActive }" @click="toggleGyro">
         🧭 {{ gyroActive ? '陀螺儀開' : '陀螺儀' }}
       </button>
@@ -491,6 +1013,8 @@ defineExpose({ reset, toggleOverview })
     </button>
     <div v-else-if="!mobileMode" class="hint passive" aria-hidden="true">
       <kbd>WASD</kbd><span class="or">/</span><kbd>左键</kbd><span>移动</span>
+      <i class="sep">·</i>
+      <kbd>Space</kbd><span>暂停</span>
       <i class="sep">·</i>
       <kbd>M</kbd><span>全景</span>
       <i class="sep">·</i>
@@ -781,12 +1305,13 @@ defineExpose({ reset, toggleOverview })
 }
 .hint.interactive.mobile {
   min-height: 38px;
-  padding: 6px 16px;
-  font-size: 13.5px;
-  left: auto;
-  right: 12px;
+  padding: 6px 14px;
+  font-size: 13px;
+  left: 50%;
+  right: auto;
   bottom: 14px;
-  transform: none;
+  transform: translateX(-50%);
+  max-width: calc(100% - 178px);
 }
 .hint.interactive:hover {
   border-color: #ffe08c;
@@ -807,5 +1332,157 @@ defineExpose({ reset, toggleOverview })
 .touch-ico {
   font-size: 14px;
   line-height: 1;
+}
+
+/* ── 2D 投影疊加層：NPC 名牌、日常台詞氣泡、任務星標、3D 委託怪名牌 ── */
+.street-overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+.so-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.so-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transform: translate(-50%, -100%);
+}
+.so-bubble {
+  max-width: 170px;
+  padding: 3px 8px;
+  border-radius: 9px;
+  background: rgba(252, 245, 226, 0.94);
+  border: 1px solid rgba(164, 120, 56, 0.85);
+  color: #2c1c0f;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.so-tag {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s, filter 0.12s, border-color 0.12s;
+  font-family: inherit;
+}
+.so-tag.npc {
+  background: rgba(20, 15, 11, 0.72);
+  border: 1px solid rgba(214, 174, 102, 0.44);
+  color: #f6e7c4;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+.so-tag.npc:hover {
+  border-color: #ffe28e;
+  filter: brightness(1.14);
+}
+.so-tag.npc.quest {
+  border-color: rgba(255, 214, 92, 0.92);
+  background: rgba(54, 36, 12, 0.86);
+  color: #fff2b2;
+  box-shadow: 0 0 8px rgba(255, 210, 74, 0.42);
+}
+.so-tag.npc.hostile {
+  border-color: rgba(236, 92, 78, 0.88);
+  background: rgba(62, 16, 14, 0.86);
+  color: #ffd0c8;
+}
+.so-tag.npc.focused {
+  border-color: #ffe694;
+  box-shadow: 0 0 10px rgba(255, 224, 124, 0.65);
+}
+.so-tag.monster {
+  background: rgba(74, 16, 14, 0.88);
+  border: 1px solid rgba(242, 102, 82, 0.85);
+  color: #ffdfd8;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+.so-tag.monster.elite {
+  background: rgba(94, 18, 34, 0.92);
+  border-color: #ff9c5a;
+  color: #ffe8c8;
+}
+.so-tag.monster.quest {
+  border-color: #ffd858;
+  box-shadow: 0 0 10px rgba(255, 212, 74, 0.52);
+}
+.so-star {
+  color: #ffd854;
+  font-size: 10.5px;
+}
+.so-danger {
+  color: #ff7e6e;
+  font-size: 10.5px;
+}
+
+/* ── 狀態橫幅（世界暫停／正在聚焦／自動尋路：桌面端置於底部操作條正上方避開頂部三卡，手機端置於頂欄膠囊下方） ── */
+.street-status-banner {
+  position: absolute;
+  left: 50%;
+  bottom: calc(134px * var(--hud-scale, 1));
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 14px;
+  border-radius: 999px;
+  background: rgba(22, 16, 11, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(226, 184, 104, 0.72);
+  color: #ffefc8;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.56);
+}
+.street-status-banner.mobile {
+  bottom: auto;
+  top: 76px;
+  font-size: 11.5px;
+  padding: 4px 8px 4px 11px;
+  max-width: calc(100% - 16px);
+}
+.street-status-banner.paused {
+  border-color: rgba(246, 198, 92, 0.92);
+  background: rgba(44, 28, 12, 0.92);
+}
+.street-status-banner.route {
+  border-color: rgba(114, 214, 186, 0.85);
+}
+.street-status-banner button {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(246, 204, 114, 0.2);
+  border: 1px solid rgba(246, 204, 114, 0.65);
+  color: #fff3d2;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.street-status-banner button:hover {
+  background: rgba(246, 204, 114, 0.34);
 }
 </style>

@@ -992,21 +992,61 @@ function buildHoverReticle(capW: number): { group: THREE.Group; glowMats: THREE.
   return { group, glowMats }
 }
 
-// ======================== 高亮配色表 ========================
+// ======================== 高亮配色表（帶清晰邊框的高對比低突兀戰棋配色） ========================
 
 const HIGHLIGHT_STYLE: Record<BattleHighlightKind, { color: number; opacity: number } | null> = {
   none: null,
-  deploy: { color: 0x3da4ee, opacity: 0.28 },
-  'deploy-ok': { color: 0x52c4ff, opacity: 0.42 },
-  reachable: { color: 0x40d980, opacity: 0.34 },
-  'hover-path': { color: 0xffe052, opacity: 0.46 },
-  provoke: { color: 0xff8538, opacity: 0.46 },
-  'in-range': { color: 0xf05c50, opacity: 0.25 },
-  'cast-ok': { color: 0x52d4ff, opacity: 0.44 },
-  'cast-tp': { color: 0xb675ff, opacity: 0.48 },
-  aoe: { color: 0xff522e, opacity: 0.56 },
-  target: { color: 0xff3b30, opacity: 0.56 },
-  active: { color: 0xffd75e, opacity: 0.4 },
+  deploy: { color: 0x3ba8f2, opacity: 0.52 },
+  'deploy-ok': { color: 0x56ccff, opacity: 0.72 },
+  reachable: { color: 0x16b8dc, opacity: 0.68 },
+  'hover-path': { color: 0xf6be38, opacity: 0.82 },
+  provoke: { color: 0xff7330, opacity: 0.80 },
+  'in-range': { color: 0xf05c50, opacity: 0.44 },
+  'cast-ok': { color: 0x38ceff, opacity: 0.72 },
+  'cast-tp': { color: 0xb875ff, opacity: 0.76 },
+  aoe: { color: 0xff522e, opacity: 0.82 },
+  target: { color: 0xff3b30, opacity: 0.84 },
+  active: { color: 0xffd75e, opacity: 0.68 },
+}
+
+let sharedHlTileTex: THREE.CanvasTexture | null = null
+/** 生成共享戰棋高亮格貼圖：中心柔和半透（保留草地／石板紋理）＋四周銳利邊框＋四角微強調折角 */
+function getHighlightTileTexture(): THREE.CanvasTexture {
+  if (sharedHlTileTex) return sharedHlTileTex
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, size, size)
+  // 中心半透柔和填充（不蓋死地形細節）
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.36)'
+  ctx.fillRect(6, 6, size - 12, size - 12)
+  // 細微內漸層增加邊界清晰度
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)'
+  ctx.lineWidth = 6
+  ctx.strokeRect(5, 5, size - 10, size - 10)
+  // 四角 L 形加厚折角（讓每個可走格一眼分明）
+  ctx.fillStyle = 'rgba(255, 255, 255, 1)'
+  const cLen = 22
+  const cThick = 8
+  // 左上
+  ctx.fillRect(2, 2, cLen, cThick)
+  ctx.fillRect(2, 2, cThick, cLen)
+  // 右上
+  ctx.fillRect(size - cLen - 2, 2, cLen, cThick)
+  ctx.fillRect(size - cThick - 2, 2, cThick, cLen)
+  // 左下
+  ctx.fillRect(2, size - cThick - 2, cLen, cThick)
+  ctx.fillRect(2, size - cLen - 2, cThick, cLen)
+  // 右下
+  ctx.fillRect(size - cLen - 2, size - cThick - 2, cLen, cThick)
+  ctx.fillRect(size - cThick - 2, size - cLen - 2, cThick, cLen)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.needsUpdate = true
+  sharedHlTileTex = tex
+  return tex
 }
 
 /** 依樓梯／斜坡的高處朝向換算 Y 軸旋轉弧度（建模基準為高處朝向 +X 東方） */
@@ -1355,6 +1395,7 @@ export class BattleDiorama3D {
 
       const hlMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
+        map: getHighlightTileTexture(),
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -1483,7 +1524,7 @@ export class BattleDiorama3D {
       const st = HIGHLIGHT_STYLE[item.kind]
       if (st) {
         vis.hlMat.color.setHex(st.color)
-        vis.hlMat.opacity = item.hovered ? Math.min(0.66, st.opacity + 0.14) : st.opacity
+        vis.hlMat.opacity = item.hovered ? Math.min(0.95, st.opacity + 0.16) : st.opacity
         vis.hlMesh.visible = true
       }
     }
@@ -1509,14 +1550,15 @@ export class BattleDiorama3D {
     if (!this.config || this.pathCells.length < 2 || this.lastProgress < 0.9) return
 
     const { width } = this.config
-    const mainCol = this.pathDanger ? 0xff7043 : 0x7effc0
-    const coreCol = this.pathDanger ? 0xffe299 : 0xe8fff5
+    const rimCol = this.pathDanger ? 0x5a1409 : 0x0a2e3e
+    const mainCol = this.pathDanger ? 0xff6b35 : 0x24e5ff
+    const coreCol = this.pathDanger ? 0xffe49e : 0xf0fdff
     const pts: THREE.Vector3[] = []
 
     for (const cell of this.pathCells) {
       const spec = this.specs[cell.y * width + cell.x]
       if (!spec) continue
-      const y = OPEN_SURFACE_Y + tileHeightAtProgress(spec, this.lastProgress) + (spec.tile === 'difficult' ? 0.042 : 0.028)
+      const y = OPEN_SURFACE_Y + tileHeightAtProgress(spec, this.lastProgress) + (spec.tile === 'difficult' ? 0.052 : 0.038)
       pts.push(new THREE.Vector3(spec.localX, y, spec.localZ))
     }
     if (pts.length < 2) return
@@ -1528,42 +1570,62 @@ export class BattleDiorama3D {
       const b = pts[i + 1]!
       curvePts.push(a)
       const mid = new THREE.Vector3().lerpVectors(a, b, 0.5)
-      mid.y = Math.max(a.y, b.y) + 0.032
+      mid.y = Math.max(a.y, b.y) + 0.036
       curvePts.push(mid)
     }
     curvePts.push(pts[pts.length - 1]!)
 
     const curve = new THREE.CatmullRomCurve3(curvePts, false, 'catmullrom', 0.25)
-    const tubeGeo = new THREE.TubeGeometry(curve, Math.max(16, pts.length * 10), 0.024, 6, false)
-    const tubeMat = new THREE.MeshBasicMaterial({ color: mainCol, transparent: true, opacity: 0.92 })
-    this.pathGroup.add(new THREE.Mesh(tubeGeo, tubeMat))
+    const segs = Math.max(18, pts.length * 10)
+    // 外層深色暗影描邊管線（讓亮青／暖橙路徑在草地、沙地、石板與雪地上都清晰不融背景）
+    const rimTube = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, segs, 0.044, 8, false),
+      new THREE.MeshBasicMaterial({ color: rimCol, transparent: true, opacity: 0.78 }),
+    )
+    rimTube.position.y = -0.008
+    const mainTube = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, segs, 0.028, 8, false),
+      new THREE.MeshBasicMaterial({ color: mainCol, transparent: true, opacity: 0.96 }),
+    )
+    this.pathGroup.add(rimTube, mainTube)
 
-    // 中途踏步小光珠
+    // 中途踏步光珠（深色托底外圈＋明亮核心珠）
     for (let i = 1; i < pts.length - 1; i++) {
       const p = pts[i]!
+      const rimDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.056, 10, 10),
+        new THREE.MeshBasicMaterial({ color: rimCol, transparent: true, opacity: 0.85 }),
+      )
+      rimDot.position.set(p.x, p.y - 0.006, p.z)
       const dot = new THREE.Mesh(
-        new THREE.SphereGeometry(0.038, 8, 8),
+        new THREE.SphereGeometry(0.04, 10, 10),
         new THREE.MeshBasicMaterial({ color: coreCol }),
       )
       dot.position.copy(p)
-      this.pathGroup.add(dot)
+      this.pathGroup.add(rimDot, dot)
     }
 
-    // 終點雙層發光落點環（緊貼終點方塊頂面！）
+    // 終點三層高對比落點光環（深色底圈＋琉璃青／暖橙主環＋中心亮點）
     const end = pts[pts.length - 1]!
+    const rimRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.105, 0.205, 28),
+      new THREE.MeshBasicMaterial({ color: rimCol, side: THREE.DoubleSide, transparent: true, opacity: 0.82, depthWrite: false }),
+    )
+    rimRing.rotation.x = -Math.PI / 2
+    rimRing.position.set(end.x, end.y - 0.018, end.z)
     const outerRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.11, 0.165, 24),
-      new THREE.MeshBasicMaterial({ color: mainCol, side: THREE.DoubleSide, transparent: true, opacity: 0.94, depthWrite: false }),
+      new THREE.RingGeometry(0.12, 0.185, 28),
+      new THREE.MeshBasicMaterial({ color: mainCol, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false }),
     )
     outerRing.rotation.x = -Math.PI / 2
-    outerRing.position.set(end.x, end.y - 0.012, end.z)
+    outerRing.position.set(end.x, end.y - 0.013, end.z)
     const innerRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.055, 0.088, 20),
+      new THREE.CircleGeometry(0.068, 20),
       new THREE.MeshBasicMaterial({ color: coreCol, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false }),
     )
     innerRing.rotation.x = -Math.PI / 2
     innerRing.position.set(end.x, end.y - 0.01, end.z)
-    this.pathGroup.add(outerRing, innerRing)
+    this.pathGroup.add(rimRing, outerRing, innerRing)
   }
 
   private updateHoverReticle(elapsedTime: number) {

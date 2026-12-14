@@ -206,4 +206,22 @@ describe('旅費不會讓錢變成負的', () => {
     expect(r.outcome.summary).not.toContain('露宿')
     expect(r.outcome.summary).toContain('船資')
   })
+
+  it('keeps side-map viewport expanded instead of collapsing to a sliver during road encounters', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const roadPanel = readFileSync(resolve(__dirname, '../components/RoadPanel.vue'), 'utf8')
+    const tabletop = readFileSync(resolve(__dirname, '../components/tabletop/TabletopStage.vue'), 'utf8')
+    const mobile = readFileSync(resolve(__dirname, '../components/mobile/MobileGame.vue'), 'utf8')
+    const areaMap = readFileSync(resolve(__dirname, '../components/AreaMap.vue'), 'utf8')
+    // 旅途局部地圖（翻覆的篷車神秘洞窟／落潮海窟／遺跡廢墟／驛站／林畔空地等）改用精簡單行旅途條，預設收起長見聞
+    expect(roadPanel).toContain('compact?: boolean')
+    expect(roadPanel).toContain('detailsOpen = ref(false)')
+    expect(tabletop).toContain('<RoadPanel compact />')
+    expect(tabletop).toContain("s.road && game.area.kind !== 'road' && !inCampMap")
+    expect(tabletop).toContain('min-height: min(190px, 34vh)')
+    expect(mobile).toContain(':compact="area.kind !== \'road\'"')
+    expect(areaMap).toContain("rig.querySelector('.road-float')")
+    expect(areaMap).toContain("mobileMapShell.querySelector('.road-panel')")
+  })
 })

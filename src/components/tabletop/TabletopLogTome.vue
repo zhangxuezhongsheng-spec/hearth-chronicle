@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useSettings } from '@/stores/settings'
+import { useAchievements } from '@/stores/achievements'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import LogView from '@/components/LogView.vue'
+
+const achievements = useAchievements()
 
 defineProps<{
   compact?: boolean
@@ -87,6 +90,13 @@ function closeAnd(fn: () => void) {
               <span class="med-ring" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z M5 5l2 2 M19 5l-2 2 M5 19l2-2 M19 19l-2-2"/></svg></span>
             </button>
             <div v-if="moreOpen" class="more-pop">
+              <button type="button" @click="closeAnd(() => achievements.openDialog('dice'))">
+                <span>🎲</span><span>骰子工坊</span>
+              </button>
+              <button type="button" @click="closeAnd(() => achievements.openDialog('achievements'))">
+                <span>🏆</span><span>成就殿堂</span><b v-if="achievements.unreadCount > 0" class="m-badge">{{ achievements.unreadCount }}</b>
+              </button>
+              <hr />
               <button type="button" @click="closeAnd(() => emit('openWorldMap'))">
                 <GameIcon name="map" :size="14" /><span>世界地圖</span>
               </button>

@@ -51,11 +51,11 @@ function openWorldMap() {
       </div>
       <div class="row tools">
         <Hint text="點擊相鄰的格子移動，或使用方向鍵 / WASD。走到建築上就能使用它的功能。" />
-        <button class="small" aria-label="世界地圖" @click="openWorldMap"><GameIcon name="map" :size="14" /><span class="wm"> 世界地圖</span></button>
+        <button class="small desktop-world-btn" aria-label="世界地圖" @click="openWorldMap"><GameIcon name="map" :size="14" /><span class="wm"> 世界地圖</span></button>
       </div>
     </div>
     <ExpeditionBar />
-    <AreaMap />
+    <AreaMap :show-world-map-btn="true" @open-world-map="openWorldMap" />
   </section>
 
   <AppDialog :open="showWorldMap" title="世界輿圖" icon="map" width="1440px" @close="showWorldMap = false">
@@ -82,9 +82,9 @@ function openWorldMap() {
 /* 標題與工具同一排：地名列加了行情標籤，太長時標籤在左邊換行，不把工具擠到下一排 */
 .head { flex-wrap: nowrap; }
 .head > div:first-child { min-width: 0; }
-/* 手機：世界地圖按鈕只剩圖示；彈窗內頂部分頁壓成單行三等分 */
+/* 手機：隱藏右上角過小的世界地圖圖示按鈕（改置於地圖工具列與暫停／全景概覽同排）；彈窗內頂部分頁壓成單行三等分 */
 @media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
-  .wm, .desktop-only { display: none; }
+  .wm, .desktop-only, .desktop-world-btn { display: none; }
   .map-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 6px; }
   .map-tabs button { min-height: 34px; font-size: var(--fs-xs); padding: 4px 6px; white-space: nowrap; }
 }

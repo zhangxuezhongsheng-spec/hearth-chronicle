@@ -81,14 +81,16 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  for(let j=0;j<65;j++){dots[3*j]=rand()*32-16;dots[3*j+1]=rand()*6;dots[3*j+2]=rand()*24-8}
  const particles=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(dots,3)),new T.PointsMaterial({size:.034,color:0xffe299,transparent:true,opacity:.58,depthWrite:false}))
  if(!inside)scene.add(particles)
- function skin(m){
+ function skin(m,stageCenter){
  m.castShadow=m.receiveShadow=true
  m.material.onBeforeCompile=s=>{
+ s.uniforms.stageOrigin={value:new T.Vector2(...(stageCenter||[0,0]))}
+ s.uniforms.isStage={value:stageCenter?1:0}
  s.uniforms.isRoom={value:inside?1:0};s.uniforms.dusk=phase;s.uniforms.clockTime=time
  const v='varying vec3 vVillage, vPigment, vLocal;\n'
  s.vertexShader=v+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
  vVillage=(instanceMatrix*vec4(position,1.)).xyz;vPigment=instanceColor;vLocal=position;`)
- s.fragmentShader=v+`uniform float isRoom,dusk,clockTime;
+ s.fragmentShader=v+`uniform float isRoom,dusk,clockTime,isStage;uniform vec2 stageOrigin;
  float grain(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  `+s.fragmentShader.replace('#include <opaque_fragment>',`
  vec3 P=vVillage,C=vPigment;
@@ -119,6 +121,12 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  float pool=exp(-.38*dot(delta,delta));
  if(isRoom>.5){vec2 q=P.xz-vec2(-11.,-6.);pool=.54*exp(-.089*dot(q,q));}else pool+=smoothstep(1.4,4.6,-P.z)*exp(-.32*pow(abs(P.y-3.),2.))*exp(-.27*dot(vec2(mod(P.x+2.82,5.64)-2.82,P.z+5.),vec2(mod(P.x+2.82,5.64)-2.82,P.z+5.)));
  outgoingLight+=pool*(.42+dusk*.96+wave)*vec3(1.,.43,.11)*(C+.074);
+ if(isStage>.5){
+  vec2 q=P.xz-stageOrigin;
+  float footlights=exp(-.56*pow(abs(P.y-.58),2.)-.82*pow(abs(q.y-1.32),2.));
+  float wall=exp(-.43*pow(abs(P.y-2.28),2.)-.64*pow(abs(q.y+1.1),2.));
+  outgoingLight+=detail*C*(.28+.84*dusk)*(vec3(1.18,.68,.38)*footlights+vec3(.58,.79,1.38)*wall);
+ }
  float shaft=pow(max(0.,sin(P.x*1.33+P.y*.9+P.z*.28+clockTime*.075)),6.);
  outgoingLight+=vec3(.048,.024,.008)*shaft*(1.-dusk);
  #include <opaque_fragment>`)
@@ -151,7 +159,7 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  scene.add(m);o.vines.push(m)
  }}
  const all=[...tones,...layers]
- function update(t,dt,dark,hero){
+ function update(t,dt,dark,hero,zoom){
  time.value=t;phase.value=T.MathUtils.damp(phase.value,dark?1:0,4,dt)
  let k=phase.value
  for(const [c,a,b] of all)c.copy(a).lerp(b,k)
@@ -159,11 +167,15 @@ export function atmosphere(scene,r,inside,night,riverTrees){
  scene.fog.near=inside?15:16;scene.fog.far=inside?35:46
  for(const o of leaves){
   o.rotation.z=Math.sin(t*.88+o.position.x)*.009
-  if(riverTrees&&hero){
-   const dz=o.position.z-hero.z
-   const fade=dz>0&&dz<11&&Math.abs(o.position.x-hero.x)<o.geometry.parameters.width*.52
-   if(!o.material.transparent){o.material.transparent=true;o.material.depthWrite=false;o.material.alphaTest=.1}
-   o.material.opacity=T.MathUtils.damp(o.material.opacity,fade?.24:1,12,dt)
+  if(riverTrees){
+   // A crown close to the camera can fill the entire frame even at maximum zoom.
+   const dz=hero?o.position.z-hero.z:0
+   const overlap=hero?o.geometry.parameters.width*.5+.94-Math.abs(o.position.x-hero.x):0
+   const cover=dz>0&&dz<zoom+.45 ? T.MathUtils.smoothstep(overlap,0,.66) : 0
+   const near=T.MathUtils.smoothstep(dz/zoom,.38,.8)
+   if(!o.material.transparent){o.material.transparent=true;o.material.depthWrite=false;o.material.alphaTest=.015}
+   const opacity=1-cover*.8
+   o.material.opacity=hero?T.MathUtils.damp(o.material.opacity,opacity,18,dt):1
   }
  }
  glows.forEach((o,i)=>o.material.opacity=.44+k*.54+.043*Math.sin(t*4+i))

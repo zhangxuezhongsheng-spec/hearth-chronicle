@@ -16,6 +16,7 @@ import { tavernAudio, type TavernAudioState } from '@/engine/tavernAudio'
 import { useGame } from '@/stores/game'
 import { NARRATE_KINDS, useSettings } from '@/stores/settings'
 import { usePartyControl } from '@/stores/partyControl'
+import { useAchievements } from '@/stores/achievements'
 import AppDialog from '@/components/AppDialog.vue'
 import VillageStreet from './VillageStreet.vue'
 import AreaMap from '@/components/AreaMap.vue'
@@ -88,6 +89,7 @@ const streetOpacity=ref(1)
 const villageView = computed(()=>villageArea.value && !villageFlat.value && (!boardHoisted.value || atlasPhase.value==='transition'))
 const streetBlend=computed(()=>atlasPhase.value==='transition'?streetOpacity.value:1)
 const settings = useSettings()
+const achievements = useAchievements()
 const s = computed(() => game.state!)
 const aiFloatOpen = ref(false)
 const aiEnabledCount = computed(() =>
@@ -825,8 +827,8 @@ onBeforeUnmount(() => {
           <span class="bridge-chain right" />
         </div>
 
-        <div v-if="s.road && game.area.kind !== 'road'" class="road-float">
-          <RoadPanel />
+        <div v-if="s.road && game.area.kind !== 'road' && !inCampMap" class="road-float">
+          <RoadPanel compact />
         </div>
 
         <!-- 寬敞長方形羊皮紙測繪地圖板 -->
@@ -962,6 +964,15 @@ onBeforeUnmount(() => {
           <button type="button" class="dock-btn" title="收起區域地圖，第一人稱拖拽瀏覽 3D 雕花木桌與世界地圖" @click="mapBoardOpen = false">
             <GameIcon name="compass" :size="14" />
             <span>3D 賞桌</span>
+          </button>
+          <button
+            type="button"
+            class="dock-btn"
+            title="打開骰子工坊與成就殿堂：自由配置武器／技能／附傷 3D 骰子外觀，查看成就解鎖進度"
+            @click="achievements.openDialog('dice')"
+          >
+            <span>🎲 骰子／成就</span>
+            <small v-if="achievements.unreadCount > 0" class="dock-num">{{ achievements.unreadCount }}</small>
           </button>
         </div>
 
@@ -1167,6 +1178,15 @@ onBeforeUnmount(() => {
       </button>
       <button type="button" class="vtr-btn" title="切換至 2D 平面沙盒地圖" @click="villageFlat = true">
         <GameIcon name="compass" :size="14" /><span>平面</span>
+      </button>
+      <button
+        type="button"
+        class="vtr-btn"
+        :class="{ active: game.worldPaused }"
+        :title="game.worldPaused ? '恢復世界時間與居民活動（Space）' : '暫停世界時間與居民活動（Space）'"
+        @click="game.toggleWorldPause()"
+      >
+        <GameIcon :name="game.worldPaused ? 'play' : 'pause'" :size="14" /><span>{{ game.worldPaused ? '繼續' : '暫停' }}</span>
       </button>
       <span class="vtr-sep" aria-hidden="true" />
       <button type="button" class="vtr-btn" title="開啟人際關係與相識錄" @click="emit('openRelations')">
@@ -1849,17 +1869,19 @@ onBeforeUnmount(() => {
   transform: scale(var(--hud-scale, 1));
 }
 .road-float {
-  flex: 0 0 auto;
-  width: min(640px, 100%);
+  flex: 0 1 auto;
+  width: min(740px, 100%);
+  max-height: 22vh;
+  overflow-y: auto;
   z-index: 6;
   pointer-events: auto;
 }
 .road-float :deep(.panel) {
   margin-bottom: 0;
-  padding: 8px 12px;
+  padding: 6px 10px;
 }
 
-/* 鋪在 3D 桌上的寬敞長方形立體羊皮紙地圖板（11×7 寬闊視口；視窗化與切換介面時嚴格受限於剩餘高度，絕不將頂部三卡頂出視窗） */
+/* 鋪在 3D 桌上的寬敞長方形立體羊皮紙地圖板（11×7 寬闊視口；視窗化與切換介面時嚴格受限於剩餘高度，絕不將頂部三卡頂出視窗，亦絕不被上方旅途條擠扁成細縫） */
 .board-perspective {
   position: relative;
   flex: 0 1 auto;
@@ -1919,6 +1941,7 @@ onBeforeUnmount(() => {
 .pin.br { bottom: 5px; right: 5px; }
 
 .board-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2005,8 +2028,11 @@ onBeforeUnmount(() => {
 
 .board-map-shell {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: min(190px, 34vh);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .camp-board-dock {
   flex: none;

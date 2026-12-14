@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AttackDieStyle } from '@/engine/combat'
+import { defaultSkinForSlot, getDiceSkinDef, type DiceSkinId } from '@/engine/diceSkins'
 import type { AttackDiceTelemetry } from './tabletopAttackDice3D'
 
 const props = defineProps<{
@@ -19,7 +20,13 @@ const box = computed(() => props.telemetry?.box ?? { left: 0, top: 0, right: 0, 
 const rollItems = computed(() => {
   const vals = props.telemetry?.values ?? []
   const styles = props.telemetry?.styles ?? []
-  return vals.map((v, i) => ({ value: v, style: (styles[i] ?? 'obsidian') as AttackDieStyle }))
+  const skins = props.telemetry?.skins ?? []
+  return vals.map((v, i) => {
+    const style = (styles[i] ?? 'obsidian') as AttackDieStyle
+    const skinId = (skins[i] ?? defaultSkinForSlot(style)) as DiceSkinId
+    const skinDef = getDiceSkinDef(skinId)
+    return { value: v, style, skinDef }
+  })
 })
 
 const totalVal = computed(() => props.telemetry?.total ?? rollItems.value.reduce((a, b) => a + b.value, 0))
@@ -40,13 +47,27 @@ const hasPercentOrCut = computed(() => {
 const baseDisplayVal = computed(() => dmg.value ? dmg.value.baseTotal : totalVal.value)
 const finalDisplayVal = computed(() => dmg.value ? dmg.value.finalDamage : totalVal.value)
 
-/** 本輪登場的骰子種類圖例（依武器紅／技能黑曜金／附傷聖白自動顯示） */
+/** 本輪登場的骰子種類圖例（依玩家自訂的武器／技能／附傷皮膚即時著色） */
 const styleLegend = computed(() => {
-  const styles = new Set<AttackDieStyle>(props.telemetry?.styles ?? [])
-  const out: { style: AttackDieStyle; label: string }[] = []
-  if (styles.has('crimson')) out.push({ style: 'crimson', label: '武器' })
-  if (styles.has('obsidian')) out.push({ style: 'obsidian', label: '技能' })
-  if (styles.has('ivory')) out.push({ style: 'ivory', label: '附傷' })
+  const styles = props.telemetry?.styles ?? []
+  const skins = props.telemetry?.skins ?? []
+  const slotSkin = new Map<AttackDieStyle, DiceSkinId>()
+  for (let i = 0; i < styles.length; i++) {
+    const st = styles[i]!
+    if (!slotSkin.has(st)) {
+      slotSkin.set(st, skins[i] ?? defaultSkinForSlot(st))
+    }
+  }
+  const out: { style: AttackDieStyle; label: string; bg: string; border: string }[] = []
+  const add = (st: AttackDieStyle, label: string) => {
+    const sk = slotSkin.get(st)
+    if (!sk) return
+    const def = getDiceSkinDef(sk)
+    out.push({ style: st, label, bg: def.swatchBg, border: def.swatchBorder })
+  }
+  add('crimson', '武器')
+  add('obsidian', '技能')
+  add('ivory', '附傷')
   return out
 })
 
@@ -78,8 +99,14 @@ const tagPos = computed(() => {
   const vh = Math.max(240, props.viewportHeight)
   const formulaLen = (props.telemetry?.meta?.formulaText ?? '').length
   const maxChars = Math.max(sumText.value.length, formulaLen + 6, modsTextLen.value)
-  const estW = Math.min(390, Math.max(168, Math.round(maxChars * 7.8 + 48)))
+  const narrow = vw <= 768
+  const estW = Math.min(narrow ? vw - 24 : 390, Math.max(168, Math.round(maxChars * 7.8 + 48)))
   const estH = 54 + (styleLegend.value.length > 0 ? 15 : 0) + (isSettled.value && hasPercentOrCut.value ? 30 : 0)
+  if (narrow) {
+    const x = Math.max(12, Math.min(vw - estW - 12, (b.left + b.right - estW) * 0.5))
+    const y = Math.max(88, Math.min(vh - estH - 170, b.top - estH - 14))
+    return { x, y, w: estW, h: estH, placedAbove: true }
+  }
   // 右側保留戰鬥隊伍欄寬度，優先放右上外側（與參考影片構圖一致），放不下才貼右上角框上方內收
   const rightSafe = vw - Math.min(340, vw * 0.28)
   let x = b.right + 24
@@ -209,12 +236,12 @@ const twinePaths = computed(() => {
           <transition name="sum-pop">
             <span v-if="isSettled && rollItems.length" :key="sumText" class="sum-val">
               <template v-if="rollItems.length === 1 && flatDelta === 0">
-                <span :class="`die-num is-${rollItems[0]!.style}`">{{ baseDisplayVal }}</span>
+                <span :class="`die-num is-${rollItems[0]!.style}`" :style="{ color: rollItems[0]!.skinDef.hudNumColor }">{{ baseDisplayVal }}</span>
               </template>
               <template v-else>
                 <template v-for="(it, idx) in rollItems" :key="idx">
                   <span v-if="idx > 0" class="sum-op">{{ compactText ? '+' : ' + ' }}</span>
-                  <span :class="`die-num is-${it.style}`">{{ it.value }}</span>
+                  <span :class="`die-num is-${it.style}`" :style="{ color: it.skinDef.hudNumColor }">{{ it.value }}</span>
                 </template>
                 <template v-if="flatDelta !== 0">
                   <span class="sum-op">{{ flatDelta > 0 ? ' + ' : ' − ' }}</span>
@@ -252,7 +279,7 @@ const twinePaths = computed(() => {
         </div>
         <div v-if="styleLegend.length > 0" class="tag-legend">
           <span v-for="lg in styleLegend" :key="lg.style" class="legend-chip">
-            <i class="legend-gem" :class="`is-${lg.style}`" />
+            <i class="legend-gem" :style="{ background: lg.bg, borderColor: lg.border }" />
             <span>{{ lg.label }}</span>
           </span>
         </div>
@@ -429,13 +456,13 @@ const twinePaths = computed(() => {
 }
 
 .die-num.is-crimson {
-  color: #a61c24;
+  color: #c23108;
 }
 .die-num.is-obsidian {
-  color: #1f140c;
+  color: #12369c;
 }
 .die-num.is-ivory {
-  color: #294e7a;
+  color: #8f5c10;
 }
 .sum-op {
   color: #6b4b2a;
@@ -540,16 +567,16 @@ const twinePaths = computed(() => {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .legend-gem.is-crimson {
-  background: radial-gradient(circle at 35% 30%, #e03c46, #7a0f18 75%);
-  border: 1px solid #d49b3e;
+  background: radial-gradient(circle at 32% 28%, #ffcf4d, #e84b0c 52%, #8e1106 90%);
+  border: 1px solid #f0be64;
 }
 .legend-gem.is-obsidian {
-  background: radial-gradient(circle at 35% 30%, #3a3028, #0c0907 75%);
-  border: 1px solid #d8a547;
+  background: radial-gradient(circle at 35% 30%, #3d74ff, #0b2488 78%);
+  border: 1px solid #f0a280;
 }
 .legend-gem.is-ivory {
-  background: radial-gradient(circle at 35% 30%, #ffffff, #d5e0ee 80%);
-  border: 1px solid #597296;
+  background: conic-gradient(from 40deg, #b8f6ff, #ffc2ef, #fff3a6, #b7ffd8, #d2bcff, #b8f6ff);
+  border: 1px solid #d4a346;
 }
 
 .sum-pop-enter-active {

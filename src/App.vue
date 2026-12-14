@@ -11,6 +11,8 @@ import { masterAllows, masterRefusedToday } from '@/engine/slavery'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import { useContent } from '@/stores/content'
+import { useAchievements } from '@/stores/achievements'
+import AchievementToast from '@/components/AchievementToast.vue'
 import OpeningGate from '@/components/opening/OpeningGate.vue'
 import type { StoryOriginId } from '@/engine/storyOrigins'
 import AppDialog from '@/components/AppDialog.vue'
@@ -97,10 +99,42 @@ const SettingsView = asyncModal(() => import('@/components/SettingsView.vue'), '
 const CharacterDialog = asyncModal(() => import('@/components/party/CharacterDialog.vue'), '角色詳情')
 const CaptiveCompanionDialog = asyncModal(() => import('@/components/party/CaptiveCompanionDialog.vue'), '同行詳情')
 const MakeRoomDialog = asyncModal(() => import('@/components/party/MakeRoomDialog.vue'), '隊伍調整')
+const DiceAchievementDialog = asyncModal(() => import('@/components/DiceAchievementDialog.vue'), '骰子工坊與成就')
 
 const game = useGame()
 // 成人向開關變更時重畫遊戲畫面（娼館／按摩店等名稱）
 const settings = useSettings()
+const achievements = useAchievements()
+
+if (import.meta.env.DEV) {
+  ;(window as unknown as Record<string, unknown>).__achievements = achievements
+}
+
+// 監聽戰鬥勝利與冒險進度，自動結算成就並解鎖限定 3D 骰子
+let lastCombatStatus: string | null = null
+watch(
+  () => game.state?.combat?.status ?? null,
+  (status) => {
+    if (status === 'victory' && lastCombatStatus !== 'victory') {
+      achievements.recordBattleVictory(game.state)
+    }
+    lastCombatStatus = status
+  },
+)
+watch(
+  () => [
+    stateKey(game.state),
+    game.state?.party.length ?? 0,
+    game.state?.party[0]?.level ?? 1,
+    game.state?.money_cc ?? 0,
+    game.state?.time?.day ?? 1,
+    game.state?.quests?.length ?? 0,
+  ] as const,
+  () => {
+    if (game.state) achievements.evaluateAll(game.state)
+  },
+  { immediate: true },
+)
 const inCombat = computed(() => !!game.state?.combat)
 const pendingSkills = computed(() => game.state?.party.some((m) => m.pendingAbilityChoices?.length || m.attrPoints > 0) ?? false)
 const suggestionCount = computed(() => game.state?.suggestions?.length ?? 0)
@@ -608,6 +642,8 @@ onBeforeUnmount(() => {
 
   <MakeRoomDialog />
   <UnsavedDialog />
+  <DiceAchievementDialog />
+  <AchievementToast />
   <EventCenter v-if="game.state" @open-party="onOpenParty" @open-relations="tab = 'adventure'; showRelations = true" />
   <div v-if="openingReveal !== 'none'" class="opening-fade-in-veil" :class="openingReveal" aria-hidden="true" />
 </template>

@@ -19,6 +19,7 @@ import { BUFF_COLOR, CRIT_COLOR, DEBUFF_COLOR, HEAL_COLOR, MISS_COLOR, PHYSICAL_
 import type { DamageBreakdown, TimelineEntry } from '@/engine/types'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
+import { useAchievements } from '@/stores/achievements'
 import CombatGrid from './CombatGrid.vue'
 import LustBar from './combat/LustBar.vue'
 import { combatProjectionKey, type CombatProjection } from './tabletop/combatProjection'
@@ -70,6 +71,103 @@ const MobileCombat3DScene = defineAsyncComponent({
   loadingComponent: {
     render: () => h('div', { class: 'm3d-loading' }, '正在翻開 3D 戰典…'),
   },
+})
+const MobileFlatDiceHud = defineAsyncComponent(() => import('./tabletop/TabletopAttackDiceHud.vue'))
+import type { AttackDiceRollMeta, AttackDiceRollOutcome, AttackDiceTelemetry, TabletopAttackDice3D } from './tabletop/tabletopAttackDice3D'
+import type { AttackDieSpec } from '@/engine/combat'
+
+// 手機 2D 平面戰場按需 3D 實體攻擊骰覆層（僅在平面模式開啟骰子動畫並真正攻擊時懶載入 Three.js，不佔首屏體積，隨時可由頂欄 🎲 按鈕關閉）
+const flatDiceHost = ref<HTMLElement | null>(null)
+const flatDiceTelemetry = ref<AttackDiceTelemetry | null>(null)
+const flatDiceViewport = ref({ width: 390, height: 844 })
+let flatDiceInst: TabletopAttackDice3D | null = null
+let flatDiceCamera: { aspect: number; updateProjectionMatrix(): void } | null = null
+let flatDiceRaf = 0
+let flatDiceLastT = 0
+
+function stopFlatDiceLoop() {
+  if (flatDiceRaf) {
+    cancelAnimationFrame(flatDiceRaf)
+    flatDiceRaf = 0
+  }
+}
+function cancelFlatAttackDice() {
+  stopFlatDiceLoop()
+  if (flatDiceInst) {
+    flatDiceInst.cancel()
+    flatDiceInst.domElement.style.display = 'none'
+  }
+  flatDiceTelemetry.value = null
+}
+async function rollFlatAttackDice(specs: readonly AttackDieSpec[], meta: AttackDiceRollMeta): Promise<AttackDiceRollOutcome> {
+  const host = flatDiceHost.value
+  if (!host || document.hidden) {
+    const vals = specs.map((s) => 1 + Math.floor(Math.random() * Math.max(1, s.sides)))
+    return { values: vals, total: vals.reduce((a, b) => a + b, 0) }
+  }
+  try {
+    const [{ TabletopAttackDice3D: DiceCls }, THREE] = await Promise.all([
+      import('./tabletop/tabletopAttackDice3D'),
+      import('three'),
+    ])
+    const w = Math.max(1, host.clientWidth || window.innerWidth)
+    const h = Math.max(1, host.clientHeight || window.innerHeight)
+    if (!flatDiceInst) {
+      flatDiceInst = new DiceCls(w, h)
+      flatDiceInst.domElement.style.display = 'none'
+      host.appendChild(flatDiceInst.domElement)
+    } else {
+      flatDiceInst.resize(w, h)
+    }
+    const cam = new THREE.PerspectiveCamera(42, w / h, 0.1, 40)
+    cam.position.set(0, 6.2, 4.6)
+    cam.lookAt(0, 0.65, 0)
+    flatDiceCamera = cam
+    flatDiceInst.domElement.style.display = 'block'
+    flatDiceLastT = performance.now()
+    const tick = () => {
+      if (!flatDiceInst || !flatDiceInst.isActive) {
+        stopFlatDiceLoop()
+        if (flatDiceInst) flatDiceInst.domElement.style.display = 'none'
+        flatDiceTelemetry.value = null
+        return
+      }
+      const now = performance.now()
+      const dt = Math.min(0.05, Math.max(0.001, (now - flatDiceLastT) / 1000))
+      flatDiceLastT = now
+      const rw = Math.max(1, host.clientWidth || window.innerWidth)
+      const rh = Math.max(1, host.clientHeight || window.innerHeight)
+      if (flatDiceCamera && Math.abs(flatDiceCamera.aspect - rw / rh) > 0.01) {
+        flatDiceCamera.aspect = rw / rh
+        flatDiceCamera.updateProjectionMatrix()
+        flatDiceInst.resize(rw, rh)
+      }
+      flatDiceInst.updateAndRender(cam, dt)
+      if (flatDiceInst.isActive) {
+        const rect = host.getBoundingClientRect()
+        flatDiceViewport.value = { width: Math.max(1, window.innerWidth), height: Math.max(1, window.innerHeight) }
+        flatDiceTelemetry.value = flatDiceInst.getTelemetry(cam, rw, rh, rect.left, rect.top)
+        flatDiceRaf = requestAnimationFrame(tick)
+      } else {
+        stopFlatDiceLoop()
+        flatDiceInst.domElement.style.display = 'none'
+        flatDiceTelemetry.value = null
+      }
+    }
+    const promise = flatDiceInst.roll(specs, { ...meta, mobileCompact: true }, 0.62)
+    stopFlatDiceLoop()
+    flatDiceRaf = requestAnimationFrame(tick)
+    return await promise
+  } catch (err) {
+    console.warn('手機平面模式 3D 攻擊骰初始化失敗，自動降級為數值擲骰：', err)
+    const vals = specs.map((s) => 1 + Math.floor(Math.random() * Math.max(1, s.sides)))
+    return { values: vals, total: vals.reduce((a, b) => a + b, 0) }
+  }
+}
+onBeforeUnmount(() => {
+  cancelFlatAttackDice()
+  flatDiceInst?.dispose()
+  flatDiceInst = null
 })
 function onMobileProjectionReady(proj: CombatProjection | null) {
   if (!outerProjection) tabletopProjection.value = proj
@@ -213,6 +311,19 @@ watch(abCat, (v) => {
 const allAbilities = computed(() => (actor.value ? actor.value.abilities.filter((id) => !!abilities[id]).map((id) => combatAbilityDef(actor.value, id)) : []))
 // 角色詳情隱藏的能力（Character.hiddenAbilities）：不列出來，「顯示隱藏的」可以臨時打開
 const hiddenIds = computed(() => new Set(game.state?.party.find((m) => m.id === actor.value?.id)?.hiddenAbilities ?? []))
+/** 本回合已無剩餘 AP，或所有進攻／技能／常規行動與移動力均已用盡時，高亮提醒玩家點擊「結束回合」 */
+const endTurnRecommended = computed(() => {
+  const a = actor.value
+  if (!a || !actorCanAct.value || combat.value.status !== 'ongoing' || isDeploy.value || pending.value || isReplaying.value) return false
+  if (a.ap <= 0) return true
+  const canAtk = a.ap >= costs.weapon_attack && weaponTargets.value.length > 0
+  const canAnyAbility = allAbilities.value.some((ab) => !hiddenIds.value.has(ab.id) && reason(ab) === null)
+  const canDash = a.ap >= 1 && !a.dashed && !isRooted(a)
+  const canShove = a.ap >= 1 && shovable.value.length > 0
+  const canStruggle = bound.value.length > 0 && a.ap >= struggleAp.value
+  const hasMove = (a.moveLeft ?? 0) > 0 && !isRooted(a)
+  return !canAtk && !canAnyAbility && !canDash && !canShove && !canStruggle && !hasMove
+})
 const hiddenCount = computed(() => allAbilities.value.filter((a) => hiddenIds.value.has(a.id)).length)
 const showHidden = ref(false)
 // 「顯示隱藏的」只對這一位：換人時收起（各人的隱藏各自獨立）
@@ -289,7 +400,7 @@ async function send(action: Parameters<typeof game.act>[0]) {
   if (action.type === 'ability' && abilities[action.ability]?.type === 'spell') upcastPick.value = null
 
   // 僅我方主動攻擊／傷害技能：先播原版命中骰 -> 命中後把所有攻擊骰從天而降掉在 3D 桌上滾停讀面 -> 再拿真實點數算傷害與播攻擊動畫！
-  const roller = tabletopProjection?.value?.rollAttackDice
+  const roller = tabletopProjection?.value?.rollAttackDice ?? (isMobile.value ? rollFlatAttackDice : undefined)
   if (
     diceAnimOn.value
     && fxOn()
@@ -341,6 +452,7 @@ async function send(action: Parameters<typeof game.act>[0]) {
             rollGuardTimer = setTimeout(() => {
               rollGuardTimer = null
               tabletopProjection?.value?.cancelAttackDice?.()
+              cancelFlatAttackDice()
               const vals = probe.diceSpecs.map((s) => 1 + Math.floor(Math.random() * Math.max(1, s.sides)))
               resolve({ values: vals, total: vals.reduce((a, b) => a + b, 0) })
             }, rollGuardMs)
@@ -349,6 +461,16 @@ async function send(action: Parameters<typeof game.act>[0]) {
         if (game.state?.combat !== startCombat || startCombat?.status !== 'ongoing') return
         const prevLen = combat.value.timeline.length
         game.act(action, { attackDiceRolls: outcome.values })
+        achievements.recordCombatRoll(
+          {
+            sides: probe.diceSpecs.map((d) => d.sides),
+            values: outcome.values,
+            crit: probe.crit,
+            isAbility: action.type === 'ability',
+            damageTotal: outcome.total,
+          },
+          game.state,
+        )
         if (probe.hitRoll && actorId) {
           let skippedFirst = false
           for (const e of combat.value.timeline.slice(prevLen)) {
@@ -371,6 +493,9 @@ async function send(action: Parameters<typeof game.act>[0]) {
   // New actions may append to the timeline, but must not interrupt an entry
   // already animating (played counts started entries, not completed ones).
   game.act(action)
+  if (action.type === 'ability') {
+    achievements.recordAbilityCast(game.state)
+  }
 }
 
 /** 慾望技能的短標籤（滑鼠提示的一行）：加減慾望、清淨反噬、引爆…… */
@@ -541,6 +666,7 @@ const playingActorId = computed<string | null>(() => {
 
 // ---- 回合提示（新回合、敵方行動、輪到我方）：排隊播，一條播完再播下一條，不疊在一起 ----
 const settings = useSettings()
+const achievements = useAchievements()
 const cueQueue: [string, BannerKind][] = []
 let cueTimer: ReturnType<typeof setTimeout> | null = null
 function cue(text: string, kind: BannerKind) {
@@ -630,6 +756,7 @@ function toggleDiceAnim() {
       r()
     }
     tabletopProjection?.value?.cancelAttackDice?.()
+    cancelFlatAttackDice()
     if (pendingDice) onDiceDone(pendingDice.id)
   }
 }
@@ -1220,6 +1347,12 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               :title="diceAnimOn ? '點擊關閉投骰子動畫（檢定紀錄照常顯示，略過 20 面骰彈窗）' : '已關閉投骰子動畫，點擊重新開啟'"
               @click="toggleDiceAnim"
             >{{ diceAnimOn ? '🎲 骰子開' : '🚫 關骰子' }}</button>
+            <button
+              type="button"
+              class="small dice-skin-btn"
+              title="打開骰子工坊與成就殿堂：自由更換武器／技能／附傷 3D 骰子外觀"
+              @click="achievements.openDialog('dice')"
+            >✨ 換骰子<span v-if="achievements.unreadCount > 0" class="dice-new-dot" /></button>
             <span class="tag round">{{ isDeploy ? '戰前部署' : `第 ${combat.round} 回合` }}</span>
           </div>
         </div>
@@ -1269,7 +1402,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
           <div class="row act-top">
             <h3 class="title"><GameIcon name="d20" :size="15" />{{ actor.name }} 的行動</h3>
             <div class="row" style="gap: 6px;">
-              <span class="tag" title="移動力由靈巧決定（每回合刷新），直接點上方地圖綠格移動">
+              <span class="tag" title="移動力由靈巧決定（每回合刷新），直接點上方地圖青藍格移動">
                 移動 <strong>{{ actor.moveLeft ?? 0 }}</strong>/{{ actor.moveMax ?? moveRangeFor(actor.attrs.dex) }} 格
               </span>
               <span class="tag ap-left">剩餘 <strong>{{ actor.ap }}</strong> AP</span>
@@ -1295,7 +1428,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               <button
                 class="primary"
                 :disabled="actor.ap < costs.weapon_attack || weaponTargets.length === 0"
-                :title="weaponTargets.length === 0 ? `射程 ${weaponRangeOf(actor)} 格內沒有敵人（或視線被擋），先點擊地圖綠格走近` : `${actor.weapon.name}（射程 ${weaponRangeOf(actor)} 格）`"
+                :title="weaponTargets.length === 0 ? `射程 ${weaponRangeOf(actor)} 格內沒有敵人（或視線被擋），先點擊地圖青藍格走近` : `${actor.weapon.name}（射程 ${weaponRangeOf(actor)} 格）`"
                 @click="aim({ kind: 'attack' })"
               >
                 {{ actor.weapon.name }}攻擊 <span class="small">{{ costs.weapon_attack }} AP・射程 {{ weaponRangeOf(actor) }}・{{ damageTypeName(actor.weapon.type) }}</span>
@@ -1320,7 +1453,12 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                 {{ bound.some((t) => t.id === actor!.id) ? '掙脫' : '撕開' }} <span class="small muted">{{ struggleAp }} AP</span>
               </button>
               <button class="danger" :disabled="actor.ap < costs.flee" @click="send({ type: 'flee' })">撤退 <span class="small">{{ costs.flee }} AP</span></button>
-              <button @click="send({ type: 'end_turn' })">結束回合</button>
+              <button
+                class="end-turn-btn"
+                :class="{ 'end-turn-ready': endTurnRecommended }"
+                :title="endTurnRecommended ? '本回合行動已結束，點擊結束回合' : '結束目前角色的行動回合'"
+                @click="send({ type: 'end_turn' })"
+              >結束回合</button>
               <span class="surrender" role="group" aria-label="自願戰敗">
                 <button
                   class="mode" :class="{ on: willing }" :aria-pressed="willing"
@@ -1731,6 +1869,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
       >{{ autoBattle ? '🤖 自動' : '🤖' }}</button>
       <button type="button" class="small speed-m" @click="setCombatSpeed(combatSpeed === 1 ? 2 : 1)">{{ combatSpeed === 1 ? '1×' : '2×' }}</button>
       <button type="button" class="small dice-anim-btn speed-m" :class="{ off: !diceAnimOn }" :aria-pressed="!diceAnimOn" @click="toggleDiceAnim">{{ diceAnimOn ? '🎲' : '🚫' }}</button>
+      <button type="button" class="small dice-skin-btn speed-m" title="更換骰子與查看成就" @click="achievements.openDialog('dice')">✨<span v-if="achievements.unreadCount > 0" class="dice-new-dot" /></button>
       <span class="tag round">{{ isDeploy ? '部署' : `R${combat.round}` }}</span>
       <button class="ghost m-menu" aria-label="選單" @click="menuOpen = true"><GameIcon name="more" :size="18" /></button>
     </header>
@@ -1878,47 +2017,43 @@ onBeforeUnmount(() => clearAutoTurnTimer())
       </div>
     </section>
 
-    <section class="panel actions m">
-      <template v-if="combat.status === 'ongoing' && isDeploy">
+    <section v-if="!(combat.status === 'ongoing' && isDeploy)" class="panel actions m">
+      <template v-if="combat.status === 'ongoing' && actor && !actorCanAct && isDying(actor)">
         <div class="row" style="justify-content: space-between; align-items: center;">
           <div>
-            <h3 class="title"><GameIcon name="shield" :size="16" />戰前部署</h3>
-            <p class="small muted" style="margin: 4px 0 0;">拖動或點選擺好站位，準備好就開戰。</p>
-          </div>
-          <button class="primary" @click="send({ type: 'deploy_confirm' })"><GameIcon name="sword" :size="15" /> 開始戰鬥</button>
-        </div>
-      </template>
-      <template v-else-if="combat.status === 'ongoing' && actor && !actorCanAct && isDying(actor)">
-        <div class="row" style="justify-content: space-between; align-items: center;">
-          <div>
-            <h3 class="title"><GameIcon name="shield" :size="16" />{{ actor.name }} 瀕死中</h3>
-            <p class="small muted" style="margin: 4px 0 0;">瀕死狀態下無法行動，需由隊友治療至 1 HP 以上。</p>
+            <h3 class="title"><GameIcon name="shield" :size="14" />{{ actor.name }} 瀕死中</h3>
+            <p class="small muted" style="margin: 2px 0 0;">瀕死狀態下無法行動，需由隊友治療至 1 HP 以上。</p>
           </div>
           <button class="small end-turn" @click="send({ type: 'end_turn' })">跳過回合</button>
         </div>
       </template>
       <template v-else-if="combat.status === 'ongoing' && actor && actorCanAct">
-        <div class="row" style="justify-content: space-between">
-          <h3 class="title"><GameIcon name="d20" :size="16" />{{ actor.name }} 的行動</h3>
-          <div class="row" style="gap: 6px;">
-            <span class="tag">移動 <strong>{{ actor.moveLeft ?? 0 }}</strong>/{{ actor.moveMax ?? moveRangeFor(actor.attrs.dex) }} 格</span>
-            <span class="tag ap-left">剩餘 <strong>{{ actor.ap }}</strong> AP</span>
+        <div class="row m-act-head" style="justify-content: space-between; align-items: center;">
+          <h3 class="title m-act-name"><GameIcon name="d20" :size="13" />{{ actor.name }}</h3>
+          <div class="row m-act-tags" style="gap: 4px;">
+            <span class="tag">移 <strong>{{ actor.moveLeft ?? 0 }}</strong>/{{ actor.moveMax ?? moveRangeFor(actor.attrs.dex) }}</span>
+            <span class="tag ap-left"><strong>{{ actor.ap }}</strong> AP</span>
           </div>
-          <button v-if="!pending" class="small end-turn" @click="send({ type: 'end_turn' })">結束回合</button>
+          <button
+            v-if="!pending"
+            class="small end-turn end-turn-btn"
+            :class="{ 'end-turn-ready': endTurnRecommended }"
+            @click="send({ type: 'end_turn' })"
+          >結束回合</button>
           <button v-if="pending" class="small end-turn" @click="pending = null">取消</button>
         </div>
         <div class="row basics" :class="{ veiled: !!pending }">
             <button class="primary" :disabled="actor.ap < costs.weapon_attack || weaponTargets.length === 0" @click="aim({ kind: 'attack' })">
-              {{ actor.weapon.name }}攻擊 <span class="small">{{ costs.weapon_attack }} AP・射程 {{ weaponRangeOf(actor) }}</span>
+              {{ actor.weapon.name }} <span class="ap-n">{{ costs.weapon_attack }}AP</span>
             </button>
-            <button :disabled="actor.ap < 1 || !!actor.dashed || isRooted(actor)" @click="send({ type: 'dash' })">疾跑 <span class="small muted">1 AP</span></button>
-            <button :disabled="actor.ap < 1 || !!actor.disengaged" @click="send({ type: 'disengage' })">脫離 <span class="small muted">1 AP</span></button>
-            <button :disabled="actor.ap < 1 || shovable.length === 0" @click="aim({ kind: 'shove' })">推擠 <span class="small muted">1 AP</span></button>
-            <button :disabled="actor.ap < costs.defend" @click="send({ type: 'defend' })">防禦 <span class="small muted">{{ costs.defend }} AP</span></button>
+            <button :disabled="actor.ap < 1 || !!actor.dashed || isRooted(actor)" @click="send({ type: 'dash' })">疾跑 <span class="ap-n muted">1</span></button>
+            <button :disabled="actor.ap < 1 || !!actor.disengaged" @click="send({ type: 'disengage' })">脫離 <span class="ap-n muted">1</span></button>
+            <button :disabled="actor.ap < 1 || shovable.length === 0" @click="aim({ kind: 'shove' })">推擠 <span class="ap-n muted">1</span></button>
+            <button :disabled="actor.ap < costs.defend" @click="send({ type: 'defend' })">防禦 <span class="ap-n muted">{{ costs.defend }}</span></button>
             <button v-if="bound.length" :disabled="actor.ap < struggleAp" @click="struggle">
-              {{ bound.some((t) => t.id === actor!.id) ? '掙脫' : '撕開' }} <span class="small muted">{{ struggleAp }} AP</span>
+              {{ bound.some((t) => t.id === actor!.id) ? '掙脫' : '撕開' }} <span class="ap-n muted">{{ struggleAp }}</span>
             </button>
-            <button class="danger" :disabled="actor.ap < costs.flee" @click="send({ type: 'flee' })">撤退 <span class="small">{{ costs.flee }} AP</span></button>
+            <button class="danger" :disabled="actor.ap < costs.flee" @click="send({ type: 'flee' })">撤退 <span class="ap-n">{{ costs.flee }}</span></button>
             <span class="surrender" role="group" aria-label="自願戰敗">
               <button class="mode" :class="{ on: willing }" :aria-pressed="willing" @click="toggleWilling">{{ willing ? '主動' : '不幸' }}</button>
               <button
@@ -1928,10 +2063,10 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               ><span class="fill" />戰敗</button>
             </span>
           </div>
-          <div v-if="!pending && allAbilities.length" class="cat-row">
-            <AbilityCategoryChips v-if="actorAbilities.length" v-model="abCat" :abilities="actorAbilities" class="cats" />
+          <div v-if="!pending && allAbilities.length && (actorAbilities.length > 4 || hiddenCount > 0)" class="cat-row m-cat-row">
+            <AbilityCategoryChips v-if="actorAbilities.length > 4" v-model="abCat" :abilities="actorAbilities" class="cats" />
             <button v-if="hiddenCount" class="small ghost show-hidden" :aria-pressed="showHidden" @click="showHidden = !showHidden">
-              {{ showHidden ? '收起隱藏的' : `顯示隱藏的 ${hiddenCount} 個` }}
+              {{ showHidden ? '收起隱藏' : `隱藏 +${hiddenCount}` }}
             </button>
           </div>
           <div class="m-drawer">
@@ -1979,7 +2114,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
                     v-for="a in tabAbilities(id)" :key="a.id" class="ability" :class="{ off: reason(a) !== null, veiled: hiddenIds.has(a.id) }"
                     @pointerdown="press($event, { kind: 'ability', id: a.id })" @contextmenu.prevent @click="tapAbility(a)"
                   >
-                    <span class="an"><ContentIcon kind="ability" :def="a" :size="16" />{{ a.name }}</span>
+                    <span class="an"><ContentIcon kind="ability" :def="a" :size="12" />{{ a.name }}</span>
                     <span class="small muted sub2">{{ costText(a) }}</span>
                   </button>
                 </template>
@@ -2020,6 +2155,15 @@ onBeforeUnmount(() => clearAutoTurnTimer())
       </template>
     </section>
     </div>
+
+    <!-- 手機 2D 平面戰場專屬透明 3D 攻擊骰覆層與讀數 HUD（按需啟用，不阻擋點擊） -->
+    <div v-if="!mobile3dActive" ref="flatDiceHost" class="m-flat-dice-host" aria-hidden="true" />
+    <MobileFlatDiceHud
+      v-if="!mobile3dActive && flatDiceTelemetry?.active"
+      :telemetry="flatDiceTelemetry"
+      :viewport-width="flatDiceViewport.width"
+      :viewport-height="flatDiceViewport.height"
+    />
 
     <!-- 手機 3D 模式下的隊伍／敵人狀態詳情半屏面板 -->
     <BottomSheet :open="rosterSheetOpen" title="戰場隊伍與敵人" @close="rosterSheetOpen = false">
@@ -2371,6 +2515,30 @@ onBeforeUnmount(() => clearAutoTurnTimer())
   border-color: #ffffff2a;
   background: #141214;
   color: var(--muted);
+}
+.dice-skin-btn {
+  position: relative;
+  padding: 2px 9px;
+  font-size: 12px;
+  border: 1px solid #e6b85c88;
+  background: linear-gradient(180deg, #2a1d10, #19120b);
+  color: #ffe39a;
+  font-weight: 700;
+}
+.dice-skin-btn:hover {
+  border-color: #f4ca72;
+  color: #fff6d6;
+}
+.dice-new-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff5638;
+  border: 1px solid #ffe8a8;
+  box-shadow: 0 0 6px #ff6e48;
 }
 .auto-battle-btn {
   padding: 2px 9px;
@@ -2883,6 +3051,42 @@ onBeforeUnmount(() => clearAutoTurnTimer())
 .actions h3 { margin: 0; font-size: 0.92rem; }
 .basics { margin: 2px 0; gap: 5px; }
 .desk-actions .basics button { padding: 4px 9px; font-size: 12.5px; }
+/* 結束回合按鈕：電腦端與手機端均適度加大；本回合行動耗盡時亮起暖金呼吸高光 */
+.desk-actions .basics button.end-turn-btn {
+  padding: 6px 18px;
+  min-height: 34px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  border-color: rgba(226, 180, 92, 0.72);
+  background: linear-gradient(180deg, rgba(64, 46, 24, 0.94), rgba(38, 26, 14, 0.96));
+  color: #fce8b8;
+}
+.desk-actions .basics button.end-turn-btn:hover {
+  border-color: #ffe08c;
+  background: linear-gradient(180deg, rgba(88, 62, 28, 0.96), rgba(52, 35, 16, 0.98));
+  color: #fff6dc;
+}
+button.end-turn-btn.end-turn-ready,
+.desk-actions .basics button.end-turn-btn.end-turn-ready,
+.actions.m button.end-turn-btn.end-turn-ready {
+  border-color: #fff0ad;
+  background: linear-gradient(180deg, #f8cf68, #cf891e);
+  color: #1e1105;
+  text-shadow: 0 1px 0 rgba(255, 244, 200, 0.45);
+  box-shadow: 0 0 12px rgba(255, 212, 92, 0.75), 0 0 24px rgba(238, 164, 40, 0.45);
+  animation: end-turn-pulse 1.35s ease-in-out infinite;
+}
+@keyframes end-turn-pulse {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(255, 212, 92, 0.65), 0 0 20px rgba(238, 164, 40, 0.35);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(255, 232, 138, 0.96), 0 0 32px rgba(255, 184, 52, 0.68);
+    filter: brightness(1.1);
+  }
+}
 /* 自願戰敗：「不幸／主動」和「戰敗」連成一顆按鈕 */
 .surrender { display: inline-flex; margin-left: auto; }
 .surrender > button { margin: 0; }
@@ -2948,20 +3152,40 @@ onBeforeUnmount(() => clearAutoTurnTimer())
 .ticker .lines span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .ticker .lines span:last-child { color: var(--text); }
 .ticker .all { flex: none; font-size: var(--fs-xs); color: var(--accent); }
-.actions.m { position: static; margin: 0; padding: 8px 10px 10px; box-shadow: none; border-left: none; border-right: none; border-radius: 0; }
-.actions.m .end-turn { margin-left: auto; }
-.actions.m .row { flex-wrap: nowrap; gap: 6px; }
+.actions.m { position: static; margin: 0; padding: 4px 7px 6px; box-shadow: none; border-left: none; border-right: none; border-radius: 0; }
+.actions.m .end-turn {
+  margin-left: auto;
+  min-height: 28px;
+  padding: 3px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  border-color: rgba(226, 180, 92, 0.72);
+  background: linear-gradient(180deg, rgba(64, 46, 24, 0.94), rgba(38, 26, 14, 0.96));
+  color: #fce8b8;
+}
+.actions.m .row { flex-wrap: nowrap; gap: 4px; }
+.actions.m .m-act-head { min-height: 22px; }
+.actions.m .m-act-name { font-size: 0.78rem; margin: 0; white-space: nowrap; }
+.actions.m .m-act-tags .tag { padding: 0 5px; font-size: 10.5px; line-height: 18px; }
 .actions.m .targets { overflow-x: auto; padding-bottom: 2px; }
 .actions.m .targets button { flex: none; }
-.actions.m .basics { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); margin: 6px 0; }
-.actions.m .surrender { display: flex; min-width: 0; }
-.actions.m .surrender > button { flex: 1; min-width: 0; }
-.actions.m .basics button { min-height: 42px; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-skills :deep(.st-bar) { margin-bottom: 6px; }
-.m-grid .m-ig { grid-column: 1 / -1; font-size: var(--fs-xs); margin-top: 2px; }
-.m-skills .cnt { margin-left: 2px; font-size: var(--fs-xs); color: var(--muted); }
-.m-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 152px; overflow-y: auto; overscroll-behavior: contain; }
-.m-grid .ability { min-width: 0; max-width: none; min-height: 46px; padding: 4px 6px; -webkit-touch-callout: none; user-select: none; }
+.actions.m .basics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin: 2px 0; }
+.actions.m .surrender { display: flex; min-width: 0; margin-left: 0; }
+.actions.m .surrender > button { flex: 1; min-width: 0; min-height: 24px; height: 24px; padding: 0 2px; font-size: 10px; line-height: 1; }
+.actions.m .basics button { min-height: 24px; height: 24px; padding: 0 4px; font-size: 11px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.actions.m .basics .ap-n { font-size: 9.5px; opacity: 0.85; }
+.actions.m .m-cat-row { margin: 0; gap: 4px; }
+.actions.m .m-cat-row :deep(button) { min-height: 20px; padding: 1px 6px; font-size: 10.5px; line-height: 1.2; }
+.m-skills :deep(.st-bar) { margin-bottom: 3px; gap: 3px; }
+.m-skills :deep(.st-bar button) { min-height: 22px; padding: 1px 7px; font-size: 11px; }
+.m-grid .m-ig { grid-column: 1 / -1; font-size: 10px; margin-top: 1px; }
+.m-skills .cnt { margin-left: 2px; font-size: 10px; color: var(--muted); }
+.m-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+.m-grid .ability { min-width: 0; max-width: none; min-height: 30px; padding: 2px 4px; font-size: 11px; line-height: 1.15; gap: 1px; -webkit-touch-callout: none; user-select: none; }
+.m-grid .ability .an { gap: 2px; font-size: 11px; font-weight: 700; }
+.m-grid .ability .sub2 { font-size: 9.5px; line-height: 1.1; }
 .m-grid .ability.off { opacity: 0.45; }
 .m-grid .ability.lewd .an { color: #ff9ccb; }
 .m-info { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: var(--fs-sm); line-height: 1.6; }
@@ -2982,7 +3206,8 @@ onBeforeUnmount(() => clearAutoTurnTimer())
 .tag.passive.p-charge { background: rgba(125, 196, 255, 0.12); border-color: #7dc4ff; color: #b7dfff; }
 
 /* 手機端 3D 戰典與平面雙模式容器 */
-.m-combat-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.m-combat-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+.m-flat-dice-host { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
 .m-combat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .view-mode-m { padding: 2px 8px; min-height: 28px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
 .view-mode-m.on { border-color: var(--gold-hi); background: linear-gradient(180deg, #b87e2d, #7e4f16); color: #fff8e2; }
@@ -2997,8 +3222,21 @@ onBeforeUnmount(() => clearAutoTurnTimer())
   flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; gap: 4px;
 }
 .field.m.stage-3d :deep(.tac-status::-webkit-scrollbar) { display: none; }
+.field.m :deep(.deploy-banner),
 .field.m.stage-3d :deep(.deploy-banner) {
-  padding: 5px 8px; gap: 6px; flex-wrap: wrap;
+  padding: 4px 8px; gap: 4px 8px; flex-wrap: nowrap; align-items: center;
+}
+.field.m :deep(.deploy-banner .deploy-text),
+.field.m.stage-3d :deep(.deploy-banner .deploy-text) {
+  min-width: 0; font-size: 11px; line-height: 1.3;
+}
+.field.m :deep(.deploy-banner .deploy-text strong),
+.field.m.stage-3d :deep(.deploy-banner .deploy-text strong) {
+  font-size: 12px;
+}
+.field.m :deep(.deploy-banner .start-btn),
+.field.m.stage-3d :deep(.deploy-banner .start-btn) {
+  flex: none; min-height: 30px; padding: 4px 10px; font-size: 12px; white-space: nowrap;
 }
 .m-3d-stage { position: relative; flex: 1; min-height: 210px; width: 100%; overflow: hidden; touch-action: none; }
 .m-3d-stage :deep(.scene-3d) { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -3032,28 +3270,38 @@ onBeforeUnmount(() => clearAutoTurnTimer())
 .m-roster-sheet { display: flex; flex-direction: column; gap: 10px; }
 .m-roster-sheet .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-/* ── 手機豎屏：戰場、行動列、技能在同一屏內；只有技能／目標清單自己捲動 ── */
+/* ── 手機豎屏：戰場佔絕大部分高度，底部操作區壓縮在約 1/4 螢幕以內且 4 列緊湊平鋪免滾輪選技能 ── */
 @media (max-width: 768px) and (orientation: portrait) {
   .m-combat-body { flex: 1 1 auto; min-height: 0; }
   .field.m { flex: 1 1 auto; min-height: 0; }
   .field.m .sides { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .m-3d-stage { min-height: 150px; }
+  .m-3d-stage { min-height: 220px; }
   .actions.m {
-    flex: 0 0 52dvh; overflow: hidden;
-    display: flex; flex-direction: column; gap: 6px;
+    flex: 0 0 auto;
+    max-height: 27dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 4px 6px 5px;
   }
   .actions.m .m-drawer {
-    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-    display: flex; flex-direction: column; gap: 4px;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
   .actions.m .basics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .actions.m .basics.veiled { opacity: 0.4; pointer-events: none; }
-  .m-drawer .m-grid { max-height: none; gap: 5px; }
-  .m-drawer .m-grid .ability { min-height: 40px; }
-  .m-skills { flex: 1 1 auto; min-height: 0; }
-  .m-targets-hint { margin: 0; padding: 10px 4px 2px; line-height: 1.45; text-align: center; }
-  .m-targets { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
-  .m-targets button { min-height: 44px; }
+  .m-drawer .m-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: none; gap: 3px; }
+  .m-drawer .m-grid .ability { min-height: 30px; }
+  .m-skills { flex: 0 1 auto; min-height: 0; }
+  .m-targets-hint { margin: 0; padding: 4px 4px 2px; line-height: 1.35; text-align: center; font-size: 11px; }
+  .m-targets { grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; }
+  .m-targets button { min-height: 30px; font-size: 11px; }
   .m-targets .ghost { grid-column: 1 / -1; }
 }
 

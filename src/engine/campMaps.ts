@@ -245,11 +245,14 @@ export function enterCampMap(state: GameState, place: RestPlace, playedEventIds:
   const prev = state.campSession
   const alreadyInSameCamp = !!prev && isCampAreaKey(state.position?.area) && prev.campAreaKey === tpl.key
   const returnLocation = prev?.returnLocation ?? state.location
-  const returnPosition = prev?.returnPosition ?? (
-    state.position
-      ? { area: state.position.area, x: state.position.x, y: state.position.y }
-      : { area: `${state.location}/gate`, x: 1, y: 1 }
-  )
+  // 防護：絕不把 returnPosition 誤記成 camp/*（避免退出重進或重複進入時 exitCampMap 還原回已被刪除的營地而報錯）
+  const fallbackPos = { area: `${returnLocation}/gate`, x: 1, y: 1 }
+  const rawPos = state.position && !isCampAreaKey(state.position.area)
+    ? { area: state.position.area, x: state.position.x, y: state.position.y }
+    : fallbackPos
+  const returnPosition = prev?.returnPosition && !isCampAreaKey(prev.returnPosition.area)
+    ? prev.returnPosition
+    : rawPos
   const area = alreadyInSameCamp && state.areas?.[tpl.key] ? state.areas[tpl.key]! : buildCampArea(state, place)
   storeArea(state, area)
   const mergedPlayed = [...new Set([...(prev?.playedEventIds ?? []), ...playedEventIds])]
@@ -274,12 +277,48 @@ export function enterCampMap(state: GameState, place: RestPlace, playedEventIds:
   return area
 }
 
+/** 讀檔／退出重進防護：若存檔停在長休營地但 areas[campAreaKey] 缺失，即時重建該營地地圖；若位置已不在營地則清掉殘留 campSession */
+export function ensureCampAreaPresent(state: GameState): void {
+  const session = state.campSession
+  if (!session) {
+    if (isCampAreaKey(state.position?.area)) {
+      delete state.position
+    }
+    return
+  }
+  if (isCampAreaKey(state.position?.area)) {
+    const key = session.campAreaKey || state.position!.area
+    if (!state.areas?.[key]) {
+      const rebuilt = buildCampArea(state, session.place ?? 'inn')
+      storeArea(state, rebuilt)
+      session.campAreaKey = rebuilt.key
+      state.position = { area: rebuilt.key, x: state.position!.x, y: state.position!.y }
+    }
+    if (!session.returnLocation) session.returnLocation = state.location
+    if (!session.returnPosition || isCampAreaKey(session.returnPosition.area)) {
+      session.returnPosition = { area: `${session.returnLocation}/gate`, x: 1, y: 1 }
+    }
+  } else {
+    // 位置已不在營地卻還殘留舊 campSession（舊版壞檔）：安全清除避免後續長休異常
+    if (session.campAreaKey && state.areas?.[session.campAreaKey]) {
+      delete state.areas[session.campAreaKey]
+    }
+    state.campSession = null
+  }
+}
+
 /** 離開長休專屬特殊地圖並無縫還原回長休前的原地點與原座標 */
 export function exitCampMap(state: GameState): void {
   const session = state.campSession
   if (!session) return
-  state.location = session.returnLocation
-  state.position = { ...session.returnPosition }
+  if (session.returnLocation) {
+    state.location = session.returnLocation
+  }
+  if (session.returnPosition && !isCampAreaKey(session.returnPosition.area)) {
+    state.position = { ...session.returnPosition }
+  } else {
+    delete state.position
+  }
   if (state.areas?.[session.campAreaKey]) {
     delete state.areas[session.campAreaKey]
   }

@@ -5,11 +5,15 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import quarterUrl from './quarter.glb?url'
 let quarter
 import {atmosphere} from './villageArt.js'
-import {syncNpcAgents,tickWorldEcosystem,findSmoothPath,isPointWalkable} from '@/engine/freeMove'
+import {syncNpcAgents,syncMonsterAgents,tickWorldEcosystem,findSmoothPath,isPointWalkable,hasClearLine,slideMove,dirFromVector} from '@/engine/freeMove'
+import {seedFollowerTrail,recordLeaderTrail,sampleTrailAtDistance,dirFromDelta,LOCAL_FOLLOWER_SPACING,MAX_LOCAL_FOLLOWERS} from '../partyFollowTrain'
+import {pixelMonsterMapUrl,preloadPixelMonsterSprites} from '../ui/monsterSprites'
 import {walkable} from '@/engine/grid'
 import * as T from 'three'
 import {charSpriteUrl} from '../ui/charSprites'
-export function street(root,{night,area,start,leader,sites,step,act,enabled,focus}){
+export function street(root,{night,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,resolveHuntQuestGroup,onClockTick}){
+let sites=initSites||[]
+let leaderSprite=leader||'hero'
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.1,180),r=new T.WebGLRenderer({antialias:false})
 root.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,1.5));scene.background=new T.Color(0xf9dcaf)
 scene.fog=new T.Fog(0xf5d1ae,19,52);let lift=0;const boxes=[],walls=[],spots=[],obj=new T.Object3D(),wood=0x663e30,oak=0xa66b40,cream=0xf0d5a2,stone=0xa69a83,ink=0x332e30,brass=0xe4ac50,teal=0x337676,red=0xb54b32,blue=0x445977
@@ -91,7 +95,7 @@ roofs.push({start,end:boxes.length,x,z,w,f,h,name,board})
 const backstage=area.key==="sm/sm_idol_backstage",inside=backstage||!!area.indoor,cxRoom=(area.width-1)/2-16
 const river=!inside&&area.key.startsWith('rivervale/'),bank=area.key==='rivervale/bank'
 let quarterData
-function terrace(z,x=0){return inside?0:river?(bank?bridgeHeight(x,z):0):heightAt(z,x)}
+function terrace(z,x=0){return inside?0:river?(bank?(quarterData?.stageFloor?.(x,z)||bridgeHeight(x,z)):0):heightAt(z,x)}
 if(inside){
  const w=area.width,h=area.height,cx=(w-1)/2-16
  scene.background=new T.Color(0x261b1b)
@@ -329,10 +333,10 @@ for(let i=0;i<p.count;i++){
  let n=g.attributes.normal,v=n.getY(i)>.5?1:n.getZ(i)>.5?.82:.56;colors.push(v,v,v)
 }
 g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-function batch(items){
+function batch(items,stageCenter){
  const m=new T.InstancedMesh(g,new T.MeshLambertMaterial({vertexColors:true}),items.length)
  items.forEach(([matrix,color],i)=>{m.setMatrixAt(i,matrix);m.setColorAt(i,new T.Color(color))})
- light.skin(m);scene.add(m);return m
+ light.skin(m,stageCenter);scene.add(m);return m
 }
 const fixed=[]
 let cursor=0
@@ -341,7 +345,7 @@ for(const o of roofs){
  for(const sign of [-1,1])light.lamp(o.x+sign*o.w*.333,1.17+terrace(o.z,o.x),o.f+.3,2.38)
  if(!o.arcade&&!/驛站|马厩|铁匠|公会|礼拜/.test(o.name))light.dress(o,terrace(o.z,o.x))
  else o.vines=[]
- o.model=batch(boxes.slice(o.start,o.end))
+ o.model=batch(boxes.slice(o.start,o.end),o.stageCenter)
  o.fade=0
  cursor=o.end
 }
@@ -409,35 +413,281 @@ s.material.onBeforeCompile=shader=>{
  `)
 }
 s.scale.setScalar(figure);s.position.set(x,ankle+terrace(z,x),z);s.foot=new T.Mesh(footGeo,footInk);s.foot.rotation.x=-Math.PI/2;s.foot.scale.set(.51,.31,1);ground(s);scene.add(s,s.foot);return s}
+let dir='down'
 const figure=1.48,ankle=figure*.456
-const hero=person(start.x-16,start.y-10,leader)
+const hero=person(start.x-16,start.y-10,leaderSprite)
 hero.material.depthTest=true
+// ── 3D 隊友列隊跟隨（最多 3 名跟班，與 AreaMap.vue 共用 partyFollowTrain 軌跡算法）
+let partyTrail=[]
+let followerEntries=[]
+function clearFollowers(){
+ for(const f of followerEntries){scene.remove(f.mesh,f.mesh.foot);f.mesh.material.dispose()}
+ followerEntries=[]
+}
+function rebuildFollowers(list){
+ clearFollowers()
+ const sprites=(list||[]).slice(0,MAX_LOCAL_FOLLOWERS)
+ const hx=hero.position.x,hz=hero.position.z
+ const fallbackSample={x:hx+16.5,y:hz+10.5,dir}
+ partyTrail=seedFollowerTrail(hx+16.5,hz+10.5,dir,sprites.length,(px0,py0)=>free(px0-16.5,py0-10.5))
+ sprites.forEach((sp,idx)=>{
+  const sample=sampleTrailAtDistance(partyTrail,(idx+1)*LOCAL_FOLLOWER_SPACING,fallbackSample)
+  const fx=sample.x-16.5
+  const fz=sample.y-10.5
+  const m=person(fx,fz,sp)
+  m.material.depthTest=true
+  followerEntries.push({sprite:sp,mesh:m,x:fx,z:fz,dir:sample.dir||dir,stride:idx*1.7,walking:false})
+ })
+}
+function setPartySprites(nextLeader,nextFollowers){
+ if(nextLeader&&nextLeader!==leaderSprite)leaderSprite=nextLeader
+ const fList=(nextFollowers||[]).slice(0,MAX_LOCAL_FOLLOWERS)
+ const same=fList.length===followerEntries.length&&fList.every((sp,i)=>followerEntries[i]?.sprite===sp)
+ if(!same)rebuildFollowers(fList)
+}
+
+// ── NPC 權威日程同步（完整對齊 AreaMap.vue：河谷鎮居民日程軌跡與自由漫步分層協同、互不打架）
 const actors=new Map()
 let agents=new Map()
-const monsters=new Map()
-function populate(people){
- const seeds=people.map(p=>({...p,x:p.x+16,y:p.z+10,isAdventurer:p.kind==='adventurer'}))
- for(const p of seeds){
- const a=agents.get(p.id)
- if(a&&(a.homeX!==p.x+.5||a.homeY!==p.y+.5)){
- const path=findSmoothPath(area,{x:a.fx,y:a.fy},{x:p.x+.5,y:p.y+.5})
- if(path?.length){a.path=path;a.state='walk'}
- }}
- agents=syncNpcAgents(agents,seeds)
+const npcWalkPhases=new Map()
+const lastAuthPos=new Map()
+const authGoals=new Map()
+const movingClockIds=new Set()
+let lastAuthSyncClockKey=''
 
- for(const [id,a] of actors)if(!people.some(p=>p.id===id)){scene.remove(a,a.foot);a.material.dispose();actors.delete(id)}
- for(const p of people){
- let a=actors.get(p.id)
- if(!a){a=person(p.x,p.z,p.sprite);actors.set(p.id,a)}
- a.userData={id:p.id,name:p.name,sprite:p.sprite,x:a.position.x,z:a.position.z}
+function syncAuthoritativeNpcPositions(force=false){
+ const movements=getNpcMovement?.()
+ if(!movements)return
+ const curKey=area.key
+ const lockedId=getLockedNpcId?.()
+ for(const [id,agent] of agents){
+  const m=actors.get(id)
+  const meta=m?.userData
+  const movement=movements[id]
+  if(!movement||movement.position.area!==curKey){
+   authGoals.delete(id)
+   continue
+  }
+  const posKey=`${movement.position.x.toFixed(2)},${movement.position.y.toFixed(2)},${movement.status}`
+  const prevKey=lastAuthPos.get(id)
+  if(!force&&prevKey===posKey)continue
+  agent.homeX=movement.position.x
+  agent.homeY=movement.position.y
+  if(agent.state==='fight'||agent.state==='chase'||agent.state==='flee'||id===lockedId){
+   authGoals.delete(id)
+   continue
+  }
+  lastAuthPos.set(id,posKey)
+  const dx=movement.position.x-agent.fx
+  const dy=movement.position.y-agent.fy
+  const dist=Math.hypot(dx,dy)
+  if(force||dist>28){
+   if(Math.abs(dx)>1e-4||Math.abs(dy)>1e-4)agent.dir=dirFromVector(dx,dy,agent.dir)
+   agent.fx=movement.position.x
+   agent.fy=movement.position.y
+   agent.walking=false
+   agent.path=[]
+   authGoals.delete(id)
+  }else if(!prevKey&&movement.status!=='moving'&&dist<=6){
+   authGoals.delete(id)
+  }else if(dist>0.03&&(movement.status==='moving'||dist>5.5)){
+   const target={x:movement.position.x,y:movement.position.y}
+   const existing=authGoals.get(id)
+   const direct=hasClearLine(area,{x:agent.fx,y:agent.fy},target,0.22)
+   if(existing&&direct){
+    existing.x=target.x;existing.y=target.y;existing.path=[target];existing.arrivedAt=undefined
+   }else{
+    const path=direct?[target]:findSmoothPath(area,{x:agent.fx,y:agent.fy},target,{radius:0.22,maxNodes:360})
+    if(path&&path.length){
+     authGoals.set(id,{x:target.x,y:target.y,path})
+    }else{
+     authGoals.delete(id)
+     continue
+    }
+   }
+   agent.path=[]
+   agent.state='walk'
+   agent.walking=true
+  }else if(movement.status!=='moving'){
+   authGoals.delete(id)
+  }
+  if(meta){meta.x=agent.fx-16.5;meta.z=agent.fy-10.5}
  }
 }
-let keys={},extMove={x:0,z:0},zoom=inside?8.4:12.4,overview=false,dir='down',near
+
+function stepAuthGoalWalks(dt,nowMs){
+ if(!authGoals.size)return
+ const movements=getNpcMovement?.()
+ const lockedId=getLockedNpcId?.()
+ for(const [id,goal] of authGoals){
+  const agent=agents.get(id)
+  if(!agent||agent.state==='fight'||agent.state==='chase'||agent.state==='flee'||id===lockedId){
+   authGoals.delete(id)
+   continue
+  }
+  const isScheduleMoving=movements?.[id]?.status==='moving'
+  const totalDist=Math.hypot(goal.x-agent.fx,goal.y-agent.fy)
+  if(totalDist<=0.03){
+   agent.fx=goal.x;agent.fy=goal.y
+   if(isScheduleMoving){
+    if(goal.arrivedAt===undefined)goal.arrivedAt=nowMs
+    if(nowMs-goal.arrivedAt<600){agent.walking=true;agent.state='walk';continue}
+   }
+   agent.walking=false;agent.state='idle';agent.timer=Math.min(agent.timer,0.8)
+   authGoals.delete(id)
+   continue
+  }
+  goal.arrivedAt=undefined
+  if(!goal.path.length)goal.path.push({x:goal.x,y:goal.y})
+  const speed=isScheduleMoving?Math.max(1.02,Math.min(1.7,totalDist/0.52)):Math.max(agent.speed,Math.min(agent.speed*1.2,1.55))
+  let remaining=speed*dt
+  while(remaining>1e-4&&goal.path.length){
+   const wp=goal.path[0]
+   const dx=wp.x-agent.fx,dy=wp.y-agent.fy,d=Math.hypot(dx,dy)
+   if(d<=remaining+0.01){
+    agent.fx=wp.x;agent.fy=wp.y;remaining=Math.max(0,remaining-d);goal.path.shift()
+    if(Math.abs(dx)>1e-4||Math.abs(dy)>1e-4)agent.dir=dirFromVector(dx,dy,agent.dir)
+    if(!goal.path.length){
+     if(isScheduleMoving){goal.arrivedAt=nowMs;agent.walking=true;agent.state='walk'}
+     else{agent.walking=false;agent.state='idle';agent.timer=Math.min(agent.timer,0.8);authGoals.delete(id)}
+     break
+    }
+   }else{
+    const vx=(dx/d)*remaining,vy=(dy/d)*remaining
+    const res=slideMove(area,{x:agent.fx,y:agent.fy},vx,vy,0.22)
+    agent.fx=res.pos.x;agent.fy=res.pos.y
+    agent.dir=dirFromVector(vx,vy,agent.dir)
+    agent.walking=!res.blocked;agent.state='walk'
+    if(res.blocked){
+     const reroute=findSmoothPath(area,{x:agent.fx,y:agent.fy},{x:goal.x,y:goal.y},{radius:0.22,maxNodes:240})
+     if(reroute&&reroute.length)goal.path=reroute
+     else{agent.walking=false;agent.state='idle';authGoals.delete(id)}
+    }
+    break
+   }
+  }
+ }
+}
+
+// ── 城內委託怪／活體怪物 3D Sprite 系統
+let monsters=new Map()
+const monsterActors=new Map()
+const monsterTexCache=new Map()
+function monsterTex(enemyId,fallbackUrl){
+ const url=pixelMonsterMapUrl(enemyId)||fallbackUrl
+ if(!url)return null
+ if(!monsterTexCache.has(url)){
+  const t=loader.load(url);t.colorSpace=T.SRGBColorSpace;t.magFilter=T.NearestFilter;t.minFilter=T.NearestFilter
+  monsterTexCache.set(url,t)
+ }
+ return monsterTexCache.get(url)
+}
+let monsterMetaById=new Map()
+function syncMonsters(metaList){
+ monsterMetaById=new Map((metaList||[]).map(m=>[m.id,m]))
+ monsters=syncMonsterAgents(area,monsters,resolveHuntQuestGroup)
+ for(const [id,sp] of monsterActors){
+  if(!monsters.has(id)){scene.remove(sp,sp.foot);sp.material.dispose();monsterActors.delete(id)}
+ }
+ for(const [id,m] of monsters){
+  const meta=monsterMetaById.get(id)
+  if(m.leadEnemyId)preloadPixelMonsterSprites(m.leadEnemyId,{mapOnly:true})
+  let sp=monsterActors.get(id)
+  if(!sp){
+   const mt=monsterTex(m.leadEnemyId,meta?.fallbackUrl)
+   const mat=new T.SpriteMaterial({map:mt||tex('hero'),alphaTest:.3,transparent:false,color:mt?0xffffff:0xd84c3c})
+   sp=new T.Sprite(mat)
+   const sz=m.tier==='elite'?1.78:1.42
+   sp.scale.set(sz,sz,1)
+   const wx=m.fx-16.5,wz=m.fy-10.5
+   sp.position.set(wx,sz*.46+terrace(wz,wx),wz)
+   sp.foot=new T.Mesh(footGeo,footInk)
+   sp.foot.rotation.x=-Math.PI/2
+   sp.foot.scale.set(m.tier==='elite'?.62:.48,m.tier==='elite'?.38:.29,1)
+   sp.foot.position.set(wx,terrace(wz,wx)+.02,wz)
+   scene.add(sp,sp.foot)
+   monsterActors.set(id,sp)
+  }
+  sp.userData={
+   monsterId:id,
+   cellX:m.cellX,
+   cellY:m.cellY,
+   name:meta?.name||'魔物',
+   tier:m.tier,
+   questTarget:!!meta?.questTarget,
+   count:meta?.count||1,
+   x:m.fx-16.5,
+   z:m.fy-10.5,
+  }
+ }
+}
+
+let isFirstPopulate=true
+function populate(people){
+ const seeds=people.map(p=>({
+  id:p.id,
+  x:p.x+16,
+  y:p.z+10,
+  role:p.role||'commoner',
+  subRole:p.subRole,
+  classId:p.classId,
+  hostile:!!p.hostile,
+  isAdventurer:p.isAdventurer??(p.kind==='adventurer'),
+  squadKey:p.squadKey,
+  followMasterId:p.followMasterId,
+  followLeaderId:p.followLeaderId,
+  isBard:!!p.isBard,
+ }))
+ agents=syncNpcAgents(agents,seeds)
+ for(const id of Array.from(lastAuthPos.keys()))if(!agents.has(id)){lastAuthPos.delete(id);authGoals.delete(id);npcWalkPhases.delete(id)}
+ for(const [id,a] of actors)if(!agents.has(id)){scene.remove(a,a.foot);a.material.dispose();actors.delete(id)}
+ for(const p of people){
+  const ag=agents.get(p.id)
+  if(!ag)continue
+  let a=actors.get(p.id)
+  if(!a){
+   a=person(ag.fx-16.5,ag.fy-10.5,p.sprite)
+   actors.set(p.id,a)
+  }
+  if(!npcWalkPhases.has(p.id)){
+   let h0=0;for(let i=0;i<p.id.length;i++)h0=(h0*31+p.id.charCodeAt(i))>>>0
+   npcWalkPhases.set(p.id,(h0%100)/100*6.28)
+  }
+  a.userData={
+   id:p.id,
+   name:p.name,
+   sprite:p.sprite,
+   hasQuest:!!p.hasQuest,
+   hostile:!!p.hostile,
+   inSquad:!!p.squadKey,
+   staff:!!p.staff,
+   x:ag.fx-16.5,
+   z:ag.fy-10.5,
+  }
+ }
+ syncAuthoritativeNpcPositions(isFirstPopulate)
+ isFirstPopulate=false
+}
+let keys={},extMove={x:0,z:0},zoom=inside?8.4:12.4,overview=false,near
+let focusTarget=null,focusX=hero.position.x,focusZ=hero.position.z
+function clearFocus(){focusTarget=null}
 function key(e){
- if(e.target.closest?.('input,textarea,select,[contenteditable=true]')||!enabled())return
+ if(e.target.closest?.('input,textarea,select,[contenteditable=true]'))return
+ if(e.code==='Space'){
+  if(!enabled()&&!isPaused?.())return
+  e.preventDefault()
+  if(!e.repeat)onTogglePause?.()
+  return
+ }
+ if(!enabled())return
  if(!/^(Key[WASDEM]|Arrow(Up|Left|Right|Down))$/.test(e.code))return
- e.preventDefault();keys[e.code]=true;if(e.repeat)return
- if(e.code==='KeyM')overview=!overview
+ e.preventDefault();keys[e.code]=true
+ if(/^(Key[WASD]|Arrow(Up|Left|Right|Down))$/.test(e.code)){
+  clearFocus()
+  onManualMove?.()
+ }
+ if(e.repeat)return
+ if(e.code==='KeyM'){overview=!overview;if(overview)clearFocus()}
  if(e.code==='KeyE'&&near)act(near)
 }
 const up=e=>delete keys[e.code],blur=()=>{keys={};extMove.x=0;extMove.z=0}
@@ -482,7 +732,7 @@ function free(x,z){
 
 mesh.frustumCulled=false
 let last=0,frame,px=start.x,py=start.y
-let clickPath=[],pendingAct=null,stuckTime=0
+let clickPath=[],pendingAct=null,pendingMonsterId=null,pendingNpcId=null,onArriveCallback=null,stuckTime=0
 // Ground click marker (warm golden ring + expanding ripple on terrace surface)
 const markerGroup=new T.Group()
 const ringInnerGeo=new T.RingGeometry(.16,.26,24)
@@ -503,7 +753,16 @@ function showClickMarker(wx,wz){
  markerGroup.visible=true
  markerAge=0
 }
-function clearClickMove(){clickPath=[];pendingAct=null;stuckTime=0}
+function clearClickMove(notifyCancelled=false){
+ clickPath=[]
+ pendingAct=null
+ pendingMonsterId=null
+ pendingNpcId=null
+ stuckTime=0
+ const cb=onArriveCallback
+ onArriveCallback=null
+ if(notifyCancelled&&cb)cb(false)
+}
 
 const raycaster=new T.Raycaster(),ndc=new T.Vector2()
 function pickGround(ray){
@@ -554,26 +813,28 @@ function clearSegment(a,b){
  for(let i=1;i<=n;i++)if(!free(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false
  return true
 }
-function detour(start,end){
+function detour(startPt,endPt){
  const w=area.width*4,size=w*area.height*4
  const from=new Int32Array(size).fill(-1),queue=new Int32Array(size)
  const point=i=>({x:i%w/4-16.5,z:Math.floor(i/w)/4-10.5})
- const seed=Math.round((start.z+10.5)*4)*w+Math.round((start.x+16.5)*4)
+ const seed=Math.round((startPt.z+10.5)*4)*w+Math.round((startPt.x+16.5)*4)
  let count=0
  for(const off of [0,-1,1,w,-w,w-1,w+1,-w-1,-w+1]){
-  const i=seed+off,p=point(i)
-  if(free(p.x,p.z)&&clearSegment(start,p)){queue[count++]=i;from[i]=i}
+  const i=seed+off
+  if(i<0||i>=size)continue
+  const p=point(i)
+  if(free(p.x,p.z)&&clearSegment(startPt,p)){queue[count++]=i;from[i]=i}
  }
  for(let k=0;k<count;k++){
   const i=queue[k],p=point(i)
-  if(Math.hypot(p.x-end.x,p.z-end.z)<.45&&clearSegment(p,end)){
-   const path=[end]
+  if(Math.hypot(p.x-endPt.x,p.z-endPt.z)<.45&&clearSegment(p,endPt)){
+   const path=[endPt]
    for(let j=i;;j=from[j]){
     path.push(point(j))
     if(j===from[j])break
    }
    const turns=[]
-   let a=start
+   let a=startPt
    while(path.length){
     let j=0
     while(j<path.length-1&&!clearSegment(a,path[j]))j++
@@ -582,7 +843,7 @@ function detour(start,end){
    return turns
   }
   for(const j of [i+1,i-1,i+w,i-w]){
-   if(from[j]!==-1)continue
+   if(j<0||j>=size||from[j]!==-1)continue
    const q=point(j)
    if(!free(q.x,q.z))continue
    from[j]=i;queue[count++]=j
@@ -590,9 +851,9 @@ function detour(start,end){
  }
  return []
 }
-function buildClickRoute(destWx,destWz,targetAct=null){
+function buildClickRoute(destWx,destWz,targetAct=null,opts={}){
  const safe=findNearestFreeWorld(destWx,destWz)
- if(!safe)return
+ if(!safe)return false
  const raw=findSmoothPath(area,{x:hero.position.x+16.5,y:hero.position.z+10.5},{x:safe.x+16.5,y:safe.z+10.5},{allowGoalSnap:true})
  if(raw&&raw.length){
   clickPath=raw.map(pt=>({x:pt.x-16.5,z:pt.y-10.5}))
@@ -607,11 +868,15 @@ function buildClickRoute(destWx,destWz,targetAct=null){
  }
  if(clickPath.some((b,i)=>!clearSegment(i?clickPath[i-1]:hero.position,b))){
   clickPath=detour(hero.position,safe)
-  if(!clickPath.length){clearClickMove();return}
+  if(!clickPath.length){clearClickMove();return false}
  }
  pendingAct=targetAct
+ pendingMonsterId=opts.monsterId||null
+ pendingNpcId=opts.npcId||null
+ onArriveCallback=opts.onArrive||null
  stuckTime=0
  showClickMarker(safe.x,safe.z)
+ return true
 }
 
 let ptrDown=null
@@ -630,24 +895,45 @@ function onPointerUp(e){
  ndc.y=-((e.clientY-rect.top)/rect.height)*2+1
  raycaster.setFromCamera(ndc,cam)
 
- // 1. Check direct click on an NPC sprite
+ // 1. 優先檢測點擊 3D 活體委託怪物
+ const monSprites=Array.from(monsterActors.values())
+ if(monSprites.length){
+  const mHits=raycaster.intersectObjects(monSprites,false)
+  if(mHits.length){
+   const mData=mHits[0].object.userData
+   if(mData&&mData.monsterId){
+    clearFocus()
+    onManualMove?.()
+    const dist=Math.hypot(hero.position.x-mData.x,hero.position.z-mData.z)
+    if(dist<=1.45){clearClickMove();onEngageMonster?.(mData.cellX,mData.cellY);return}
+    buildClickRoute(mData.x,mData.z,null,{monsterId:mData.monsterId})
+    return
+   }
+  }
+ }
+
+ // 2. 檢測直接點擊 NPC
  const npcSprites=Array.from(actors.values())
  if(npcSprites.length){
   const hits=raycaster.intersectObjects(npcSprites,false)
   if(hits.length){
    const data=hits[0].object.userData
    if(data&&data.id){
+    clearFocus()
+    onManualMove?.()
     const dist=Math.hypot(hero.position.x-data.x,hero.position.z-data.z)
     if(dist<=1.55){clearClickMove();act(data);return}
-    buildClickRoute(data.x,data.z,data)
+    buildClickRoute(data.x,data.z,data,{npcId:data.id})
     return
    }
   }
  }
 
- // 2. Pick ground coordinate on the 3D street / terrace / indoor floor
+ // 3. 點擊 3D 地面尋路
  const pt=pickGround(raycaster.ray)
  if(!pt)return
+ clearFocus()
+ onManualMove?.()
  buildClickRoute(pt.x,pt.z,null)
 }
 r.domElement.addEventListener('pointerdown',onPointerDown)
@@ -663,23 +949,153 @@ if(!free(hero.position.x,hero.position.z)){
  px=nx;py=ny;hero.position.set(x,ankle+terrace(z,x),z);break escape
  }
 }
+// 初始化 3D 跟隨隊友（須在 free 函數就緒後呼叫）
+rebuildFollowers(followers)
+
 let cameraFloor=terrace(hero.position.z,hero.position.x),stride=0
+let lastOverlayEmitAt=0
+const projVec=new T.Vector3()
+function emitOverlays(nowMs){
+ if(!onOverlayFrame)return
+ if(nowMs-lastOverlayEmitAt<55)return
+ lastOverlayEmitAt=nowMs
+ const w=root.clientWidth,hPx=root.clientHeight
+ if(!w||!hPx)return
+ const items=[]
+ const hx=hero.position.x,hz=hero.position.z
+ const lockedId=getLockedNpcId?.()
+ const focusNpcId=focusTarget?.npcId||null
+ // 投影可見且在鏡頭附近的 NPC（名牌、生活台詞氣泡、任務星標、敵對標記）
+ for(const a of agents.values()){
+  const m=actors.get(a.id)
+  if(!m)continue
+  const p=m.userData
+  const dist=Math.hypot(p.x-hx,p.z-hz)
+  const important=p.hasQuest||p.hostile||a.id===lockedId||a.id===focusNpcId||!!a.bubble
+  if(!overview&&dist>7.2&&!important)continue
+  if(overview&&!important)continue
+  // 簡易建築前向遮擋過濾：若 NPC 躲在鏡頭前方的實心建築後方（且該建築未淡出、NPC 亦非聚焦對象），不顯示穿牆名牌
+  if(!overview&&!inside&&a.id!==lockedId&&a.id!==focusNpcId){
+   let occluded=false
+   for(const o of roofs){
+    if(o.fade>0.25)continue
+    const halfW=(o.w||3)*0.48
+    if(Math.abs(p.x-o.x)<halfW&&o.z>p.z+0.35&&o.z<cam.position.z-0.5){
+     occluded=true;break
+    }
+   }
+   if(occluded)continue
+  }
+  projVec.set(m.position.x,m.position.y+figure*.56,m.position.z)
+  projVec.project(cam)
+  if(projVec.z<-1||projVec.z>1)continue
+  const sx=(projVec.x*.5+.5)*w
+  const sy=(-projVec.y*.5+.5)*hPx
+  if(sx<-90||sx>w+90||sy<-40||sy>hPx+40)continue
+  items.push({
+   kind:'npc',
+   id:a.id,
+   name:p.name||'',
+   bubble:a.bubble||'',
+   hasQuest:!!p.hasQuest,
+   hostile:!!p.hostile,
+   focused:a.id===lockedId||a.id===focusNpcId,
+   x:sx,
+   y:sy,
+   zIndex:Math.max(1,Math.round(500-dist*10)+(a.bubble?60:0)+(a.id===focusNpcId?100:0)),
+   dist,
+  })
+ }
+ // 投影 3D 活體委託怪物名牌
+ for(const [id,sp] of monsterActors){
+  const md=sp.userData
+  const mon=monsters.get(id)
+  if(!md||!mon)continue
+  projVec.set(sp.position.x,sp.position.y+(mon.tier==='elite'?.98:.78),sp.position.z)
+  projVec.project(cam)
+  if(projVec.z<-1||projVec.z>1)continue
+  const sx=(projVec.x*.5+.5)*w
+  const sy=(-projVec.y*.5+.5)*hPx
+  if(sx<-90||sx>w+90||sy<-40||sy>hPx+40)continue
+  const mdDist=Math.hypot(sp.position.x-hx,sp.position.z-hz)
+  items.push({
+   kind:'monster',
+   id,
+   name:md.name||'魔物',
+   count:md.count||1,
+   tier:md.tier||'normal',
+   questTarget:!!md.questTarget,
+   cellX:md.cellX,
+   cellY:md.cellY,
+   x:sx,
+   y:sy,
+   zIndex:Math.max(1,Math.round(520-mdDist*10)),
+   dist:mdDist,
+  })
+ }
+ onOverlayFrame(items)
+}
+
+function updateFollowers(dt,heroMoved){
+ if(!followerEntries.length)return
+ const hx=hero.position.x,hz=hero.position.z
+ if(heroMoved){
+  recordLeaderTrail(partyTrail,hx+16.5,hz+10.5,dir)
+ }
+ const fallbackSample={x:hx+16.5,y:hz+10.5,dir}
+ for(let i=0;i<followerEntries.length;i++){
+  const f=followerEntries[i]
+  const target=sampleTrailAtDistance(partyTrail,(i+1)*LOCAL_FOLLOWER_SPACING,fallbackSample)
+  const tx=target.x-16.5,tz=target.y-10.5
+  const dx=tx-f.x,dz=tz-f.z,d=Math.hypot(dx,dz)
+  if(d>0.015){
+   const stepLen=Math.min(d,Math.max(4.8,d*7.5)*dt)
+   f.x+=(dx/d)*stepLen
+   f.z+=(dz/d)*stepLen
+   f.dir=dirFromDelta(dx,dz,f.dir)
+   f.walking=true
+   f.stride+=dt*3.15
+  }else{
+   f.x=tx;f.z=tz
+   f.dir=target.dir||f.dir
+   f.walking=false
+  }
+  const fPose=f.walking?Math.floor(f.stride*12)%12:0
+  const fRise=f.walking?[0,.024,.056,.072,.056,.02,-.006,.016,.052,.068,.044,.012][fPose]:0
+  f.mesh.material.rotation=T.MathUtils.damp(f.mesh.material.rotation,f.walking?(f.dir==='right'?-.048:f.dir==='left'?.048:0)+.022*Math.sin(f.stride*6.28):0,16,dt)
+  f.mesh.scale.set(figure*.96-fRise*.26,figure*.96+fRise*.28,1)
+  f.mesh.position.set(f.x,ankle+terrace(f.z,f.x)+fRise+(!inside&&!river&&Math.abs(f.z)<1.55?.11:0),f.z)
+  ground(f.mesh)
+  f.mesh.material.map=tex(f.sprite,(f.walking&&fPose>=2&&fPose<=8?'walk_':'idle_')+f.dir)
+ }
+}
+
 function tick(t){
  let dt=Math.min(.05,(t-last)/1000);last=t
  if(!root.clientWidth||!root.clientHeight){frame=requestAnimationFrame(tick);return}
- if(!enabled()){blur();clearClickMove()}
+ const paused=Boolean(isPaused?.())
+ const canControl=enabled()&&!paused
+ if(!canControl){
+  if(!paused){blur();clearClickMove()}
+  else{keys={};extMove.x=0;extMove.z=0}
+ }
  let kx=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),kz=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0)
  let x=kx||kz?kx:extMove.x,z=kx||kz?kz:extMove.z,l=Math.hypot(x,z),h=hero.position
- let moving=false
+ let moving=false,didCrossCell=false
  function slide(u,w){
   if(!free(u,w))return false
   const nx=Math.round(u)+16,ny=Math.round(w)+10
-  if((nx!==px||ny!==py)&&!step(nx,ny))return false
+  if(nx!==px||ny!==py){
+   if(!step(nx,ny))return false
+   didCrossCell=true
+  }
   h.x=u;h.z=w;px=nx;py=ny
   return true
  }
- if(l>0.04&&enabled()){
-  clearClickMove()
+ if(l>0.04&&canControl){
+  clearClickMove(true)
+  clearFocus()
+  onManualMove?.()
   const spd=kx||kz?1:Math.min(1,l)
   const v=dt*4.35*spd/l
   dir=Math.abs(x)>=Math.abs(z)?(x>0?'right':'left'):(z>0?'down':'up')
@@ -687,37 +1103,65 @@ function tick(t){
   if(Math.abs(x)>1e-4)slide(h.x+x*v,h.z)
   if(Math.abs(z)>1e-4)slide(h.x,h.z+z*v)
   moving=Math.hypot(h.x-ox,h.z-oz)>1e-4||spd>0.12
- }else if(clickPath.length&&enabled()){
-  const wp=clickPath[0]
-  const dx=wp.x-h.x,dz=wp.z-h.z,dist=Math.hypot(dx,dz)
-  if(pendingAct&&Math.hypot(pendingAct.x-h.x,pendingAct.z-h.z)<=1.38){
-   const toRun=pendingAct
-   clearClickMove()
-   act(toRun)
-  }else if(dist<=.025){
-   clickPath.shift()
-   stuckTime=0
-   if(!clickPath.length&&pendingAct){
-    const toRun=pendingAct
-    pendingAct=null
-    if(Math.hypot(toRun.x-h.x,toRun.z-h.z)<=1.75)act(toRun)
-   }
-  }else{
-   const stepDist=Math.min(dist,dt*4.35)
-   const vx=(dx/dist)*stepDist,vz=(dz/dist)*stepDist
-   dir=Math.abs(dx)>Math.abs(dz)?(dx>0?'right':'left'):(dz>0?'down':'up')
-   const ox=h.x,oz=h.z
-   let movedOk=slide(h.x+vx,h.z+vz)
-   if(!movedOk){
-    const sx=Math.abs(vx)>1e-4&&slide(h.x+vx,h.z)
-    const sz=Math.abs(vz)>1e-4&&slide(h.x,h.z+vz)
-    movedOk=sx||sz
-   }
-   if(Math.hypot(h.x-ox,h.z-oz)>1e-4){moving=true;stuckTime=0}
-   else{
-    stuckTime+=dt
-    if(stuckTime>.25){
+ }else if(clickPath.length&&canControl){
+  // 若正在追蹤會移動的 NPC，即時更新目標位置
+  if(pendingNpcId){
+   const ag=agents.get(pendingNpcId)
+   if(ag&&pendingAct){pendingAct.x=ag.fx-16.5;pendingAct.z=ag.fy-10.5}
+  }
+  // 若正在追蹤活體委託怪，靠近即開戰
+  if(pendingMonsterId){
+   const mon=monsters.get(pendingMonsterId)
+   if(!mon){
+    clearClickMove()
+   }else{
+    const mdx=mon.fx-16.5-h.x,mdz=mon.fy-10.5-h.z
+    if(Math.hypot(mdx,mdz)<=1.25){
+     const cx=mon.cellX,cy=mon.cellY
      clearClickMove()
+     onEngageMonster?.(cx,cy)
+    }
+   }
+  }
+  if(clickPath.length){
+   const wp=clickPath[0]
+   const dx=wp.x-h.x,dz=wp.z-h.z,dist=Math.hypot(dx,dz)
+   if(pendingAct&&Math.hypot(pendingAct.x-h.x,pendingAct.z-h.z)<=1.38){
+    const toRun=pendingAct,cb=onArriveCallback
+    clearClickMove()
+    act(toRun)
+    cb?.(true)
+   }else if(dist<=.04){
+    clickPath.shift()
+    stuckTime=0
+    if(!clickPath.length){
+     const toRun=pendingAct,cb=onArriveCallback,mId=pendingMonsterId
+     clearClickMove()
+     if(mId){
+      const mon=monsters.get(mId)
+      if(mon&&Math.hypot(mon.fx-16.5-h.x,mon.fy-10.5-h.z)<=1.85)onEngageMonster?.(mon.cellX,mon.cellY)
+     }else if(toRun){
+      if(Math.hypot(toRun.x-h.x,toRun.z-h.z)<=1.85)act(toRun)
+     }
+     cb?.(true)
+    }
+   }else{
+    const stepDist=Math.min(dist,dt*4.35)
+    const vx=(dx/dist)*stepDist,vz=(dz/dist)*stepDist
+    dir=Math.abs(dx)>Math.abs(dz)?(dx>0?'right':'left'):(dz>0?'down':'up')
+    const ox=h.x,oz=h.z
+    let movedOk=slide(h.x+vx,h.z+vz)
+    if(!movedOk){
+     const sx=Math.abs(vx)>1e-4&&slide(h.x+vx,h.z)
+     const sz=Math.abs(vz)>1e-4&&slide(h.x,h.z+vz)
+     movedOk=sx||sz
+    }
+    if(Math.hypot(h.x-ox,h.z-oz)>1e-4){moving=true;stuckTime=0}
+    else{
+     stuckTime+=dt
+     if(stuckTime>.32){
+      clearClickMove(true)
+     }
     }
    }
   }
@@ -733,71 +1177,210 @@ function tick(t){
  }
  if(moving)stride+=dt*3.15
  const pose=moving?Math.floor(stride*12)%12:0
- const rise=[0,.025,.061,.078,.061,.022,-.008,.018,.058,.075,.048,.013][pose]
+ const rise=moving?[0,.025,.061,.078,.061,.022,-.008,.018,.058,.075,.048,.013][pose]:0
  hero.material.rotation=T.MathUtils.damp(hero.material.rotation,moving?(dir==='right'?-.054:dir==='left'?.054:0)+.025*Math.sin(stride*6.28):0,17,dt)
  hero.scale.set(figure-rise*.29,figure+rise*.3,1)
  h.y=ankle+terrace(h.z,h.x)+rise+(!inside&&!river&&Math.abs(h.z)<1.55?.11:0)
 
  ambientPhase=T.MathUtils.damp(ambientPhase,night()?1:0,4,dt)
  ground(hero)
- hero.material.map=tex(leader,(moving&&pose>=2&&pose<=8?'walk_':'idle_')+dir)
+ hero.material.map=tex(leaderSprite,(moving&&pose>=2&&pose<=8?'walk_':'idle_')+dir)
 
- if(enabled())tickWorldEcosystem(area,agents,monsters,dt,{x:h.x+16.5,y:h.z+10.5},moving)
- for(const a of agents.values()){
- const m=actors.get(a.id),p=m.userData
- p.x=a.fx-16.5;p.z=a.fy-10.5
- m.position.set(p.x,ankle+terrace(p.z,p.x)+(!inside&&!river&&Math.abs(p.z)<1.55?.11:0),p.z)
- ground(m)
- m.material.map=tex(p.sprite,(a.walking&&Math.sin(t*.018)>0?'walk_':'idle_')+a.dir)
+ if(!paused){
+  updateFollowers(dt,moving)
+  if(canControl)onClockTick?.(dt,moving,didCrossCell)
+  if(enabled()){
+   const clockKey=getClockKey?.()||''
+   if(clockKey&&clockKey!==lastAuthSyncClockKey){
+    lastAuthSyncClockKey=clockKey
+    syncAuthoritativeNpcPositions()
+   }
+   stepAuthGoalWalks(dt,t)
+   movingClockIds.clear()
+   for(const id of authGoals.keys())movingClockIds.add(id)
+   const lockedId=getLockedNpcId?.()||null
+   if(lockedId){
+    const locked=agents.get(lockedId)
+    if(locked){
+     movingClockIds.add(lockedId)
+     locked.walking=false
+     locked.path=[]
+     locked.dir=dirFromVector(h.x+16.5-locked.fx,h.z+10.5-locked.fy,locked.dir)
+    }
+   }
+   tickWorldEcosystem(area,agents,monsters,dt,{x:h.x+16.5,y:h.z+10.5},moving,movingClockIds,lockedId)
+  }
  }
+ for(const a of agents.values()){
+  const m=actors.get(a.id)
+  if(!m)continue
+  const p=m.userData
+  p.x=a.fx-16.5;p.z=a.fy-10.5
+  let ph=npcWalkPhases.get(a.id)||0
+  if(!paused&&a.walking){ph+=dt*7.4;npcWalkPhases.set(a.id,ph)}
+  const nRise=a.walking&&!paused?Math.max(0,Math.sin(ph))*.045:0
+  m.position.set(p.x,ankle+terrace(p.z,p.x)+nRise+(!inside&&!river&&Math.abs(p.z)<1.55?.11:0),p.z)
+  ground(m)
+  m.material.map=tex(p.sprite,(a.walking&&Math.sin(ph)>0?'walk_':'idle_')+a.dir)
+ }
+ // 同步 3D 活體怪物與玩家主動碰撞開戰
+ let engagedMonster=false
+ for(const [id,mon] of monsters){
+  const sp=monsterActors.get(id)
+  if(!sp)continue
+  const wx=mon.fx-16.5,wz=mon.fy-10.5
+  const sz=mon.tier==='elite'?1.78:1.42
+  const bob=paused?0:Math.sin(t*.005+mon.phase)*.045
+  sp.position.set(wx,sz*.46+terrace(wz,wx)+bob,wz)
+  sp.foot.position.set(wx,terrace(wz,wx)+.02,wz)
+  sp.userData.x=wx;sp.userData.z=wz
+  if(!paused&&canControl&&moving&&!engagedMonster&&Math.hypot(h.x-wx,h.z-wz)<=0.68){
+   engagedMonster=true
+   clearClickMove()
+   onEngageMonster?.(mon.cellX,mon.cellY)
+  }
+ }
+
  let closest=1.45,hit
  for(const s of [...sites,...Array.from(actors.values(),a=>a.userData)]){
- const ds=Math.hypot(h.x-s.x,h.z-s.z)-(s.kind==="link"?.16:0)
- if(ds<closest && (s.id||s.kind==="board"||walkable(area.cells[(s.z+10)*area.width+s.x+16]))){closest=ds;hit=s}
+  const ds=Math.hypot(h.x-s.x,h.z-s.z)-(s.kind==='link'?.16:0)
+  const ix=Math.round(s.x)+16,iy=Math.round(s.z)+10
+  const inBounds=ix>=0&&ix<area.width&&iy>=0&&iy<area.height
+  const canUse=s.id||s.interactable||s.kind==='board'||(inBounds&&walkable(area.cells[iy*area.width+ix]))
+  if(ds<closest&&canUse){closest=ds;hit=s}
  }
  if(hit!==near){near=hit;focus(hit)}
  let ar=root.clientWidth/Math.max(root.clientHeight,1)||1
  const portraitFov=ar<0.9?Math.min(54,38+(0.9-ar)*30):38
  cam.aspect=ar;cam.fov=overview?Math.max(39,portraitFov-2):portraitFov;cam.updateProjectionMatrix()
- if(overview&&inside){cam.position.set(cxRoom,10,2);cam.lookAt(cxRoom,0,-6)}else if(overview&&!inside){if(river){const x=area.width/2-16.5,z=area.height/2-10.5;cam.position.set(x,Math.max(area.height*1.59,area.width*1.62/ar),z+area.height*.44);cam.lookAt(x,0,z)}else{cam.position.set(8,Math.max(66,87/ar),27);cam.lookAt(8,0,8)}}
- else{
-   cameraFloor=T.MathUtils.damp(cameraFloor,terrace(h.z,h.x),16,dt)
-   cam.position.set(h.x,cameraFloor+zoom*(inside?.4:.352),h.z+zoom)
-   cam.lookAt(h.x,cam.position.y-zoom*(inside?.202:.146),h.z)
+ if(overview&&inside){cam.position.set(cxRoom,10,2);cam.lookAt(cxRoom,0,-6)}
+ else if(overview&&!inside){
+  if(river){const x0=area.width/2-16.5,z0=area.height/2-10.5;cam.position.set(x0,Math.max(area.height*1.59,area.width*1.62/ar),z0+area.height*.44);cam.lookAt(x0,0,z0)}
+  else{cam.position.set(8,Math.max(66,87/ar),27);cam.lookAt(8,0,8)}
+ }else{
+  let tx=h.x,tz=h.z
+  if(focusTarget){
+   if(focusTarget.npcId){
+    const ag=agents.get(focusTarget.npcId)
+    if(ag){tx=ag.fx-16.5;tz=ag.fy-10.5}
+    else focusTarget=null
+   }else if(Number.isFinite(focusTarget.x)&&Number.isFinite(focusTarget.z)){
+    tx=focusTarget.x;tz=focusTarget.z
+   }
+  }
+  focusX=focusTarget?T.MathUtils.damp(focusX,tx,8,dt):h.x
+  focusZ=focusTarget?T.MathUtils.damp(focusZ,tz,8,dt):h.z
+  cameraFloor=T.MathUtils.damp(cameraFloor,terrace(focusZ,focusX),16,dt)
+  cam.position.set(focusX,cameraFloor+zoom*(inside?.4:.352),focusZ+zoom)
+  cam.lookAt(focusX,cam.position.y-zoom*(inside?.202:.146),focusZ)
  }
  cam.clearViewOffset()
+ const fadeAnchorX=focusTarget?focusX:h.x,fadeAnchorZ=focusTarget?focusZ:h.z
  for(const o of roofs){
- const dz=o.z-h.z
- const overlap=o.w/2+(river?2.14:1.02)-Math.abs(h.x-o.x)
- const target=overview?0:T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,1.1,1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
- o.fade=T.MathUtils.damp(o.fade,target,12,dt)
- if(o.fade<.001&&target===0)o.fade=0
- for(const m of [o.model.material,o.board.material,...(o.extraSigns||[]).map(s=>s.material),...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
- const fading=o.fade>0
- if(m.transparent!==fading){m.transparent=fading;m.needsUpdate=true}
- m.opacity=1-o.fade*(river?.992:.934)
+  const dz=o.z-fadeAnchorZ
+  const overlap=o.w/2+(river?2.14:1.02)-Math.abs(fadeAnchorX-o.x)
+  const target=overview?0:T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,1.1,1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
+  o.fade=T.MathUtils.damp(o.fade,target,12,dt)
+  if(o.fade<.001&&target===0)o.fade=0
+  for(const m of [o.model.material,o.board.material,...(o.extraSigns||[]).map(s=>s.material),...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
+   const fading=o.fade>0
+   if(m.transparent!==fading){m.transparent=fading;m.needsUpdate=true}
+   m.opacity=1-o.fade*.8
+  }
  }
- }
- quarterData?.tick(t*.001,overview,h,dt);light.update(t*.001,dt,night(),overview?null:h);if(overview&&!inside){scene.fog.near=cam.position.y+48;scene.fog.far=cam.position.y+95;scene.background.set(0x241e26)}r.render(scene,cam);frame=requestAnimationFrame(tick)
+ quarterData?.tick(t*.001,overview,h,paused?0:dt)
+ light.update(t*.001,paused?0:dt,night(),overview?null:h,zoom)
+ if(overview&&!inside){scene.fog.near=cam.position.y+48;scene.fog.far=cam.position.y+95;scene.background.set(0x241e26)}
+ r.render(scene,cam)
+ emitOverlays(t)
+ frame=requestAnimationFrame(tick)
 }
 tick(0)
 
-return {populate,setMoveVector(vx,vz){
- extMove.x=Number.isFinite(vx)?T.MathUtils.clamp(vx,-1,1):0
- extMove.z=Number.isFinite(vz)?T.MathUtils.clamp(vz,-1,1):0
-},toggleOverview(){
- overview=!overview
- return overview
-},isOverview(){return overview},reset(x,y){
- blur();clearClickMove();markerGroup.visible=false;px=x;py=y;hero.position.set(x-16,ankle+terrace(y-10,x-16),y-10);overview=false;near=sites.find(s=>s.x===x-16&&s.z===y-10);focus(near)
-},dispose(){
- closed=true;cancelAnimationFrame(frame);ro.disconnect()
- window.removeEventListener('keydown',key);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur)
- r.domElement.removeEventListener('pointerdown',onPointerDown);r.domElement.removeEventListener('pointerup',onPointerUp)
- r.domElement.removeEventListener('touchstart',onTouchStart);r.domElement.removeEventListener('touchmove',onTouchMove);r.domElement.removeEventListener('touchend',onTouchEnd);r.domElement.removeEventListener('touchcancel',onTouchEnd)
- scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
- Object.values(maps).forEach(t=>t.dispose());for(const o of roofs)o.model.dispose();for(const o of quarterData?.canopies||[])o.mesh.dispose();light.dispose();mesh.dispose();r.dispose();r.forceContextLoss();r.domElement.remove()
-}}
+return {
+ populate,
+ syncMonsters,
+ setPartySprites,
+ setSites(nextSites){sites=nextSites||[]},
+ walkToGrid(gx,gy,onArrive){
+  overview=false;clearFocus()
+  const wx=gx-16,wz=gy-10
+  if(Math.hypot(hero.position.x-wx,hero.position.z-wz)<=0.45){
+   clearClickMove()
+   onArrive?.(true)
+   return true
+  }
+  return buildClickRoute(wx,wz,null,{onArrive})
+ },
+ walkToNpc(npcId,onArrive){
+  overview=false;clearFocus()
+  const m=actors.get(npcId)
+  const ag=agents.get(npcId)
+  if(!m||!ag)return false
+  const wx=ag.fx-16.5,wz=ag.fy-10.5
+  m.userData.x=wx;m.userData.z=wz
+  if(Math.hypot(hero.position.x-wx,hero.position.z-wz)<=1.55){
+   clearClickMove()
+   act(m.userData)
+   onArrive?.(true)
+   return true
+  }
+  return buildClickRoute(wx,wz,m.userData,{npcId,onArrive})
+ },
+ focusCamera(target){
+  if(!target){focusTarget=null;return}
+  overview=false
+  focusX=hero.position.x;focusZ=hero.position.z
+  focusTarget=target
+  if(target.npcId){
+   const ag=agents.get(target.npcId)
+   if(ag)showClickMarker(ag.fx-16.5,ag.fy-10.5)
+  }else if(Number.isFinite(target.x)&&Number.isFinite(target.z)){
+   showClickMarker(target.x,target.z)
+  }
+ },
+ cancelWalk(){clearClickMove(false)},
+ syncHeroGrid(gx,gy){
+  if(gx===px&&gy===py)return
+  clearClickMove()
+  px=gx;py=gy
+  hero.position.set(gx-16,ankle+terrace(gy-10,gx-16),gy-10)
+  rebuildFollowers(followerEntries.map(f=>f.sprite))
+ },
+ getNpcWorldPos(npcId){
+  const ag=agents.get(npcId)
+  return ag?{fx:ag.fx,fy:ag.fy}:null
+ },
+ setMoveVector(vx,vz){
+  extMove.x=Number.isFinite(vx)?T.MathUtils.clamp(vx,-1,1):0
+  extMove.z=Number.isFinite(vz)?T.MathUtils.clamp(vz,-1,1):0
+ },
+ toggleOverview(){
+  overview=!overview
+  if(overview)clearFocus()
+  return overview
+ },
+ isOverview(){return overview},
+ reset(x,y){
+  blur();clearClickMove();clearFocus();markerGroup.visible=false;px=x;py=y
+  hero.position.set(x-16,ankle+terrace(y-10,x-16),y-10)
+  rebuildFollowers(followerEntries.map(f=>f.sprite))
+  overview=false;near=sites.find(s=>s.x===x-16&&s.z===y-10);focus(near)
+ },
+ dispose(){
+  closed=true;cancelAnimationFrame(frame);ro.disconnect()
+  window.removeEventListener('keydown',key);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur)
+  r.domElement.removeEventListener('pointerdown',onPointerDown);r.domElement.removeEventListener('pointerup',onPointerUp)
+  r.domElement.removeEventListener('touchstart',onTouchStart);r.domElement.removeEventListener('touchmove',onTouchMove);r.domElement.removeEventListener('touchend',onTouchEnd);r.domElement.removeEventListener('touchcancel',onTouchEnd)
+  clearFollowers()
+  for(const sp of monsterActors.values()){scene.remove(sp,sp.foot);sp.material.dispose()}
+  monsterActors.clear()
+  for(const t of monsterTexCache.values())t.dispose()
+  monsterTexCache.clear()
+  scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
+  Object.values(maps).forEach(t=>t.dispose());for(const o of roofs)o.model.dispose();for(const o of quarterData?.canopies||[])o.mesh.dispose();light.dispose();mesh.dispose();r.dispose();r.forceContextLoss();r.domElement.remove()
+ }
+}
 }
 
 

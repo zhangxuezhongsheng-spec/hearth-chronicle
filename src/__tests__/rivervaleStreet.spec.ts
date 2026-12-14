@@ -60,3 +60,82 @@ it('keeps the stage visible while the backstage entrance is story gated',()=>{
  leaveSpecial(s)
  expect(s.position).toMatchObject({area:a.key,x:11,y:18})
 },60000)
+
+import {readFileSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {peopleHere,syncTownNpcMovement} from '../engine/population'
+import {advanceTime} from '../engine/state'
+
+it('matches the stage stairs to the rendered treads without lifting the plaza',async()=>{
+ const {concertStage}=await import('../components/tabletop/starlightStage.js')
+ const floor=concertStage({x:0,z:0,boxes:[],roofs:[],lamps:[],signs:[],
+  B:()=>{},label:()=>({rotation:{x:0},scale:{set:()=>{},setScalar:()=>{}}})})
+ for(const x of [-.61,2.83]){
+  expect(floor(x,1.87)).toBeCloseTo(.164)
+  expect(floor(x,1.694)).toBeCloseTo(.319)
+  expect(floor(x,1.518)).toBeCloseTo(.474)
+  expect(floor(x,2)).toBe(0)
+ }
+ expect(floor(1.5,1.87)).toBe(0)
+})
+
+it('drives Rivervale NPC authoritative daily schedules across time without conflicts',()=>{
+ const s=newGame({name:'林恩',race:'human',classId:'fighter',birthplace:'rivervale',seed:42} as any)
+ s.location='rivervale'
+ arrive(s,{gate:false})
+ const npcs=peopleHere(s)
+ expect(npcs.length).toBeGreaterThan(3)
+ // 在不同整點推進時鐘，驗證河谷鎮 NPC 權威移動座標與活動狀態均正常產出
+ const movedIds=new Set<string>()
+ const initialPos=new Map<string,string>()
+ syncTownNpcMovement(s)
+ for(const n of npcs){
+  const mv=s.npcMovement?.[n.rec.id]
+  if(mv)initialPos.set(n.rec.id,`${mv.position.area}:${mv.position.x.toFixed(2)},${mv.position.y.toFixed(2)}`)
+ }
+ for(let step=0;step<16;step++){
+  advanceTime(s,0.5)
+  syncTownNpcMovement(s)
+  for(const [id,mv] of Object.entries(s.npcMovement??{})){
+   if(!mv.position.area.startsWith('rivervale/'))continue
+   const cur=`${mv.position.area}:${mv.position.x.toFixed(2)},${mv.position.y.toFixed(2)}`
+   if(mv.status==='moving'||(initialPos.has(id)&&initialPos.get(id)!==cur)){
+    movedIds.add(id)
+   }
+  }
+ }
+ expect(movedIds.size).toBeGreaterThan(0)
+},60000)
+
+it('aligns 2.5D VillageStreet and villageScene with 2D sandbox systems',()=>{
+ const vueSrc=readFileSync(resolve(__dirname,'../components/tabletop/VillageStreet.vue'),'utf8')
+ const sceneSrc=readFileSync(resolve(__dirname,'../components/tabletop/villageScene.js'),'utf8')
+ // 切換自機 & 列隊跟隨
+ expect(vueSrc).toContain('usePartyControl')
+ expect(vueSrc).toContain('orderPartyForMap')
+ expect(vueSrc).toContain('setPartySprites')
+ expect(sceneSrc).toContain('rebuildFollowers')
+ expect(sceneSrc).toContain('recordLeaderTrail')
+ // 自動尋路 & 鏡頭聚焦
+ expect(vueSrc).toContain('game.npcMapCommand')
+ expect(vueSrc).toContain('game.placeMapCommand')
+ expect(vueSrc).toContain('game.activeAutoRoute')
+ expect(sceneSrc).toContain('walkToGrid')
+ expect(sceneSrc).toContain('walkToNpc')
+ expect(sceneSrc).toContain('focusCamera')
+ // 河谷鎮 NPC 權威生活日程 & 投影氣泡
+ expect(sceneSrc).toContain('syncAuthoritativeNpcPositions')
+ expect(sceneSrc).toContain('stepAuthGoalWalks')
+ expect(sceneSrc).toContain('movingClockIds')
+ expect(vueSrc).toContain('so-bubble')
+ // 城內怪物 & 動態交互 & 室內返回標籤修正 & 世界暫停
+ expect(sceneSrc).toContain('syncMonsters')
+ expect(vueSrc).toContain('engageLiveMonster')
+ expect(vueSrc).toContain('openNearbyChest')
+ expect(vueSrc).toContain('searchProp')
+ expect(vueSrc).toContain('playStoryNode')
+ expect(vueSrc).toContain('linkAreaShortName')
+ expect(vueSrc).not.toContain("'返回三桥街'")
+ expect(sceneSrc).toContain("e.code==='Space'")
+})
+

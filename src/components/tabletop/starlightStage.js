@@ -16,6 +16,15 @@ function ring(B,x,y,z,r,c){
 export function concertStage({x,z,boxes,B,roofs,label,lamps,signs}){
  const start=boxes.length
  const X=x-.61
+ // One tread definition serves both avatar grounding and the two visible flights.
+ const steps=[]
+ function flight(u,width,taper){
+  for(let j=0;j<3;j++){
+   const dx=u+X,dz=z+1.87-j*.176,w=width-j*taper,y=.084+j*.155
+   B(dx,y,dz,w,.16,.18,oak)
+   steps.push({x:dx,z:dz,half:w*.5,top:y+.08})
+  }
+ }
  function b(u,y,v,w,h,d,c,r){B(X+u,y,z+v,w,h,d,c,r)}
  // Three-sided timber shell and raised apron
  b(.61,.24,0,6.94,.48,2.98,walnut)
@@ -24,7 +33,7 @@ export function concertStage({x,z,boxes,B,roofs,label,lamps,signs}){
   b(-2.76+i*.204,.26,1.484,.197,.32,.07,oak)
  }
  for(const y of [.09,.46])b(.61,y,1.53,6.95,.048,.07,gold)
- for(let j=0;j<3;j++)b(0,.084+j*.155,1.87-j*.176,2.2-j*.17,.16,.18,oak)
+ flight(0,2.2,.17)
  for(let side of [-1,1]){
   b(side*2.72,2.14,-.26,.21,3.26,2.46,walnut)
   b(side*2.68,2.11,1.21,.215,3.4,.26,walnut)
@@ -89,12 +98,17 @@ export function concertStage({x,z,boxes,B,roofs,label,lamps,signs}){
  for(let i=-3;i<=3;i++)b(3.45+i*.125,1.32,1.34,.118,1.64,.08,i%2?indigo:navy)
  b(3.74,1.25,1.44,.099,.099,.1,light)
  star(b,3.45,1.78,1.42,.17,gold)
- for(let j=0;j<3;j++)b(3.44,.083+j*.155,1.87-j*.176,1.16,.155,.18,oak)
+ flight(3.44,1.16,0)
  const sideSign=label(X+3.45,2.544,z+1.38,'后 台')
  sideSign.scale.set(.56,.85,1)
  const tag=label(X,6.6,z,'星屑三重奏')
  tag.rotation.x=-1.29;tag.scale.setScalar(2.24);signs.push(tag)
- roofs.push({start,end:boxes.length,x,z,w:7,h:4.8,f:z+1.5,name:'星屑三重奏',board,extraSigns:[sideSign],arcade:true})
+ roofs.push({start,end:boxes.length,x,z,w:7,h:4.8,f:z+1.5,name:'星屑三重奏',board,extraSigns:[sideSign],arcade:true,stageCenter:[X,z]})
+ return (px,pz)=>{
+  if(pz<z+1.42||pz>z+1.97)return 0
+  for(const s of steps)if(Math.abs(pz-s.z)<=.09&&Math.abs(px-s.x)<=s.half)return s.top
+  return 0
+ }
 }
 
 export function dressingRoom(B,cx){

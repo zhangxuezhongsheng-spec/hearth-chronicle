@@ -290,6 +290,8 @@ function load(s: GameState): GameState {
   }
   // 主人的家：先對齊格局（舊格局的樓層、超出範圍的座標改到一樓出口），再檢查位置
   masterHome.syncMasterHome(s)
+  // 長休營地防護：若存檔停在長休營地但 areas[campAreaKey] 缺失，即時重建該營地地圖，避免被踢回城門造成 campSession 狀態分裂
+  campMaps.ensureCampAreaPresent(s)
   // 地圖改版後舊的區塊可能不存在了：回到這個地點的城門
   if (s.position) {
     try {
@@ -500,11 +502,31 @@ export const useGame = defineStore('game', () => {
     }
   }
 
-  function launchCampDramaBackground(s: GameState, place: rest.RestPlace, plan: campEvents.CampNightPlan) {
+  let campSleeping = false
+  function resetCampUiTransient() {
+    campSleeping = false
+    campDramaSeq++
+    campDramaAbortCtrl?.abort()
+    campChatAbortCtrl?.abort()
+    campDramaAbortCtrl = null
+    campChatAbortCtrl = null
+    stopCampApiWatch(true)
+    campApiAlert.value = null
+    campDramaBg.value = null
+    campTheatre.value = null
+  }
+
+  function launchCampDramaBackground(
+    s: GameState,
+    place: rest.RestPlace,
+    plan: campEvents.CampNightPlan,
+    opts?: { autoOpenTheatre?: boolean },
+  ) {
     campDramaAbortCtrl?.abort()
     campDramaAbortCtrl = new AbortController()
     const myCtrl = campDramaAbortCtrl
     const mySeq = ++campDramaSeq
+    const autoOpen = !!opts?.autoOpenTheatre
     const settings = useSettings()
     const scriptSrc = settings.sourceFor('judge')
     const proseSrc = settings.sourceFor('cutscene')
@@ -519,6 +541,9 @@ export const useGame = defineStore('game', () => {
       notifyOpen: false,
       seq: mySeq,
       elapsedSec: 0,
+    }
+    if (autoOpen) {
+      campTheatre.value = { phase: 'prep', place, plan }
     }
     const watch = anyAiReady
       ? startCampApiWatch('drama', 25_000, {
@@ -570,18 +595,28 @@ export const useGame = defineStore('game', () => {
           firstTokenMs: snap?.firstTokenMs ?? null,
         }
       }
+      const shouldOpenNow = autoOpen || campTheatre.value?.phase === 'prep'
       campDramaBg.value = {
         status: 'ready',
         place,
         plan,
         drama,
-        notifyOpen: true,
+        notifyOpen: !shouldOpenNow,
         seq: mySeq,
+      }
+      if (shouldOpenNow) {
+        campTheatre.value = {
+          phase: 'drama',
+          place,
+          plan,
+          drama,
+        }
       }
       playCampNightStart()
     }).catch((e) => {
       if (campDramaSeq !== mySeq || !campMaps.isInCampMap(state.value)) return
       stopCampApiWatch(true)
+      if (campTheatre.value?.phase === 'prep') campTheatre.value = null
       const msg = e instanceof Error ? e.message : String(e)
       campDramaBg.value = {
         status: 'error',
@@ -1739,6 +1774,7 @@ export const useGame = defineStore('game', () => {
     dropJudge()
     clearUndo()
     stopWalk()
+    resetCampUiTransient()
     const world = useContent().enterWorld(data.state.world, data.content)
     takeLocationNotice()
     takeParasiteNotice()
@@ -1786,6 +1822,7 @@ export const useGame = defineStore('game', () => {
     dropJudge()
     clearUndo()
     stopWalk()
+    resetCampUiTransient()
     save()
     await flushed()
     const finished = Object.fromEntries(Object.entries(narrations.value).filter(([, n]) => n.status === 'done'))
@@ -2881,6 +2918,24 @@ export const useGame = defineStore('game', () => {
       launchCampDramaBackground(s, place, plan)
       flash('已重新向 AI 發送今夜營地夜話請求…', 3000)
     },
+    /** 玩家在夜話結尾對目前內容不滿意：一鍵原地重新生成全新的今夜夜話，無需退出重進 */
+    regenerateCampDrama: () => {
+      const s = state.value
+      const cur = campTheatre.value
+      if (!s || !campMaps.isInCampMap(s)) return
+      const place = cur?.place ?? campDramaBg.value?.place ?? s.campSession?.place ?? 'inn'
+      const plan = cur?.plan ?? campDramaBg.value?.plan ?? campEvents.planCampNight(s)
+      campApiAlert.value = null
+      launchCampDramaBackground(s, place, plan, { autoOpenTheatre: true })
+      flash('正在為你重新生成今夜的營地夜話…', 3200)
+    },
+    /** 在夜話重新生成載入中暫時先返回營地逛逛（後台仍繼續生成，就緒後自動提醒） */
+    minimizeCampPrepToCamp: () => {
+      if (campTheatre.value?.phase === 'prep') {
+        campTheatre.value = null
+        flash('夜話仍在後台生成中，就緒後會提醒你回來觀看！', 3200)
+      }
+    },
     /** 玩家在營地收到夜話就緒提醒（或點擊角落徽章）時，隨時打開 Galgame 夜話動畫 */
     openRuneTutorialDrama: () => {
       const s = state.value
@@ -3149,7 +3204,7 @@ export const useGame = defineStore('game', () => {
     /** 在長休營地選擇入睡：播放入眠＋黎明音效與黑金漸變過場，結算真正長休恢復、守夜減襲與次日營地增益並回到原地圖 */
     finishCampAndSleep: async () => {
       const s = state.value
-      if (!s) return
+      if (!s || campSleeping) return
       const place: rest.RestPlace = s.campSession?.place ?? 'inn'
       const tutorial = s.origin === 'deprived' && place === 'barracks'
         && hasFlag(s, 'deprived_tutorial_camp_started') && !hasFlag(s, 'deprived_tutorial_sleep_done')
@@ -3162,6 +3217,7 @@ export const useGame = defineStore('game', () => {
         flash('先聽完魯恩的話，再安心入睡。', 3500)
         return
       }
+      campSleeping = true
       const pendingBuffs = [...(s.campSession?.pendingBuffs ?? [])]
       const watchMember = s.campSession?.watchMemberId
         ? s.party.find((m) => m.id === s.campSession?.watchMemberId)
@@ -3183,36 +3239,61 @@ export const useGame = defineStore('game', () => {
       campTheatre.value = { phase: 'sleep', place, sleepDay: nextDayEstimate }
 
       let appliedBuffs: string[] = []
-      // 在黑幕中段完成座標還原與真正長休數值恢復
-      await new Promise((r) => window.setTimeout(r, 900))
-      if (state.value) {
-        campMaps.exitCampMap(state.value)
-        const report = run(
-          (st) => (place === 'camp' ? rest.campRest(st, { watchReduction }) : rest.longRest(st, place)),
-          { narrate: false },
-        )
-        if (campTheatre.value && state.value) {
-          campTheatre.value.sleepDay = state.value.time.day
-        }
-        if (report && 'combat' in report) {
-          // 野外紮營遭夜襲開戰：立即關閉過場進入戰鬥
-          campTheatre.value = null
-          return
-        }
-        if (report && 'report_id' in report && state.value) {
-          if (tutorial) {
-            setFlag(state.value, 'deprived_tutorial_sleep_done', true)
-            story.refreshStoryMarkers(state.value)
+      let sleepSucceeded = false
+      try {
+        // 在黑幕中段完成座標還原與真正長休數值恢復（原子執行於 run() 事務內，避免退出營地後長休失敗留下壞狀態）
+        await new Promise((r) => window.setTimeout(r, 900))
+        if (state.value) {
+          const report = run(
+            (st) => {
+              campMaps.exitCampMap(st)
+              // 確認還原後的區域存在，避免退出重進或臨時地圖失效時 currentArea 拋 unknown area
+              if (st.position) {
+                try {
+                  grid.getArea(st, st.position.area)
+                } catch {
+                  delete st.position
+                  grid.enterLocation(st)
+                }
+              } else {
+                grid.enterLocation(st)
+              }
+              return place === 'camp'
+                ? rest.campRest(st, { watchReduction, fromCampSession: true })
+                : rest.longRest(st, place, { fromCampSession: true })
+            },
+            { narrate: false },
+          )
+          if (campTheatre.value && state.value) {
+            campTheatre.value.sleepDay = state.value.time.day
           }
-          if (pendingBuffs.length) appliedBuffs = campActivities.applyCampMorningBuffs(state.value, pendingBuffs)
-          if (tutorial || pendingBuffs.length) save()
+          if (report && 'combat' in report) {
+            // 野外紮營遭夜襲開戰：立即關閉過場進入戰鬥
+            campTheatre.value = null
+            return
+          }
+          if (report && 'report_id' in report && state.value) {
+            sleepSucceeded = true
+            if (tutorial) {
+              setFlag(state.value, 'deprived_tutorial_sleep_done', true)
+              story.refreshStoryMarkers(state.value)
+            }
+            if (pendingBuffs.length) appliedBuffs = campActivities.applyCampMorningBuffs(state.value, pendingBuffs)
+            if (tutorial || pendingBuffs.length) save()
+          } else {
+            // 若長休結算因異常未產出報告，立即收起睡醒過場避免假裝睡醒
+            campTheatre.value = null
+            return
+          }
         }
-      }
-      await new Promise((r) => window.setTimeout(r, 1250))
-      campTheatre.value = null
-      if (state.value) {
-        const buffNote = appliedBuffs.length ? ` 昨夜營地整備生效：${appliedBuffs.join('、')}！` : ''
-        flash(`第 ${state.value.time.day} 天黎明——全隊已完成長休，生命、體力與法術環已全面恢復！${buffNote}`, 5200)
+        await new Promise((r) => window.setTimeout(r, 1250))
+        campTheatre.value = null
+        if (sleepSucceeded && state.value) {
+          const buffNote = appliedBuffs.length ? ` 昨夜營地整備生效：${appliedBuffs.join('、')}！` : ''
+          flash(`第 ${state.value.time.day} 天黎明——全隊已完成長休，生命、體力與法術環已全面恢復！${buffNote}`, 5200)
+        }
+      } finally {
+        campSleeping = false
       }
     },
     /** 白天或在長休營地裡，玩家向好感 ≥ 80 的隊內 NPC 主動告白成為情侶 */

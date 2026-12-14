@@ -7,6 +7,7 @@ export function bridgeHeight(x,z){
  return 1.18*Math.sin(Math.PI*(x-6.5)/15)
 }
 export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red}){
+ let stageFloor
  const canopies=[],trees=[],lamps=[],signs=[],blocks=new Map(),w=area.width,h=area.height
  const grass=[0x869740,0x899c49,0x99a44e,0x97a553],paver=[0xccac87,0xdec49e,0xc6aa8c,0xdab996],brick=[0x968677,0xb19b85,0xa79980,0xbda487]
  const at=(i,j)=>area.cells[j*w+i]
@@ -231,7 +232,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   const width=cells.filter(p=>p.z===z).length-.32
   const id=cells[0].c.bldg.id
   if(id==='b_bank_idol_stage'){
-   concertStage({x,z,boxes,B,roofs,label,lamps,signs})
+   stageFloor=concertStage({x,z,boxes,B,roofs,label,lamps,signs})
    continue
   }
   const k=door?.c.doorKind||door?.c.kind
@@ -356,12 +357,12 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    tag.rotation.x=-1.29;tag.scale.setScalar(2.63);signs.push(tag)
   }
  }else for(const x of [-5,3])lantern(x,1)
- return {trees,lamps,canopies,tick(t,overview,hero,dt){
+ return {trees,lamps,canopies,stageFloor,tick(t,overview,hero,dt){
   for(const o of canopies){
    const dz=o.z-hero.z
    const fade=!overview&&dz>.28&&dz<7.5&&Math.abs(hero.x-o.x)<1.83
    const m=o.mesh.material
-   m.opacity=T.MathUtils.damp(m.opacity,fade?.036:1,15,dt)
+   m.opacity=T.MathUtils.damp(m.opacity,fade?.2:1,15,dt)
    const transparent=m.opacity<.991
    if(m.transparent!==transparent){m.transparent=transparent;m.depthWrite=!transparent;m.needsUpdate=true}
   }

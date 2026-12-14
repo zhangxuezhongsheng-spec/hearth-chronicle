@@ -302,6 +302,14 @@ function enterCampSpace() {
               <p :key="prepLine" class="prep-action-text">{{ prepLine }}</p>
             </Transition>
             <p class="prep-sub">正在為你鋪開今晚的營地夜話與專屬休整空間…</p>
+            <button
+              v-if="game.inCampMap"
+              type="button"
+              class="prep-min-btn"
+              @click="game.minimizeCampPrepToCamp()"
+            >
+              先回營地逛逛（後台繼續生成）
+            </button>
           </div>
         </div>
 
@@ -527,19 +535,30 @@ function enterCampSpace() {
               </div>
             </form>
 
-            <!-- 翻句與進入長休專屬特殊地圖操作列（完成必要表態後始終顯示，不強迫立刻離開，可一邊聊一邊隨時切換） -->
+            <!-- 翻句與進入長休專屬特殊地圖操作列（完成必要表態後始終顯示，不強迫立刻離開，可一邊聊一邊隨時切換；結尾支援一鍵重新生成夜話） -->
             <div v-if="!needsFreeReply" class="gal-controls">
               <button v-if="beatIndex > 0" type="button" class="ctrl-btn ghost" @click="prevBeat">
                 ← 上一句
               </button>
               <span v-else class="ctrl-spacer" />
-              <button v-if="!isLastBeat" type="button" class="ctrl-btn primary" @click="nextBeat">
-                下一句 →
-              </button>
-              <button v-else type="button" class="ctrl-btn camp-enter" @click="enterCampSpace">
-                <GameIcon name="users" :size="15" />
-                <span>{{ theatre.tutorial === 'rune_dice' ? '🎲 和魯恩玩一局 →' : theatre.tutorial === 'rune_result' ? '返回營地休息 →' : game.inCampMap ? `返回${bgInfo.placeName}繼續休整 →` : `進入${bgInfo.placeName}地圖（與隊友自由聊天）→` }}</span>
-              </button>
+              <div class="ctrl-right-group">
+                <button
+                  v-if="isLastBeat && !theatre.tutorial"
+                  type="button"
+                  class="ctrl-btn regen"
+                  title="對這段夜話不滿意？一鍵重新生成全新的今夜夜話"
+                  @click="game.regenerateCampDrama()"
+                >
+                  <span>🔄 重新生成夜話</span>
+                </button>
+                <button v-if="!isLastBeat" type="button" class="ctrl-btn primary" @click="nextBeat">
+                  下一句 →
+                </button>
+                <button v-else type="button" class="ctrl-btn camp-enter" @click="enterCampSpace">
+                  <GameIcon name="users" :size="15" />
+                  <span>{{ theatre.tutorial === 'rune_dice' ? '🎲 和魯恩玩一局 →' : theatre.tutorial === 'rune_result' ? '返回營地休息 →' : game.inCampMap ? `返回${bgInfo.placeName}繼續休整 →` : `進入${bgInfo.placeName}地圖（與隊友自由聊天）→` }}</span>
+                </button>
+              </div>
             </div>
           </footer>
         </div>
@@ -653,6 +672,21 @@ function enterCampSpace() {
   margin: 0;
   font-size: 0.78rem;
   color: #b8a586;
+}
+.prep-min-btn {
+  margin-top: 4px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 168, 86, 0.45);
+  background: rgba(24, 18, 12, 0.72);
+  color: #e6cfa0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.prep-min-btn:hover {
+  border-color: rgba(240, 198, 102, 0.85);
+  color: #fff3d2;
 }
 @keyframes moon-float {
   0%, 100% { transform: translateY(0); }
@@ -1225,7 +1259,16 @@ function enterCampSpace() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.ctrl-right-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 .ctrl-btn {
   display: inline-flex;
@@ -1241,6 +1284,16 @@ function enterCampSpace() {
   background: rgba(20, 14, 10, 0.8);
   border: 1px solid rgba(196, 158, 92, 0.42);
   color: #e2cfa9;
+}
+.ctrl-btn.regen {
+  background: linear-gradient(180deg, rgba(44, 34, 22, 0.92), rgba(26, 19, 12, 0.95));
+  border: 1px solid rgba(232, 186, 98, 0.65);
+  color: #f9df9d;
+}
+.ctrl-btn.regen:hover {
+  border-color: #ffe28f;
+  background: linear-gradient(180deg, rgba(64, 48, 28, 0.96), rgba(38, 28, 16, 0.98));
+  color: #fff5d6;
 }
 .ctrl-btn.primary,
 .ctrl-btn.camp-enter {

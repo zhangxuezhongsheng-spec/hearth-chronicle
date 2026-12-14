@@ -32,6 +32,9 @@ import {
   type AttackDiceTelemetry,
 } from './tabletopAttackDice3D'
 import { buildDetailedDiceCluster } from './tabletopDecorDice'
+import { createLuxuryDiceEnvTexture } from './diceVisuals3D'
+import { useAchievements } from '@/stores/achievements'
+import type { DiceSlotLoadout } from '@/engine/diceSkins'
 import TabletopAttackDiceHud from './TabletopAttackDiceHud.vue'
 
 export type AtlasPhasePublic = 'idle' | 'transition' | 'open'
@@ -88,6 +91,22 @@ const hoveringFlatMap = ref(false)
 const attackDiceTelemetry = ref<AttackDiceTelemetry | null>(null)
 const attackDiceViewport = ref({ width: 1280, height: 720 })
 let attackDice3D: TabletopAttackDice3D | null = null
+let decorDiceEnvTex: THREE.Texture | null = null
+let decorDiceAnchor: THREE.Group | null = null
+let wakeSceneLoop: (() => void) | null = null
+const achievementsStore = useAchievements()
+
+watch(
+  () => [achievementsStore.loadout.crimson, achievementsStore.loadout.obsidian, achievementsStore.loadout.ivory] as const,
+  () => {
+    if (!decorDiceAnchor) return
+    while (decorDiceAnchor.children.length > 0) {
+      decorDiceAnchor.remove(decorDiceAnchor.children[0]!)
+    }
+    decorDiceAnchor.add(buildDiceCluster(decorDiceEnvTex, achievementsStore.loadout))
+    wakeSceneLoop?.()
+  },
+)
 const flatMapRaycaster = new THREE.Raycaster()
 const flatMapNdc = new THREE.Vector2()
 let freeDownX = 0
@@ -1128,8 +1147,8 @@ function buildCandelabra(): { group: THREE.Group; flameMesh: THREE.Mesh; light: 
   return { group: g, flameMesh, light }
 }
 
-function buildDiceCluster(): THREE.Group {
-  return buildDetailedDiceCluster()
+function buildDiceCluster(envMap?: THREE.Texture | null, loadout?: DiceSlotLoadout): THREE.Group {
+  return buildDetailedDiceCluster(envMap, loadout)
 }
 
 function buildCompassAndScroll(): THREE.Group {
@@ -2177,7 +2196,7 @@ onMounted(() => {
     battleDiorama?.setMovePath(cells, danger)
   }
   attackDiceViewport.value = { width: Math.max(1, el.clientWidth), height: Math.max(1, el.clientHeight) }
-  // 惰性初始化 3D 實體骰子：平時探索／灰石堡／新手村絕不白佔第二套全屏 1920x1080 MSAA WebGL Context，僅在真正擲骰子時按需建立並顯示
+  // 惰性初始化 3D 實體骰子：電腦端獨立透明覆層；手機 3D 戰鬥直接複用主 renderer（零新增 WebGL Context，徹底避免雙顯存回收黑屏！）
   const ensureAttackDice3D = (): TabletopAttackDice3D | null => {
     if (webglContextLost || webglUnavailable.value || document.hidden) return null
     if (!props.mobileCombat) {
@@ -2193,7 +2212,19 @@ onMounted(() => {
       }
       return attackDice3D
     }
-    return null
+    if (!attackDice3D && renderer && container.value) {
+      try {
+        attackDice3D = new TabletopAttackDice3D(
+          container.value.clientWidth,
+          container.value.clientHeight,
+          { sharedRenderer: renderer },
+        )
+      } catch (err) {
+        console.warn('手機 3D 共享渲染器實體骰子初始化失敗，將降級為數值擲骰：', err)
+        attackDice3D = null
+      }
+    }
+    return attackDice3D
   }
   const rollAttackDice = (specs: readonly AttackDieSpec[], meta: AttackDiceRollMeta) => {
     const surfaceLift = battleDiorama ? battleDiorama.getMaxTileHeight() : 0.36
@@ -2203,14 +2234,18 @@ onMounted(() => {
       const vals = specs.map((s) => 1 + Math.floor(Math.random() * Math.max(1, s.sides)))
       return Promise.resolve({ values: vals, total: vals.reduce((a, b) => a + b, 0) })
     }
-    diceInst.domElement.style.display = 'block'
+    if (diceInst.ownsRenderer) diceInst.domElement.style.display = 'block'
     wakeLoop()
-    return diceInst.roll(specs, meta, dropSurfaceY)
+    return diceInst.roll(
+      specs,
+      props.mobileCombat ? { ...meta, mobileCompact: true } : meta,
+      dropSurfaceY,
+    )
   }
   const cancelAttackDice = () => {
     if (attackDice3D) {
       attackDice3D.cancel()
-      attackDice3D.domElement.style.display = 'none'
+      if (attackDice3D.ownsRenderer) attackDice3D.domElement.style.display = 'none'
     }
     attackDiceTelemetry.value = null
   }
@@ -2452,10 +2487,13 @@ onMounted(() => {
   candelabra.group.position.set(5.85, 0.002, -3.55)
   scene.add(candelabra.group)
 
-  const dice = buildDiceCluster()
-  dice.scale.setScalar(0.85)
-  dice.position.set(5.95, 0.002, 2.15)
-  dice.rotation.y = 0.35
+  decorDiceEnvTex = createLuxuryDiceEnvTexture(renderer)
+  decorDiceAnchor = new THREE.Group()
+  decorDiceAnchor.scale.setScalar(0.85)
+  decorDiceAnchor.position.set(5.95, 0.002, 2.15)
+  decorDiceAnchor.rotation.y = 0.35
+  const dice = decorDiceAnchor
+  decorDiceAnchor.add(buildDiceCluster(decorDiceEnvTex, achievementsStore.loadout))
   scene.add(dice)
 
   const compassScroll = buildCompassAndScroll()
@@ -2999,11 +3037,11 @@ onMounted(() => {
             rect.top,
           )
         } else {
-          if (attackDice3D) attackDice3D.domElement.style.display = 'none'
+          if (attackDice3D && attackDice3D.ownsRenderer) attackDice3D.domElement.style.display = 'none'
           attackDiceTelemetry.value = null
         }
       } else {
-        if (attackDice3D && attackDice3D.domElement.style.display !== 'none') {
+        if (attackDice3D && attackDice3D.ownsRenderer && attackDice3D.domElement.style.display !== 'none') {
           attackDice3D.domElement.style.display = 'none'
         }
         if (attackDiceTelemetry.value) attackDiceTelemetry.value = null
@@ -3013,6 +3051,7 @@ onMounted(() => {
     }
   }
   ;(el as HTMLElement & { __onVisChange?: () => void }).__onVisChange = onVisibilityChange
+  wakeSceneLoop = wakeLoop
   animate()
 })
 
@@ -3023,6 +3062,10 @@ onBeforeUnmount(() => {
   if (visFn) document.removeEventListener('visibilitychange', visFn)
   attackDice3D?.dispose()
   attackDice3D = null
+  decorDiceEnvTex?.dispose()
+  decorDiceEnvTex = null
+  decorDiceAnchor = null
+  wakeSceneLoop = null
   attackDiceTelemetry.value = null
   worldAtlas?.dispose()
   worldAtlas = null

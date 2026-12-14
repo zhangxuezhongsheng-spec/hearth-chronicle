@@ -157,9 +157,15 @@ export function isDungeonCampfire(state: GameState): boolean {
   return false
 }
 
-/** 不能長休的原因；可以時回傳 null */
-export function longRestBlocked(state: GameState, place: RestPlace): string | null {
+/** 不能長休的原因；可以時回傳 null。fromCampSession 為 true 表示玩家已在長休專屬營地中結算睡醒，略過進營地前已驗證過的站位與冷卻重檢 */
+export function longRestBlocked(state: GameState, place: RestPlace, opts?: { fromCampSession?: boolean }): string | null {
   if (state.combat) return '戰鬥中'
+  if (opts?.fromCampSession) {
+    if (place === 'barracks' && (!hasFlag(state, 'deprived_tutorial_camp_started') || hasFlag(state, 'deprived_tutorial_sleep_done'))) {
+      return '要在奴隸營房的床邊休息'
+    }
+    return null
+  }
   const event = restEventBlock(state)
   if (event) return event
   const cell = currentCell(state)
@@ -305,11 +311,11 @@ export type RestPlace = 'inn' | 'safe' | 'home' | 'slave_room' | 'camp' | 'barra
  * 在野外紮營長休：每人 1 份乾糧，照這裡的機率可能被襲擊（帶帳篷減半）。
  * 被襲擊就開始戰鬥、這次沒睡成（乾糧不扣）；沒事就長休 longRestHours 小時。
  */
-export function campRest(state: GameState, opts?: { watchReduction?: number }): Report | CombatState {
-  const blocked = longRestBlocked(state, 'camp')
+export function campRest(state: GameState, opts?: { watchReduction?: number; fromCampSession?: boolean }): Report | CombatState {
+  const blocked = longRestBlocked(state, 'camp', opts)
   if (blocked) throw new Error(blocked)
   const need = state.party.length
-  if ((state.inventory.find((i) => i.name === '乾糧')?.qty ?? 0) < need) throw new Error(`需要 ${need} 份乾糧`)
+  if (!opts?.fromCampSession && (state.inventory.find((i) => i.name === '乾糧')?.qty ?? 0) < need) throw new Error(`需要 ${need} 份乾糧`)
   const area = currentArea(state)
   const reduction = Math.max(0, Math.min(0.85, opts?.watchReduction ?? 0))
   const effectiveAmbush = ambushChance(state) * (1 - reduction)
@@ -317,11 +323,11 @@ export function campRest(state: GameState, opts?: { watchReduction?: number }): 
     // 洞窟、遺跡類的臨時地圖：和短休一樣用那張地圖對應的地下城層
     return startCombat(state, ambushGroup(state), { scene: `${area.name}（紮營時遭到襲擊）`, intent: '紮營過夜時遭到襲擊', deploy: true })
   }
-  return longRest(state, 'camp')
+  return longRest(state, 'camp', opts)
 }
 
-export function longRest(state: GameState, place: RestPlace): Report {
-  const blocked = longRestBlocked(state, place)
+export function longRest(state: GameState, place: RestPlace, opts?: { fromCampSession?: boolean }): Report {
+  const blocked = longRestBlocked(state, place, opts)
   if (blocked) throw new Error(blocked)
   if (place === 'barracks' && !hasFlag(state, 'deprived_tutorial_dice_done')) throw new Error('先完成營地骰子教學')
   const area = currentArea(state)
@@ -331,28 +337,32 @@ export function longRest(state: GameState, place: RestPlace): Report {
   const report = restReport(state, hours, scene)
   if (place === 'inn' || place === 'slave_room') {
     const cost = place === 'slave_room' ? slaveRoomCost(state) : innCost(state)
-    if (state.money_cc < cost) throw new Error('旅費不足')
+    if (!opts?.fromCampSession && state.money_cc < cost) throw new Error('旅費不足')
+    const paid = Math.min(state.money_cc, cost)
     hours = Math.max(hours, (24 - state.time.hour + 8) % 24 || 24)
     scene = `${locationById(state.location).name}的旅店${place === 'slave_room' ? '（奴房）' : ''}`
-    report.changes.money_cc = -cost
-    costText = `，花費 ${formatMoney(cost)}${isFugitive(state) ? '（身上的印記讓老闆加了價）' : ''}`
+    if (paid > 0) {
+      report.changes.money_cc = -paid
+      costText = `，花費 ${formatMoney(paid)}${isFugitive(state) ? '（身上的印記讓老闆加了價）' : ''}`
+    }
   } else if (place === 'barracks') {
     // 教學夜固定到次日早上八點，包含當前分鐘。
     hours = 24 - state.time.hour + 8 - (state.time.minute ?? 0) / 60
     scene = '灰石堡奴隸營房'
   } else if (place === 'home') {
-    const home = homeOfArea(state, area)!
+    const home = homeOfArea(state, area) ?? state.homes?.find((h) => h.location === state.location)
     hours = Math.max(hours, (24 - state.time.hour + 8) % 24 || 24)
-    scene = home.master ? `主人的家「${home.name}」` : `自己的房子「${home.name}」`
+    scene = home ? (home.master ? `主人的家「${home.name}」` : `自己的房子「${home.name}」`) : `${locationById(state.location).name}的居所`
   } else {
     // 安全房與野外紮營：每人 1 份乾糧
     const need = state.party.length
     const have = state.inventory.find((i) => i.name === '乾糧')?.qty ?? 0
-    if (have < need) throw new Error(`需要 ${need} 份乾糧`)
-    report.changes.items_lost = [{ name: '乾糧', qty: need }]
+    if (!opts?.fromCampSession && have < need) throw new Error(`需要 ${need} 份乾糧`)
+    const spent = Math.min(have, need)
+    if (spent > 0) report.changes.items_lost = [{ name: '乾糧', qty: spent }]
     if (place === 'safe') currentCell(state).done = true
     else scene = `${area.name}的營地`
-    costText = `，消耗乾糧 ${need} 份`
+    if (spent > 0) costText = `，消耗乾糧 ${spent} 份`
   }
   report.time.end = addHours(report.time.start, hours)
   report.location.scene = scene

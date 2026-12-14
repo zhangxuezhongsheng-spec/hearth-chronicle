@@ -6,7 +6,7 @@ import { slotTitle, type SlotMeta } from '@/stores/saves'
 import { useSettings } from '@/stores/settings'
 import { useGame, type ImportPreview } from '@/stores/game'
 import NameTag from './NameTag.vue'
-import { download } from './download'
+import { copyTextToClipboard, download, hasAndroidNativeShare, shareFile } from './download'
 import GameIcon from './ui/GameIcon.vue'
 import Hint from './ui/Hint.vue'
 
@@ -74,13 +74,124 @@ async function saveRename(id: string) {
 // 匯出的選項：自訂內容（預設附上，通常很小）、這一局的形象圖（圖片很大，預設不附）
 const withContent = ref(true)
 const withPortraitsOut = ref(false)
+/** 手動純文本匯出兜底框（當舊版安卓 WebView 無法下載檔案，或玩家主動複製文本時使用） */
+const manualExport = ref<{ name: string; text: string; note: string } | null>(null)
+/** 貼上純文本匯入面板 */
+const pasteImportOpen = ref(false)
+const pasteImportText = ref('')
+
+const canNativeShare = computed(() => {
+  if (hasAndroidNativeShare()) return true
+  return typeof navigator !== 'undefined' && typeof (navigator as Navigator & { share?: unknown }).share === 'function'
+})
+
+function compactSaveJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text))
+  } catch {
+    return text
+  }
+}
 
 async function exportSlot(id?: string) {
   try {
     const file = await game.exportFile(id, { content: withContent.value, portraits: withPortraitsOut.value })
-    if (file) download(file.name, file.text)
+    if (!file) return
+    const res = download(file.name, file.text)
+    if (res.method === 'android-native' && res.ok) {
+      manualExport.value = null
+      game.flash(`✅ 已匯出存檔至手機：${res.location ?? file.name}`, 4200)
+    } else if (res.method === 'web-share' && res.ok) {
+      manualExport.value = null
+      game.flash(`📤 已開啟系統分享以儲存存檔：${file.name}`, 3600)
+    } else if (res.needsManualFallback) {
+      manualExport.value = {
+        name: file.name,
+        text: compactSaveJson(file.text),
+        note: res.error
+          ? `裝置未能直接寫入檔案（${res.error}），請改點下方「一鍵複製存檔文本」保存到備忘錄或聊天視窗，或更新新版 APK。`
+          : '目前手機外殼不支援直接下載檔案，請點下方「一鍵複製存檔文本」備份（或更新至支援原生匯出的新版 APK）。',
+      }
+      game.flash('⚠️ 請使用下方純文本複製框備份存檔', 3600)
+    } else if (res.ok) {
+      manualExport.value = null
+      game.flash(`💾 已開始下載存檔：${file.name}`, 3200)
+    } else {
+      game.error = `匯出失敗：${res.error || '未知錯誤'}`
+    }
   } catch (e) {
     game.error = `匯出失敗：${e instanceof Error ? e.message : String(e)}`
+  }
+}
+
+async function shareSlot(id?: string) {
+  try {
+    const file = await game.exportFile(id, { content: withContent.value, portraits: withPortraitsOut.value })
+    if (!file) return
+    const res = await shareFile(file.name, file.text)
+    if (res.ok) {
+      game.flash(`📤 已分享存檔：${file.name}`, 3200)
+    } else if (res.needsManualFallback) {
+      manualExport.value = {
+        name: file.name,
+        text: compactSaveJson(file.text),
+        note: '系統分享未就緒，請改用下方「一鍵複製存檔文本」備份。',
+      }
+    }
+  } catch (e) {
+    game.error = `分享失敗：${e instanceof Error ? e.message : String(e)}`
+  }
+}
+
+async function copySlotText(id?: string) {
+  try {
+    const file = await game.exportFile(id, { content: withContent.value, portraits: withPortraitsOut.value })
+    if (!file) return
+    const compact = compactSaveJson(file.text)
+    const copied = await copyTextToClipboard(compact)
+    if (copied) {
+      game.flash(`📋 已複製存檔文本（${file.name}，共 ${(compact.length / 1024).toFixed(0)} KB），可貼到備忘錄或「貼上文本匯入」`, 4000)
+    } else {
+      manualExport.value = {
+        name: file.name,
+        text: compact,
+        note: '剪貼簿權限受限，請點下方按鈕重試複製。',
+      }
+    }
+  } catch (e) {
+    game.error = `複製失敗：${e instanceof Error ? e.message : String(e)}`
+  }
+}
+
+async function copyManualBox() {
+  if (!manualExport.value) return
+  const ok = await copyTextToClipboard(manualExport.value.text)
+  if (ok) game.flash('✅ 已複製整份存檔文本！', 3000)
+  else game.flash('請手動長按文本框全選複製', 3000)
+}
+
+async function importFromPastedText() {
+  const raw = pasteImportText.value.trim()
+  if (!raw) {
+    game.error = '請先貼上存檔 JSON 文本'
+    return
+  }
+  const pseudoName = `貼上匯入-${new Date().toISOString().slice(0, 10)}.json`
+  try {
+    const preview = game.previewImport(raw, pseudoName)
+    if (preview.blocked) {
+      game.error = `匯入失敗：${preview.blocked}`
+      return
+    }
+    if (preview.newWorld || preview.portraits) {
+      queue.value.push({ text: raw, name: pseudoName, preview })
+    } else {
+      await game.importFile(raw, pseudoName)
+    }
+    pasteImportText.value = ''
+    pasteImportOpen.value = false
+  } catch (err) {
+    game.error = `匯入失敗：${err instanceof Error ? err.message : String(err)}`
   }
 }
 
@@ -134,12 +245,14 @@ function skipImport() {
         <button class="primary" @click="saveNew"><GameIcon name="save" :size="15" /> 新增存檔</button>
         <button @click="game.quickSave()"><GameIcon name="zap" :size="15" /> 快速存檔</button>
         <button @click="exportSlot()"><GameIcon name="upload" :size="15" /> 匯出目前進度</button>
+        <button @click="copySlotText()" title="把目前進度複製成 JSON 純文本，方便手機與電腦跨裝置備份"><GameIcon name="book" :size="14" /> 複製文本</button>
         <Hint text="快捷鍵：F8 或 Ctrl+S 快速存檔，F9 快速讀檔。長休、抵達目的地與讀檔前會自動存檔（保留最近 3 份；讀檔前的那份可以在設定的「存檔」頁關掉）。" />
       </div>
     </section>
 
     <div class="row tools">
       <button class="small" @click="fileInput?.click()"><GameIcon name="download" :size="13" /> 匯入存檔檔案</button>
+      <button class="small" @click="pasteImportOpen = !pasteImportOpen"><GameIcon name="book" :size="13" /> {{ pasteImportOpen ? '收起文本匯入' : '貼上文本匯入' }}</button>
       <input ref="fileInput" type="file" accept=".json,application/json" multiple hidden @change="onFile" />
       <Hint text="匯入的存檔會加到列表，不會直接讀取。遊戲中只能匯入同一個世界的存檔，其他世界的請回首頁匯入。" />
     </div>
@@ -148,6 +261,33 @@ function skipImport() {
       <label class="check"><input v-model="withContent" type="checkbox" /> 自訂內容</label>
       <label class="check" title="這一局所有角色目前的形象圖與日誌插圖（不含舊版）；圖片很大，檔案會變大很多"><input v-model="withPortraitsOut" type="checkbox" /> 形象圖與插圖</label>
     </div>
+
+    <section v-if="pasteImportOpen" class="panel importing">
+      <h3 class="head"><GameIcon name="download" :size="16" />貼上存檔文本匯入</h3>
+      <p class="small muted">將先前透過「複製文本」備份的 JSON 存檔貼在下方即可匯入（適合手機與電腦跨裝置轉移）。</p>
+      <textarea
+        v-model="pasteImportText"
+        class="save-text-box"
+        rows="4"
+        placeholder="請貼上完整的存檔 JSON 內容…"
+      />
+      <div class="row">
+        <button class="primary small" @click="importFromPastedText"><GameIcon name="download" :size="14" /> 解析並匯入</button>
+        <button class="small" @click="pasteImportOpen = false; pasteImportText = ''">取消</button>
+      </div>
+    </section>
+
+    <section v-if="manualExport" class="panel importing">
+      <h3 class="head"><GameIcon name="upload" :size="16" />存檔純文本備份（{{ manualExport.name }}）</h3>
+      <p class="small">{{ manualExport.note }}</p>
+      <p class="small muted">
+        已備妥精簡純文本（約 {{ Math.max(1, Math.round(manualExport.text.length / 1024)) }} KB）：<code>{{ manualExport.text.slice(0, 96) }}…</code>
+      </p>
+      <div class="row">
+        <button class="primary small" @click="copyManualBox">📋 一鍵複製存檔文本</button>
+        <button class="small" @click="manualExport = null">關閉</button>
+      </div>
+    </section>
 
     <section v-if="pending" class="panel importing">
       <h3 class="head"><GameIcon name="download" :size="16" />匯入「{{ pending.name }}」</h3>
@@ -190,6 +330,8 @@ function skipImport() {
             <button v-if="game.state && m.kind === 'manual'" class="small" @click="overwrite(m)">覆寫</button>
             <button v-if="m.kind === 'manual'" class="small" @click="startRename(m)">改名</button>
             <button class="small" @click="exportSlot(m.id)">匯出</button>
+            <button v-if="canNativeShare" class="small" title="透過系統分享傳送存檔檔案（微信／QQ／雲端／檔案管理）" @click="shareSlot(m.id)">分享</button>
+            <button class="small" title="複製為純文本備份" @click="copySlotText(m.id)">複製</button>
             <button class="small danger" @click="remove(m)">刪除</button>
           </div>
         </li>
@@ -203,7 +345,9 @@ function skipImport() {
 .head :deep(.game-icon) { color: var(--accent); }
 button :deep(.game-icon) { vertical-align: -0.2em; }
 /* 存讀檔清單用系統字體：清單字多、字形雜，襯線體會一次拉幾十片字型切片 */
-.saves { display: grid; gap: 10px; font-family: var(--font-ui); }
+.saves { display: grid; gap: 10px; font-family: var(--font-ui); min-width: 0; max-width: 100%; }
+.saves > * { min-width: 0; }
+.importing code { word-break: break-all; overflow-wrap: anywhere; }
 .new input { flex: 1; min-width: 200px; }
 .new p { margin: 6px 0 0; }
 .slot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -215,4 +359,13 @@ h3 { margin: 6px 0 2px; }
 .importing h3 { margin: 0; }
 .importing p { margin: 0; }
 .warn-text { color: var(--danger); }
+.save-text-box {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  resize: vertical;
+  word-break: break-all;
+}
 </style>

@@ -2030,7 +2030,7 @@ defineExpose({ playEntryFx })
         移動消耗 {{ hoverMoveInfo.cost }} 格<template v-if="hoverMoveInfo.provokers.length">・<b class="warn-txt">⚠ 將觸發 {{ hoverMoveInfo.provokers.map((p) => p.name).join('、') }} 的借機攻擊！</b></template>
       </span>
       <span v-else class="muted">
-        <template v-if="grid.layoutName">⛰ {{ grid.width }}×{{ grid.height }} {{ grid.layoutName }}・</template>點擊綠格移動・經樓梯／斜坡登高
+        <template v-if="grid.layoutName">⛰ {{ grid.width }}×{{ grid.height }} {{ grid.layoutName }}・</template>點擊青藍格移動・經樓梯／斜坡登高
       </span>
     </div>
 
@@ -2585,10 +2585,10 @@ defineExpose({ playEntryFx })
 
 /* 可移動綠格 */
 .bcell.reachable { cursor: pointer; }
-.bcell.reachable .tint { background: rgba(46, 204, 113, 0.28); box-shadow: inset 0 0 0 1px rgba(110, 240, 160, 0.55); }
-.bcell.reachable:hover .tint { background: rgba(65, 230, 130, 0.44); }
-.bcell.hover-path .tint { box-shadow: inset 0 0 0 2px #b6ffd0; }
-.bcell.reachable.provoke .tint { box-shadow: inset 0 0 0 2px #f5a623; }
+.bcell.reachable .tint { background: rgba(18, 174, 210, 0.34); box-shadow: inset 0 0 0 1.5px rgba(74, 228, 252, 0.82); }
+.bcell.reachable:hover .tint { background: rgba(246, 190, 56, 0.42); box-shadow: inset 0 0 0 2px rgba(255, 224, 118, 0.96); }
+.bcell.hover-path .tint { background: rgba(246, 190, 56, 0.36); box-shadow: inset 0 0 0 2px #ffe072; }
+.bcell.reachable.provoke .tint { background: rgba(255, 115, 48, 0.34); box-shadow: inset 0 0 0 2px #ff8547; }
 
 /* 射程圈 */
 .bcell.in-range .tint { box-shadow: inset 0 0 0 1px rgba(110, 190, 255, 0.45); background: rgba(75, 150, 255, 0.12); }
@@ -2907,36 +2907,36 @@ defineExpose({ playEntryFx })
 }
 .move-path-svg .mp-glow {
   fill: none;
-  stroke: rgba(98, 255, 174, 0.42);
-  stroke-width: 2.3;
+  stroke: rgba(8, 42, 58, 0.78);
+  stroke-width: 3.1;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
 .move-path-svg .mp-dash {
   fill: none;
-  stroke: #b5ffd6;
-  stroke-width: 1.05;
+  stroke: #38ecff;
+  stroke-width: 1.45;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 2.2 1.8;
+  stroke-dasharray: 2.4 1.6;
   animation: mp-flow 0.7s linear infinite;
 }
 .move-path-svg .mp-dot {
-  fill: #dcffeb;
-  stroke: #185e38;
-  stroke-width: 0.35;
+  fill: #e8fcff;
+  stroke: #0b3c4e;
+  stroke-width: 0.48;
 }
 .move-path-svg .mp-ring {
   fill: none;
-  stroke: #9affc8;
-  stroke-width: 0.65;
-  opacity: 0.9;
+  stroke: #32e8ff;
+  stroke-width: 0.9;
+  opacity: 0.96;
 }
-.move-path-svg.danger .mp-glow { stroke: rgba(255, 96, 64, 0.5); }
-.move-path-svg.danger .mp-dash { stroke: #ffd180; }
-.move-path-svg.danger .mp-dot { fill: #ffe08a; stroke: #8a1d12; }
-.move-path-svg.danger .mp-ring { stroke: #ff6e52; }
+.move-path-svg.danger .mp-glow { stroke: rgba(94, 22, 12, 0.82); }
+.move-path-svg.danger .mp-dash { stroke: #ff8c42; }
+.move-path-svg.danger .mp-dot { fill: #ffe399; stroke: #6e1508; }
+.move-path-svg.danger .mp-ring { stroke: #ff6b35; }
 @keyframes mp-flow {
   from { stroke-dashoffset: 8; }
   to { stroke-dashoffset: 0; }

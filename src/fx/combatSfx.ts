@@ -175,15 +175,29 @@ export function playDiceLand(result?: string) {
   }
 }
 
-export type DiceSoundMaterial = 'crimson' | 'obsidian' | 'ivory'
+export type DiceSoundMaterial =
+  | 'wood'
+  | 'crimson'
+  | 'obsidian'
+  | 'ivory'
+  | 'amber_resin'
+  | 'rosegold_metal'
+  | 'prism_crystal'
 
 const DICE_MAT_PROFILE: Record<DiceSoundMaterial, { woodMul: number; coreF1: number; coreF2: number; gleamF: number; gleamVol: number }> = {
-  // 緋紅鎏金（武器骰）：溫潤紮實，帶一絲金邊清亮
+  // 經典・緋紅鎏金：溫潤紮實，帶一絲金邊清亮
+  wood: { woodMul: 1.44, coreF1: 480, coreF2: 1080, gleamF: 2300, gleamVol: 0.003 },
   crimson: { woodMul: 1.0, coreF1: 980, coreF2: 2050, gleamF: 3450, gleamVol: 0.032 },
-  // 黑曜石燙金（技能／法術骰）：略厚重低沉，硬玉石感更強
+  // 經典・黑曜鎏金：略厚重低沉，硬玉石感更強
   obsidian: { woodMul: 0.88, coreF1: 820, coreF2: 1760, gleamF: 2950, gleamVol: 0.026 },
-  // 聖白霜金（附傷骰）：清透脆亮，骨玉象牙質感
+  // 經典・月白聖玉：清透脆亮，骨玉象牙質感
   ivory: { woodMul: 1.12, coreF1: 1180, coreF2: 2520, gleamF: 4100, gleamVol: 0.036 },
+  // 成就・烈焰琥珀流金樹脂：圓潤清亮的手工琥珀樹脂叩擊感
+  amber_resin: { woodMul: 1.02, coreF1: 1020, coreF2: 2150, gleamF: 3500, gleamVol: 0.034 },
+  // 成就・玫瑰金浮雕寶藍琺瑯：沉穩厚實金屬質感＋玫瑰金清脆叮噹泛音
+  rosegold_metal: { woodMul: 0.84, coreF1: 790, coreF2: 1860, gleamF: 3920, gleamVol: 0.046 },
+  // 成就・幻彩棱鏡水晶玻璃：剔透水晶玻璃清脆共鳴
+  prism_crystal: { woodMul: 1.15, coreF1: 1280, coreF2: 2740, gleamF: 4650, gleamVol: 0.044 },
 }
 
 /** 3D 物理攻擊骰離手拋出音效（輕柔破風＋多骰掌中輕碰） */

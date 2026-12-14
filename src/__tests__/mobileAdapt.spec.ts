@@ -181,7 +181,7 @@ describe('遊戲優化與手機端適配檢查', () => {
   it('手機端冒險日誌防止軟鍵盤誤判橫屏與標題列橫向撐破溢出', () => {
     const mgSrc = readFileSync(resolve(ROOT, 'src/components/mobile/MobileGame.vue'), 'utf8')
     expect(mgSrc).toContain('(max-height: 500px) and (pointer: coarse) and (min-width: 560px)')
-    expect(mgSrc).toContain('.typing .map { display: none; }')
+    expect(mgSrc).toContain('.typing .log-drawer { height: 100%;')
     expect(mgSrc).toContain('max-width: 100vw')
 
     const logSrc = readFileSync(resolve(ROOT, 'src/components/LogView.vue'), 'utf8')
@@ -190,6 +190,27 @@ describe('遊戲優化與手機端適配檢查', () => {
 
     const actSrc = readFileSync(resolve(ROOT, 'src/components/ActionPanel.vue'), 'utf8')
     expect(actSrc).toContain('flex: 1 1 100%')
+  })
+
+  it('手機端精簡圖例、世界地圖移入工具列、懸浮發光日誌氣泡球、戰鬥單部署與 1/4 屏緊湊技能排版', () => {
+    const mapSrc = readFileSync(resolve(ROOT, 'src/components/AreaMap.vue'), 'utf8')
+    expect(mapSrc).toContain('v-if="game.hereBase.length && !isMobile" class="legend small"')
+    expect(mapSrc).toContain('cam-world-map')
+
+    const mpSrc = readFileSync(resolve(ROOT, 'src/components/MapPanel.vue'), 'utf8')
+    expect(mpSrc).toContain('desktop-world-btn')
+    expect(mpSrc).toContain(':show-world-map-btn="true"')
+
+    const mgSrc = readFileSync(resolve(ROOT, 'src/components/mobile/MobileGame.vue'), 'utf8')
+    expect(mgSrc).toContain('class="log-fab"')
+    expect(mgSrc).toContain('onOrbPointerDown')
+    expect(mgSrc).toContain('log-orb-glow')
+    expect(mgSrc).toContain('class="log-drawer"')
+
+    const cvSrc = readFileSync(resolve(ROOT, 'src/components/CombatView.vue'), 'utf8')
+    expect(cvSrc).toContain(`v-if="!(combat.status === 'ongoing' && isDeploy)" class="panel actions m"`)
+    expect(cvSrc).toContain('max-height: 27dvh;')
+    expect(cvSrc).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))')
   })
 
   it('手機 3D 戰鬥防止雙 WebGL 顯存回收黑屏、相機飛出遠裁面與 0×0 塌陷並支援自動降級', () => {

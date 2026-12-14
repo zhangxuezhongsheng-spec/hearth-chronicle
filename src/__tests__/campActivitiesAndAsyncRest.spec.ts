@@ -227,4 +227,48 @@ describe('Camp night activities & non-blocking async long rest', () => {
       spy.mockRestore()
     }
   })
+
+  it('regenerates night talk in place and survives reload/re-enter before sleeping without errors', async () => {
+    vi.useFakeTimers()
+    try {
+      setActivePinia(createPinia())
+      const game = useGame()
+      game.start('艾倫', 'human', 'fighter')
+      const state = game.state!
+      state.money_cc = 500
+      currentCell(state).kind = 'inn'
+
+      await game.startCampLongRest('inn')
+      await vi.waitFor(() => expect(game.campDramaBg?.status).toBe('ready'))
+
+      // 打開夜話後於結尾點「重新生成夜話」：先切 prep，生成後自動重新進入 drama
+      game.openReadyCampDrama()
+      expect(game.campTheatre?.phase).toBe('drama')
+      game.regenerateCampDrama()
+      expect(game.campTheatre?.phase).toBe('prep')
+      await vi.waitFor(() => expect(game.campTheatre?.phase).toBe('drama'))
+      expect(game.campTheatre?.drama?.beats.length).toBeGreaterThan(0)
+
+      // 演完回營地後模擬「退出回首頁再繼續重進」，且模擬原位格子不再是 inn（或 camp 區域需重建）
+      game.enterCampAfterDrama()
+      expect(game.inCampMap).toBe(true)
+      await game.toHome()
+      expect(game.campTheatre).toBeNull()
+      expect(game.continueGame()).toBe(true)
+      expect(game.inCampMap).toBe(true)
+
+      // 一覺睡醒應完全無報錯，正確結算長休並恢復回原地點
+      const sleepPromise = game.finishCampAndSleep()
+      await vi.advanceTimersByTimeAsync(2500)
+      await sleepPromise
+
+      expect(game.error).toBeNull()
+      expect(game.inCampMap).toBe(false)
+      expect(game.campTheatre).toBeNull()
+      expect(game.state?.campSession).toBeNull()
+      expect(game.state?.reports.some((r) => r.kind === 'rest')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

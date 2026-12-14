@@ -11,6 +11,7 @@ import { shopPlace, shopTypeForCell } from '@/engine/trade'
 import { tavernAudio, type TavernAudioState } from '@/engine/tavernAudio'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
+import { useAchievements } from '@/stores/achievements'
 import CombatView from '../CombatView.vue'
 import IntentPanel from '../IntentPanel.vue'
 import LogView from '../LogView.vue'
@@ -46,6 +47,7 @@ const emit = defineEmits<{ open: [what: MobileOpen] }>()
 
 const game = useGame()
 const settings = useSettings()
+const achievements = useAchievements()
 const s = computed(() => game.state!)
 const storyTravel=ref(false)
 const storyVisible=computed(()=>!!s.value?.dungeonStory && s.value.dungeonStory.id===s.value.location && !s.value.road && !s.value.special && !s.value.side && !s.value.combat)
@@ -57,10 +59,101 @@ onBeforeUnmount(()=>game.releaseWorldPause('mobile-story'))
 const inCombat = computed(() => !!s.value.combat)
 const inCampMap = computed(() => game.inCampMap)
 
-// ── 探索／閱讀狀態：閱讀時地圖縮成一條
-const reading = ref(false)
+// ── 冒險日誌懸浮氣泡球與抽屜：地圖佔滿整個主視口，日誌收進可隨意拖動的氣泡球，有新正文回饋時發亮提示
+const logOpen = ref(false)
+const logGlow = ref(false)
+const logUnread = ref(0)
 const area = computed(() => game.area)
 const cell = computed(() => game.cell)
+
+function openLogDrawer() {
+  logOpen.value = true
+  logGlow.value = false
+  logUnread.value = 0
+}
+function closeLogDrawer() {
+  logOpen.value = false
+}
+
+// ── 氣泡球位置與自由拖動（支援任意移動與記憶位置，旋轉螢幕自動防越界）
+const LOG_ORB_POS_KEY = 'elondia.mobileLogOrbPos'
+const ORB_SIZE = 54
+function clampOrbPos(x: number, y: number) {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 390
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 844
+  return {
+    x: Math.max(8, Math.min(vw - ORB_SIZE - 8, x)),
+    y: Math.max(48, Math.min(vh - ORB_SIZE - 68, y)),
+  }
+}
+function loadOrbPos() {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 390
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 844
+  const fallback = clampOrbPos(vw - ORB_SIZE - 12, vh - ORB_SIZE - 132)
+  try {
+    const raw = localStorage.getItem(LOG_ORB_POS_KEY)
+    if (!raw) return fallback
+    const parsed = JSON.parse(raw) as { x?: number; y?: number }
+    if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+      return clampOrbPos(parsed.x, parsed.y)
+    }
+  } catch {
+    // 忽略儲存讀取失敗
+  }
+  return fallback
+}
+const orbPos = ref(loadOrbPos())
+const orbDragging = ref(false)
+let orbDragState: { pointerId: number; startX: number; startY: number; origX: number; origY: number; moved: boolean } | null = null
+
+function onOrbPointerDown(e: PointerEvent) {
+  if (e.button !== 0 && e.pointerType === 'mouse') return
+  const el = e.currentTarget as HTMLElement | null
+  el?.setPointerCapture?.(e.pointerId)
+  orbDragState = {
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    origX: orbPos.value.x,
+    origY: orbPos.value.y,
+    moved: false,
+  }
+}
+function onOrbPointerMove(e: PointerEvent) {
+  if (!orbDragState || orbDragState.pointerId !== e.pointerId) return
+  const dx = e.clientX - orbDragState.startX
+  const dy = e.clientY - orbDragState.startY
+  if (!orbDragState.moved && Math.hypot(dx, dy) >= 6) {
+    orbDragState.moved = true
+    orbDragging.value = true
+  }
+  if (orbDragState.moved) {
+    orbPos.value = clampOrbPos(orbDragState.origX + dx, orbDragState.origY + dy)
+  }
+}
+function onOrbPointerUp(e: PointerEvent) {
+  if (!orbDragState || orbDragState.pointerId !== e.pointerId) return
+  const wasMoved = orbDragState.moved
+  orbDragState = null
+  orbDragging.value = false
+  if (wasMoved) {
+    try {
+      localStorage.setItem(LOG_ORB_POS_KEY, JSON.stringify(orbPos.value))
+    } catch {
+      // 忽略寫入失敗
+    }
+  } else {
+    if (logOpen.value) closeLogDrawer()
+    else openLogDrawer()
+  }
+}
+function onOrbPointerCancel() {
+  orbDragState = null
+  orbDragging.value = false
+}
+function onViewportResize() {
+  orbPos.value = clampOrbPos(orbPos.value.x, orbPos.value.y)
+}
 
 // ── 情境按鈕：旅途中往前走；站在設施（或有事可做的格子）上時打開設施面板
 // 郊外與各生態區的純行走地磚一律視為普通平地，避免野外每跨一格就在底部反覆彈出／收起「查看林地／高草叢」導致地圖視口頻繁重排卡頓
@@ -119,7 +212,7 @@ function toggleSheet(k: Sheet) {
 }
 function onLocated() {
   sheet.value = null
-  reading.value = false
+  logOpen.value = false
 }
 // 手機版展開「這裡」（身邊的人）或「查找」面板時自動暫停世界時間與周邊人物移動，避免清單不斷跳動無法選取；關閉面板後若原本未手動暫停則自動恢復
 const PEOPLE_PAUSE_TOKEN = 'mobile-people-sheet'
@@ -132,8 +225,11 @@ watch(
   { flush: 'sync' },
 )
 onBeforeUnmount(() => game.releaseWorldPause(PEOPLE_PAUSE_TOKEN))
-// 「這裡的人」的「主動行動」：關掉面板，日誌底部的主動行動列自己會展開
-const onOpenAction = () => { sheet.value = null }
+// 「這裡的人」的「主動行動」：關掉底部面板，展開懸浮日誌抽屜讓主動行動列直接出現
+const onOpenAction = () => {
+  sheet.value = null
+  openLogDrawer()
+}
 window.addEventListener(OPEN_ACTION_EVENT, onOpenAction)
 onBeforeUnmount(() => window.removeEventListener(OPEN_ACTION_EVENT, onOpenAction))
 // 冒險畫面上沒有面板時按返回鍵：先提示，兩秒內再按一次才離開遊戲
@@ -145,7 +241,15 @@ watch(() => (game.state ? `${area.value.key}|${game.state.location}|${game.state
 })
 // 換了格子、開始戰鬥：設施面板關掉（內容已經不是同一個地方）
 watch(() => `${area.value.key}|${s.value.position?.x},${s.value.position?.y}`, () => { if (sheet.value === 'place') sheet.value = null })
-watch(inCombat, (on) => { if (on) sheet.value = null })
+watch(inCombat, (on) => {
+  if (on) {
+    sheet.value = null
+    logOpen.value = false
+  }
+})
+watch(storyVisible, (on) => {
+  if (on) logOpen.value = false
+})
 // 3D 街道點擊委託公告欄時自動展開設施抽屜顯示公會委託板；收起抽屜時清掉 guildDialog
 watch(() => game.guildDialog, (v) => { if (v && !sheet.value) sheet.value = 'place' })
 watch(sheet, (v) => { if (!v && game.guildDialog) game.guildDialog = null })
@@ -168,6 +272,7 @@ const moreItems = computed<MoreItem[]>(() => [
   { icon: 'heart', label: '關係', open: 'relations', badge: props.badges.relations },
   { icon: 'notebook', label: '筆記', open: 'notebook', badge: props.badges.notebook },
   { icon: 'tools', label: '工藝', open: 'craft' },
+  { icon: 'star', label: '骰子與成就', run: () => achievements.openDialog('dice'), badge: achievements.unreadCount || undefined },
   ...(props.enslaved ? [{ icon: 'lock' as IconName, label: '契約', open: 'contract' as MobileOpen, badge: props.badges.contract ? '!' : undefined }] : []),
   ...(props.ownsSlaves ? [{ icon: 'link' as IconName, label: '奴隸', open: 'slaves' as MobileOpen }] : []),
   { icon: 'saves', label: '存讀檔', open: 'saves' },
@@ -190,36 +295,46 @@ function pickMore(m: MoreItem) {
   if (m.open) emit('open', m.open)
 }
 
-// ── 有新的 AI 敘事時切到閱讀狀態
+// ── 有新的冒險日誌或 AI 正文回饋時，若日誌氣泡球處於收起狀態則點亮發光提示
 const latest = computed(() => s.value.reports.at(-1)?.report_id)
-const narrating = computed(() => (latest.value && (game.narrations[latest.value]?.text.length ?? 0) > 0 ? latest.value : null))
-watch(narrating, (id) => { if (id) reading.value = true })
+const reportCount = computed(() => s.value.reports.length)
+const latestNarration = computed(() => (latest.value ? game.narrations[latest.value] : undefined))
+const latestNarrationLen = computed(() => latestNarration.value?.text.length ?? 0)
+const isNarratingNow = computed(() => latestNarration.value?.status === 'streaming')
 
-// ── 鍵盤打開（文字框拿到焦點）時收起地圖。鍵盤收起時：中間有新的日誌、或還在判定，就維持閱讀狀態；不然放回原本的狀態。
-// 收起地圖只改 reading，主動行動列不會重畫，文字框的焦點留著（樣稿 v2.1 的 bug，見計畫 2.1 節）
+watch([reportCount, latest], ([cnt, id], [oldCnt, oldId]) => {
+  if (oldId === undefined) return
+  if ((cnt > (oldCnt ?? 0) || (id && id !== oldId)) && !logOpen.value) {
+    logUnread.value = Math.min(99, logUnread.value + Math.max(1, cnt - (oldCnt ?? cnt - 1)))
+    logGlow.value = true
+  }
+})
+watch(latestNarrationLen, (len, oldLen) => {
+  if (len > (oldLen ?? 0) && !logOpen.value) {
+    logGlow.value = true
+    if (logUnread.value === 0) logUnread.value = 1
+  }
+})
+watch(() => !!s.value.pendingAction || !!s.value.pendingMark, (pending) => {
+  if (pending && !logOpen.value) {
+    logGlow.value = true
+    if (logUnread.value === 0) logUnread.value = 1
+  }
+})
+
+// ── 軟鍵盤打開（文字框拿到焦點）時把底部情境列與分頁列藏起來，把空間全讓給日誌抽屜與輸入框
 const root = ref<HTMLElement | null>(null)
-let kb: { reports: number } | null = null
 const typing = (el: Element | null) => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && ['text', 'search', ''].includes(el.type))
-// 打字時（鍵盤打開）情境按鈕與分頁列也藏起來，把高度讓給日誌與文字框
 const kbOpen = ref(false)
 function onFocusIn(e: FocusEvent) {
   if (!typing(e.target as Element)) return
   kbOpen.value = true
-  if (reading.value) return
-  kb = { reports: s.value.reports.length }
-  reading.value = true
 }
 function onFocusOut(e: FocusEvent) {
   if (!typing(e.target as Element)) return
   setTimeout(() => {
     const now = document.activeElement
     if (!typing(now)) kbOpen.value = false
-    // 換到另一個文字框、或還在主動行動列裡（選對象、能力）：鍵盤沒收起或馬上會再打開
-    if (!kb || typing(now) || (now && root.value?.querySelector('.action-bar')?.contains(now))) return
-    const before = kb
-    kb = null
-    if (game.judging || s.value.pendingAction || s.value.reports.length > before.reports) return
-    reading.value = false
   }, 200)
 }
 
@@ -230,10 +345,12 @@ onMounted(() => {
   unsubAudio = tavernAudio.subscribe((st) => {
     audioState.value = st
   })
+  window.addEventListener('resize', onViewportResize)
 })
 onBeforeUnmount(() => {
   unsubAudio?.()
   unsubAudio = null
+  window.removeEventListener('resize', onViewportResize)
 })
 </script>
 
@@ -291,18 +408,12 @@ onBeforeUnmount(() => {
     </template>
     <template v-else>
       <div class="m-body">
-        <!-- 地圖：探索時大、閱讀時縮成一條；新手村／河谷鎮於手機端自動啟用 3D 街道＋陀螺儀與搖桿操控；手機橫屏時改為左側固定地圖、右側日誌 -->
-        <section class="map" :class="{ reading, 'village-3d': villageView && !reading, 'village-expanded': villageView && !reading && villageExpand }">
-          <!-- 收起時只剩這一條；展開時地圖面板自己有地名，收起用底部的「地圖」 -->
-          <button v-if="reading" class="map-head" type="button" aria-expanded="false" @click="reading = false">
-            <b>{{ onRoad ? '旅途' : area.name }}</b>
-            <span class="sub">{{ inCampMap ? '營地自由夜話中' : place && !onRoad ? `在${place.name}` : villageView ? '3D 街道（陀螺儀／搖桿）' : '' }}</span>
-            <span class="toggle">{{ onRoad ? '展開旅途' : '展開地圖' }}<GameIcon name="down" :size="14" /></span>
-          </button>
-          <div v-else-if="villageView" class="village-stage">
+        <!-- 地圖：佔滿整個手機主視口；新手村／河谷鎮於手機端自動啟用 3D 街道＋陀螺儀與搖桿操控 -->
+        <section class="map" :class="{ 'village-3d': villageView, 'village-expanded': villageView && villageExpand }">
+          <div v-if="villageView" class="village-stage">
             <VillageStreet
               :key="area.key"
-              :blocked="!!sheet || villageTravel || storyTravel"
+              :blocked="!!sheet || logOpen || villageTravel || storyTravel"
               mobile-mode
               :expanded="villageExpand"
               @atlas="villageTravel = true"
@@ -318,18 +429,47 @@ onBeforeUnmount(() => {
               <button type="button" class="small primary" @click="villageFlat = false">🏘 切回 3D 街道</button>
             </div>
             <MapPanel />
-            <RoadPanel v-if="s.road" />
+            <RoadPanel v-if="s.road && !inCampMap" :compact="area.kind !== 'road'" />
           </div>
         </section>
+      </div>
 
-        <main v-show="!(villageView && !reading && villageExpand)" class="log-area"><LogView @settings="emit('open', 'logsettings')" /></main>
+      <!-- 懸浮可隨意拖動的冒險日誌氣泡球：有新正文回饋時發亮提示 -->
+      <button
+        type="button"
+        class="log-fab"
+        :class="{ glowing: logGlow || isNarratingNow, open: logOpen, dragging: orbDragging }"
+        :style="{ left: `${orbPos.x}px`, top: `${orbPos.y}px` }"
+        :aria-expanded="logOpen"
+        aria-label="冒險日誌（可拖動移動位置）"
+        @pointerdown="onOrbPointerDown"
+        @pointermove="onOrbPointerMove"
+        @pointerup="onOrbPointerUp"
+        @pointercancel="onOrbPointerCancel"
+      >
+        <span v-if="logGlow || isNarratingNow" class="log-fab-halo" aria-hidden="true" />
+        <GameIcon name="book" :size="20" />
+        <span class="log-fab-txt">日誌</span>
+        <i v-if="logUnread > 0 && !logOpen" class="log-fab-badge">{{ logUnread > 9 ? '9+' : logUnread }}</i>
+        <i v-else-if="isNarratingNow && !logOpen" class="log-fab-badge pulse">✦</i>
+      </button>
+
+      <!-- 懸浮冒險日誌抽屜（保留 v-show 維持捲動位置與輸入焦點） -->
+      <div v-show="logOpen" class="log-overlay" @click.self="closeLogDrawer">
+        <div class="log-drawer">
+          <div class="log-drawer-bar">
+            <span class="log-drawer-title"><GameIcon name="book" :size="16" />冒險日誌</span>
+            <button type="button" class="ghost small log-drawer-close" @click="closeLogDrawer">收起 ✕</button>
+          </div>
+          <main class="log-area"><LogView @settings="emit('open', 'logsettings')" /></main>
+        </div>
       </div>
 
       <AppDialog :open="villageTravel" title="世界地圖與啟程" @close="villageTravel = false">
         <TravelDialog v-if="villageTravel" @close="villageTravel = false" />
       </AppDialog>
 
-      <!-- 情境按鈕：營地入睡／旅途中往前走／站在設施上時打開設施面板 -->
+      <!-- 情境按鈕固定槽位：無論目前是否站在城門／建築上都固定預留此區域高度，避免沙盒地圖搶佔按鈕位置或進出門口時畫面跳動 -->
       <div v-if="inCampMap" class="ctx camp-ctx">
         <button class="primary" @click="game.finishCampAndSleep()"><GameIcon name="moon" :size="16" />安然入睡・迎接新的一天</button>
       </div>
@@ -344,10 +484,11 @@ onBeforeUnmount(() => {
         <button v-if="place.go" class="primary" @click="game.crossLink()"><GameIcon name="right" :size="16" />{{ place.verb }}{{ place.name }}</button>
         <button v-else class="primary" @click="toggleSheet('place')">{{ place.verb }}{{ place.name }}</button>
       </div>
+      <div v-else class="ctx ctx-empty" aria-hidden="true" />
     </template>
 
     <nav v-if="!inCombat && !storyVisible" class="tabbar">
-      <button :class="{ on: !reading && !sheet && !inCombat }" @click="sheet = null; reading = !reading"><GameIcon name="map" :size="22" /><span>地圖</span></button>
+      <button :class="{ on: !logOpen && !sheet && !inCombat }" @click="sheet = null; logOpen = false"><GameIcon name="map" :size="22" /><span>地圖</span></button>
       <button @click="sheet = null; emit('open', 'party')"><GameIcon name="users" :size="22" /><span>隊伍</span><i v-if="badges.party" class="dot" /></button>
       <button :class="{ on: sheet === 'rest' }" :disabled="inCombat" @click="toggleSheet('rest')"><GameIcon name="bed" :size="22" /><span>休息</span></button>
       <button :class="{ on: sheet === 'here' }" :disabled="inCombat" @click="toggleSheet('here')"><GameIcon name="message" :size="22" /><span>這裡</span><i v-if="nearby" class="badge gold">{{ nearby }}</i><i v-else-if="negotiating" class="dot" /></button>
@@ -420,8 +561,8 @@ onBeforeUnmount(() => {
 .banner button { margin-left: auto; }
 
 .m-body { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
-.map { flex: none; min-width: 0; width: 100%; max-width: 100%; border-bottom: 1px solid var(--border); background: #1a140fe6; max-height: 56dvh; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
-.map.village-3d { height: 52dvh; max-height: 56dvh; overflow: hidden; }
+.map { flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: 100%; height: 100%; max-height: none; border-bottom: none; background: #1a140fe6; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
+.map.village-3d { flex: 1 1 auto; height: 100%; max-height: none; overflow: hidden; }
 .map.village-3d.village-expanded { flex: 1 1 auto; height: 100%; max-height: none; border-bottom: none; }
 .village-stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #1a140f; }
 .village-return-bar {
@@ -431,28 +572,161 @@ onBeforeUnmount(() => {
   color: #ecd6a8; font-size: var(--fs-xs);
 }
 .village-return-bar button { min-height: 28px; padding: 2px 10px; font-size: var(--fs-xs); }
-.map-head {
-  width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 40px; text-align: left;
-  background: none; border: none; border-radius: 0; box-shadow: none; box-sizing: border-box; min-width: 0;
-}
-.map-head b { color: var(--gold-hi); font-weight: 800; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.map-head .sub { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-head .toggle { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); font-size: var(--fs-sm); white-space: nowrap; flex: none; }
-.map-body { padding: 8px 8px 0; }
-/* 地圖區塊裡的面板：手機上不需要外框的邊距 */
-.map-body :deep(.panel) { margin-bottom: 8px; padding: 10px 10px; }
+.map-body { padding: 6px 6px 8px; min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+/* 地圖區塊裡的面板：手機上不需要外框的邊距，盡可能貼滿畫面 */
+.map-body :deep(.panel) { margin-bottom: 0; padding: 8px 8px; flex: 1 1 auto; display: flex; flex-direction: column; }
 
-.log-area { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; padding: 8px 8px 0; box-sizing: border-box; overflow: hidden; }
-.log-area :deep(.log) { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; margin: 0; padding: 10px 10px 6px; box-sizing: border-box; overflow: hidden; }
+/* ── 懸浮可拖動冒險日誌氣泡球 ── */
+.log-fab {
+  position: fixed;
+  z-index: 42;
+  width: 54px;
+  height: 54px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(226, 180, 92, 0.72);
+  background: radial-gradient(circle at 32% 28%, rgba(56, 40, 24, 0.95), rgba(24, 17, 11, 0.96));
+  color: #f4dfae;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 238, 190, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  transition: transform 0.14s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.log-fab.dragging {
+  cursor: grabbing;
+  transform: scale(1.08);
+  transition: none;
+}
+.log-fab.open {
+  border-color: #ffe29a;
+  background: radial-gradient(circle at 32% 28%, rgba(92, 62, 26, 0.98), rgba(44, 28, 12, 0.98));
+  color: #fff3cf;
+}
+.log-fab.glowing {
+  border-color: #ffe38f;
+  color: #fff6d4;
+  background: radial-gradient(circle at 32% 28%, rgba(124, 82, 26, 0.98), rgba(56, 35, 13, 0.98));
+  animation: log-orb-glow 1.6s ease-in-out infinite;
+}
+.log-fab-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 224, 130, 0.75);
+  pointer-events: none;
+  animation: log-orb-ring 1.6s ease-out infinite;
+}
+.log-fab-txt {
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+.log-fab-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 999px;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #ffcf62, #e08d1e);
+  border: 1.5px solid #2b1808;
+  color: #221204;
+  font: 800 10.5px/16px system-ui, sans-serif;
+  font-style: normal;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(255, 200, 74, 0.75);
+}
+.log-fab-badge.pulse {
+  animation: pulse 1.1s ease-in-out infinite;
+}
+@keyframes log-orb-glow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(255, 208, 92, 0.65), 0 0 22px rgba(246, 174, 52, 0.45), 0 6px 18px rgba(0, 0, 0, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(255, 228, 136, 0.95), 0 0 34px rgba(255, 186, 56, 0.72), 0 6px 20px rgba(0, 0, 0, 0.65);
+  }
+}
+@keyframes log-orb-ring {
+  0% { transform: scale(0.92); opacity: 0.85; }
+  100% { transform: scale(1.34); opacity: 0; }
+}
+
+/* ── 懸浮冒險日誌抽屜 ── */
+.log-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  background: rgba(8, 5, 3, 0.58);
+  backdrop-filter: blur(2px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  box-sizing: border-box;
+}
+.log-drawer {
+  width: 100%;
+  height: 80dvh;
+  max-height: calc(100dvh - 36px);
+  background: #17120e;
+  border-top: 1.5px solid var(--gold-lo);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.log-drawer-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: linear-gradient(180deg, #2a2017, #1c1510);
+  border-bottom: 1px solid rgba(212, 166, 86, 0.35);
+}
+.log-drawer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold-hi);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.log-drawer-close {
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: var(--fs-xs);
+  color: var(--gold-hi);
+  border-color: rgba(212, 166, 86, 0.45);
+}
+.log-area { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; padding: 6px 6px 4px; box-sizing: border-box; overflow: hidden; }
+.log-area :deep(.log) { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; margin: 0; padding: 8px 8px 4px; box-sizing: border-box; overflow: hidden; }
 .log-area :deep(.log .feed) { flex: 1; height: auto; min-height: 0; min-width: 0; max-height: none; overflow-x: hidden; }
 .combat { flex: 1; min-height: 0; min-width: 0; width: 100%; max-width: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .combat :deep(.field) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: none; border-right: none; border-radius: 0; }
 
-.ctx { flex: none; display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border); background: #221a13; }
+.ctx { flex: none; display: flex; gap: 6px; padding: 8px 10px; min-height: 62px; box-sizing: border-box; border-top: 1px solid var(--border); background: #221a13; }
+.ctx.ctx-empty { background: #18120d; border-top-color: rgba(212, 166, 86, 0.16); }
 .ctx button { flex: 1; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; letter-spacing: 0.06em; }
 .ctx.two button:last-child { flex: 0 0 auto; font-weight: 400; }
 
-.typing .ctx, .typing .tabbar, .typing .map { display: none; }
+.typing .ctx, .typing .tabbar, .typing .log-fab { display: none; }
+.typing .log-drawer { height: 100%; max-height: 100%; border-radius: 0; }
 .tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: linear-gradient(180deg, #2a2017, #17110c); border-top: 1px solid var(--gold-lo); }
 .tabbar button {
   position: relative; min-height: 56px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 2px;
@@ -488,19 +762,14 @@ onBeforeUnmount(() => {
   .more-grid { grid-template-columns: repeat(3, 1fr); }
 }
 
-/* 觸控手機橫屏（例如 844×390、932×430）：地圖與日誌左右並排，底欄與狀態列壓緊；加上 min-width: 560px 避免豎屏彈起軟鍵盤時誤判成橫屏分欄 */
+/* 觸控手機橫屏（例如 844×390、932×430）：地圖全屏展開，日誌改由懸浮氣泡球喚出，底欄與狀態列壓緊 */
 @media (max-height: 500px) and (pointer: coarse) and (min-width: 560px) {
   .status { min-height: 34px; padding: 3px 10px; font-size: var(--fs-xs); }
-  .m-body { flex-direction: row; }
-  .map {
-    width: 48%; max-width: 420px; max-height: none; height: 100%;
-    border-bottom: none; border-right: 1px solid var(--border);
-  }
-  .map.village-3d { width: 54%; max-width: none; height: 100%; max-height: none; }
-  .map.village-3d.village-expanded { width: 100%; border-right: none; }
-  .map.reading { width: auto; max-width: 190px; }
-  .log-area { flex: 1; min-width: 0; padding: 6px 8px 0; }
-  .ctx { padding: 5px 10px; }
+  .map { width: 100%; max-width: none; height: 100%; max-height: none; border-right: none; }
+  .map.village-3d { width: 100%; max-width: none; height: 100%; max-height: none; }
+  .log-drawer { height: 92dvh; max-height: 96dvh; }
+  .log-area { flex: 1; min-width: 0; padding: 4px 6px 2px; }
+  .ctx { padding: 5px 10px; min-height: 48px; }
   .ctx button { min-height: 38px; font-size: var(--fs-sm); }
   .tabbar button { min-height: 44px; display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 5px; }
   .badge { top: 2px; right: 12%; }

@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { isMobile } from './mobile/mobile'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
+
+const props = defineProps<{
+  /** 手機端於地圖工具列（暫停／全景概覽同排）顯示「世界地圖」按鈕 */
+  showWorldMapBtn?: boolean
+}>()
+const emit = defineEmits<{
+  openWorldMap: []
+}>()
 import { cellAt, CELL_ICON, cellName, effectiveKind, findAdjacentTriggerCell, isRevealed, linkAreaShortName, linkEntryBlock, linkTargetName, position, questRunnableHere, SEARCHABLE_PROPS, sight, walkable, type Cell, type NearbyDungeonEncounter, type PreCombatCrushInfo } from '@/engine/grid'
 import { questPortalCoordsInArea } from '@/engine/buildingLocator'
 import AppDialog from './AppDialog.vue'
@@ -251,9 +259,11 @@ const linkVerb = computed(() => {
   return '前往'
 })
 
-// ---- 大地圖攝像機跟隨視口（寬敞長方形 11×7 視野，可一鍵切換全圖概覽） ----
+// ---- 大地圖攝像機跟隨視口（電腦端寬敞長方形 11×7 視野；手機豎屏依容器實測高度動態擴展垂直行數鋪滿下方空餘，可一鍵切換全圖概覽） ----
 const VIEW_W = 11
 const VIEW_H = 7
+const mobileViewRows = ref(VIEW_H)
+const activeViewH = computed(() => (isMobile.value ? mobileViewRows.value : VIEW_H))
 const overview = ref(false)
 /** 左側查找器「聚焦視角」時暫時把大地圖鏡頭移到指定 NPC 或功能建築位置；玩家走路／點地／點「回到主角」即切回主角視角 */
 const cameraFocusNpcId = ref<string | null>(null)
@@ -297,7 +307,7 @@ function computeCamRect(): { x: number; y: number; w: number; h: number } {
   const a = area.value
   if (!scrolling.value) return { x: 0, y: 0, w: a.width, h: a.height }
   const w = Math.min(VIEW_W, a.width)
-  const h = Math.min(VIEW_H, a.height)
+  const h = Math.min(activeViewH.value, a.height)
   if (cameraFocusSpot.value) {
     const focusPt = cameraFocusSpot.value
     const x = Math.max(0, Math.min(a.width - w, focusPt.x - w / 2))
@@ -329,8 +339,17 @@ const camView = {
   },
 }
 
+function quantizeCamRect(c: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
+  return {
+    x: Math.max(0, Math.floor(c.x)),
+    y: Math.max(0, Math.floor(c.y)),
+    w: Math.max(1, Math.ceil(c.w)),
+    h: Math.max(1, Math.ceil(c.h)),
+  }
+}
+
 /** 用於行緩衝切片的整數視口起點（採滯回更新，避免每跨一格就觸發整片地格與建築掛載卸載） */
-const view = ref<{ x: number; y: number; w: number; h: number }>(computeCamRect())
+const view = ref<{ x: number; y: number; w: number; h: number }>(quantizeCamRect(computeCamRect()))
 const edges = ref<{ n: boolean; s: boolean; w: boolean; e: boolean }>({ n: false, s: false, w: false, e: false })
 const wrapEl = ref<HTMLElement | null>(null)
 const viewportEl = ref<HTMLElement | null>(null)
@@ -360,11 +379,46 @@ function measureAvailableMapHeight(): boolean {
   const stage = wrap.closest('.wc3-hoist-stage') as HTMLElement | null
   const board = wrap.closest('.parchment-board') as HTMLElement | null
   if (!stage || !board || stage.clientHeight <= 0) {
+    // 手機端沙盒地圖：依外層 section.map 與 .panel 的實際剩餘高度動態擴展顯示行數，將下方空白完整鋪滿
+    const mobileMapShell = isMobile.value ? (wrap.closest('section.map') as HTMLElement | null) : null
+    if (mobileMapShell && mobileMapShell.clientHeight > 0 && wrap.clientWidth > 0) {
+      const shellRect = mobileMapShell.getBoundingClientRect()
+      const stageEl = wrap.querySelector('.stage') as HTMLElement | null
+      const stageTop = stageEl ? stageEl.getBoundingClientRect().top : wrap.getBoundingClientRect().top
+      const panel = wrap.closest('.panel') as HTMLElement | null
+      const panelCs = panel ? getComputedStyle(panel) : null
+      const panelPadB = panelCs ? (parseFloat(panelCs.paddingBottom) || 0) + (parseFloat(panelCs.borderBottomWidth) || 0) : 8
+      // 若手機端同級掛載了 RoadPanel（旅途／旅途局部遭遇），扣除其實際高度以免擠出視口
+      const roadSibling = mobileMapShell.querySelector('.road-panel') as HTMLElement | null
+      const roadReserve = roadSibling ? outerBoxHeight(roadSibling) + 6 : 0
+      const avail = Math.max(180, Math.floor(shellRect.bottom - stageTop - panelPadB - roadReserve - 10))
+      const a = area.value
+      const cols = scrolling.value ? Math.min(VIEW_W, a.width) : a.width
+      const cellW = Math.min(64, wrap.clientWidth / Math.max(1, cols))
+      const desiredRows = scrolling.value
+        ? Math.max(VIEW_H, Math.min(a.height, Math.floor(avail / Math.max(20, cellW))))
+        : VIEW_H
+      let changed = false
+      if (mobileViewRows.value !== desiredRows) {
+        mobileViewRows.value = desiredRows
+        changed = true
+      }
+      if (Math.abs(avail - mapMaxHeightPx.value) > 1) {
+        mapMaxHeightPx.value = avail
+        changed = true
+      }
+      return changed
+    }
+    let changed = false
+    if (mobileViewRows.value !== VIEW_H) {
+      mobileViewRows.value = VIEW_H
+      changed = true
+    }
     if (mapMaxHeightPx.value !== 0) {
       mapMaxHeightPx.value = 0
-      return true
+      changed = true
     }
-    return false
+    return changed
   }
   const stageCs = getComputedStyle(stage)
   const stagePadV = (parseFloat(stageCs.paddingTop) || 0) + (parseFloat(stageCs.paddingBottom) || 0)
@@ -462,6 +516,7 @@ function onViewportLayoutChange() {
   const heightChanged = measureAvailableMapHeight()
   const cellChanged = measureViewportMetrics()
   if (heightChanged) {
+    view.value = quantizeCamRect(computeCamRect())
     void nextTick(() => {
       measureViewportMetrics()
       lastAppliedMapTf = ''
@@ -2137,10 +2192,10 @@ const rows = computed(() => {
   const a = area.value
   const v = scrolling.value ? view.value : { x: 0, y: 0, w: a.width, h: a.height }
   const margin = scrolling.value ? (isFreeWorld.value ? 4 : 2) : 0
-  const startX = Math.max(0, v.x - margin)
-  const startY = Math.max(0, v.y - margin)
-  const endX = Math.min(a.width, v.x + v.w + margin)
-  const endY = Math.min(a.height, v.y + v.h + margin)
+  const startX = Math.max(0, Math.floor(v.x) - margin)
+  const startY = Math.max(0, Math.floor(v.y) - margin)
+  const endX = Math.min(a.width, Math.ceil(v.x + v.w) + margin)
+  const endY = Math.min(a.height, Math.ceil(v.y + v.h) + margin)
   // 自由漫遊正常視口由 live-npc 浮動層渲染人物，地格層不必綁定 people.value，避免 NPC 一動就整張地形重繪
   const needCellPeople = !isFreeWorld.value || overview.value
   const peopleMap = needCellPeople ? people.value : null
@@ -2151,11 +2206,11 @@ const rows = computed(() => {
   const flags = game.state?.flags
   const spotMap = spots.value
   const ptrKey = pointerCellKey.value
-  return Array.from({ length: endY - startY }, (_, ry) => {
+  return Array.from({ length: Math.max(0, endY - startY) }, (_, ry) => {
     const y = startY + ry
-    return Array.from({ length: endX - startX }, (_, rx) => {
+    return Array.from({ length: Math.max(0, endX - startX) }, (_, rx) => {
       const x = startX + rx
-      const cell = cellAt(a, x, y)!
+      const cell = cellAt(a, x, y) ?? ({ kind: 'floor' } as Cell)
       const seen = isRevealed(a, x, y)
       const here = trackCellPos && curPos.x === x && curPos.y === y
       const adjacent = trackCellPos && Math.abs(curPos.x - x) + Math.abs(curPos.y - y) === 1
@@ -2276,7 +2331,7 @@ const buildingLabels = computed(() => {
 const mapViewStyle = computed(() => {
   const a = area.value
   const vw = scrolling.value ? Math.min(VIEW_W, a.width) : a.width
-  const vh = scrolling.value ? Math.min(VIEW_H, a.height) : a.height
+  const vh = scrolling.value ? Math.min(activeViewH.value, a.height) : a.height
   return {
     '--view-w': String(vw),
     '--view-h': String(vh),
@@ -3108,8 +3163,22 @@ watch([pcTokenEl, mapEl, viewportEl], () => {
     if (viewportEl.value) viewportRo.observe(viewportEl.value)
     const stage = wrapEl.value?.closest('.wc3-hoist-stage')
     if (stage) viewportRo.observe(stage)
-    const boardHead = wrapEl.value?.closest('.parchment-board')?.querySelector('.board-head')
+    const rig = wrapEl.value?.closest('.wc3-hoist-rig')
+    if (rig) {
+      const roadFloat = rig.querySelector('.road-float')
+      if (roadFloat) viewportRo.observe(roadFloat)
+    }
+    const mobileShell = wrapEl.value?.closest('section.map')
+    if (mobileShell) {
+      viewportRo.observe(mobileShell)
+      const mobileRoad = mobileShell.querySelector('.road-panel')
+      if (mobileRoad) viewportRo.observe(mobileRoad)
+    }
+    const board = wrapEl.value?.closest('.parchment-board')
+    const boardHead = board?.querySelector('.board-head')
     if (boardHead) viewportRo.observe(boardHead)
+    const boardSlate = board?.querySelector('.board-slate-card')
+    if (boardSlate) viewportRo.observe(boardSlate)
   }
   const heightChanged = measureAvailableMapHeight()
   measureViewportMetrics()
@@ -4132,8 +4201,14 @@ watch(() => game.placeMapCommand, (cmd) => {
   startAutoRouteSegment()
 })
 
-watch(() => [game.inCampMap, Boolean(game.campTheatre)] as const, () => {
+watch(() => [game.inCampMap, Boolean(game.campTheatre), Boolean(game.state?.road), area.value.kind] as const, () => {
   void nextTick(() => {
+    if (viewportRo) {
+      const roadFloat = wrapEl.value?.closest('.wc3-hoist-rig')?.querySelector('.road-float')
+      if (roadFloat) viewportRo.observe(roadFloat)
+      const mobileRoad = wrapEl.value?.closest('section.map')?.querySelector('.road-panel')
+      if (mobileRoad) viewportRo.observe(mobileRoad)
+    }
     onViewportLayoutChange()
     window.setTimeout(() => onViewportLayoutChange(), 80)
   })
@@ -4464,8 +4539,22 @@ onMounted(() => {
     if (viewportEl.value) viewportRo.observe(viewportEl.value)
     const stage = wrapEl.value?.closest('.wc3-hoist-stage')
     if (stage) viewportRo.observe(stage)
-    const boardHead = wrapEl.value?.closest('.parchment-board')?.querySelector('.board-head')
+    const rig = wrapEl.value?.closest('.wc3-hoist-rig')
+    if (rig) {
+      const roadFloat = rig.querySelector('.road-float')
+      if (roadFloat) viewportRo.observe(roadFloat)
+    }
+    const mobileShell = wrapEl.value?.closest('section.map')
+    if (mobileShell) {
+      viewportRo.observe(mobileShell)
+      const mobileRoad = mobileShell.querySelector('.road-panel')
+      if (mobileRoad) viewportRo.observe(mobileRoad)
+    }
+    const board = wrapEl.value?.closest('.parchment-board')
+    const boardHead = board?.querySelector('.board-head')
     if (boardHead) viewportRo.observe(boardHead)
+    const boardSlate = board?.querySelector('.board-slate-card')
+    if (boardSlate) viewportRo.observe(boardSlate)
   }
   const heightChanged = measureAvailableMapHeight()
   measureViewportMetrics()
@@ -4503,9 +4592,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="wrapEl" class="map-wrap">
-    <div v-if="canScroll" class="cam-bar small">
+    <div v-if="canScroll || (isMobile && props.showWorldMapBtn)" class="cam-bar small">
       <span class="cam-info">
-        <strong v-if="subDistrict">{{ subDistrict }}</strong>
+        <strong v-if="subDistrict" class="cam-district" :title="subDistrict">{{ subDistrict }}</strong>
         <span
           v-if="atmosphere.outdoor"
           class="atmo-pill"
@@ -4514,7 +4603,7 @@ onBeforeUnmount(() => {
         >
           {{ atmosphere.phaseIcon }} {{ atmosphere.phaseLabel }}・{{ atmosphere.weatherLabel }}
         </span>
-        <span class="muted">（{{ pos.x }}, {{ pos.y }} / {{ area.width }}×{{ area.height }}・此區 {{ game.hereBase.length }} 人）</span>
+        <span class="muted cam-coords">（{{ pos.x }}, {{ pos.y }} / {{ area.width }}×{{ area.height }}・此區 {{ game.hereBase.length }} 人）</span>
       </span>
       <span class="cam-actions">
         <button
@@ -4528,8 +4617,17 @@ onBeforeUnmount(() => {
         >
           {{ game.worldPaused ? '▶ 繼續' : '⏸ 暫停' }}
         </button>
-        <button class="small ghost cam-toggle" :title="overview ? '切換回跟隨主角的 11×7 視野' : '切換查看完整地圖全貌'" @click="overview = !overview">
+        <button v-if="canScroll" class="small ghost cam-toggle" :title="overview ? '切換回跟隨主角的 11×7 視野' : '切換查看完整地圖全貌'" @click="overview = !overview">
           <GameIcon :name="overview ? 'search' : 'map'" :size="12" />{{ overview ? '跟隨視角' : '全景概覽' }}
+        </button>
+        <button
+          v-if="isMobile && props.showWorldMapBtn"
+          type="button"
+          class="small ghost cam-toggle cam-world-map"
+          title="打開世界地圖"
+          @click="emit('openWorldMap')"
+        >
+          <GameIcon name="world" :size="12" />世界地圖
         </button>
       </span>
     </div>
@@ -4966,7 +5064,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <details v-if="game.hereBase.length" class="legend small">
+    <details v-if="game.hereBase.length && !isMobile" class="legend small">
       <summary class="muted">人物圖例（10 種像素小人分組）</summary>
       <div class="legend-grid">
         <span v-for="item in legendItems" :key="item.key" class="legend-item">
@@ -5052,14 +5150,25 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.map-wrap { container-type: inline-size; margin-top: 8px; position: relative; display: grid; gap: 6px; }
+.map-wrap { container-type: inline-size; margin-top: 8px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; min-width: 0; gap: 6px; }
 .cam-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap;
+  width: 100%; max-width: 100%; min-width: 0; overflow: hidden;
   padding: 4px 8px; border-radius: 6px; background: rgba(20, 17, 13, 0.72); border: 1px solid var(--border);
+  min-height: 30px; box-sizing: border-box;
 }
-.cam-info { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.cam-info {
+  display: flex; align-items: center; gap: 5px; flex-wrap: nowrap;
+  flex: 1 1 auto; min-width: 0; overflow: hidden;
+}
+.cam-district {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cam-coords {
+  flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .atmo-pill {
-  display: inline-flex; align-items: center; gap: 3px;
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; white-space: nowrap;
   padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
   border: 1px solid rgba(212, 174, 102, 0.45);
   background: rgba(34, 28, 22, 0.85); color: #f3e4bf;
@@ -5106,7 +5215,7 @@ onBeforeUnmount(() => {
   0%, 100% { transform: translate(-50%, -50%) scale(0.97); }
   50% { transform: translate(-50%, -50%) scale(1.04); }
 }
-.cam-actions { display: inline-flex; align-items: center; gap: 5px; }
+.cam-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; white-space: nowrap; }
 .cam-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; min-height: 0; border: 1px solid var(--gold-lo); color: var(--accent); }
 .cam-pause.active { border-color: rgba(240, 198, 102, 0.9); background: rgba(112, 74, 24, 0.55); color: #ffe7a8; }
 .pause-banner {
@@ -6131,6 +6240,15 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
 }
 /* 手機端 GPU 合成減負：關閉大量高清建築／精靈／精英怪的離屏 drop-shadow、揭霧濾鏡與燈火混合模式，確保城內與郊外皆 60fps 絲滑捲動 */
 @media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  .cam-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .cam-actions {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+  }
   .map-viewport {
     contain: layout style paint;
   }
