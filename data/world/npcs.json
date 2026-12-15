@@ -12187,8 +12187,10 @@
       "level": 4,
       "location": "dawnlight",
       "kind": "commoner",
-      "occupation": "商人",
+      "occupation": "紅橡木酒館老闆娘",
+      "spot": "tavern",
       "keeper": "tavern",
+      "stationed": true,
       "facilityStaff": true,
       "homeArea": "dawnlight/tavern_in",
       "no_attack": true,
@@ -12928,17 +12930,19 @@
       "location": "dawnlight",
       "kind": "commoner",
       "occupation": "城南肉鋪掌櫃",
+      "spot": "butcher",
       "keeper": "butcher",
+      "stationed": true,
+      "facilityStaff": true,
+      "homeArea": "dawnlight/gate",
+      "stationAnchor": {
+        "area": "dawnlight/gate",
+        "x": 14,
+        "y": 22
+      },
       "unhireable": true,
       "tags": [
         "merchant"
-      ],
-      "haunts": [
-        {
-          "location": "dawnlight",
-          "zone": "town",
-          "weight": 1
-        }
       ],
       "fixed": {
         "area": "dawnlight/gate",
@@ -12959,17 +12963,19 @@
       "location": "dawnlight",
       "kind": "commoner",
       "occupation": "晨光麵包房店主",
+      "spot": "bakery",
       "keeper": "bakery",
+      "stationed": true,
+      "facilityStaff": true,
+      "homeArea": "dawnlight/gate",
+      "stationAnchor": {
+        "area": "dawnlight/gate",
+        "x": 17,
+        "y": 22
+      },
       "unhireable": true,
       "tags": [
         "merchant"
-      ],
-      "haunts": [
-        {
-          "location": "dawnlight",
-          "zone": "town",
-          "weight": 1
-        }
       ],
       "fixed": {
         "area": "dawnlight/gate",
@@ -13011,6 +13017,60 @@
       "personality": "嗓音沉穩、待人和氣卻不失警覺的河谷鎮守門士兵，習慣提醒剛進鎮的新手旅人去中立會館和河岸集市逛逛。",
       "appearance": "身披擦拭得亮堂的鐵鱗胸甲與藍布披肩、頭戴露額鐵盔、右手穩握白蠟木長矛的結實青年士兵，眉眼正氣，站姿筆挺。",
       "background": "常年駐守在河谷鎮西門驛道口的值勤衛兵，負責盤查往來商旅、驅趕靠近鎮口的野獸，也熟知鎮內東西兩門通往河谷近郊的路線。"
+    },
+    {
+      "id": "npc_dawnlight_south_guard",
+      "name": "加雷斯",
+      "gender": "male",
+      "race": "human",
+      "class": "fighter",
+      "level": 5,
+      "location": "dawnlight",
+      "kind": "commoner",
+      "profession": "soldier",
+      "occupation": "晨光城南門衛隊長",
+      "unhireable": true,
+      "faction": "dawn_kingdom",
+      "tags": [
+        "soldier",
+        "guard",
+        "good"
+      ],
+      "fixed": {
+        "area": "dawnlight/gate",
+        "x": 14,
+        "y": 29
+      },
+      "personality": "軍紀嚴明、待旅人卻不失熱忱的王都城門衛隊長，熟知晨光城各處商鋪、公會與聖殿方位，對外來冒險者會客氣提醒王都治安規矩。",
+      "appearance": "身披擦拭如鏡的晨曦白銀半身鎧與金紅紋飾披風、腰佩制式長劍與城門值勤徽章的挺拔壯年衛隊長，眉目堅毅，站姿如松。",
+      "background": "鎮守王都晨光城南門石橋關口十年的城防隊骨幹，負責盤查進出王都的商隊車馬與冒險者小隊，守護南門商街的日常秩序。"
+    },
+    {
+      "id": "npc_dawnlight_palace_guard",
+      "name": "萊昂納德",
+      "gender": "male",
+      "race": "human",
+      "class": "paladin",
+      "level": 7,
+      "location": "dawnlight",
+      "kind": "commoner",
+      "profession": "soldier",
+      "occupation": "晨曦王宮近衛",
+      "unhireable": true,
+      "faction": "dawn_kingdom",
+      "tags": [
+        "soldier",
+        "guard",
+        "good"
+      ],
+      "fixed": {
+        "area": "dawnlight/palace",
+        "x": 15,
+        "y": 22
+      },
+      "personality": "沉靜肅穆、忠於王室與黎明誓言的皇家近衛，言辭簡練禮貌，既維護王宮威嚴，也會指引獲准晉見的賓客前往正殿與側廳。",
+      "appearance": "穿戴全套雕花金邊白銀禮儀板甲與太陽紋章披肩、手持鍍金長戟的皇家近衛騎士，鎧甲在陽光下泛著莊嚴的輝光。",
+      "background": "隸屬晨曦王室近衛團的精銳守衛，常年駐守在晨光城王宮前庭紅毯入口，負責核驗謁見資格並護衛王城核心區域。"
     }
   ]
 }

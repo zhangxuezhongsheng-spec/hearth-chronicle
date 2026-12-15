@@ -41,7 +41,7 @@ function makeTestState(loc = 'rivervale') {
 
 describe('生活技能熟練度系統（0～300 騎砍2軌道）', () => {
   it('共 11 項技能且每項都有 50/100/150/200/250/300 六檔專精', () => {
-    expect(LIFE_SKILL_IDS).toHaveLength(11)
+    expect(LIFE_SKILL_IDS).toHaveLength(12)
     for (const id of LIFE_SKILL_IDS) {
       const def = LIFE_SKILL_DEFS[id]
       expect(def).toBeTruthy()

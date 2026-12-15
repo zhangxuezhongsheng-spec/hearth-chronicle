@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  anthropicThinking, cacheMarkFor, geminiThinking, guessReasoningFormat, openAIReasoningBody, type CacheMark, type ProviderConfig,
+  anthropicThinking, cacheMarkFor, compactReasoningConfig, geminiThinking, guessReasoningFormat, openAIReasoningBody, type CacheMark, type ProviderConfig,
 } from '@/narrator/providerInfo'
 import { openAIMessages } from '@/narrator/providers'
 
@@ -76,5 +76,51 @@ describe('prompt cache marks', () => {
     expect(plain[0]).toEqual({ role: 'system', content: '規則與常駐世界書' })
     const hour = openAIMessages('openai_compatible', or('anthropic/claude-opus-5', 'on_1h'), prompt) as unknown as { content: { cache_control: unknown }[] }[]
     expect(hour[0]!.content[0]!.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
+  })
+})
+
+describe('compactReasoningConfig', () => {
+  it('turns off thinking for judge and outline on normal models and caps maxTokens', () => {
+    const base = cfg({ model: 'gpt-5', reasoning: 'high', showThinking: true, maxTokens: 16000 })
+    const judge = compactReasoningConfig(base, 'judge')
+    expect(judge.reasoning).toBe('off')
+    expect(judge.showThinking).toBe(false)
+    expect(judge.maxTokens).toBe(900)
+
+    const outline = compactReasoningConfig(base, 'outline')
+    expect(outline.reasoning).toBe('off')
+    expect(outline.showThinking).toBe(false)
+    expect(outline.maxTokens).toBe(1600)
+
+    const prose = compactReasoningConfig(base, 'prose')
+    expect(prose.reasoning).toBe('low')
+    expect(prose.showThinking).toBe(false)
+    expect(prose.maxTokens).toBe(4800)
+
+    const shortProse = compactReasoningConfig(base, 'short_prose')
+    expect(shortProse.reasoning).toBe('low')
+    expect(shortProse.maxTokens).toBe(3200)
+  })
+
+  it('respects user off setting, defaults binary-thinking vendors to off when unset, and guards always-thinking models', () => {
+    const offBase = cfg({ model: 'gpt-5', reasoning: 'off', maxTokens: 2000 })
+    const offProse = compactReasoningConfig(offBase, 'prose')
+    expect(offProse.reasoning).toBe('off')
+    expect(offProse.maxTokens).toBe(2000)
+
+    const glm = cfg({ model: 'glm-4.6', baseURL: 'https://open.bigmodel.cn/api/paas/v4' })
+    const glmProse = compactReasoningConfig(glm, 'prose')
+    expect(glmProse.reasoning).toBe('off')
+    expect(glmProse.maxTokens).toBe(3200)
+
+    const opusAlways = cfg({ model: 'claude-opus-5-5', reasoning: 'high', maxTokens: 16000 })
+    const opusJudge = compactReasoningConfig(opusAlways, 'judge')
+    expect(opusJudge.reasoning).toBe('low')
+    expect(opusJudge.maxTokens).toBe(2048)
+
+    const r1 = cfg({ model: 'deepseek-reasoner', reasoning: 'high' })
+    const r1Outline = compactReasoningConfig(r1, 'outline')
+    expect(r1Outline.reasoning).toBe('low')
+    expect(r1Outline.maxTokens).toBe(3072)
   })
 })

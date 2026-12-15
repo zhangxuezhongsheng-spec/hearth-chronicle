@@ -37,6 +37,8 @@ import * as rest from '@/engine/rest'
 import * as campEvents from '@/engine/campEvents'
 import * as campActivities from '@/engine/campActivities'
 import * as campMaps from '@/engine/campMaps'
+import * as campRoster from '@/engine/campRoster'
+import { npcRecord } from '@/engine/npcs'
 import * as campNightAi from '@/engine/campNightAi'
 import { playCampNightStart, playCampSleepTransition } from '@/fx/combatSfx'
 import * as questChain from '@/engine/questChain'
@@ -58,7 +60,7 @@ import * as slaveEvents from '@/engine/slaveEvents'
 import * as ownerTraining from '@/engine/ownerTraining'
 import * as brothelLife from '@/engine/brothelLife'
 import * as meals from '@/engine/meals'
-import { attrName, classes, locationById, locationName, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
+import { attrName, classes, conditionName, locationById, locationName, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
 import { templePurify } from '@/engine/purify'
 import { templeRespec } from '@/engine/respec'
 import * as subclasses from '@/engine/subclasses'
@@ -547,6 +549,9 @@ export const useGame = defineStore('game', () => {
     includeContinuity?: boolean
     continuityCount?: number
     includeCampHistory?: boolean
+    campHistoryLimit?: number
+    includeLifeSkills?: boolean
+    compactContinuity?: boolean
     jsonMode?: boolean
     adult?: boolean
   }): GalgameContextBundle {
@@ -561,6 +566,9 @@ export const useGame = defineStore('game', () => {
       includeContinuity: opts.includeContinuity ?? false,
       continuityCount: opts.continuityCount ?? 3,
       includeCampHistory: opts.includeCampHistory ?? false,
+      campHistoryLimit: opts.campHistoryLimit ?? 5,
+      includeLifeSkills: opts.includeLifeSkills ?? true,
+      compactContinuity: opts.compactContinuity ?? false,
       includeRelationshipUpdates: true,
       includeIntimateFlag: allowIntimate,
       jsonMode: opts.jsonMode ?? false,
@@ -720,8 +728,11 @@ export const useGame = defineStore('game', () => {
     const campCtx = buildGalgameContextFor({
       participants: campParticipants,
       includeContinuity: true,
-      continuityCount: 3,
+      continuityCount: 1,
+      compactContinuity: true,
       includeCampHistory: true,
+      campHistoryLimit: 3,
+      includeLifeSkills: false,
       jsonMode: true,
       adult: settings.sexRecords,
     })
@@ -1611,6 +1622,8 @@ export const useGame = defineStore('game', () => {
   /** 從功能性建築駐守 NPC 對話面板點進場所服務時指定的設施格型（避免玩家離建築 1~2 格時場所面板只顯示空地） */
   const focusedFacilityKind = ref<grid.CellKind | null>(null)
   const lifeSkillsDialogOpen = ref(false)
+  const campDiceRequest = ref<{ seq: number; opponentId: string | null } | null>(null)
+  const campRosterDialogOpen = ref(false)
   const lifeSkillsDialogTab = ref<'skills' | 'cooking' | 'fishing'>('skills')
   const cookingMinigameOpen = ref(false)
   // 讀檔、換城或切換區塊時自動為聚落所有功能性建築補齊駐守商人並校準職業與禁離城狀態（相容舊存檔，絕不新造人）
@@ -2907,8 +2920,12 @@ export const useGame = defineStore('game', () => {
       if(!settings.ready(feature)) throw Error('請先設定判定及敘事模型來源')
       const src=settings.sourceFor(feature)
       const session=sessionRev.value
-      const {completeText}=await import('@/narrator/providers')
-      return completeText(src.provider, {...src.config,showThinking:false}, prompt, signal, u=>{
+      const [{completeText}, {compactReasoningConfig}]=await Promise.all([
+        import('@/narrator/providers'),
+        import('@/narrator/providerInfo'),
+      ])
+      const cfg = compactReasoningConfig(src.config, feature === 'judge' ? 'judge' : 'prose')
+      return completeText(src.provider, cfg, prompt, signal, u=>{
         if(session===sessionRev.value)addUsage(OTHER_USAGE,u,originOf(feature,src))
       })
     },
@@ -3295,9 +3312,9 @@ export const useGame = defineStore('game', () => {
       const campParticipants = ['pc', ...s.party.filter((m) => !m.isPlayer).map((m) => m.id)]
       const replyCtx = buildGalgameContextFor({
         participants: campParticipants,
-        includeContinuity: true,
-        continuityCount: 3,
-        includeCampHistory: true,
+        includeContinuity: false,
+        includeCampHistory: false,
+        includeLifeSkills: false,
         jsonMode: true,
         adult: settings.sexRecords,
       })
@@ -3410,9 +3427,9 @@ export const useGame = defineStore('game', () => {
       const chatParticipants = ['pc', ...s.party.filter((m) => !m.isPlayer).map((m) => m.id)]
       const chatCtx = buildGalgameContextFor({
         participants: chatParticipants,
-        includeContinuity: true,
-        continuityCount: 3,
-        includeCampHistory: true,
+        includeContinuity: false,
+        includeCampHistory: false,
+        includeLifeSkills: false,
         jsonMode: true,
         adult: settings.sexRecords,
       })
@@ -3580,7 +3597,15 @@ export const useGame = defineStore('game', () => {
               story.refreshStoryMarkers(state.value)
             }
             if (pendingBuffs.length) appliedBuffs = campActivities.applyCampMorningBuffs(state.value, pendingBuffs)
-            if (tutorial || pendingBuffs.length) save()
+            // 自動結算長休營地後勤／普通人夥伴的生活技能產出（菜品、食材、藥水、白鶴、歌詠夜話與次日實戰 Buff）
+            const reserveRes = campRoster.settleCampReserveOnWake(state.value)
+            if (reserveRes.appliedBuffs.length) {
+              for (const bId of reserveRes.appliedBuffs) {
+                const name = conditionName(bId)
+                if (!appliedBuffs.includes(name)) appliedBuffs.push(name)
+              }
+            }
+            if (tutorial || pendingBuffs.length || reserveRes.entries.length || reserveRes.minstrelLine) save()
           } else {
             // 若長休結算因異常未產出報告，立即收起睡醒過場避免假裝睡醒
             campTheatre.value = null
@@ -3609,6 +3634,79 @@ export const useGame = defineStore('game', () => {
         flash(`${outcome.banner}（「${playerWords.slice(0, 28)}」）`, 5200)
       }
       return outcome
+    },
+    /** 邀請普通人加入長休營地後勤隊（佔用 4 席營地備戰／後勤位，不進戰鬥隊列） */
+    recruitCommonerToCamp: (npcId: string) => {
+      const s = state.value
+      if (!s) return { ok: false, error: '尚未開始遊戲' }
+      const rec = npcRecord(s, npcId)
+      if (!rec) return { ok: false, error: '找不到這位居民' }
+      const res = campRoster.recruitCommonerToCamp(s, rec)
+      if (!res.ok) {
+        error.value = res.error ?? '邀請失敗'
+        return res
+      }
+      stepTick.value += 1
+      hereTick.value += 1
+      save()
+      flash(`⛺ ${rec.name} 已加入長休營地後勤隊！（長休時將現身營地並提供專屬生活技藝加成）`, 4200)
+      return res
+    },
+    /** 營地換班：將戰鬥隊友調入營地備戰席 */
+    moveCombatToReserve: (memberId: string) => {
+      const s = state.value
+      if (!s) return { ok: false, error: '尚未開始遊戲' }
+      const res = campRoster.moveCombatMemberToReserve(s, memberId)
+      if (!res.ok) {
+        error.value = res.error ?? '調動失敗'
+        return res
+      }
+      stepTick.value += 1
+      hereTick.value += 1
+      save()
+      return res
+    },
+    /** 營地換班：將營地備戰冒險者調上戰鬥主力（普通人自動攔截） */
+    moveReserveToCombat: (memberId: string) => {
+      const s = state.value
+      if (!s) return { ok: false, error: '尚未開始遊戲' }
+      const res = campRoster.moveReserveMemberToCombat(s, memberId)
+      if (!res.ok) {
+        error.value = res.error ?? '調動失敗'
+        return res
+      }
+      stepTick.value += 1
+      hereTick.value += 1
+      save()
+      return res
+    },
+    /** 營地換班：一鍵對調戰鬥隊友與備戰冒險者 */
+    swapCombatAndReserve: (combatId: string, reserveId: string) => {
+      const s = state.value
+      if (!s) return { ok: false, error: '尚未開始遊戲' }
+      const res = campRoster.swapCombatAndReserve(s, combatId, reserveId)
+      if (!res.ok) {
+        error.value = res.error ?? '對調失敗'
+        return res
+      }
+      stepTick.value += 1
+      hereTick.value += 1
+      save()
+      return res
+    },
+    /** 遣散營地備戰／後勤夥伴 */
+    dismissReserveMember: (memberId: string) => {
+      const s = state.value
+      if (!s) return { ok: false, error: '尚未開始遊戲' }
+      const res = campRoster.dismissReserveMember(s, memberId)
+      if (!res.ok) {
+        error.value = res.error ?? '遣散失敗'
+        return res
+      }
+      stepTick.value += 1
+      hereTick.value += 1
+      save()
+      return res
     },
     abandonQuest: (id: string) => run((s) => town.abandonQuest(s, id)),
     buyRations: (qty: number) => run((s) => town.buyRations(s, qty)),
@@ -4002,6 +4100,13 @@ export const useGame = defineStore('game', () => {
     focusedFacilityKind,
     // ---- 生活技藝熟練度、AI 自由烹飪與垂釣小遊戲 ----
     lifeSkillsDialogOpen,
+    campDiceRequest,
+    campRosterDialogOpen,
+    openCampDice: (opponentId?: string | null) => {
+      campDiceRequest.value = { seq: (campDiceRequest.value?.seq ?? 0) + 1, opponentId: opponentId ?? null }
+    },
+    openCampRosterDialog: () => { campRosterDialogOpen.value = true },
+    closeCampRosterDialog: () => { campRosterDialogOpen.value = false },
     lifeSkillsDialogTab,
     cookingMinigameOpen,
     openLifeSkillsDialog: (tab: 'skills' | 'cooking' | 'fishing' = 'skills') => {

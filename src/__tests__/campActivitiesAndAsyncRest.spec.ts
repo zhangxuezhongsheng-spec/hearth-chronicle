@@ -271,4 +271,73 @@ describe('Camp night activities & non-blocking async long rest', () => {
       vi.useRealTimers()
     }
   })
+
+  it('caps reasoning and trims stage-1 outline input while enforcing 1000-1500 char trailing rule in stage-2 camp night prose', async () => {
+    setActivePinia(createPinia())
+    const game = useGame()
+    game.start('艾倫', 'human', 'fighter')
+    const state = game.state!
+    const plan = planCampNight(state)
+    const calls: { config: Record<string, unknown>; prompt: { system: string; user: string } }[] = []
+
+    const spy = vi.spyOn(providers, 'streamNarration').mockImplementation(async function* (_p, config, prompt) {
+      calls.push({ config: { ...config } as Record<string, unknown>, prompt })
+      if (calls.length === 1) {
+        yield JSON.stringify({
+          title: '爐火夜話',
+          sceneMood: '旅店的暖燈',
+          linkedBridge: '聊起今日收穫',
+          beats: [
+            { kind: 'narration', mood: 'warm', narrationOutline: '爐火噼啪作響，眾人卸下行囊圍坐取暖。' },
+            { kind: 'dialogue', speakerId: 'npc_test', speakerName: '艾倫', mood: 'warm', dialogueOutline: '詢問明日行程安排。' },
+            { kind: 'narration', mood: 'warm', narrationOutline: '窗外星河低垂，酒杯輕碰。' },
+          ],
+        })
+      } else {
+        yield JSON.stringify({
+          title: '爐火夜話',
+          beats: [
+            { kind: 'narration', mood: 'warm', narration: '壁爐裡的松木燒得噼啪作響，暖黃火光在木牆上緩緩搖曳。' },
+            { kind: 'dialogue', speakerId: 'npc_test', speakerName: '艾倫', mood: 'warm', dialogue: '今夜總算能安穩歇口氣了，明天我們早點啟程吧。' },
+          ],
+        })
+      }
+    })
+
+    try {
+      const drama = await generateCampNightDrama({
+        state,
+        place: 'inn',
+        plan,
+        language: 'zh-Hant',
+        contextBundle: {
+          systemAddendum: '【玩家文風偏好】喜歡細膩描寫並盡可能多寫。',
+          userContextBlock: '<recent_story_continuity>很長的前情摘要內容</recent_story_continuity>\n<relationships>艾倫與夥伴們</relationships>',
+        },
+        scriptAi: { ready: true, provider: 'openai', config: { apiKey: 'k', model: 'gpt-test', reasoning: 'high', showThinking: true, maxTokens: 16000 } },
+        proseAi: { ready: true, provider: 'openai', config: { apiKey: 'k', model: 'gpt-test', reasoning: 'high', showThinking: true, maxTokens: 16000 } },
+      })
+
+      expect(drama.source).toBe('dual_ai')
+      expect(calls).toHaveLength(2)
+
+      // 第 1 段（大綱）：關閉思考、上限 1600、不重複灌入重型 userContextBlock
+      expect(calls[0]!.config.reasoning).toBe('off')
+      expect(calls[0]!.config.showThinking).toBe(false)
+      expect(calls[0]!.config.maxTokens).toBe(1600)
+      expect(calls[0]!.prompt.user).not.toContain('<recent_story_continuity>')
+
+      // 第 2 段（正文）：思考收斂至 low、上限 4800、保留完整記憶、硬約束 1000～1500 壓尾在玩家文風之後
+      expect(calls[1]!.config.reasoning).toBe('low')
+      expect(calls[1]!.config.showThinking).toBe(false)
+      expect(calls[1]!.config.maxTokens).toBe(4800)
+      expect(calls[1]!.prompt.user).toContain('<recent_story_continuity>')
+      expect(calls[1]!.prompt.system).toContain('1000～1500 字')
+      expect(calls[1]!.prompt.system.indexOf('1000～1500 字')).toBeGreaterThan(
+        calls[1]!.prompt.system.indexOf('【玩家文風偏好】'),
+      )
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { advanceTime, migrate, newGame } from '@/engine/state'
-import { currentArea, currentFacilityKind, getArea, placeAt, walkable } from '@/engine/grid'
+import { currentArea, currentFacilityKind, getArea, placeAt, settlementBlocks, walkable } from '@/engine/grid'
+import { locationById } from '@/engine/data'
 import { arrive } from '@/engine/travel'
 import { ensureRoster, peopleHere, syncTownNpcMovement } from '@/engine/population'
-import { prebuildTradeStaff } from '@/engine/trade'
+import { isStationedNpc } from '@/engine/npcProfessions'
+import { facilityKindOfNpc, prebuildTradeStaff, shopTypeOfNpc } from '@/engine/trade'
+import { buyFromSpecialtyFoodNpc, sellToSpecialtyFoodNpc } from '@/engine/vegetableMarket'
 
 function assertConnected(area: ReturnType<typeof getArea>, startIdx: number) {
   expect(startIdx, `${area.key} start`).toBeGreaterThanOrEqual(0)
@@ -189,4 +192,84 @@ describe('All 2.5D cities outdoor street workshops & unified NPC schedules', () 
     expect(s.flags['opened:dawnlight/gate:6,25']).toBe(true)
     expect(s.flags['opened:rhineburg/gate:27,20']).toBe(true)
   })
+
+  it('covers every outdoor stall/workshop and indoor brothel across all 5 2.5D cities with NPC-bound trading', () => {
+    const cities = ['dawnlight', 'rivervale', 'soriel', 'rhineburg', 'novice_village'] as const
+    const funcKinds = new Set(['smithy', 'shop', 'butcher', 'bakery', 'cobbler', 'apothecary', 'stable', 'stall', 'bank'])
+
+    for (const locId of cities) {
+      const s = newGame({ name: '檢驗員', race: 'human', classId: 'fighter', birthplace: 'soriel', seed: 309 } as any)
+      s.time = { day: 1, hour: 12, minute: 0 }
+      s.location = locId
+      arrive(s, { gate: false })
+      ensureRoster(s, locId)
+      prebuildTradeStaff(s)
+
+      const blocks = settlementBlocks(locationById(locId))
+      for (const b of blocks) {
+        const area = getArea(s, b.key)
+        placeAt(s, area, Math.floor(area.width / 2), Math.floor(area.height / 2))
+        const here = peopleHere(s)
+        const stationed = here.filter((p) => isStationedNpc(p.rec) || !!p.rec.facilityStaff || !!p.rec.keeper)
+
+        if (b.indoor && b.kinds.has('brothel')) {
+          expect(stationed.length, `${b.key} brothel should have stationed madam`).toBeGreaterThanOrEqual(1)
+          continue
+        }
+        if (b.indoor) continue
+
+        for (const kind of b.kinds) {
+          if (!funcKinds.has(kind)) continue
+          const pts: Array<{ x: number; y: number }> = []
+          for (let y = 0; y < area.height; y++) {
+            for (let x = 0; x < area.width; x++) {
+              if (area.cells[y * area.width + x]?.kind === kind) pts.push({ x, y })
+            }
+          }
+          const matched = stationed.filter((p) => pts.some((pt) => Math.abs(p.x - pt.x) <= 2 && Math.abs(p.y - pt.y) <= 2))
+          expect(matched.length, `${b.key} outdoor ${kind} missing stationed NPC`).toBeGreaterThanOrEqual(1)
+        }
+      }
+
+      if (locId === 'dawnlight') {
+        placeAt(s, getArea(s, 'dawnlight/gate'), 14, 22)
+        const here = peopleHere(s)
+        const hawk = here.find((p) => p.rec.id === 'npc_butcher_hawk')
+        const meli = here.find((p) => p.rec.id === 'npc_bakery_meli')
+        const apoth = here.find((p) => p.rec.spot === 'apothecary')
+        const cobbler = here.find((p) => p.rec.spot === 'cobbler')
+
+        expect(hawk).toBeDefined()
+        expect(meli).toBeDefined()
+        expect(facilityKindOfNpc(hawk!.rec)).toBe('butcher')
+        expect(facilityKindOfNpc(meli!.rec)).toBe('bakery')
+        expect(isStationedNpc(hawk!.rec)).toBe(true)
+        expect(isStationedNpc(meli!.rec)).toBe(true)
+        expect(shopTypeOfNpc(apoth!.rec)).toBe('magic')
+        expect(shopTypeOfNpc(cobbler!.rec)).toBe('tailor')
+
+        // 肉鋪與麵包房交易嚴格綁定在 NPC 本人
+        s.money_cc = 500
+        const buyRes = buyFromSpecialtyFoodNpc(s, 'butcher', hawk!.rec, '香料烤肉腸', 1)
+        expect(buyRes.ok).toBe(true)
+        const sellRes = sellToSpecialtyFoodNpc(s, 'butcher', hawk!.rec, '香料烤肉腸', 1)
+        expect(sellRes.ok).toBe(true)
+        const deadRes = buyFromSpecialtyFoodNpc(s, 'butcher', { ...hawk!.rec, dead: true }, '香料烤肉腸', 1)
+        expect(deadRes.ok).toBe(false)
+
+        // 驗證晨光城人數精簡（冒險者減半、隨機貴族人數 <= 2 最少）與新補的固定守衛／頭銜校準
+        const generatedAdvs = Object.values(s.npcs ?? {}).filter((r) => r.location === 'dawnlight' && r.kind === 'adventurer')
+        const generatedNobles = Object.values(s.npcs ?? {}).filter((r) => r.location === 'dawnlight' && (r.tags?.includes('noble') || r.tags?.includes('royal')))
+        expect(generatedAdvs.length).toBeLessThanOrEqual(26)
+        expect(generatedNobles.length).toBeLessThanOrEqual(2)
+        expect(here.some((p) => p.rec.id === 'npc_dawnlight_south_guard')).toBe(true)
+
+        placeAt(s, getArea(s, 'dawnlight/palace'), 16, 22)
+        expect(peopleHere(s).some((p) => p.rec.id === 'npc_dawnlight_palace_guard')).toBe(true)
+
+        placeAt(s, getArea(s, 'dawnlight/carver_in'), 4, 4)
+        expect(peopleHere(s).some((p) => p.rec.spot === 'carver' && p.rec.occupation === '刻印師')).toBe(true)
+      }
+    }
+  }, 60000)
 })

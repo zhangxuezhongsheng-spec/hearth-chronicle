@@ -8,7 +8,7 @@ import { locationById } from './data'
 import { isLover, type CampNightPlan } from './campEvents'
 import type { RestPlace } from './rest'
 import type { CampNoteEntry, Character, GameState } from './types'
-import type { ProviderConfig, ProviderId, TokenUsage } from '@/narrator/providerInfo'
+import { compactReasoningConfig, type ProviderConfig, type ProviderId, type TokenUsage } from '@/narrator/providerInfo'
 import type { Prompt } from '@/narrator/prompt'
 import { extractGalgameReturnMeta, stripThinkingTags, type GalgameContextBundle } from '@/narrator/galgameContext'
 
@@ -843,11 +843,21 @@ async function runSingleCompletion(
     ctrl.abort()
   }, timeoutMs)
 
+  const reasoningMode: 'judge' | 'outline' | 'prose' | 'short_prose' =
+    stage === 'judge'
+      ? 'judge'
+      : stage === 'script'
+        ? 'outline'
+        : stage === 'prose'
+          ? 'prose'
+          : 'short_prose'
+  const effectiveConfig = compactReasoningConfig(route.config, reasoningMode)
+
   let acc = ''
   try {
     for await (const chunk of streamNarration(
       route.provider,
-      route.config,
+      effectiveConfig,
       prompt,
       ctrl.signal,
       route.onUsage,
@@ -913,13 +923,19 @@ export async function generateCampNightDrama(opts: {
       const rel = state.relationships?.[m.id]
       const aff = rel?.affinity ?? m.affinity ?? 0
       const role = isLover(state, m.id) ? '戀人' : m.bond === 'hired' ? '雇傭狀態' : '正式夥伴'
-      return `- ${m.name}（id:${m.id}，${role}，親密度:${aff}，性格:${rel?.personality || m.personality || '沉穩'}，關係:${rel?.toPlayer || '同伴'}）`
+      const pers = (rel?.personality || m.personality || '沉穩').slice(0, 24)
+      const relNote = (rel?.toPlayer || '同伴').slice(0, 36)
+      return `- ${m.name}（id:${m.id}，${role}，好感:${aff}，性格:${pers}，關係:${relNote}）`
     })
     .join('\n')
+  const speakerIdMap = state.party
+    .filter((m) => !m.isPlayer)
+    .map((m) => `${m.name}=${m.id}`)
+    .join('、')
 
   const langRule = language === 'zh-Hans' ? '全程使用简体中文。' : '全程使用繁體中文。'
 
-  // ---- 階段 1：三幕式劇本大綱 AI ----
+  // ---- 階段 1：精簡三幕式劇本大綱 AI（只定骨架不寫長文，零冗餘上下文、快速出 JSON） ----
   let workingOutline: CampScriptOutline = fallbackOutline
   let usedScriptAi = false
   const aiErrors: string[] = []
@@ -927,32 +943,29 @@ export async function generateCampNightDrama(opts: {
   if (effectiveScriptAi.ready) {
     const scriptPrompt: Prompt = {
       system: [
-        '你是奇幻 RPG《埃隆迪亞大陸》的「長休營地三幕式劇本編排 AI（第一段大綱模型）」。',
-        '請根據程式提供的長休記事本主事件、關聯事件與全隊成員，編排一段節奏飽滿、層層鋪墊的「三幕式長休劇本大綱（共 10～14 個交替幀）」，只輸出純 JSON，不要多餘解釋。',
-        '核心編排原則（必須嚴格遵守，絕不能一上來就生硬切入主題）：',
-        '1. 【第一幕・歸營煙火氣與群像鋪墊（3～5 幀）】：必須先寫隊伍剛結束白天冒險回到休整處的日常——卸甲、生火、吃熱飯喝麥酒、隊友之間互相打趣、玩骰子或吹牛，並把關聯事件（如剛打贏 Boss、剛歷經瀕死、新抵城邦等）自然融進飯桌閒聊裡，讓在場多名隊友都有戲份。',
-        '2. 【第二幕・散場安歇或矛盾升溫（3～4 幀）】：',
-        '   - 若是雙人感情戲（confession / hired_to_partner / friendly_fire / trust_crisis）：必須寫清楚酒足飯飽後其他隊友陸續打哈欠回房／回鋪位歇息，燈火漸靜，只剩主角與當事人獨處，用動作與神態鋪墊情緒。',
-        '   - 若是隊友矛盾（companion_conflict）：必須寫飯後復盤戰鬥／分贓／作風時，兩位涉事隊友一句頂一句、火藥味漸濃，雙方各執一詞互不相讓。',
-        '3. 【第三幕・核心高潮與主角表態（3～5 幀）】：水到渠成推進到今晚的主事件高潮。只要 decisionKind 不是 none，最後一幀必須停在角色誠摯發問、或兩位爭執隊友雙雙轉頭要主角調停評理的瞬間，絕不能替主角作答！',
-        '4. 【嚴格單框交替幀】：每一幀必須明確設 kind 為 "narration"（純旁白大綱）或 "dialogue"（純對話大綱），旁白與對話交錯推進，就像正統日式 Galgame。',
+        '你是奇幻 RPG《埃隆迪亞大陸》的「長休營地劇本大綱規劃 AI」。',
+        '請根據今晚主事件與全隊成員，快速編排精煉的「三幕式長休劇本骨架（共 10～12 個交替幀）」，只輸出純 JSON，不要解釋與長文。',
+        '編排原則：',
+        '1. 【第一幕・歸營群像鋪墊（3～4 幀）】：隊伍結束冒險歸營吃飯閒聊，自然帶入關聯事件，讓在場多名隊友都有戲份。',
+        '2. 【第二幕・散場獨處或矛盾升溫（3～4 幀）】：感情線寫其他隊友陸續散場、燈火漸靜只剩兩人獨處；隊友矛盾線寫復盤爭執、互不相讓。',
+        '3. 【第三幕・核心高潮（3～4 幀）】：推進至主事件高潮；若 decisionKind 非 none，最後一幀必須停在角色發問或請主角調停的瞬間，絕不替主角作答。',
+        '4. 【單框交替・極簡骨架】：每幀設 kind 為 "narration" 或 "dialogue" 交替推進；每幀大綱限 15～35 字要點即可，留給下一階段潤飾。',
         `5. ${langRule}`,
-        '輸出 JSON 格式：{"title":"標題","sceneMood":"氛圍","linkedBridge":"串聯說明","beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narrationOutline":"kind=narration時填","dialogueOutline":"kind=dialogue時填"}]}',
+        '輸出 JSON：{"title":"標題","sceneMood":"氛圍","linkedBridge":"串聯說明","beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narrationOutline":"15-35字旁白要點","dialogueOutline":"15-35字對白要點"}]}',
       ].join('\n'),
       user: [
-        ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
-        `長休地點：${locName}・${bg.placeName}（${bg.ambient}；餐點氛圍：${bg.mealText}）`,
+        `長休地點：${locName}・${bg.placeName}（${bg.ambient}；餐點：${bg.mealText}）`,
         `主角：${pcName}`,
-        `在場全體隊友：\n${partyDesc || '無'}`,
+        `在場隊友：\n${partyDesc || '無'}`,
         `今晚主事件：${plan.primary ? `[${plan.primary.kind}] ${plan.primary.title} — ${plan.primary.summary}` : '平靜熱鬧的營地夜話'}`,
-        `關聯背景事件（請自然寫進第一幕飯桌聊天與第二幕過渡）：${plan.linked.length ? plan.linked.map((e) => `${e.title}（${e.summary}）`).join('；') : '無'}`,
-        `決策類型（decisionKind）：${fallbackOutline.decisionKind}`,
+        plan.linked.length ? `關聯事件（融入第一幕聊天）：${plan.linked.map((e) => `${e.title}（${e.summary.slice(0, 60)}）`).join('；')}` : '',
+        `決策類型：${fallbackOutline.decisionKind}`,
         fallbackOutline.decisionNpcName ? `核心角色 A：${fallbackOutline.decisionNpcName}（${fallbackOutline.decisionNpcId}）` : '',
         fallbackOutline.decisionSecondaryNpcName ? `涉事角色 B：${fallbackOutline.decisionSecondaryNpcName}（${fallbackOutline.decisionSecondaryNpcId}）` : '',
-      ].filter(Boolean).join('\n\n'),
+      ].filter(Boolean).join('\n'),
     }
     try {
-      const raw = await runSingleCompletion(effectiveScriptAi, scriptPrompt, 'script', signal, monitor, 90_000)
+      const raw = await runSingleCompletion(effectiveScriptAi, scriptPrompt, 'script', signal, monitor, 75_000)
       const parsed = safeParseJson<Partial<CampScriptOutline>>(raw)
       if (parsed?.beats && parsed.beats.length >= 3) {
         workingOutline = {
@@ -960,7 +973,7 @@ export async function generateCampNightDrama(opts: {
           title: parsed.title?.trim() || fallbackOutline.title,
           sceneMood: parsed.sceneMood?.trim() || fallbackOutline.sceneMood,
           linkedBridge: parsed.linkedBridge?.trim() || fallbackOutline.linkedBridge,
-          beats: parsed.beats.slice(0, 18).map((b, idx) => {
+          beats: parsed.beats.slice(0, 14).map((b, idx) => {
             const k: 'narration' | 'dialogue' = b.kind === 'dialogue' || (!b.kind && !!b.dialogueOutline && !b.narrationOutline) ? 'dialogue' : 'narration'
             return {
               kind: k,
@@ -981,39 +994,37 @@ export async function generateCampNightDrama(opts: {
     }
   }
 
-  // ---- 階段 2：Galgame 文筆潤飾 AI ----
+  // ---- 階段 2：Galgame 文筆潤飾 AI（嚴控全篇 1000～1500 字，去重輸入、輕量思考快速出稿） ----
   const effectiveProseAi = proseAi.ready ? proseAi : scriptAi
   if (effectiveProseAi.ready && !signal?.aborted) {
     const prosePrompt: Prompt = {
       system: [
-        '你是奇幻 RPG《埃隆迪亞大陸》的「長休 Galgame 正文主筆 AI（第二段文筆模型）」。',
-        '請將第一段劇本大綱擴寫潤飾成極具畫面感與代入感的 Galgame 演出幀陣列，只輸出純 JSON。',
+        '你是奇幻 RPG《埃隆迪亞大陸》的「長休 Galgame 正文主筆 AI」。',
+        '請將三幕劇本大綱潤飾成生動有畫面感的 Galgame 演出幀陣列，只輸出純 JSON，不要輸出思考過程或額外說明。',
         '鐵律：',
-        '1. 玩家是靠滑鼠點擊底部單一文本框逐句推進的——每一幀只能是「純旁白（kind:"narration"）」或「純角色對話（kind:"dialogue"）」，兩者交替穿插！',
-        '2. kind:"narration" 時：只填 narration（45～115 字），細膩寫環境燈火、食物酒香、隊友笑鬧、微動作與眼神神態，絕不要出現引號台詞！',
-        '3. kind:"dialogue" 時：只填 dialogue（25～95 字）與對應 speakerId / speakerName / mood，寫出活靈活現的角色口吻，絕不要夾帶括號動作旁白！',
-        '4. 整場請保持在 10～16 幀，完整保留「第一幕吃飯玩樂群像鋪墊 → 第二幕散場或矛盾升溫 → 第三幕高潮停在等待主角自由打字回應」的起承轉合！',
-        '5. 絕對不要替主角回答決策問題，也不要捏造不存在的新人物。',
-        `6. ${langRule}`,
-        '輸出 JSON 格式：{"title":"標題","beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narration":"kind=narration填此欄","dialogue":"kind=dialogue填此欄"}]}',
+        '1. 嚴格單框交替：每幀只能是純旁白（kind:"narration"，只填 narration，不夾帶引號對白）或純對話（kind:"dialogue"，只填 dialogue 與 speakerId/speakerName/mood，不夾帶括號動作旁白），兩者交錯推進。',
+        '2. 單幀節奏：旁白約 85～135 字，對話約 65～115 字；全場 10～14 幀，完整保留「歸營鋪墊 → 散場／升溫 → 核心高潮停在等待主角回應」的起承轉合。',
+        '3. 絕不替主角回答決策問題，不捏造不存在的新角色，嚴格貼合角色關係與性格。',
+        `4. ${langRule}`,
+        '輸出 JSON：{"title":"標題","beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narration":"kind=narration填此欄","dialogue":"kind=dialogue填此欄"}]}',
         ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
+        '',
+        '【硬性篇幅與節奏約束（最高優先級，覆蓋任何長文預設）】全篇所有幀合計總字數嚴格控制在 1000～1500 字之間（嚴禁超過 1500 字，亦勿低於 900 字）。文字緊湊凝練、直擊戲劇張力與鮮活對白，嚴禁反覆描寫環境或注水湊字數。',
       ].join('\n'),
       user: [
         ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
-        `場景氛圍：${locName}・${bg.placeName}（${bg.ambient}）`,
-        `主角：${pcName}`,
-        `在場隊友：\n${partyDesc || '無'}`,
-        `待潤飾三幕劇本大綱 JSON：\n${JSON.stringify(workingOutline)}`,
+        `場景：${locName}・${bg.placeName}（${bg.ambient}）｜主角：${pcName}${speakerIdMap ? `｜角色ID對照：${speakerIdMap}` : ''}`,
+        `三幕劇本大綱 JSON：\n${JSON.stringify(workingOutline)}`,
       ].join('\n\n'),
     }
     try {
-      const raw = await runSingleCompletion(effectiveProseAi, prosePrompt, 'prose', signal, monitor, 95_000)
+      const raw = await runSingleCompletion(effectiveProseAi, prosePrompt, 'prose', signal, monitor, 85_000)
       const parsed = safeParseJson<{ title?: string; beats?: Partial<CampBeat>[]; relationship_updates?: unknown; intimate_scene?: unknown }>(raw)
       const meta = extractGalgameReturnMeta(raw, parsed as Record<string, unknown> | null)
       let normalized: CampBeat[] = []
       if (parsed?.beats && parsed.beats.length >= 2) {
         const mapped: CampBeat[] = parsed.beats
-          .slice(0, 20)
+          .slice(0, 16)
           .map((b) => ({
             ...(b.kind === 'narration' || b.kind === 'dialogue' ? { kind: b.kind } : {}),
             narration: String(b.narration ?? '').trim(),
@@ -1290,6 +1301,8 @@ export async function evaluateCampPlayerReply(opts: {
         `3. ${langRule}`,
         '輸出 JSON 格式：{"beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narration":"...","dialogue":"..."}]}',
         ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
+        '',
+        '【硬性篇幅約束（最高優先級）】2～4 幀合計控制在 280～550 字（嚴禁超過 600 字），直入情緒反應與收束，不拖沓注水。',
       ].join('\n'),
       user: [
         ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
@@ -1466,7 +1479,7 @@ export async function continueCampFreeChat(opts: {
   const langRule = language === 'zh-Hans' ? '全程使用简体中文。' : '全程使用繁體中文。'
 
   const recentContext = drama.beats
-    .slice(-8)
+    .slice(-5)
     .map((b) => (b.kind === 'dialogue' ? `${b.speakerName || npcName}：「${b.dialogue}」` : `（旁白）${b.narration}`))
     .join('\n')
 
@@ -1476,12 +1489,14 @@ export async function continueCampFreeChat(opts: {
       '目前剛結束本晚的營地主戲，玩家選擇繼續留在現場進行自由聊天或自由行動（例如互動、擁抱、親密相處、閒聊、倒茶、約定明天等）。',
       '請自然承接前文氛圍與雙方最新關係，寫出 2～3 幀「嚴格交替」的 Galgame 演出（一幀純旁白、下一幀純角色對話），只輸出純 JSON。',
       '規則：',
-      '1. kind:"narration" 只寫環境、動作、肢體接觸與微表情（35～95 字），絕不夾帶引號台詞。',
-      '2. kind:"dialogue" 只寫角色自然鮮活的回應台詞（25～85 字），絕不夾帶括號旁白。',
+      '1. kind:"narration" 只寫環境、動作、肢體接觸與微表情（40～95 字），絕不夾帶引號台詞。',
+      '2. kind:"dialogue" 只寫角色自然鮮活的回應台詞（30～85 字），絕不夾帶括號旁白。',
       '3. 不要強行趕玩家去睡覺或強行結束場景，讓玩家還能接著往下互動！',
       `4. ${langRule}`,
       '輸出 JSON 格式：{"beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narration":"...","dialogue":"..."}]}',
       ...(contextBundle?.systemAddendum ? ['', contextBundle.systemAddendum] : []),
+      '',
+      '【硬性篇幅約束（最高優先級）】2～3 幀合計控制在 240～520 字（嚴禁超過 600 字），互動鮮活緊湊，不冗長水字數。',
     ].join('\n'),
     user: [
       ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),

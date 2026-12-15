@@ -40,6 +40,7 @@ import {
   addAffinity, assertFree, enslavePlayer, freePlayer, freeSlave, changeMaster, isBound, isEnslaved, isFugitive, joinParty,
   followRoom, leaderOf, partyMax, partyRoom, pcOf, playerEscapes, punish, recapturePlayer, removeCondition, setHp,
 } from './party'
+import { campReserveRoom, joinPartyOrReserve, MAX_CAMP_RESERVE } from './campRoster'
 import { negotiationSetup } from './negotiation'
 import { setupPatron } from './brothel'
 import { setupResign } from './resign'
@@ -142,7 +143,9 @@ function assertCanHire(state: GameState, npcId: string, offer: number) {
   if (state.captives?.npcs.includes(npcId)) throw new Error('對方被你制伏在地上，先決定怎麼處置')
   const c = candidate(state, npcId)
   if (c.declined) throw new Error('對方今天不想再談了')
-  if (partyRoom(state) < 1) throw new Error(`隊伍最多 ${partyMax(state)} 人`)
+  if (partyRoom(state) < 1 && campReserveRoom(state) < 1) {
+    throw new Error(`隊伍已達 8 人總編制上限（主力 ${partyMax(state)} 人 + 營地備戰 ${MAX_CAMP_RESERVE} 人）`)
+  }
   if (offer < 0 || !Number.isFinite(offer)) throw new Error('出價錯誤')
   if (state.money_cc < offer) throw new Error('錢不夠')
 }
@@ -156,9 +159,11 @@ export function hireAtAsking(state: GameState, npcId: string, offer?: number): R
   const rec = npcRecord(state, npcId)!
   const spot = hireSpot(state)
   const report = socialReport(state, 1, spot.scene)
-  joinParty(state, rec, 'hired', report, { reason: '雇傭' })
+  const joined = joinPartyOrReserve(state, rec, 'hired', report)
   report.changes.money_cc = -fee
-  report.outcome.summary = `在${spot.where}雇用了${rec.name}，支付 ${formatMoney(fee)}。`
+  report.outcome.summary = joined.placedIn === 'reserve'
+    ? `在${spot.where}雇用了${rec.name}（主力已滿，已安排至長休營地備戰，長休可隨時換班出戰），支付 ${formatMoney(fee)}。`
+    : `在${spot.where}雇用了${rec.name}，支付 ${formatMoney(fee)}。`
   report.narration = { pov: 'second_person', length: 'short', focus: [`${rec.name}的第一印象與性格`] }
   return commitReport(state, report)
 }

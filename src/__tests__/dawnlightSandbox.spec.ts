@@ -60,7 +60,8 @@ describe('Dawnlight Kuttenberg-style 32x32 dense city & 2-floor tavern', () => {
     expect(city.cells.filter((c) => c.kind === 'chest').length).toBeGreaterThanOrEqual(6)
     expect(city.cells.filter((c) => c.kind === 'crate').length).toBeGreaterThanOrEqual(10)
     expect(city.cells.filter((c) => c.kind === 'plant').length).toBeGreaterThanOrEqual(10)
-    expect(peopleHere(state).length).toBeGreaterThanOrEqual(45)
+    // 晨光城人口精簡（冒險者減半、平民適度收斂、貴族最少）後，主街白天維持舒適活氣
+    expect(peopleHere(state).length).toBeGreaterThanOrEqual(25)
   })
 
   it('enters Red Oak Tavern 1F (dozen+ patrons & furniture), trades with landlady, goes upstairs to 2F private bedrooms, and rests on a bed', () => {

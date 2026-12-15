@@ -175,6 +175,12 @@
               "xp": 0,
               "focus": 0,
               "perks": {}
+            },
+            "camp_minstrel": {
+              "level": 0,
+              "xp": 0,
+              "focus": 0,
+              "perks": {}
             }
           },
           "bonusFocus": 4

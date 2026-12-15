@@ -35,6 +35,7 @@ import {
 import { createFarkleBoard3D, type FarkleBoard3DController, type FarkleBoardDieState } from './farkleBoard3D'
 import Avatar from '@/components/ui/Avatar.vue'
 import { hasFlag } from '@/engine/storyFlags'
+import { campCompanions } from '@/engine/campRoster'
 
 const props = defineProps<{
   open: boolean
@@ -95,7 +96,7 @@ const tutorialMatch = computed(() => !!game.state && game.state.origin === 'depr
   && hasFlag(game.state, 'deprived_tutorial_camp_started')
   && !hasFlag(game.state, 'deprived_tutorial_dice_done')
   && !hasFlag(game.state, 'deprived_tutorial_sleep_done') || (phase.value === 'finished' && !!settlement.value?.tutorialOutcome))
-const companions = computed(() => (game.state?.party ?? []).filter((m) => !m.isPlayer))
+const companions = computed(() => campCompanions(game.state))
 const pcName = computed(() => game.state?.party.find((m) => m.isPlayer)?.name ?? '你')
 const playerMoney = computed(() => game.state?.money_cc ?? 0)
 const ownedList = computed(() => ownedSpecialDice(game.state))
@@ -810,7 +811,7 @@ onBeforeUnmount(() => {
                 <div v-else class="opp-fallback-av">🍺</div>
                 <div class="opp-select-wrap">
                   <select v-if="companions.length && !tutorialMatch" v-model="opponentId" class="wood-select">
-                    <option v-for="m in companions" :key="m.id" :value="m.id">{{ m.name }}</option>
+                    <option v-for="m in companions" :key="m.id" :value="m.id">{{ m.name }}{{ m.campOnly ? '（營地後勤）' : '' }}</option>
                   </select>
                   <div v-else class="opp-static-name">{{ currentOpponent.name }}</div>
                   <div class="opp-dice-peek">

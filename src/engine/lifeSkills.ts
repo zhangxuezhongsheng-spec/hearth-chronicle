@@ -22,6 +22,7 @@ export type LifeSkillId =
   | 'survival'
   | 'social_street'
   | 'etiquette_allure'
+  | 'camp_minstrel'
 
 export const LIFE_SKILL_IDS: LifeSkillId[] = [
   'forging',
@@ -35,6 +36,7 @@ export const LIFE_SKILL_IDS: LifeSkillId[] = [
   'survival',
   'social_street',
   'etiquette_allure',
+  'camp_minstrel',
 ]
 
 export const LIFE_MILESTONES = [50, 100, 150, 200, 250, 300] as const
@@ -63,6 +65,8 @@ export interface LifeSkillDef {
   attr: AttrId
   summary: string
   passiveDesc: string
+  /** 駐紮在長休營地的普通人夥伴掌握此技藝時，於每次長休提供的營地協作收益與次日增益 */
+  campSynergy?: string
   /** 對應的既有工藝 id（若有） */
   crafts?: CraftId[]
   /** 對應的主動行動檢定分類（actions.ts SkillId） */
@@ -104,6 +108,7 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
     attr: 'str',
     summary: '金屬武器、重甲盾牌、木工弓杖、木石家具（整合鍛造與木工）',
     passiveDesc: '每 50 點解鎖 1 階材料（1～7 階）；每 60 點鍛造檢定 +1；滿 300 品質升階傾向 +15%、耗時 -15%',
+    campSynergy: '駐營工匠每次長休為全隊打磨兵刃、檢修鎧甲，賦予次日「營地精鍛整備」（傷害 +1、迴避 +1、豁免 +1）！',
     crafts: ['smithing', 'woodworking'],
     checkSkills: ['craft'],
     perks: [
@@ -154,6 +159,7 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
     attr: 'dex',
     summary: '平底鐵鍋三輪風味骰 × AI 自由出菜小遊戲（限長休營地／酒館後廚／自宅烹飪灶台）；菜品可於戰前或長休前食用並持續至下次長休',
     passiveDesc: '每 60 點烹飪檢定 +1；滿 300 烹飪耗時 -15%、自由料理保底臨時生命額外 +2',
+    campSynergy: '駐營廚師每次長休自動親手烹製 1～3 份高品質熱食菜餚送入行囊（熟練度越高菜品越豐盛），並賦予全隊「營地私房熱膳」（開戰臨時生命 +8、檢定 +1）！',
     crafts: ['cooking'],
     checkSkills: ['craft'],
     perks: [
@@ -178,6 +184,7 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
     attr: 'int',
     summary: '魔藥、毒藥、魅藥配方調配，以及自宅地下室熟成桶陳釀（對齊 recipes + aging）',
     passiveDesc: '每 50 點解鎖 1 階煉金配方；每 60 點檢定 +1；滿 300 製作與熟成耗時 -15%、藥效 +10%',
+    campSynergy: '駐營藥師每次長休在營地配製 1～2 瓶「治療藥水」送入行囊，並賦予全隊「藥草護體」（開戰臨時生命 +5、豁免 +2）！',
     crafts: ['alchemy'],
     checkSkills: ['craft'],
     perks: [
@@ -203,6 +210,7 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
     attr: 'cha',
     summary: '店鋪買賣、砍價談判、跨城物價倍率、地標拍賣會（嚴控價差防刷錢）',
     passiveDesc: '每 60 點交易／談判檢定 +1；滿 300 買入最多 -9%、賣出最多 +12%',
+    campSynergy: '駐營商販／水手每次長休替隊伍打理貨路與戰利品折現，清晨分紅 20～55 白鶴！',
     checkSkills: ['trade'],
     checkContexts: ['negotiation'],
     perks: [
@@ -222,11 +230,12 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
   stewardship: {
     id: 'stewardship',
     group: 'trade_home',
-    name: '治理與家業',
-    icon: '🏰',
+    name: '營地統籌與家業',
+    icon: '🏕️',
     attr: 'int',
-    summary: '房產儲物、家具舒適度、擴建工期、家僕薪資與效率、同居與房間加成（對齊 homes/staff/cohabit）',
+    summary: '長休營地後勤打理、房產儲物、家具舒適度、擴建工期、家僕薪資與同居加成',
     passiveDesc: '每 60 點相關檢定 +1；滿 300 房屋擴建與家僕費用 -15%、家具總舒適度 +10%',
+    campSynergy: '駐營夥伴每次長休打點營帳與溫水：贈送 1 份乾糧補給、賦予全隊「安適營帳」（開戰臨時生命 +6、檢定 +1）並提升全營地好感！',
     checkSkills: ['labor'],
     perks: [
       { id: 'stew_50_chest', skill: 'stewardship', milestone: 50, name: '井井有條', short: '自宅每個儲物箱容量 +2 格', desc: '更善於空間收納，自宅內每個儲物箱家具可存放物品種類上限額外 +2 格。' },
@@ -250,6 +259,7 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
     attr: 'int',
     summary: '自宅苗圃／地下室菇床種植（garden.ts）與野外資源格採集（resource_items）',
     passiveDesc: '每 60 點相關檢定 +1；滿 300 額外收穫機率 +15%、苗圃成熟耗時 -12%',
+    campSynergy: '駐營農夫／採集者清晨免費採回 2～4 份新鮮蔬果、香草或蘑菇進背包，隨時供 3D 平底鍋下廚，並附加「山野耳目」（先攻 +3、迴避 +1）！',
     checkSkills: ['survival', 'labor'],
     perks: [
       { id: 'gard_50_wild', skill: 'gathering_gardening', milestone: 50, name: '識草辨木', short: '野外資源格採集 15% 多得 1 份', desc: '在野外地圖資源格採集草藥、果實或木材時，額外多獲 1 份的機率 +15%。' },
@@ -273,6 +283,7 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
     attr: 'dex',
     summary: '河湖海畔垂釣小遊戲（[新系統-釣魚]）與野外狩獵野獸獲取生肉／皮料（直供烹飪與製革）',
     passiveDesc: '每 60 點相關檢定 +1；滿 300 垂釣上鉤與稀有魚率 +15%、野獸額外掉肉／皮傾向 +15%',
+    campSynergy: '駐營漁夫／獵人每次長休自動去附近下網布套，清晨帶回 2～4 份鮮切肉品與鮮魚直供 3D 平底鍋，並賦予全隊「山野耳目」（先攻 +3、迴避 +1）！',
     checkSkills: ['survival', 'perception'],
     perks: [
       { id: 'fish_50_hook', skill: 'fishing_hunting', milestone: 50, name: '熟練下鉤', short: '[釣魚] 垂釣檢定 +1，普通魚獲率 +15%', desc: '河湖海畔甩竿垂釣時檢定 +1，普通食用魚類上鉤成功率提升 15%。', tag: 'fishing' },
@@ -357,6 +368,30 @@ export const LIFE_SKILL_DEFS: Record<LifeSkillId, LifeSkillDef> = {
       { id: 'etiq_250_invite', skill: 'etiquette_allure', milestone: 250, name: '傾心魅力', short: '邀請高好感 NPC 入隊或同居 DC -2', desc: '憑藉出眾儀態與親和力，邀請入隊（invite）與邀請同居（cohabitDc）難度降低 2 點。' },
       { id: 'etiq_250_salon', skill: 'etiquette_allure', milestone: 250, name: '莊園沙龍', short: '[二期-莊園] 舉辦晚宴／花房沙龍拉近關係', desc: '二期莊園介面：可在莊園舉辦私人晚宴或花房沙龍，批量拉近受邀賓客好感。', tag: 'manor' },
       { id: 'etiq_300_icon', skill: 'etiquette_allure', milestone: 300, name: '萬眾傾倒', short: '魅力／服侍／花街／調教再 +1，AI 注入絕代儀態', desc: '宗師絕藝：所有魅力、服侍、花街與調教檢定再 +1，AI 正文自動注入「風華絕代」儀態描寫。' },
+    ],
+  },
+  camp_minstrel: {
+    id: 'camp_minstrel',
+    group: 'wild_social',
+    name: '歌詠與營地演藝',
+    icon: '🎵',
+    attr: 'cha',
+    summary: '營地夜話彈唱、詩篇助興、提振隊伍士氣、舒緩疲憊並拉近全營地夥伴感情',
+    passiveDesc: '每 60 點魅力與演藝檢定 +1；滿 300 長休營地歌詠提振效果最大化、全營地好感額外增長',
+    campSynergy: '駐營歌詠夥伴在長休夜話獻唱助興：賦予全隊次日「營火歌詠／激昂詩篇」強效提振 Buff（命中／傷害／豁免／檢定加成），並讓全體營地隊友親密度額外 +2～+6！',
+    checkSkills: ['charm', 'persuade'],
+    perks: [
+      { id: 'mins_50_ballad', skill: 'camp_minstrel', milestone: 50, name: '篝火民謠', short: '長休營地獻唱賦予全隊命中 +1 與檢定 +1', desc: '於長休營地撥弦唱起民謠，驅散旅途陰霾，次日全隊獲得「營火歌詠」提振狀態。' },
+      { id: 'mins_50_warmth', skill: 'camp_minstrel', milestone: 50, name: '圍爐歡聲', short: '長休夜話全營地隊友額外親密度 +2', desc: '妙趣橫生的營地說唱讓隊伍氣氛融洽，每次長休醒來所有同伴額外獲得 +2 親密度。' },
+      { id: 'mins_100_dice', skill: 'camp_minstrel', milestone: 100, name: '骰桌助興', short: '營地棋盤擲骰局獲勝時額外多得白鶴與好感', desc: '在營地棋盤桌玩快艇骰子時一邊打拍子助興，贏局賞金 +20% 且對手好感額外 +2。' },
+      { id: 'mins_100_busk', skill: 'camp_minstrel', milestone: 100, name: '酒館巡演', short: '旅店／酒館長休額外打賞 15～30 白鶴', desc: '在城鎮旅店包廂長休時順手在大廳獻唱一曲，清晨醒來多領一份掌櫃分紅打賞。' },
+      { id: 'mins_150_anthem', skill: 'camp_minstrel', milestone: 150, name: '激昂詩篇', short: '長休歌詠升級為全隊命中 +1、傷害 +1、豁免 +1', desc: '將古老英雄史詩譜入夜曲，長休醒來為全隊賦予高階「激昂詩篇」士氣增益。' },
+      { id: 'mins_150_lullaby', skill: 'camp_minstrel', milestone: 150, name: '安眠夜曲', short: '野外與地牢長休也能平靜安睡、恢復更穩', desc: '輕柔豎琴與搖籃曲撫平緊繃神經，野外紮營與地下城安全房長休同樣帶來高品質休整。' },
+      { id: 'mins_200_chorus', skill: 'camp_minstrel', milestone: 200, name: '群星合唱', short: '營地每多 1 位夥伴，夜話歌詠親密度再 +1', desc: '營地隊伍越熱鬧歌聲越嘹亮，帶動全體戰鬥隊與營地後勤夥伴默契加速成長。' },
+      { id: 'mins_200_inspiration', skill: 'camp_minstrel', milestone: 200, name: '吟遊靈感', short: '魅力與交涉類主動檢定額外 +2', desc: '在與 NPC 談判、說服或邀請入隊時自帶迷人嗓音與敘事感染力，檢定額外 +2。' },
+      { id: 'mins_250_legend', skill: 'camp_minstrel', milestone: 250, name: '傳奇歌者', short: '營地夜話獻唱可為全隊附加額外臨時生命 +5', desc: '爐火邊的史詩歌聲令眾人熱血沸騰，次日開戰額外獲得鼓舞帶來的臨時生命護盾。' },
+      { id: 'mins_250_salon', skill: 'camp_minstrel', milestone: 250, name: '巡迴雅集', short: '[二期-莊園] 舉辦營地／莊園音樂會吸引名流', desc: '二期莊園介面：主持莊園露天音樂會，大幅提升城邦聲望與高階訪客造訪率。', tag: 'manor' },
+      { id: 'mins_300_muse', skill: 'camp_minstrel', milestone: 300, name: '天籟詩魂', short: '宗師吟唱：全隊常駐最高階歌詠提振與高好感成長', desc: '宗師絕藝：長休營地必演繹傳世樂章，次日全隊獲得頂階「激昂詩篇」並令全營地好感大幅躍升。' },
     ],
   },
 }

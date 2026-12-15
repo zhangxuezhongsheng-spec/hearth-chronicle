@@ -18,10 +18,13 @@ import { hasFlag } from '@/engine/storyFlags'
 import { CAMP_PREP_LINES } from '@/engine/campNightAi'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
 import { conditionName } from '@/engine/data'
+import { campCompanions } from '@/engine/campRoster'
 import { useGame } from '@/stores/game'
 
 const props = defineProps<{
   mobile?: boolean
+  /** 是否正處於 2.5D 沙盒營地實景模式（實景模式由地圖物件觸發烹飪／骰盤／編隊／入睡，不重複堆大按鈕） */
+  sandboxMode?: boolean
   /** 桌面端羊皮紙地圖板內的流內掛載槽（例如 '#camp-board-dock'）；存在時將按鈕列停靠在流內，徹底杜絕與底部欄重疊 */
   dockTarget?: string | null
 }>()
@@ -87,12 +90,26 @@ watch(
       panelOpen.value = false
       return
     }
-    const companions = (s.value?.party ?? []).filter((m) => !m.isPlayer)
-    selectedDiceOppId.value = companions[0]?.id ?? ''
-    selectedWatchId.value = session.value?.watchMemberId ?? companions[0]?.id ?? s.value?.party[0]?.id ?? ''
+    const companionsList = campCompanions(s.value)
+    selectedDiceOppId.value = session.value?.diceHostNpcId ?? companionsList[0]?.id ?? ''
+    selectedWatchId.value = session.value?.watchMemberId ?? companionsList[0]?.id ?? s.value?.party[0]?.id ?? ''
     panelOpen.value = false
   },
   { immediate: true },
+)
+
+// 2.5D 沙盒營地點擊實景「骰子棋盤桌」時，立即開啟快艇骰局並自動預設棋盤桌旁的同伴為對手（仍可於彈窗切換）
+watch(
+  () => game.campDiceRequest,
+  (req) => {
+    if (!req || !game.inCampMap) return
+    const companionsList = campCompanions(s.value)
+    const desired = req.opponentId && companionsList.some((m) => m.id === req.opponentId)
+      ? req.opponentId
+      : (session.value?.diceHostNpcId ?? companionsList[0]?.id ?? '')
+    selectedDiceOppId.value = desired
+    openFarkleTable()
+  },
 )
 
 // 讀檔後依持久旗標恢復：未看夜話先演出，已看則重新引導骰局；結算後演出勝負。
@@ -112,8 +129,8 @@ watch(
   { immediate: true, deep: true },
 )
 
-const companions = computed(() => (s.value?.party ?? []).filter((m) => !m.isPlayer))
-const allMembers = computed(() => s.value?.party ?? [])
+const companions = computed(() => campCompanions(s.value))
+const allMembers = computed(() => [...(s.value?.party ?? []), ...(s.value?.campReserve ?? [])])
 const actionsLeft = computed(() => session.value?.actionsLeft ?? CAMP_MAX_PREP_ACTIONS)
 const doneActions = computed(() => new Set(session.value?.doneActions ?? []))
 const pendingBuffNames = computed(() => (session.value?.pendingBuffs ?? []).map((id) => conditionName(id)))
@@ -162,9 +179,9 @@ function doActivity(kind: CampActivityKind) {
 
 <template>
   <div v-if="showOverlay" class="camp-overlay-layer" :class="{ mobile: props.mobile }">
-    <!-- 1. 後台 AI 夜話迷你角落徽章＋營地快捷按鈕（桌面展開賞桌時自動停靠於羊皮紙地圖板流內槽位，絕不與底部欄重疊） -->
+    <!-- 1. 後台 AI 夜話迷你角落徽章＋營地快捷按鈕（2.5D 沙盒模式下精簡停靠於頂部，讓烹飪灶台／棋盤桌／編隊案／床帳成為實景互動主角） -->
     <Teleport :to="props.dockTarget || 'body'" :disabled="!useBoardDock">
-      <div class="camp-corner-bar" :class="{ docked: useBoardDock }">
+      <div class="camp-corner-bar" :class="{ docked: useBoardDock, 'sandbox-top': props.sandboxMode && !props.mobile && !useBoardDock }">
       <button
         v-if="bg?.status === 'loading'"
         type="button"
@@ -205,25 +222,49 @@ function doActivity(kind: CampActivityKind) {
         <span class="pill-text">重溫今夜夜話</span>
       </button>
 
-      <button
-        type="button"
-        class="camp-toggle-btn"
-        :class="{ open: panelOpen, highlight: !!nearbyActivity }"
-        @click="panelOpen = !panelOpen"
-      >
-        <span aria-hidden="true">🔥</span>
-        <span>營地活動</span>
-        <span class="ap-badge">{{ actionsLeft }}/{{ CAMP_MAX_PREP_ACTIONS }}</span>
-      </button>
-      <button
-        type="button"
-        class="camp-toggle-btn"
-        title="拉開木櫃擺上六面骰盤，和隊友來局爐火博弈"
-        @click="openFarkleTable()"
-      >
-        <span aria-hidden="true">🎲</span>
-        <span>木桌骰局</span>
-      </button>
+      <template v-if="props.sandboxMode && !props.mobile">
+        <div class="camp-sandbox-guide" title="走近或直接左鍵點擊營地內的實物設施即可互動">
+          <span>🍳 灶台烹飪</span>
+          <i aria-hidden="true">·</i>
+          <span>🎲 棋盤擲骰</span>
+          <i aria-hidden="true">·</i>
+          <span>⚔️ 編隊換班</span>
+          <i aria-hidden="true">·</i>
+          <span>🌙 床帳入睡</span>
+        </div>
+        <button
+          type="button"
+          class="camp-toggle-btn compact"
+          :class="{ open: panelOpen }"
+          title="開啟營地額外整備（磨刀保養／燈下冥想／夜間排班守夜）"
+          @click="panelOpen = !panelOpen"
+        >
+          <span aria-hidden="true">🔥</span>
+          <span>整備</span>
+          <span class="ap-badge">{{ actionsLeft }}/{{ CAMP_MAX_PREP_ACTIONS }}</span>
+        </button>
+      </template>
+      <template v-else>
+        <button
+          type="button"
+          class="camp-toggle-btn"
+          :class="{ open: panelOpen, highlight: !!nearbyActivity }"
+          @click="panelOpen = !panelOpen"
+        >
+          <span aria-hidden="true">🔥</span>
+          <span>營地活動</span>
+          <span class="ap-badge">{{ actionsLeft }}/{{ CAMP_MAX_PREP_ACTIONS }}</span>
+        </button>
+        <button
+          type="button"
+          class="camp-toggle-btn"
+          title="拉開木櫃擺上六面骰盤，和隊友來局爐火博弈"
+          @click="openFarkleTable()"
+        >
+          <span aria-hidden="true">🎲</span>
+          <span>木桌骰局</span>
+        </button>
+      </template>
       </div>
     </Teleport>
 
@@ -445,6 +486,40 @@ function doActivity(kind: CampActivityKind) {
   gap: 8px;
 }
 
+.camp-corner-bar.sandbox-top {
+  top: 46px;
+  bottom: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 8px;
+}
+
+.camp-sandbox-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 165, 86, 0.42);
+  background: rgba(20, 15, 11, 0.78);
+  color: #ebdbb8;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.camp-sandbox-guide i {
+  font-style: normal;
+  opacity: 0.45;
+}
+
+.camp-toggle-btn.compact {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
 .camp-overlay-layer.mobile .camp-corner-bar {
   top: 52px;
   bottom: auto;
@@ -547,7 +622,7 @@ function doActivity(kind: CampActivityKind) {
 
 .camp-ready-toast {
   position: fixed;
-  top: 72px;
+  top: 92px;
   left: 50%;
   transform: translateX(-50%);
   width: min(420px, calc(100vw - 24px));

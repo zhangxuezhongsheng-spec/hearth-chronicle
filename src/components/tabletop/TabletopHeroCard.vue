@@ -47,33 +47,33 @@ const drValue = computed(() => {
 })
 
 const canLevelUp = computed(() => !!(member.value.pendingAbilityChoices?.length || member.value.attrPoints > 0))
-
 const guildRank = computed(() => (member.value.isPlayer ? (s.value?.guild?.rank ?? 'F') : ''))
-
-const rankLabel = computed(() => {
-  if (guildRank.value) return `${guildRank.value}級`
-  return `Lv${member.value.level}`
-})
-
+const rankBadgeText = computed(() => (guildRank.value ? `${guildRank.value}` : `L${member.value.level}`))
 const rankClass = computed(() => (guildRank.value ? `rank-${guildRank.value.toLowerCase()}` : 'rank-lv'))
 
-const SEGMENTS = 14
-const hpFilled = computed(() => Math.round((Math.max(0, hpNow.value) / Math.max(1, hpMax.value)) * SEGMENTS))
+const clampPct = (cur: number, max: number) => `${Math.max(0, Math.min(100, (cur / Math.max(1, max)) * 100)).toFixed(1)}%`
+
+const hpPct = computed(() => clampPct(hpNow.value, hpMax.value))
+const isLowHp = computed(() => hpMax.value > 0 && hpNow.value / hpMax.value <= 0.32)
+const tempHpPct = computed(() => (tempHp.value > 0 ? clampPct(tempHp.value, hpMax.value) : '0%'))
+
 const staminaNow = computed(() => currentStamina(member.value))
 const staminaMax = computed(() => maxStamina(member.value))
-const staminaFilled = computed(() => Math.round((Math.max(0, staminaNow.value) / Math.max(1, staminaMax.value)) * SEGMENTS))
+const staminaPct = computed(() => clampPct(staminaNow.value, staminaMax.value))
 const staminaTitle = computed(() => {
   const check = staminaCheckBonus(member.value)
   const xp = Math.round((staminaXpMultiplier(member.value) - 1) * 100)
   return `體力 ${staminaNow.value} / ${staminaMax.value}（所有檢定 ${check >= 0 ? '+' : ''}${check}・經驗 ${xp >= 0 ? '+' : ''}${xp}%）`
 })
+
 const secondaryBar = computed(() => {
   if (fighter.value) {
     return {
       label: '行動',
+      tone: 'ap',
       cur: apNow.value,
       max: apMax.value,
-      filled: Math.round((Math.max(0, apNow.value) / Math.max(1, apMax.value)) * SEGMENTS),
+      pct: clampPct(apNow.value, apMax.value),
     }
   }
   if (!isNoncombatant(member.value)) {
@@ -81,26 +81,28 @@ const secondaryBar = computed(() => {
     const cur = member.value.level >= progression.level.max ? need : member.value.xp
     return {
       label: '歷練',
+      tone: 'xp',
       cur: member.value.xp,
       max: need,
-      filled: member.value.level >= progression.level.max ? SEGMENTS : Math.round((Math.max(0, cur) / Math.max(1, need)) * SEGMENTS),
+      pct: member.value.level >= progression.level.max ? '100%' : clampPct(cur, need),
     }
   }
   return {
     label: '精力',
+    tone: 'xp',
     cur: apNow.value,
     max: apMax.value,
-    filled: SEGMENTS,
+    pct: '100%',
   }
 })
 
 const attrs = computed(() => [
-  { key: 'str', label: '力', val: attrOf(member.value, 'str'), tone: 'str' },
-  { key: 'dex', label: '敏', val: attrOf(member.value, 'dex'), tone: 'dex' },
-  { key: 'int', label: '智', val: attrOf(member.value, 'int'), tone: 'int' },
-  { key: 'fai', label: '信', val: attrOf(member.value, 'fai'), tone: 'fai' },
-  { key: 'cha', label: '魅', val: attrOf(member.value, 'cha'), tone: 'cha' },
-  { key: 'dr', label: '甲', val: drValue.value, tone: 'dr' },
+  { key: 'str', label: '力', full: '力量', val: attrOf(member.value, 'str'), tone: 'str' },
+  { key: 'dex', label: '敏', full: '敏捷', val: attrOf(member.value, 'dex'), tone: 'dex' },
+  { key: 'int', label: '智', full: '智力', val: attrOf(member.value, 'int'), tone: 'int' },
+  { key: 'fai', label: '信', full: '信仰', val: attrOf(member.value, 'fai'), tone: 'fai' },
+  { key: 'cha', label: '魅', full: '魅力', val: attrOf(member.value, 'cha'), tone: 'cha' },
+  { key: 'dr', label: '甲', full: '護甲減傷', val: drValue.value, tone: 'dr' },
 ])
 
 /** 狀態說明：後台狀態表沒有統一的 desc 欄位，就從機制欄位拼出一句人話 */
@@ -135,8 +137,10 @@ const activeStatuses = computed(() => allStatuses.value.slice(0, 2))
 
 const statusPop = ref(false)
 let statusPopTimer: number | undefined
+let statusPopOpenedAt = 0
 function openStatusPop() {
   window.clearTimeout(statusPopTimer)
+  if (!statusPop.value) statusPopOpenedAt = Date.now()
   statusPop.value = true
 }
 function scheduleStatusPopClose() {
@@ -144,29 +148,58 @@ function scheduleStatusPopClose() {
   statusPopTimer = window.setTimeout(() => { statusPop.value = false }, 240)
 }
 function toggleStatusPop() {
-  if (statusPop.value) statusPop.value = false
+  if (statusPop.value && Date.now() - statusPopOpenedAt > 280) statusPop.value = false
   else openStatusPop()
 }
 onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
 </script>
 
 <template>
-  <section class="hero-card parchment">
-    <!-- 左上角豎排埃隆迪亞公會階級印章（F/E/D/C/B/A/S） -->
-    <div class="rank-seal" :class="rankClass" :title="guildRank ? `冒險者公會階級：${guildRank} 級` : `等級 Lv.${member.level}`">
-      {{ rankLabel }}
-    </div>
+  <section class="hero-card" :class="{ 'low-hp': isLowHp }" aria-label="角色狀態卡">
+    <!-- 細緻四角鎏金飾點 -->
+    <span class="corner tl" aria-hidden="true" />
+    <span class="corner tr" aria-hidden="true" />
+    <span class="corner bl" aria-hidden="true" />
+    <span class="corner br" aria-hidden="true" />
 
-    <!-- 卡片頂部：姓名、種族職業、隊友快切 -->
+    <!-- 1. 頂部身份區：鎏金圓頭像 + 公會階級小徽章 + 姓名職業 + 隊友快切 -->
     <div class="hero-head">
-      <button type="button" class="hero-title-btn" title="開啟完整角色檔案" @click="emit('openCharacter', member.id, 'stats')">
-        <strong class="hero-name">{{ member.name }}</strong>
-        <span class="hero-sub">{{ raceName(member.race) }}・{{ className(member.class) }}・Lv.{{ member.level }}</span>
+      <button
+        type="button"
+        class="hero-identity"
+        title="點擊開啟完整角色檔案與裝備"
+        @click="emit('openCharacter', member.id, 'stats')"
+      >
+        <div class="avatar-medallion">
+          <Avatar :id="member.id" :size="36" class="medallion-img" />
+          <span
+            class="rank-crest"
+            :class="rankClass"
+            :title="guildRank ? `冒險者公會階級：${guildRank} 級` : `等級 Lv.${member.level}`"
+          >
+            {{ rankBadgeText }}
+          </span>
+        </div>
+        <div class="identity-text">
+          <div class="name-line">
+            <strong class="hero-name">{{ member.name }}</strong>
+            <span class="lv-tag">Lv.{{ member.level }}</span>
+          </div>
+          <span class="hero-sub">{{ raceName(member.race) }}・{{ className(member.class) }}</span>
+        </div>
       </button>
 
       <div class="hero-right">
-        <button v-if="canLevelUp" type="button" class="lv-pill" @click="emit('openCharacter', member.id, 'abilities')">可升級</button>
-        <div v-if="party.length > 1" class="party-dots" title="切換檢視隊員">
+        <button
+          v-if="canLevelUp"
+          type="button"
+          class="lv-up-pill"
+          title="有待分配屬性或技能升級"
+          @click="emit('openCharacter', member.id, 'abilities')"
+        >
+          ✦ 升級
+        </button>
+        <div v-if="party.length > 1" class="party-dots" title="切換檢視出戰隊員">
           <button
             v-for="m in party"
             :key="m.id"
@@ -176,56 +209,74 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
             :title="`${m.name}（Lv.${m.level}）`"
             @click="selectedId = m.id"
           >
-            <Avatar :id="m.id" :size="22" />
+            <Avatar :id="m.id" :size="20" />
           </button>
         </div>
-        <button v-else type="button" class="gear-shortcut" title="裝備與屬性" @click="emit('openCharacter', member.id, 'gear')">
-          <GameIcon name="shield" :size="14" />
+        <button
+          v-else
+          type="button"
+          class="gear-shortcut"
+          title="檢視裝備與屬性"
+          @click="emit('openCharacter', member.id, 'gear')"
+        >
+          <GameIcon name="shield" :size="13" />
         </button>
       </div>
     </div>
 
-    <!-- 分格生命條、體力條與歷練/行動條 -->
-    <div class="bars">
-      <div class="seg-row" :title="`生命 ${hpNow} / ${hpMax}${tempHp ? ` (+${tempHp} 護盾)` : ''}`">
-        <span class="bar-label">生命</span>
-        <div class="seg-track hp">
-          <span v-for="n in SEGMENTS" :key="n" class="seg" :class="{ on: n <= hpFilled }" />
+    <!-- 2. 三條琉璃光感能量條（生命 / 體力 / 歷練或行動） -->
+    <div class="vitals">
+      <div class="vital-row" :title="`生命 ${hpNow} / ${hpMax}${tempHp ? ` (+${tempHp} 臨時護盾)` : ''}`">
+        <span class="v-label hp">生命</span>
+        <div class="v-track">
+          <div class="v-fill hp" :class="{ low: isLowHp }" :style="{ width: hpPct }" />
+          <div v-if="tempHp > 0" class="v-shield" :style="{ width: tempHpPct }" />
+          <div class="v-ticks" aria-hidden="true" />
         </div>
-        <span class="bar-val"><b>{{ hpNow }}</b>/{{ hpMax }}</span>
+        <span class="v-num">
+          <b>{{ hpNow }}</b><small>/{{ hpMax }}</small><em v-if="tempHp > 0" class="shield-plus">+{{ tempHp }}</em>
+        </span>
       </div>
 
-      <div class="seg-row" :title="staminaTitle">
-        <span class="bar-label">體力</span>
-        <div class="seg-track stamina">
-          <span v-for="n in SEGMENTS" :key="n" class="seg" :class="{ on: n <= staminaFilled }" />
+      <div class="vital-row" :title="staminaTitle">
+        <span class="v-label stm">體力</span>
+        <div class="v-track">
+          <div class="v-fill stm" :style="{ width: staminaPct }" />
+          <div class="v-ticks" aria-hidden="true" />
         </div>
-        <span class="bar-val"><b>{{ staminaNow }}</b>/{{ staminaMax }}</span>
+        <span class="v-num"><b>{{ staminaNow }}</b><small>/{{ staminaMax }}</small></span>
       </div>
 
-      <div class="seg-row" :title="`${secondaryBar.label} ${secondaryBar.cur} / ${secondaryBar.max}`">
-        <span class="bar-label">{{ secondaryBar.label }}</span>
-        <div class="seg-track xp">
-          <span v-for="n in SEGMENTS" :key="n" class="seg" :class="{ on: n <= secondaryBar.filled }" />
+      <div class="vital-row" :title="`${secondaryBar.label} ${secondaryBar.cur} / ${secondaryBar.max}`">
+        <span class="v-label" :class="secondaryBar.tone">{{ secondaryBar.label }}</span>
+        <div class="v-track">
+          <div class="v-fill" :class="secondaryBar.tone" :style="{ width: secondaryBar.pct }" />
+          <div class="v-ticks" aria-hidden="true" />
         </div>
-        <span class="bar-val"><b>{{ secondaryBar.cur }}</b>/{{ secondaryBar.max }}</span>
+        <span class="v-num"><b>{{ secondaryBar.cur }}</b><small>/{{ secondaryBar.max }}</small></span>
       </div>
     </div>
 
-    <!-- 六大屬性古銅微章 -->
-    <div class="attr-strip" @click="emit('openCharacter', member.id, 'stats')">
-      <div v-for="a in attrs" :key="a.key" class="attr-pip" :class="a.tone">
-        <span class="pip-k">{{ a.label }}</span>
-        <b class="pip-v">{{ a.val }}</b>
+    <!-- 3. 六維核心屬性條（直觀等距，點擊開檔案） -->
+    <button
+      type="button"
+      class="attr-strip"
+      title="點擊檢視完整屬性、技能與裝備"
+      @click="emit('openCharacter', member.id, 'stats')"
+    >
+      <div v-for="a in attrs" :key="a.key" class="attr-cell" :class="a.tone" :title="`${a.full}：${a.val}`">
+        <span class="attr-k">{{ a.label }}</span>
+        <b class="attr-v">{{ a.val }}</b>
       </div>
-    </div>
+    </button>
 
-    <!-- 最底行：持有金錢與狀態 -->
+    <!-- 4. 底欄：持有金錢與狀態膠囊 -->
     <div class="hero-foot">
       <span class="coin-read" title="隊伍持有金錢">
-        <GameIcon name="coins" :size="14" />
+        <GameIcon name="coins" :size="13" />
         <b>{{ formatMoney(props.moneyShown) }}</b>
       </span>
+
       <div
         class="status-pills"
         :class="{ open: statusPop, many: allStatuses.length > 2 }"
@@ -254,88 +305,156 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
 </template>
 
 <style scoped>
+/* 與全屏 HUD（星象時鐘／底欄托盤／日誌古籍）100% 統一的深胡桃木黑金磨砂玻璃紋章卡 */
 .hero-card {
   position: relative;
-  width: 288px;
-  padding: 9px 11px 8px 36px;
-  border-radius: 6px;
+  width: 286px;
+  padding: 10px 12px 9px;
+  border-radius: 12px;
   background:
-    radial-gradient(circle at 20% 15%, rgba(255, 250, 232, 0.72), transparent 60%),
-    linear-gradient(170deg, #f1e3c4 0%, #e4cfa2 58%, #d7bc87 100%);
-  border: 2px solid #8c6632;
+    radial-gradient(ellipse at 14% 0%, rgba(212, 162, 82, 0.14), transparent 58%),
+    linear-gradient(172deg, rgba(28, 21, 16, 0.91) 0%, rgba(19, 14, 11, 0.94) 58%, rgba(13, 10, 8, 0.96) 100%);
+  border: 1px solid rgba(204, 158, 82, 0.52);
   box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.72),
-    inset 0 0 0 2px rgba(255, 246, 220, 0.55),
-    inset 0 0 18px rgba(112, 74, 28, 0.28);
-  color: #312114;
+    0 12px 28px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 232, 178, 0.18),
+    inset 0 0 0 1px rgba(255, 224, 160, 0.06);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #efe1c4;
   pointer-events: auto;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.rank-seal {
+.hero-card.low-hp {
+  border-color: rgba(220, 92, 76, 0.72);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.68),
+    0 0 18px rgba(214, 62, 48, 0.22),
+    inset 0 1px 0 rgba(255, 198, 184, 0.2);
+}
+
+/* 極簡四角鎏金細角線 */
+.corner {
   position: absolute;
-  top: 8px;
-  left: 6px;
-  width: 24px;
-  padding: 5px 0;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #f4ece0, #d8ccb8);
-  border: 1px solid #8a7860;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
-  color: #4a3f32;
-  font-size: 0.72rem;
-  font-weight: 800;
-  line-height: 1.15;
-  text-align: center;
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  letter-spacing: 0.08em;
+  width: 7px;
+  height: 7px;
+  pointer-events: none;
+  opacity: 0.72;
 }
-.rank-seal.rank-f { background: linear-gradient(180deg, #ede6db, #d2c6b3); border-color: #8c7b65; color: #4f4438; }
-.rank-seal.rank-e { background: linear-gradient(180deg, #dde4ea, #b6c2cc); border-color: #5e7285; color: #2a3b4c; }
-.rank-seal.rank-d { background: linear-gradient(180deg, #f0d8be, #cfa478); border-color: #8a5a2d; color: #4d2d10; }
-.rank-seal.rank-c { background: linear-gradient(180deg, #edf3f8, #c2d1de); border-color: #5e7894; color: #1f3954; }
-.rank-seal.rank-b { background: linear-gradient(180deg, #fae8b2, #d4a644); border-color: #8f6315; color: #452a05; }
-.rank-seal.rank-a { background: linear-gradient(180deg, #eadcf7, #bfa0df); border-color: #6b4394; color: #361857; }
-.rank-seal.rank-s { background: linear-gradient(180deg, #f9d89c, #c9482e); border-color: #7a1c10; color: #fff4d6; text-shadow: 0 1px 2px #4a0e06; }
+.corner.tl { top: 3px; left: 3px; border-top: 1.5px solid #e6be74; border-left: 1.5px solid #e6be74; border-top-left-radius: 3px; }
+.corner.tr { top: 3px; right: 3px; border-top: 1.5px solid #e6be74; border-right: 1.5px solid #e6be74; border-top-right-radius: 3px; }
+.corner.bl { bottom: 3px; left: 3px; border-bottom: 1.5px solid #e6be74; border-left: 1.5px solid #e6be74; border-bottom-left-radius: 3px; }
+.corner.br { bottom: 3px; right: 3px; border-bottom: 1.5px solid #e6be74; border-right: 1.5px solid #e6be74; border-bottom-right-radius: 3px; }
 
+/* 1. 頂部身份區 */
 .hero-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  border-bottom: 1px solid rgba(132, 96, 44, 0.35);
-  padding-bottom: 5px;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(204, 158, 82, 0.22);
 }
 
-.hero-title-btn {
+.hero-identity {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  gap: 9px;
   padding: 0;
   border: none;
   background: none;
-  box-shadow: none;
   color: inherit;
   cursor: pointer;
   min-width: 0;
   text-align: left;
 }
-.hero-title-btn:hover .hero-name { color: #8c341a; }
+.hero-identity:hover .hero-name {
+  color: #ffd98a;
+}
 
+.avatar-medallion {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  padding: 1px;
+  background: linear-gradient(145deg, #f3cf80, #9a6c2a 65%, #e2b862);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.medallion-img {
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+}
+
+/* 精巧盾徽式公會階級角標 */
+.rank-crest {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  border-radius: 5px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 232, 180, 0.72);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75);
+  letter-spacing: 0.02em;
+}
+.rank-crest.rank-f { background: linear-gradient(160deg, #5e554a, #373028); color: #efe3cf; }
+.rank-crest.rank-e { background: linear-gradient(160deg, #4b6175, #293847); color: #e2effa; }
+.rank-crest.rank-d { background: linear-gradient(160deg, #9a6738, #5c3718); color: #ffebd2; }
+.rank-crest.rank-c { background: linear-gradient(160deg, #7590a8, #445a6e); color: #f4f9ff; }
+.rank-crest.rank-b { background: linear-gradient(160deg, #e7bc55, #9c6f18); color: #2b1804; }
+.rank-crest.rank-a { background: linear-gradient(160deg, #9666c7, #563182); color: #f6ebff; }
+.rank-crest.rank-s { background: linear-gradient(160deg, #f3a652, #b82c22); color: #fff6de; }
+.rank-crest.rank-lv { background: linear-gradient(160deg, #433425, #261d14); color: #edd49b; }
+
+.identity-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+.name-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
 .hero-name {
-  font-size: 1.24rem;
+  font-size: 1.02rem;
   font-weight: 800;
   line-height: 1.1;
-  color: #27180c;
-  letter-spacing: 0.06em;
+  color: #fbf0d8;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.16s ease;
+}
+.lv-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #e6bf6e;
+  font-variant-numeric: tabular-nums;
+  flex: none;
 }
 .hero-sub {
-  margin-top: 2px;
-  font-size: 0.74rem;
-  color: #6b4e31;
+  font-size: 0.71rem;
+  color: #b8a07a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hero-right {
@@ -344,16 +463,16 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   gap: 4px;
   flex: none;
 }
-.lv-pill {
-  padding: 1px 6px;
-  border-radius: 3px;
-  border: 1px solid #8c5a14;
-  background: linear-gradient(180deg, #f3c962, #cf952e);
-  color: #261405;
-  font-size: 0.68rem;
-  font-weight: 800;
+.lv-up-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #f6d57a;
+  background: linear-gradient(180deg, #f5cb62, #c48720);
+  color: #261404;
+  font-size: 0.64rem;
+  font-weight: 900;
   cursor: pointer;
-  min-height: 0;
+  box-shadow: 0 0 10px rgba(245, 203, 98, 0.45);
 }
 .party-dots {
   display: flex;
@@ -363,142 +482,226 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   padding: 0;
   min-height: 0;
   border-radius: 50%;
-  border: 1.5px solid #96723c;
-  background: transparent;
+  border: 1.5px solid rgba(196, 152, 76, 0.48);
+  background: rgba(14, 10, 8, 0.8);
   overflow: hidden;
-  opacity: 0.62;
+  opacity: 0.58;
   cursor: pointer;
-  transition: opacity 0.14s, transform 0.14s;
+  transition: opacity 0.14s, transform 0.14s, border-color 0.14s;
 }
-.dot-btn.on, .dot-btn:hover {
+.dot-btn.on,
+.dot-btn:hover {
   opacity: 1;
-  border-color: #9e381c;
+  border-color: #f3cd76;
+  box-shadow: 0 0 7px rgba(243, 205, 118, 0.45);
   transform: scale(1.08);
 }
 .gear-shortcut {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   min-height: 0;
   display: grid;
   place-items: center;
-  border-radius: 4px;
-  border: 1px solid #9c7742;
-  background: rgba(255, 248, 228, 0.7);
-  color: #5b3b18;
+  border-radius: 7px;
+  border: 1px solid rgba(196, 152, 76, 0.45);
+  background: rgba(255, 232, 178, 0.07);
+  color: #e4c17a;
   cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.gear-shortcut:hover {
+  background: rgba(255, 232, 178, 0.16);
+  border-color: #f2cf7e;
 }
 
-.bars {
+/* 2. 三條琉璃光感能量條 */
+.vitals {
   display: grid;
-  gap: 4px;
-  margin-top: 6px;
-}
-.seg-row {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 56px;
-  align-items: center;
   gap: 6px;
+  margin-top: 8px;
 }
-.bar-label {
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: #5d3f22;
-}
-.seg-track {
+.vital-row {
   display: grid;
-  grid-template-columns: repeat(14, 1fr);
-  gap: 2px;
-  padding: 2px;
-  border-radius: 3px;
-  background: #3d2a1b;
-  border: 1px solid #75532a;
+  grid-template-columns: 28px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 7px;
 }
-.seg {
-  height: 8px;
-  border-radius: 1px;
-  background: rgba(20, 14, 10, 0.55);
+.v-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #cab38a;
 }
-.seg-track.hp .seg.on {
-  background: linear-gradient(180deg, #dc624c, #a42c1d);
-  box-shadow: inset 0 1px 0 rgba(255, 200, 180, 0.4);
+.v-label.hp { color: #f09d8d; }
+.v-label.stm { color: #8adba3; }
+.v-label.xp { color: #ebc675; }
+.v-label.ap { color: #8ec9f5; }
+
+.v-track {
+  position: relative;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(7, 5, 4, 0.78);
+  border: 1px solid rgba(196, 152, 76, 0.28);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
 }
-.seg-track.stamina .seg.on {
-  background: linear-gradient(180deg, #83d498, #3f9b5c 55%, #216a3b);
-  box-shadow: inset 0 1px 0 rgba(215, 255, 224, 0.45);
+.v-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.seg-track.xp .seg.on {
-  background: linear-gradient(180deg, #e7b85c, #b57e24);
-  box-shadow: inset 0 1px 0 rgba(255, 245, 200, 0.45);
+.v-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0));
+  border-radius: 999px 999px 0 0;
 }
-.bar-val {
-  font-size: 0.75rem;
-  color: #6b4f32;
+.v-fill.hp {
+  background: linear-gradient(90deg, #9d231b 0%, #d64636 62%, #ef6b55 100%);
+  box-shadow: 0 0 8px rgba(230, 82, 64, 0.45);
+}
+.v-fill.hp.low {
+  background: linear-gradient(90deg, #8c1712 0%, #e03c2b 100%);
+  animation: lowHpPulse 1.5s ease-in-out infinite;
+}
+.v-fill.stm {
+  background: linear-gradient(90deg, #1d6d40 0%, #3ba665 62%, #68d48e 100%);
+  box-shadow: 0 0 7px rgba(82, 200, 128, 0.32);
+}
+.v-fill.xp {
+  background: linear-gradient(90deg, #966618 0%, #d49c35 65%, #f5cb66 100%);
+  box-shadow: 0 0 7px rgba(235, 186, 78, 0.32);
+}
+.v-fill.ap {
+  background: linear-gradient(90deg, #275b8c 0%, #4895d6 65%, #7ec3f7 100%);
+}
+.v-shield {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, rgba(255, 232, 150, 0.35), rgba(255, 244, 198, 0.65));
+  border-right: 1px solid #fff3c4;
+  pointer-events: none;
+}
+/* 細膩等分微刻度，兼顧平滑與分段直覺 */
+.v-ticks {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(20% - 1px),
+    rgba(0, 0, 0, 0.28) calc(20% - 1px),
+    rgba(0, 0, 0, 0.28) 20%
+  );
+  pointer-events: none;
+}
+
+.v-num {
+  font-size: 0.72rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  color: #a48e6c;
 }
-.bar-val b {
-  color: #2b1a0c;
+.v-num b {
+  color: #faf0d8;
+  font-weight: 800;
+}
+.v-num small {
+  font-size: 0.67rem;
+  color: #9e8867;
+}
+.shield-plus {
+  font-style: normal;
+  color: #f7d978;
+  font-size: 0.64rem;
+  font-weight: 700;
+  margin-left: 2px;
 }
 
+@keyframes lowHpPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+
+/* 3. 六維核心屬性條 */
 .attr-strip {
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
   margin-top: 8px;
-  padding: 5px 4px;
-  border-radius: 4px;
-  background: rgba(122, 88, 42, 0.12);
-  border: 1px solid rgba(140, 102, 48, 0.28);
+  padding: 5px 2px;
+  border-radius: 8px;
+  background: rgba(8, 6, 5, 0.52);
+  border: 1px solid rgba(196, 152, 76, 0.24);
   cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
 }
 .attr-strip:hover {
-  background: rgba(122, 88, 42, 0.2);
+  background: rgba(34, 24, 15, 0.72);
+  border-color: rgba(232, 186, 102, 0.56);
 }
-.attr-pip {
+.attr-cell {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.1;
+  line-height: 1.08;
 }
-.pip-k {
-  font-size: 0.64rem;
+.attr-cell + .attr-cell::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 1px;
+  background: rgba(204, 158, 82, 0.18);
+}
+.attr-k {
+  font-size: 0.63rem;
   font-weight: 700;
-  color: #6b4e2f;
+  letter-spacing: 0.04em;
 }
-.pip-v {
+.attr-v {
   margin-top: 2px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 800;
-  color: #2a190c;
+  color: #faf0d8;
   font-variant-numeric: tabular-nums;
 }
-.attr-pip.str .pip-k { color: #8c2d1d; }
-.attr-pip.dex .pip-k { color: #2b6440; }
-.attr-pip.int .pip-k { color: #294c7a; }
-.attr-pip.fai .pip-k { color: #7a5818; }
-.attr-pip.cha .pip-k { color: #74346a; }
-.attr-pip.dr .pip-k { color: #434954; }
+.attr-cell.str .attr-k { color: #eb8473; }
+.attr-cell.dex .attr-k { color: #7ad498; }
+.attr-cell.int .attr-k { color: #7eb8f0; }
+.attr-cell.fai .attr-k { color: #e8c468; }
+.attr-cell.cha .attr-k { color: #da8fd0; }
+.attr-cell.dr .attr-k { color: #b5becb; }
 
+/* 4. 底欄：持有金錢 + 狀態膠囊 */
 .hero-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 7px;
-  padding-top: 5px;
-  border-top: 1px solid rgba(132, 96, 44, 0.3);
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(204, 158, 82, 0.2);
 }
 .coin-read {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.78rem;
-  color: #825216;
+  font-size: 0.76rem;
+  color: #e6ba5c;
   font-variant-numeric: tabular-nums;
 }
-.coin-read b { color: #472a0b; }
+.coin-read b {
+  color: #fae19e;
+  font-weight: 800;
+}
 
 .status-pills {
   position: relative;
@@ -509,47 +712,64 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   cursor: pointer;
 }
 .st-pill {
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-size: 0.68rem;
-  background: rgba(255, 248, 226, 0.72);
-  border: 1px solid rgba(154, 114, 52, 0.45);
-  color: #5b4022;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: rgba(255, 232, 184, 0.09);
+  border: 1px solid rgba(204, 158, 82, 0.36);
+  color: #e5d2ab;
   white-space: nowrap;
 }
-.st-pill.ok { color: #2f6632; border-color: rgba(68, 128, 72, 0.45); }
-.st-pill.bad { color: #9c2b1d; border-color: rgba(178, 56, 42, 0.55); background: rgba(255, 228, 220, 0.85); }
-.st-pill.good { color: #25642e; border-color: rgba(58, 138, 70, 0.55); background: rgba(228, 248, 228, 0.85); }
-.st-pill.more { color: #6b4a1f; border-style: dashed; }
+.st-pill.ok {
+  color: #8ee3a8;
+  border-color: rgba(88, 198, 126, 0.42);
+  background: rgba(24, 72, 46, 0.42);
+}
+.st-pill.good {
+  color: #a2f2ba;
+  border-color: rgba(102, 214, 142, 0.52);
+  background: rgba(26, 86, 52, 0.5);
+}
+.st-pill.bad {
+  color: #ffb3a6;
+  border-color: rgba(226, 92, 76, 0.56);
+  background: rgba(102, 28, 22, 0.54);
+}
+.st-pill.more {
+  color: #ebd094;
+  border-style: dashed;
+}
 
-/* 狀態懸浮窗：桌機滑鼠移上去、手機點一下都展開完整 buff／debuff 清單與說明 */
+/* 黑金統一風格狀態詳情懸浮窗 */
 .status-pop {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 9px);
   z-index: 40;
-  width: 252px;
+  width: 256px;
   max-height: 46vh;
   overflow-y: auto;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: linear-gradient(170deg, #f6ead0 0%, #ecdcbb 60%, #dfcba3 100%);
-  border: 2px solid #8c6632;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 248, 226, 0.6);
-  color: #312114;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: linear-gradient(172deg, rgba(30, 22, 16, 0.96) 0%, rgba(18, 13, 10, 0.98) 100%);
+  border: 1px solid rgba(212, 166, 86, 0.62);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 232, 180, 0.16);
+  backdrop-filter: blur(10px);
+  color: #f0e2c6;
   text-align: left;
   cursor: default;
 }
 .status-pop::after {
   content: '';
   position: absolute;
-  right: 14px;
-  bottom: -7px;
+  right: 16px;
+  bottom: -6px;
   width: 10px;
   height: 10px;
-  background: #dfcba3;
-  border-right: 2px solid #8c6632;
-  border-bottom: 2px solid #8c6632;
+  background: #140f0b;
+  border-right: 1px solid rgba(212, 166, 86, 0.62);
+  border-bottom: 1px solid rgba(212, 166, 86, 0.62);
   transform: rotate(45deg);
 }
 .pop-title {
@@ -557,29 +777,40 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   align-items: center;
   gap: 6px;
   font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  color: #7a5626;
-  border-bottom: 1px dashed rgba(140, 102, 50, 0.45);
-  padding-bottom: 4px;
-  margin-bottom: 5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #e4c27c;
+  border-bottom: 1px dashed rgba(204, 158, 82, 0.34);
+  padding-bottom: 5px;
+  margin-bottom: 6px;
 }
 .pop-title b {
-  font-size: 0.66rem;
-  padding: 0 5px;
+  font-size: 0.64rem;
+  padding: 0 6px;
   border-radius: 999px;
-  background: #8c6632;
-  color: #fff6e2;
+  background: rgba(212, 166, 86, 0.26);
+  color: #fce2a6;
 }
 .pop-row {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 3px 0;
+  gap: 2px;
+  padding: 4px 0;
 }
-.pop-row + .pop-row { border-top: 1px dotted rgba(140, 102, 50, 0.28); }
-.pop-row b { font-size: 0.78rem; color: #4a2f10; }
-.pop-row i { font-size: 0.7rem; line-height: 1.35; font-style: normal; color: #6d5227; }
-.pop-row.bad b { color: #9c2b1d; }
-.pop-row.good b { color: #25642e; }
-.pop-row.ok b { color: #2f6632; }
+.pop-row + .pop-row {
+  border-top: 1px dotted rgba(204, 158, 82, 0.2);
+}
+.pop-row b {
+  font-size: 0.76rem;
+  color: #f6e7c8;
+}
+.pop-row i {
+  font-size: 0.69rem;
+  line-height: 1.38;
+  font-style: normal;
+  color: #b8a382;
+}
+.pop-row.bad b { color: #ff9c8e; }
+.pop-row.good b { color: #8ee6aa; }
+.pop-row.ok b { color: #8ee3a8; }
 </style>

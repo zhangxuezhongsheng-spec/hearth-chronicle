@@ -605,7 +605,8 @@ export function collectAreaPurposeSpots(area: Area): AreaPurposeSpot[] {
   if (hit) return hit
 
   const spots: AreaPurposeSpot[] = []
-  if (area.kind !== 'settlement' && area.kind !== 'home' && !area.indoor) {
+  const isCamp = area.key.startsWith('camp/')
+  if (area.kind !== 'settlement' && area.kind !== 'home' && !area.indoor && !isCamp) {
     areaPurposeSpotCache.set(area, spots)
     return spots
   }
@@ -692,15 +693,15 @@ export function collectAreaPurposeSpots(area: Area): AreaPurposeSpot[] {
         continue
       }
 
-      // 4) 貨架／書架、壁爐、酒桶、噴泉、水井：鄰格駐足並面向目標
-      if (ck === 'shelf' || ck === 'fireplace' || ck === 'barrel' || ck === 'fountain' || ck === 'well') {
-        const pKind: NpcPurposeKind = ck
-        const maxSides = (ck === 'fountain' || ck === 'well') ? 4 : 2
+      // 4) 貨架／書架、壁爐、酒桶、噴泉、水井、長休營地篝火吊鍋(safe)與兵器架：鄰格駐足並面向目標
+      if (ck === 'shelf' || ck === 'fireplace' || ck === 'barrel' || ck === 'fountain' || ck === 'well' || (isCamp && (ck === 'safe' || ck === 'weapon_rack' || ck === 'cart'))) {
+        const pKind: NpcPurposeKind = (ck === 'safe' || ck === 'weapon_rack' || ck === 'cart') ? 'fireplace' : ck
+        const maxSides = (ck === 'fountain' || ck === 'well' || ck === 'safe') ? 4 : 2
         let added = 0
         for (const [dx, dy, face] of ortho) {
           if (added >= maxSides) break
           const nc = cellAt(area, x + dx, y + dy)
-          if (!nc || !walkable(nc) || nc.kind === 'counter') continue
+          if (!nc || !walkable(nc) || nc.kind === 'counter' || nc.kind === 'bed') continue
           addSpot(pKind, x, y, x + dx + 0.5, y + dy + 0.5, face, ck, c.name)
           added++
         }
@@ -787,7 +788,36 @@ export function describePurposeSpot(
   const isAdv = agent.isAdventurer || agent.role === 'adventurer'
   const isNoble = agent.subRole === 'noble' || agent.subRole === 'royal'
   const isPriest = agent.subRole === 'priest'
+  const isCamp = area.key.startsWith('camp/')
   const venue = area.indoor ? detectIndoorVenue(area) : 'other'
+
+  if (isCamp) {
+    if (spot.kind === 'table') {
+      return pickFrom([
+        '坐在骰子棋盤桌旁搖晃木骰，笑邀同伴來一局',
+        '趴在骰子棋盤旁盤算點數走勢，興致勃勃',
+      ], roll)
+    }
+    if (spot.kind === 'board') {
+      return pickFrom([
+        '站在營地編隊案前研究路線與明日輪換陣容',
+        '俯身清點營地行軍地圖與後勤物資清單',
+      ], roll)
+    }
+    if (spot.kind === 'fireplace') {
+      if (spot.targetCellKind === 'weapon_rack') return '在兵器架前仔細擦拭刀鋒、保養護甲扣帶'
+      if (spot.targetCellKind === 'cart') return '靠在補給篷車旁清點口糧與清水'
+      return agent.isBard
+        ? '靠在暖火邊輕撥琴弦，哼起悠揚的營地夜曲'
+        : pickFrom([
+            '守在烹飪灶火旁照看熱湯火候，香氣四溢',
+            '圍在暖爐篝火旁烤手歇腳、和大家談天說地',
+          ], roll)
+    }
+    if (spot.kind === 'shelf') return '在書架前翻看旅途札記與風物見聞'
+    if (spot.kind === 'barrel') return '靠在酒桶旁給大夥兒倒上溫熱麥酒與果飲'
+    return '在寬敞營地裡舒展筋骨、和同伴自在閒聊'
+  }
 
   switch (spot.kind) {
     case 'stall':
@@ -935,6 +965,31 @@ export function describePurposeSpot(
 
 /** 抵達特定 POI 時冒出的簡短貼景氣泡（4–12 字，讓站位、氣泡與目的文案完全一致） */
 function pickPurposeBubble(area: Area, agent: NpcSimAgent, spot: AreaPurposeSpot, roll: number): string | null {
+  const isCamp = area.key.startsWith('camp/')
+  if (isCamp) {
+    if (agent.isBard && roll < 0.45) {
+      return pickFrom(['♪ 夜風輕吹爐火暖～', '♪ 敬今夜與明日的旅途～', '調個弦，等會兒給大家唱一曲！'], roll)
+    }
+    const campPool: readonly string[] = (() => {
+      switch (spot.kind) {
+        case 'table':
+          return ['誰來和我搖兩把骰子？', '這局快艇我手氣正旺！', '坐下玩一把放鬆下嘛～', '看我這把擲出大順子！']
+        case 'board':
+          return ['明早換誰上場比較穩？', '營地補給清點完畢～', '把這條行軍路線標清楚']
+        case 'fireplace':
+          return spot.targetCellKind === 'weapon_rack'
+            ? ['把兵刃磨亮，明天好用', '護甲扣帶再緊一緊']
+            : ['這鍋燉湯越熬越香了！', '烤烤火真暖和呀～', '剛切好鮮菜，誰想試菜？', '夜色真美，好好歇一晚']
+        case 'barrel':
+          return ['來杯暖身麥酒不？', '這桶果酒醇香得很']
+        case 'shelf':
+          return ['睡前翻兩頁遊記真愜意', '記下今天的冒險見聞']
+        default:
+          return ['今晚營地真寬敞舒服～', '明天也要一起加油啊！']
+      }
+    })()
+    return pickFrom(campPool, roll)
+  }
   const venue = area.indoor ? detectIndoorVenue(area) : 'other'
   const isAdv = agent.isAdventurer || agent.role === 'adventurer'
   const pool: readonly string[] = (() => {
@@ -998,8 +1053,15 @@ function scorePurposeSpot(
   // 夜間攤主全都收攤回家時，路人不再跑去黑漆漆的空攤買東西
   if (spot.kind === 'stall' && !hasOpenStallVendors) return 0
 
+  const isCamp = area.key.startsWith('camp/')
   let w = 1
-  if (area.indoor) {
+  if (isCamp) {
+    if (spot.kind === 'table') w = 8.5
+    else if (spot.kind === 'fireplace') w = 8.0
+    else if (spot.kind === 'board') w = 5.0
+    else if (spot.kind === 'barrel' || spot.kind === 'shelf') w = 3.5
+    else w = 2.0
+  } else if (area.indoor) {
     if (venue === 'tavern') {
       if (spot.kind === 'table') w = 9
       else if (spot.kind === 'counter') w = 5.5
@@ -1039,9 +1101,9 @@ function scorePurposeSpot(
     else if (spot.kind === 'plaza') w = (agent.isBard || agent.classId === 'bard') ? 6.5 : 1.6
   }
 
-  // 距離越近越自然（避免橫跨整張 60 格大地圖長途奔襲）
+  // 距離越近越自然（避免橫跨整張 60 格大地圖長途奔襲；長休營地允許跨廳串門）
   const dist = Math.hypot(spot.standX - agent.fx, spot.standY - agent.fy)
-  const maxDist = area.indoor ? 14 : 13
+  const maxDist = isCamp ? 20 : area.indoor ? 14 : 13
   if (dist > maxDist) return 0
   if (dist < 0.35 && spot.key === agent.purposeSpotKey) return 0
   const distFactor = 1 / (1 + dist * 0.22)
@@ -1558,8 +1620,8 @@ export function tickNpcAgents(
       continue
     }
 
-    // 3a. 檢查身旁有沒有同樣空閒的鄰居可以面對面聊兩句（城鎮／室內限定）
-    if (a.role !== 'staff' && (area.kind === 'settlement' || area.kind === 'home' || area.indoor) && nextRand(a) < 0.28) {
+    // 3a. 檢查身旁有沒有同樣空閒的鄰居可以面對面聊兩句（城鎮／室內／長休營地限定）
+    if (a.role !== 'staff' && (area.kind === 'settlement' || area.kind === 'home' || area.indoor || area.key.startsWith('camp/')) && nextRand(a) < (area.key.startsWith('camp/') ? 0.36 : 0.28)) {
       const partner = list.find((other) =>
         other.id !== a.id
         && !other.hostile

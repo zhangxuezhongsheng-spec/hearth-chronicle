@@ -36,7 +36,7 @@ import MarketPanel from './MarketPanel.vue'
 import { npcCharSpriteUrl } from './ui/npcSprites'
 import { npcProfessionBadge } from '@/engine/npcProfessions'
 import { isHostile } from '@/engine/population'
-import FoodShopPanel from './FoodShopPanel.vue'
+import { facilityKindOfNpc, shopTypeOfNpc } from '@/engine/trade'
 import NegotiationPanel from './NegotiationPanel.vue'
 import StoryPanel from './StoryPanel.vue'
 import ShopPanel from './ShopPanel.vue'
@@ -85,7 +85,12 @@ const showOngoing = computed(() => props.part !== 'place')
 const s = computed(() => game.state!)
 const here = computed(() => locationById(s.value.location))
 const area = computed(() => game.area)
-const PLAIN_WALK_KINDS = new Set<string>(['floor', 'road', 'grass', 'sand', 'snow', 'water', 'ruins', 'plaza', 'alley', 'trail', 'forest', 'square', 'path'])
+const PLAIN_WALK_KINDS = new Set<string>([
+  'floor', 'road', 'grass', 'tallgrass', 'sand', 'snow', 'water', 'ruins',
+  'plaza', 'alley', 'trail', 'forest', 'square', 'path',
+  'bridge', 'carpet', 'yard',
+  'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground',
+])
 const ADJACENT_TRIGGER_KINDS = new Set<CellKind>(['link', 'gate', 'exit', 'stairs_down', 'stairs_up'])
 const cell = computed(() => {
   const focusKind = game.focusedFacilityKind
@@ -204,16 +209,33 @@ function runQuest(id: string) {
 // ---- 市場 ----
 const publicMarket = computed(() => marketsHere(s.value).some((m) => m.kind === 'public'))
 const rations = computed(() => s.value.inventory.find((i) => i.name === '乾糧')?.qty ?? 0)
-/** 街邊小攤／穀倉商行買賣嚴格綁定「攤位前該位駐守 NPC 本人」，絕不綁定在空攤位上遠端買賣 */
-const stallVendorHere = computed(() => {
-  if (!game.state) return null
-  return game.here.find(
-    (p) =>
-      (p.rec.profession === 'stall_vendor' || !!p.rec.stallKind || !!p.rec.stationAnchor)
-      && !p.rec.dead
-      && !isHostile(s.value, p.rec)
-      && p.dist <= 2,
-  ) ?? null
+/** 嚴格綁定「駐守 NPC 本人交易」的鋪面（肉鋪／麵包房／街邊小攤，以及所有 2.5D 室外開放鋪面如雜貨／鐵匠／藥劑／鞋匠），絕不對空建築直接遠端買賣 */
+const isNpcBoundShop = computed(() => {
+  const k = activeKind.value
+  if (k === 'stall' || k === 'butcher' || k === 'bakery') return true
+  if (!area.value.indoor && !isBuildingDoor.value && (k === 'shop' || k === 'smithy' || k === 'cobbler' || k === 'apothecary')) {
+    return true
+  }
+  return false
+})
+const stationedKeeperHere = computed(() => {
+  if (!game.state || !isNpcBoundShop.value) return null
+  const k = activeKind.value
+  const maxDist = area.value.indoor ? 99 : 3
+  const candidates = game.here.filter((p) => {
+    if (p.rec.dead || isHostile(s.value, p.rec) || p.dist > maxDist) return false
+    const fac = facilityKindOfNpc(p.rec)
+    const st = shopTypeOfNpc(p.rec)
+    if (k === 'stall') {
+      return p.rec.profession === 'stall_vendor' || !!p.rec.stallKind || !!p.rec.stationAnchor
+    }
+    if (k === 'shop') {
+      return fac === 'shop' || p.rec.spot === 'shop' || st === 'general' || p.rec.keeper === 'general'
+    }
+    return fac === k || p.rec.spot === k || p.rec.keeper === k || st === k
+  })
+  candidates.sort((a, b) => a.dist - b.dist)
+  return candidates[0] ?? null
 })
 
 // ---- 旅行：目的地在對話框裡（TravelDialog） ----
@@ -443,52 +465,36 @@ const shopDesc = computed(() => {
           <p class="muted small">獨立客房裡柔軟整潔的木床，可以在下方「休息」付房費長休到隔天早上，回復全部生命與法術環。</p>
         </template>
 
-        <template v-else-if="activeKind === 'stall'">
-          <div v-if="stallVendorHere" class="stall-npc-card">
+        <template v-else-if="isNpcBoundShop">
+          <div v-if="stationedKeeperHere" class="stall-npc-card">
             <img
-              :src="npcCharSpriteUrl(stallVendorHere.rec, { staff: stallVendorHere.staff }, 'idle_down')"
-              :alt="stallVendorHere.rec.name"
+              :src="npcCharSpriteUrl(stationedKeeperHere.rec, { staff: stationedKeeperHere.staff }, 'idle_down')"
+              :alt="stationedKeeperHere.rec.name"
               class="stall-npc-sprite"
             />
             <div class="stall-npc-body">
               <div class="stall-npc-head">
                 <span class="stall-gem">◆ 駐守</span>
-                <strong>{{ stallVendorHere.rec.name }}</strong>
-                <span class="muted small">· {{ npcProfessionBadge(stallVendorHere.rec).icon }} {{ stallVendorHere.rec.occupation || npcProfessionBadge(stallVendorHere.rec).label }}</span>
+                <strong>{{ stationedKeeperHere.rec.name }}</strong>
+                <span class="muted small">· {{ npcProfessionBadge(stationedKeeperHere.rec).icon }} {{ stationedKeeperHere.rec.occupation || npcProfessionBadge(stationedKeeperHere.rec).label }}</span>
               </div>
-              <p class="muted small">買賣綁定在攤位／商行前的駐守 NPC 本人，直接點擊本人對話即可交易或請教技藝。</p>
+              <p class="muted small">買賣嚴格綁定在鋪前的駐守店主本人，直接點擊本人對話即可交易或請教技藝。</p>
               <button
                 type="button"
                 class="primary small"
-                @click="game.openNpcDialogue(stallVendorHere.rec.id)"
+                @click="game.openNpcDialogue(stationedKeeperHere.rec.id)"
               >
-                💬 與 {{ stallVendorHere.rec.name }} 對話並交易
+                💬 與 {{ stationedKeeperHere.rec.name }} 對話並交易
               </button>
             </div>
           </div>
           <p v-else class="muted small">
-            這處攤位／商行此刻無人看守（可能已日落收攤下班），無法直接買賣。
+            這處鋪面／攤位此刻無人看守（可能已日落打烊收攤），暫時無法直接買賣。
           </p>
         </template>
 
         <template v-else-if="activeKind === 'stable'">
           <p class="muted small">城市馬廄：木欄裡拴著幾匹膘肥體壯的挽馬與乘馬，空氣裡混著乾草與馬鞍皮革味。（城市機能框架・預留後續租馬、坐騎寄養與馬具交易）</p>
-        </template>
-
-        <template v-else-if="activeKind === 'cobbler'">
-          <p class="muted small">鞋匠鋪：案頭排著剛上油的旅人長靴與皮底修補工具。（城市機能框架・預留後續靴履修補與移速強化）</p>
-        </template>
-
-        <template v-else-if="activeKind === 'bakery'">
-          <FoodShopPanel kind="bakery" />
-        </template>
-
-        <template v-else-if="activeKind === 'butcher'">
-          <FoodShopPanel kind="butcher" />
-        </template>
-
-        <template v-else-if="activeKind === 'apothecary'">
-          <p class="muted small">草藥藥劑鋪：木架上整齊碼著乾燥草藥與玻璃藥瓶，瀰漫著清苦藥香。（城市機能框架・預留後續草藥配藥與解毒療傷）</p>
         </template>
 
         <template v-else-if="activeKind === 'bathhouse'">

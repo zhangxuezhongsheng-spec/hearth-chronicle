@@ -318,7 +318,7 @@ describe('story mode quest chain, pacing, memory, captives, and cave exit fixes'
     expect(q.activeTaskId).toBe('story:epic_bellringer:bell')
   })
 
-  it('injects protagonist profile, companion relationships/memories, equipment, and player prompt styles into Story Mode prompts', () => {
+  it('injects protagonist profile, companion relationships/memories, equipment, and player prompt styles into Story Mode narration prompts while slimming judge prompts and capping output to 1000-1500 chars', () => {
     const s = setup()
     const rng = new Rng(77)
     const ally = generateNpc(s, rng, { name: '艾莉絲', level: 3 }, 'test')
@@ -332,15 +332,58 @@ describe('story mode quest chain, pacing, memory, captives, and cave exit fixes'
       importance: 3,
       pinned: true,
     })
+    s.inventory.push(
+      { name: '微弱治療藥劑', qty: 2 },
+      { name: '新鮮番茄', qty: 5 },
+      { name: '粗海鹽', qty: 3 },
+    )
     const q = s.dungeonStory!
+    q.pages.push(
+      { action: '探查外庭', text: '外庭石階'.repeat(260), result: '無事', event: 1 },
+      { action: '推開鐵門', text: '鐵門後方'.repeat(260), result: '進入中堂', event: 1 },
+      { action: '點燃火把', text: '幽暗長廊'.repeat(260), result: '發現異響', event: 1 },
+    )
     const cfg = defaultPromptConfig()
-    const prompt = storyPrompt(s, q, '推開大門', undefined, cfg)
-    const userObj = JSON.parse(prompt.user)
+
+    // 1) 裁定階段（judge）：砍掉長文偏好、歷史長正文、角色長期記憶與生鮮買菜食材
+    const judgePrompt = storyPrompt(s, q, '推開大門', undefined, cfg)
+    const judgeUser = JSON.parse(judgePrompt.user)
+    expect(judgeUser.主角檔案).toBeUndefined()
+    expect(judgeUser.隊伍關係與記憶).toBeUndefined()
+    expect(judgeUser.隊伍戰力.length).toBe(2)
+    expect(judgeUser.上頁摘要?.上頁結尾?.length ?? 0).toBeLessThanOrEqual(182)
+    expect(judgePrompt.system).not.toContain('玩家文風偏好')
+    expect(judgeUser.關鍵物品.some(([n]: [string, number]) => n === '微弱治療藥劑')).toBe(true)
+    expect(judgeUser.關鍵物品.some(([n]: [string, number]) => n === '新鮮番茄' || n === '粗海鹽')).toBe(false)
+
+    // 2) 正文階段（narration）：完整保留主角檔案、裝備、關係記憶與玩家文風，且 1000～1500 硬約束壓尾在文風之後
+    const plan = planTurn(s, q, decide(JSON.stringify({ check: 'none', dc: 10, success: { end: false, effect: 'none' }, failure: { end: false, effect: 'none' } })))
+    const prosePrompt = storyPrompt(s, q, '推開大門', plan, cfg)
+    const userObj = JSON.parse(prosePrompt.user)
     expect(userObj.主角檔案).toContain('旅人')
     expect(userObj.隊伍裝備與狀態.length).toBe(2)
     expect(userObj.隊伍關係與記憶).toContain('艾莉絲')
     expect(userObj.隊伍關係與記憶).toContain('雨夜鐘樓互相掩護')
-    expect(prompt.system).toContain('玩家文風偏好')
+    expect(userObj.同行者).toBeUndefined()
+    expect(userObj.隊員).toBeUndefined()
+    expect(userObj.近況.length).toBe(2)
+    expect(prosePrompt.system).toContain('玩家文風偏好')
+    expect(prosePrompt.system).toContain('1000～1500 字')
+    expect(prosePrompt.system.lastIndexOf('1000～1500 字')).toBeGreaterThan(prosePrompt.system.indexOf('玩家文風偏好'))
+    expect(judgePrompt.user.length).toBeLessThan(prosePrompt.user.length)
+
+    // 3) 戰後正文（battlePrompt）：抽樣壓縮長戰鬥日誌並壓尾鎖定 1000～1500 字
+    q.aftermath = {
+      id: 'rep_battle_long',
+      lines: Array.from({ length: 50 }, (_, i) => `第${i + 1}回合 ${i % 9 === 0 ? '艾莉絲暴擊重創敵人' : '雙方試探交鋒'}`),
+      participants: ['旅人', '艾莉絲', '石像鬼 倒地'],
+      loot: '{}',
+    }
+    const bPrompt = battlePrompt(s, q, cfg)
+    const bUser = JSON.parse(bPrompt.user)
+    expect(bUser.戰鬥日誌.length).toBeLessThanOrEqual(29)
+    expect(bPrompt.system).toContain('1000～1500 字')
+    expect(bPrompt.system.lastIndexOf('1000～1500 字')).toBeGreaterThan(bPrompt.system.indexOf('玩家文風偏好'))
   })
 
   it('suppresses pending events in Story Mode and allows capturing defeated enemies even with a full party', () => {

@@ -26,6 +26,8 @@ import { isBound, partyRoom } from '@/engine/party'
 import { canPlayerConfess, isLover } from '@/engine/campEvents'
 import { canMarry, isSpouse } from '@/engine/marriage'
 import { isInCampMap } from '@/engine/campMaps'
+import { allRosterMembers, previewCampCommonerRecruit } from '@/engine/campRoster'
+import { LIFE_SKILL_DEFS } from '@/engine/lifeSkills'
 import { npcPerksOf, perksOf } from '@/engine/perks'
 import {
   buyFromCommonerTrader,
@@ -38,9 +40,12 @@ import {
   type StreetStallKind,
 } from '@/engine/npcProfessions'
 import {
+  buyFromSpecialtyFoodNpc,
   buyFromStallVendor,
   listSellableToFarmer,
+  listSpecialtyFoodGoods,
   listStallGoods,
+  sellToSpecialtyFoodNpc,
   sellToStallVendor,
 } from '@/engine/vegetableMarket'
 import type { NpcRecord } from '@/engine/types'
@@ -79,11 +84,6 @@ const FACILITY_BUTTONS: Partial<Record<CellKind, { label: string; title: string;
   tattoo: { label: '紋身／魔紋工坊', title: '進行紋身與魔紋繪製服務', icon: 'sparkle', action: 'facility' },
   carver: { label: '符紋雕琢', title: '開啟符紋與雕琢服務', icon: 'sparkle', action: 'facility' },
   adult_shop: { label: '情趣工坊服務', title: '查看店內特殊設施與服務', icon: 'store', action: 'facility' },
-  apothecary: { label: '藥鋪服務', title: '查看藥鋪調配與場所互動', icon: 'store', action: 'facility' },
-  bakery: { label: '烘焙坊服務', title: '查看烘焙坊點心與場所互動', icon: 'store', action: 'facility' },
-  butcher: { label: '肉鋪服務', title: '查看肉鋪食材與場所互動', icon: 'store', action: 'facility' },
-  cobbler: { label: '鞋匠鋪服務', title: '查看鞋匠鋪修補與場所互動', icon: 'store', action: 'facility' },
-  stall: { label: '市集攤位互動', title: '查看攤位商品與場所互動', icon: 'store', action: 'facility' },
 }
 
 const facilityService = computed(() => {
@@ -181,11 +181,53 @@ function learnFromTargetNpc() {
   floatText(headEl.value, `${res.profile.skillIcon} +${res.gain?.gainedXp ?? 0} EXP`, { color: '#7ef0a6' })
 }
 
-// ---- 平民例外交易（僅漁夫／獵人）＆ 街邊駐守攤主直接交易 ----
+// ---- 平民例外交易（僅漁夫／獵人）＆ 街邊駐守攤主／肉鋪／麵包房直接交易 ----
 const isCommonerTrader = computed(() => profId.value === 'fisher' || profId.value === 'hunter')
 const isStallVendor = computed(() => profId.value === 'stall_vendor' || !!targetNpc.value?.rec.stallKind)
 const vendorStallKind = computed<StreetStallKind>(() => targetNpc.value?.rec.stallKind ?? 'produce')
 const vendorStallMeta = computed(() => STREET_STALL_META[vendorStallKind.value])
+
+const specialtyFoodKind = computed<'butcher' | 'bakery' | null>(() => {
+  const rec = targetNpc.value?.rec
+  if (!rec) return null
+  const fac = facilityKindOfNpc(rec)
+  if (fac === 'butcher' || rec.spot === 'butcher' || rec.keeper === 'butcher') return 'butcher'
+  if (fac === 'bakery' || rec.spot === 'bakery' || rec.keeper === 'bakery') return 'bakery'
+  return null
+})
+const foodTradeOpen = ref(false)
+const foodSubTab = ref<'prepared' | 'ingredients' | 'sell'>('prepared')
+const foodPreparedGoods = computed(() => {
+  void game.stepTick
+  return specialtyFoodKind.value ? listSpecialtyFoodGoods(s.value, specialtyFoodKind.value, 'prepared') : []
+})
+const foodIngGoods = computed(() => {
+  void game.stepTick
+  return specialtyFoodKind.value ? listSpecialtyFoodGoods(s.value, specialtyFoodKind.value, 'ingredients') : []
+})
+function doBuySpecialtyFood(itemName: string, qty: number) {
+  if (!targetNpc.value || !specialtyFoodKind.value) return
+  const res = buyFromSpecialtyFoodNpc(s.value, specialtyFoodKind.value, targetNpc.value.rec, itemName, qty)
+  if (!res.ok) {
+    profFeedback.value = res.error ?? '購買失敗。'
+    return
+  }
+  game.stepTick += 1
+  profFeedback.value = `「包好囉！【${itemName}】×${qty}，一共 ${formatMoney(res.totalCost ?? 0)}，慢用！」`
+}
+function doSellSpecialtyFood(itemName: string, qty: number) {
+  if (!targetNpc.value || !specialtyFoodKind.value) return
+  const res = sellToSpecialtyFoodNpc(s.value, specialtyFoodKind.value, targetNpc.value.rec, itemName, qty)
+  if (!res.ok) {
+    profFeedback.value = res.error ?? '賣出失敗。'
+    return
+  }
+  game.stepTick += 1
+  profFeedback.value = `「好鮮貨！【${itemName}】×${qty} 我收下了，這是 ${formatMoney(res.totalEarned ?? 0)}！」`
+}
+function eatFoodItemNow(name: string) {
+  game.eatMealItem(name, 'pc')
+}
 
 const commonerTradeOpen = ref(false)
 const commonerGoods = computed(() => {
@@ -301,7 +343,11 @@ async function openNpcShop(p: PresentNpc) {
   const type = npcShopType(p.rec)
   if (!type) return
   game.shopState(type)
-  const title = shopTitle(shopPlace(s.value).id, type).name
+  const title = p.rec.spot === 'apothecary'
+    ? '草藥藥劑鋪'
+    : p.rec.spot === 'cobbler'
+      ? '鞋匠鋪'
+      : shopTitle(shopPlace(s.value).id, type).name
   shopDialog.value = { type, title: `${title}・${p.rec.name}` }
   shopLoading.value = settings.designs('shop')
   await game.flavorShop(type)
@@ -319,9 +365,26 @@ const partyFull = computed(() => partyRoom(s.value) < 1)
 
 // ---- 隊友關係徽章與好感 ≥ 80 玩家主動告白成為情侶 ----
 const partyMemberOfTarget = computed(() =>
-  targetNpc.value ? s.value.party.find((m) => m.id === targetNpc.value!.rec.id && !m.isPlayer) ?? null : null,
+  targetNpc.value ? allRosterMembers(s.value).find((m) => m.id === targetNpc.value!.rec.id && !m.isPlayer) ?? null : null,
+)
+const reserveMemberOfTarget = computed(() =>
+  targetNpc.value ? (s.value.campReserve ?? []).find((m) => m.id === targetNpc.value!.rec.id) ?? null : null,
 )
 const isCampCompanion = computed(() => !!partyMemberOfTarget.value)
+const campRecruitPreview = computed(() => {
+  if (!targetNpc.value || bound.value || inCamp.value) return null
+  if (targetNpc.value.kind !== 'commoner' || targetNpc.value.staff || partyMemberOfTarget.value) return null
+  return previewCampCommonerRecruit(s.value, targetNpc.value.rec)
+})
+async function doRecruitCampCommoner(npcId: string) {
+  if (busy.value) return
+  const res = game.recruitCommonerToCamp(npcId)
+  if (!res.ok) {
+    game.flash(res.error || '邀請失敗')
+    return
+  }
+  game.closeNpcDialogue()
+}
 const targetIsSpouse = computed(() => (targetNpc.value ? isSpouse(s.value, targetNpc.value.rec.id) : false))
 const targetIsLover = computed(() => (targetNpc.value ? isLover(s.value, targetNpc.value.rec.id) : false))
 const canConfessTarget = computed(() => (targetNpc.value ? canPlayerConfess(s.value, targetNpc.value.rec.id) : false))
@@ -343,6 +406,7 @@ watch(() => targetNpc.value?.rec.id, () => {
   profFeedback.value = ''
   commonerTradeOpen.value = false
   stallTradeOpen.value = false
+  foodTradeOpen.value = false
 })
 
 function submitPlayerConfess() {
@@ -772,7 +836,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   <GameIcon name="store" :size="12" />{{ npcShopType(targetNpc.rec) === 'tavern' ? '買酒食／交易' : '購買／交易' }}
                 </button>
                 <button
-                  v-if="isStallVendor"
+                  v-if="specialtyFoodKind"
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  :title="specialtyFoodKind === 'butcher'
+                    ? `直接向${targetNpc.rec.name}購買生鮮肉品、現烤熟肉或賣出食材`
+                    : `直接向${targetNpc.rec.name}購買現烤麵包派點、烘焙原料或賣出食材`"
+                  @click="foodSubTab = 'prepared'; foodTradeOpen = true"
+                >
+                  {{ specialtyFoodKind === 'butcher' ? '🥩 肉鋪採買／交易' : '🥖 麵包房採買／交易' }}
+                </button>
+                <button
+                  v-else-if="isStallVendor"
                   type="button"
                   class="act-btn primary"
                   :disabled="busy"
@@ -804,7 +880,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   📖 請教{{ learnCheck.profile.skillName }}<template v-if="learnCheck.ok">（+{{ learnCheck.estimatedXp }} EXP）</template><template v-else-if="learnCheck.pcLevel >= learnCheck.profile.level">（已超越）</template><template v-else>（今日已學）</template>
                 </button>
                 <button
-                  v-if="facilityService && !isStallVendor"
+                  v-if="facilityService && !isStallVendor && !specialtyFoodKind"
                   type="button"
                   class="act-btn primary"
                   :disabled="busy"
@@ -860,6 +936,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 >
                   <GameIcon name="hand" :size="12" />{{ hiring === targetNpc.rec.id ? '收起雇用' : bound ? '向主人提議雇用' : '雇用' }}
                 </button>
+                <button
+                  v-if="campRecruitPreview"
+                  type="button"
+                  class="act-btn camp-recruit-btn"
+                  :disabled="busy || !campRecruitPreview.allowed"
+                  :title="campRecruitPreview.allowed
+                    ? `邀請「${targetNpc.rec.name}」加入長休營地後勤（僅駐守營地、不參戰）｜${LIFE_SKILL_DEFS[campRecruitPreview.skillId].icon} ${LIFE_SKILL_DEFS[campRecruitPreview.skillId].name} Lv.${campRecruitPreview.skillLevel}：${campRecruitPreview.campBenefitDesc}`
+                    : (campRecruitPreview.reason || '暫時無法邀請')"
+                  @click="doRecruitCampCommoner(targetNpc.rec.id)"
+                >
+                  ⛺ 邀入營地{{ campRecruitPreview.allowed ? (campRecruitPreview.feeCc > 0 ? `（${formatMoney(campRecruitPreview.feeCc)}）` : '（免費）') : '' }}
+                </button>
                 <template v-if="hasHomeHere && targetNpc.kind === 'commoner' && !targetNpc.staff && !targetNpc.rec.staff && !bound">
                   <select v-model="staffJob[targetNpc.rec.id]" class="mini-select" aria-label="請他做什麼">
                     <option v-for="j in STAFF_JOBS" :key="j" :value="j">{{ jobName(j) }}</option>
@@ -907,7 +995,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 </button>
                 <span v-else-if="targetIsLover" class="lover-pill">♥ 戀人</span>
                 <span v-else-if="isCampCompanion && inCamp" class="camp-mate-pill">
-                  {{ partyMemberOfTarget?.bond === 'hired' ? '雇傭同行中' : '正式夥伴' }}
+                  {{ reserveMemberOfTarget?.campOnly ? '⛺ 營地後勤・不參戰' : reserveMemberOfTarget ? '⛺ 營地備戰中' : partyMemberOfTarget?.bond === 'hired' ? '雇傭同行中' : '⚔️ 出戰夥伴' }}
                 </span>
 
                 <details class="more-fold">
@@ -1125,6 +1213,74 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 <span class="mini-trade-price">+{{ formatMoney(it.unitPrice) }}</span>
                 <button type="button" class="act-btn primary" @click="doSellStall(it.name, 1)">賣 ×1</button>
                 <button v-if="it.qty > 1" type="button" class="act-btn" @click="doSellStall(it.name, it.qty)">全賣</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </AppDialog>
+
+      <!-- 駐守肉鋪老闆／麵包房店主專屬直購視窗（嚴格綁定在 NPC 本人） -->
+      <AppDialog
+        :open="foodTradeOpen && !!specialtyFoodKind"
+        :title="`${specialtyFoodKind === 'butcher' ? '🥩 鮮肉鋪' : '🥖 麵包房'}・${targetNpc?.rec.name ?? ''}`"
+        icon="store"
+        width="720px"
+        @close="foodTradeOpen = false"
+      >
+        <div class="mini-trade-modal">
+          <div class="mini-trade-head">
+            <div class="mini-trade-tabs">
+              <button type="button" class="act-btn" :class="{ primary: foodSubTab === 'prepared' }" @click="foodSubTab = 'prepared'">
+                {{ specialtyFoodKind === 'butcher' ? '🍖 熟肉菜餚' : '🥐 現烤麵包派點' }}（{{ foodPreparedGoods.length }}）
+              </button>
+              <button type="button" class="act-btn" :class="{ primary: foodSubTab === 'ingredients' }" @click="foodSubTab = 'ingredients'">
+                {{ specialtyFoodKind === 'butcher' ? '🥩 生鮮肉品主材' : '🧈 烘焙烹飪原料' }}（{{ foodIngGoods.length }}）
+              </button>
+              <button type="button" class="act-btn" :class="{ primary: foodSubTab === 'sell' }" @click="foodSubTab = 'sell'">
+                💰 賣出食材（{{ stallSellables.length }}）
+              </button>
+            </div>
+            <span>💰 <b>{{ formatMoney(s.money_cc) }}</b></span>
+          </div>
+          <p v-if="profFeedback" class="mini-trade-msg">{{ profFeedback }}</p>
+          <div v-if="foodSubTab === 'prepared'" class="mini-trade-list">
+            <div v-for="g in foodPreparedGoods" :key="g.name" class="mini-trade-row">
+              <div class="mini-trade-info">
+                <strong>{{ g.name }} <small v-if="g.owned > 0">（持有 {{ g.owned }}）</small></strong>
+                <div class="mini-trade-desc">{{ g.desc }}</div>
+              </div>
+              <div class="mini-trade-act">
+                <span class="mini-trade-price">{{ formatMoney(g.priceCc) }}</span>
+                <button type="button" class="act-btn primary" :disabled="s.money_cc < g.priceCc" @click="doBuySpecialtyFood(g.name, 1)">買 ×1</button>
+                <button type="button" class="act-btn" :disabled="s.money_cc < g.priceCc * 5" @click="doBuySpecialtyFood(g.name, 5)">×5</button>
+                <button v-if="g.owned > 0" type="button" class="act-btn" @click="eatFoodItemNow(g.name)">開吃</button>
+              </div>
+            </div>
+          </div>
+          <div v-else-if="foodSubTab === 'ingredients'" class="mini-trade-list">
+            <div v-for="g in foodIngGoods" :key="g.name" class="mini-trade-row">
+              <div class="mini-trade-info">
+                <strong>{{ g.name }} <small v-if="g.owned > 0">（持有 {{ g.owned }}）</small></strong>
+                <div class="mini-trade-desc">{{ g.desc }}</div>
+              </div>
+              <div class="mini-trade-act">
+                <span class="mini-trade-price">{{ formatMoney(g.priceCc) }}</span>
+                <button type="button" class="act-btn primary" :disabled="s.money_cc < g.priceCc" @click="doBuySpecialtyFood(g.name, 1)">買 ×1</button>
+                <button type="button" class="act-btn" :disabled="s.money_cc < g.priceCc * 5" @click="doBuySpecialtyFood(g.name, 5)">×5</button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="mini-trade-list">
+            <p v-if="!stallSellables.length" class="mini-trade-desc">行囊裡目前沒有可賣出的鮮魚、蔬果或食材。</p>
+            <div v-for="it in stallSellables" :key="it.name" class="mini-trade-row">
+              <div class="mini-trade-info">
+                <strong>{{ it.name }} <small>（持有 ×{{ it.qty }}）</small></strong>
+                <div class="mini-trade-desc">{{ it.desc }}</div>
+              </div>
+              <div class="mini-trade-act">
+                <span class="mini-trade-price">+{{ formatMoney(it.unitPrice) }}</span>
+                <button type="button" class="act-btn primary" @click="doSellSpecialtyFood(it.name, 1)">賣 ×1</button>
+                <button v-if="it.qty > 1" type="button" class="act-btn" @click="doSellSpecialtyFood(it.name, it.qty)">全賣</button>
               </div>
             </div>
           </div>
@@ -1431,6 +1587,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   background: rgba(132, 92, 38, 0.14);
   border: 1px solid rgba(154, 108, 44, 0.42);
   color: #684418;
+}
+.act-btn.camp-recruit-btn {
+  background: linear-gradient(135deg, #216648, #2d845d);
+  border-color: #194d36;
+  color: #f2fff7;
+  font-weight: 700;
+}
+.act-btn.camp-recruit-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #287a56, #359b6e);
 }
 .confess-bar {
   display: flex;

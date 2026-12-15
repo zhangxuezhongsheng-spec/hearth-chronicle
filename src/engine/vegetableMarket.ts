@@ -414,3 +414,95 @@ export function sellToStallVendor(
   commitReport(state, report)
   return { ok: true, totalEarned, report }
 }
+
+/** 向駐守肉鋪老闆或麵包房店主本人購買熟食／生鮮食材（嚴格綁定在 NPC 本人，支援全大陸所有城鎮） */
+export function buyFromSpecialtyFoodNpc(
+  state: GameState,
+  kind: 'butcher' | 'bakery',
+  vendorRec: Pick<NpcRecord, 'id' | 'name' | 'dead' | 'hostile'>,
+  itemName: string,
+  qty: number,
+): { ok: boolean; error?: string; totalCost?: number; report?: Report } {
+  if (!vendorRec || vendorRec.dead || vendorRec.hostile) {
+    return { ok: false, error: `${vendorRec?.name ?? '店主'}目前無法與你交易。` }
+  }
+  const count = Math.max(1, Math.floor(qty))
+  const unit = marketItemBuyPrice(state, itemName)
+  const totalCost = unit * count
+  if (state.money_cc < totalCost) {
+    return { ok: false, error: `白鸛不足（需要 ${totalCost} 白鸛，目前只有 ${state.money_cc} 白鸛）` }
+  }
+  state.money_cc -= totalCost
+  addItem(state.inventory, itemName, count)
+  const now = { ...state.time }
+  const loc = locationById(state.location)
+  const shopName = vendorRec.id === 'npc_butcher_hawk'
+    ? '城南肉鋪'
+    : vendorRec.id === 'npc_bakery_meli'
+      ? '晨光麵包房'
+      : (kind === 'butcher' ? `${loc.name}鮮肉鋪` : `${loc.name}麵包房`)
+  const report: Report = {
+    schema_version: '0.1',
+    report_id: newReportId(state),
+    kind: 'action',
+    time: { start: now, end: now },
+    location: { at: state.location, region: loc.region, scene: `${loc.name}・${shopName}` },
+    party: [],
+    timeline: [],
+    outcome: {
+      result: 'success',
+      summary: `在${shopName}向${vendorRec.name}買了【${itemName}】×${count}（花費 ${totalCost} 白鸛）。`,
+    },
+    changes: { money: -totalCost, items: { gained: [{ name: itemName, qty: count, owner: 'pc' }] } },
+    story_hooks: [],
+  }
+  gainLifeSkillXp(pcOf(state), 'trading', Math.min(18, Math.max(4, Math.round(totalCost / 6))), { actionTier: 1 })
+  commitReport(state, report)
+  return { ok: true, totalCost, report }
+}
+
+/** 把新鮮食材賣給駐守肉鋪老闆或麵包房店主本人 */
+export function sellToSpecialtyFoodNpc(
+  state: GameState,
+  kind: 'butcher' | 'bakery',
+  vendorRec: Pick<NpcRecord, 'id' | 'name' | 'dead' | 'hostile'>,
+  itemName: string,
+  qty: number,
+): { ok: boolean; error?: string; totalEarned?: number; report?: Report } {
+  if (!vendorRec || vendorRec.dead || vendorRec.hostile) {
+    return { ok: false, error: `${vendorRec?.name ?? '店主'}目前無法與你交易。` }
+  }
+  const count = Math.max(1, Math.floor(qty))
+  const unit = marketItemSellPrice(state, itemName)
+  if (unit === null) return { ok: false, error: '這裡只收新鮮食材、鮮魚與農產喔。' }
+  const owned = state.inventory.find((i) => i.name === itemName)?.qty ?? 0
+  if (owned < count) return { ok: false, error: '行囊裡沒有那麼多數量。' }
+  const totalEarned = unit * count
+  const now = { ...state.time }
+  const loc = locationById(state.location)
+  const shopName = vendorRec.id === 'npc_butcher_hawk'
+    ? '城南肉鋪'
+    : vendorRec.id === 'npc_bakery_meli'
+      ? '晨光麵包房'
+      : (kind === 'butcher' ? `${loc.name}鮮肉鋪` : `${loc.name}麵包房`)
+  const report: Report = {
+    schema_version: '0.1',
+    report_id: newReportId(state),
+    kind: 'action',
+    time: { start: now, end: now },
+    location: { at: state.location, region: loc.region, scene: `${loc.name}・${shopName}` },
+    party: [],
+    timeline: [],
+    outcome: {
+      result: 'success',
+      summary: `在${shopName}把【${itemName}】×${count}賣給${vendorRec.name}，進帳 ${totalEarned} 白鸛。`,
+    },
+    changes: { money: totalEarned, items: { lost: [{ name: itemName, qty: count }] } },
+    story_hooks: [],
+  }
+  removeItem(state.inventory, itemName, count)
+  state.money_cc += totalEarned
+  gainLifeSkillXp(pcOf(state), 'trading', Math.min(16, Math.max(4, Math.round(totalEarned / 6))), { actionTier: 1 })
+  commitReport(state, report)
+  return { ok: true, totalEarned, report }
+}

@@ -14,6 +14,7 @@ import { storyMarks } from '@/engine/story'
 import { commissionBadgeForNpc, type CommissionBadge } from '@/engine/commissions'
 import { isHostile, type PresentNpc } from '@/engine/population'
 import { resolveAtmosphere } from '@/engine/atmosphere'
+import { campStationAt, isCampAreaKey, resolveCampDiceDefaultOpponent, type CampStationKind } from '@/engine/campMaps'
 import {
   cellAt,
   cellName,
@@ -44,7 +45,7 @@ const game = useGame()
 const partyControl = usePartyControl()
 const root = ref<HTMLElement>()
 const near = shallowRef<any>()
-const emit = defineEmits(['atlas', 'flat', 'place', 'bag', 'rest', 'toggle-expand', 'talk'])
+const emit = defineEmits(['atlas', 'flat', 'place', 'bag', 'rest', 'sleep', 'toggle-expand', 'talk'])
 
 const touchUi = computed(() => props.mobileMode || isMobile.value || isTouchDevice.value)
 
@@ -70,6 +71,7 @@ const lightButtonLabel = computed(() => {
 
 const area = game.area
 const key = area.key
+const camp = isCampAreaKey(key)
 const backstage = key === 'sm/sm_idol_backstage'
 const capital = key.startsWith('rhineburg/') || key.startsWith('soriel/') || key.startsWith('dawnlight/')
 const river = key.startsWith('rivervale/')
@@ -77,7 +79,7 @@ const city = river || capital
 const enabled = () =>
   !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && game.area.key === key && !!root.value?.offsetWidth
 
-// ── 小隊領隊與跟隨陣列（對齊 partyControl 切換自機與列隊跟隨）
+// ── 小隊領隊與跟隨陣列（長休營地內所有隊友均作為獨立自主 NPC 散落各處互動，故關閉列隊跟隨）
 const partySprites = computed(() => {
   const ordered = orderPartyForMap(
     game.state?.party,
@@ -87,7 +89,7 @@ const partySprites = computed(() => {
   const visuals = extractPartyVisualMembers(ordered)
   return {
     leader: visuals[0]?.spriteId || 'hero',
-    followers: partyControl.followEnabled
+    followers: !camp && partyControl.followEnabled
       ? visuals.slice(1, 1 + MAX_LOCAL_FOLLOWERS).map((m) => m.spriteId)
       : [],
   }
@@ -137,12 +139,12 @@ const people = computed(() =>
       squadKey: p.squadKey,
       followMasterId: p.followMasterId,
       followLeaderId: p.followLeaderId,
-      isBard: p.isBard || cls === 'bard',
+      isBard: p.isBard || cls === 'bard' || rec.profession === 'performer' || (rec.character?.lifeSkills?.camp_minstrel?.level ?? 0) >= 20,
       hasQuest: marks.value.npcs.has(rec.id),
       commissionBadge: game.state ? commissionBadgeForNpc(game.state, rec.id) : null,
-      stationed: !!p.stationed,
-      working: !!p.working || (!!rec.fixed && rec.profession === 'soldier'),
-      anchored: (!!rec.fixed && rec.profession === 'soldier') || (!!p.stationed && !p.strollingOutdoors && !!p.working && (rec.profession === 'stall_vendor' || !!rec.stallKind || !!rec.stationAnchor || !!rec.fixed)),
+      stationed: camp ? false : !!p.stationed,
+      working: camp ? false : (!!p.working || (!!rec.fixed && rec.profession === 'soldier')),
+      anchored: camp ? false : ((!!rec.fixed && rec.profession === 'soldier') || (!!p.stationed && !p.strollingOutdoors && !!p.working && (rec.profession === 'stall_vendor' || !!rec.stallKind || !!rec.stationAnchor || !!rec.fixed))),
       x: x - 16,
       z: y - 10,
       id: rec.id,
@@ -219,6 +221,25 @@ const sites = computed(() => {
   const a = game.area
   if (a.key !== key) return []
   const s = game.state
+  if (camp) {
+    const place = s?.campSession?.place ?? (key === 'camp/wild' ? 'camp' : key === 'camp/home' ? 'home' : key === 'camp/barracks' ? 'barracks' : key === 'camp/safe' ? 'safe' : 'inn')
+    const out: Array<{ x: number; z: number; kind: string; interactable: boolean; campStation: CampStationKind; name: string }> = []
+    for (let i = 0; i < a.cells.length; i++) {
+      const gx = i % a.width
+      const gy = Math.floor(i / a.width)
+      const st = campStationAt(place, gx, gy)
+      if (!st) continue
+      out.push({
+        x: gx - 16,
+        z: gy - 10,
+        kind: a.cells[i]!.kind,
+        interactable: true,
+        campStation: st.kind,
+        name: st.label,
+      })
+    }
+    return out
+  }
   const spots = backstage && s ? sceneSpots(s) : new Map<string, string>()
   const spot = (i: number) => spots.get([i % a.width, Math.floor(i / a.width)].join(','))
   return a.cells.flatMap((c, i) => {
@@ -229,20 +250,19 @@ const sites = computed(() => {
     const isSearchable = SEARCHABLE_PROPS.has(c.kind) && !c.done
     const isStory = c.kind === 'quest' && !!c.storyNode && !c.done
     const include =
-      (river && !a.indoor && (c.kind === 'smithy' || c.kind === 'shop')) ||
       (capital && (!!c.home || c.kind === 'lot')) ||
       (backstage && (c.kind === 'exit' || !!spot(i))) ||
       c.kind === 'link' ||
       isChest ||
       isSearchable ||
       isStory ||
-      (city && !a.indoor && (landmarkDef(c.kind) || ['stall', 'bank', 'butcher', 'cart', 'well'].includes(c.kind))) ||
+      (city && !a.indoor && (landmarkDef(c.kind) || ['bank', 'cart', 'well'].includes(c.kind))) ||
       (a.indoor &&
         !['floor', 'wall', 'carpet', 'counter', 'plant', 'bed', 'shelf', 'crate', 'table', 'nightstand', 'barrel', 'fireplace', 'board', 'fence'].includes(
           c.kind,
         ) &&
         walkable(c)) ||
-      ['board', 'gate', 'bakery', 'manor', 'apothecary', 'stable', 'fountain'].includes(c.kind)
+      ['board', 'gate', 'manor', 'stable', 'fountain'].includes(c.kind)
     if (!include) return []
     const indoorReturnName =
       city && (c.dir === 'up' || c.dir === 'down') ? c.name : c.kind === 'link' && a.indoor
@@ -303,6 +323,20 @@ function step(x: number, y: number) {
 
 function act(s: any) {
   if (!enabled() || !s) return
+  if (s.campStation) {
+    if (s.campStation === 'cook') {
+      if (!game.openCookingMinigame()) game.openLifeSkillsDialog('cooking')
+    } else if (s.campStation === 'dice') {
+      const livePos = view?.getAllNpcWorldPositions?.()
+      const oppId = game.state ? resolveCampDiceDefaultOpponent(game.state, livePos) : undefined
+      game.openCampDice(oppId)
+    } else if (s.campStation === 'roster') {
+      game.openCampRosterDialog()
+    } else if (s.campStation === 'sleep') {
+      emit('sleep')
+    }
+    return
+  }
   if (s.kind === 'board') {
     game.guildDialog = 'board'
     return
@@ -1009,9 +1043,9 @@ defineExpose({ reset, toggleOverview })
       <button type="button" class="m-chip" @click="emit('toggle-expand')">{{ expanded ? '⤡ 收起' : '⤢ 全屏' }}</button>
     </div>
 
-    <!-- 桌面版：保留原有光照按鈕（支援自動隨晝夜同步）；觸控平板額外附帶陀螺儀開關 -->
+    <!-- 桌面版：保留原有光照按鈕（支援自動隨晝夜同步）；長休營地固定暖夜不需切換晝夜 -->
     <template v-else>
-      <button class="sunset" title="點擊切換：自動隨遊戲晝夜 / 黃昏 / 黑夜" @click="cycleLightMode">{{ lightButtonLabel }}　⇄</button>
+      <button v-if="!camp" class="sunset" title="點擊切換：自動隨遊戲晝夜 / 黃昏 / 黑夜" @click="cycleLightMode">{{ lightButtonLabel }}　⇄</button>
       <button v-if="touchUi" type="button" class="gyro-float" :class="{ active: gyroActive }" @click="toggleGyro">
         🧭 {{ gyroActive ? '陀螺儀開' : '陀螺儀' }}
       </button>
@@ -1286,7 +1320,7 @@ defineExpose({ reset, toggleOverview })
 .hint {
   position: absolute;
   left: 50%;
-  bottom: calc(88px * var(--hud-scale, 1));
+  bottom: calc(98px * var(--hud-scale, 1));
   transform: translateX(-50%) scale(var(--hud-scale, 1));
   transform-origin: bottom center;
   z-index: 7;

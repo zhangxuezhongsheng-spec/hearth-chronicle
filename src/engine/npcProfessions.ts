@@ -289,8 +289,8 @@ export const PROFESSION_DEFS: Record<NpcProfessionId, ProfessionDef> = {
     icon: '🎵',
     stationed: false,
     canTrade: false,
-    lifeSkill: 'social_street',
-    lessonVerb: '請教彈唱說書與市井交際',
+    lifeSkill: 'camp_minstrel',
+    lessonVerb: '請教營地彈唱、民謠吟遊與助興說書',
     spriteId: 'prof_performer',
     workLabel: '在街頭撥弦彈唱賣藝',
   },
@@ -910,7 +910,7 @@ const ADVENTURER_CLASS_LIFE_SKILL: Record<string, LifeSkillId> = {
   barbarian: 'survival',
   ranger: 'fishing_hunting',
   rogue: 'social_street',
-  bard: 'social_street',
+  bard: 'camp_minstrel',
   wizard: 'alchemy_brewing',
   sorcerer: 'alchemy_brewing',
   warlock: 'alchemy_brewing',
@@ -1118,22 +1118,22 @@ export function learnLifeSkillFromNpc(state: GameState, rec: NpcRecord): LearnFr
   return { ok: true, profile: check.profile, gain, summary, report }
 }
 
-/** 依聚落類型與職業分佈，為新生成的非冒險者居民分配嚴格單一的職業（含貴族稀缺度與上限） */
+/** 依聚落類型與職業分佈，為新生成的非冒險者居民分配嚴格單一的職業（貴族永遠為普通 NPC 中人數最少的一類） */
 export function pickGeneratedCivilianProfession(
   rng: Rng,
   loc: Pick<Location, 'id' | 'type'>,
   existingNobleCount: number,
   existingSlaveCount: number,
 ): { profession: NpcProfessionId; nobleRank?: NobleRankId } {
-  // 貴族人數最少：村鎮（含河谷鎮）最多 1～2 位，大城最多 3～5 位
-  const nobleCapCount = loc.type === 'capital' ? 5 : loc.type === 'city' ? 3 : loc.type === 'town' || loc.type === 'port' ? 2 : 1
-  const slaveCapCount = loc.type === 'capital' || loc.type === 'city' ? 3 : 1
+  // 貴族人數永遠最少：村鎮（含河谷鎮）最多 1 位，大城與王都（含晨光城）最多 2 位
+  const nobleCapCount = loc.type === 'capital' || loc.type === 'city' ? 2 : 1
+  const slaveCapCount = loc.type === 'capital' || loc.type === 'city' ? 2 : 1
 
   const roll = rng.next()
-  if (existingNobleCount < nobleCapCount && roll < 0.08) {
+  if (existingNobleCount < nobleCapCount && roll < 0.045) {
     return { profession: 'noble', nobleRank: pickNobleRankForLocation(rng, loc) }
   }
-  if (existingSlaveCount < slaveCapCount && roll < 0.14) {
+  if (existingSlaveCount < slaveCapCount && roll < 0.085) {
     return { profession: 'slave' }
   }
 

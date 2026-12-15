@@ -36,6 +36,7 @@ import {
 } from '@/engine/freeCooking'
 import { availableBaits, fishingSpotOf, type FishingResult } from '@/engine/fishing'
 import { checkCookingVenue } from '@/engine/cookingDice'
+import { describeCampSkillBenefit, primaryCampSkillOf } from '@/engine/campRoster'
 
 const game = useGame()
 const settings = useSettings()
@@ -63,8 +64,23 @@ const selectedPerkId = ref<string | null>(null)
 const groupedSkills: { group: LifeSkillGroup; label: string; icon: string; ids: LifeSkillId[] }[] = [
   { group: 'craft', label: LIFE_GROUP_NAME.craft.name, icon: LIFE_GROUP_NAME.craft.icon, ids: ['forging', 'tailoring_jewel', 'cooking', 'alchemy_brewing'] },
   { group: 'trade_home', label: LIFE_GROUP_NAME.trade_home.name, icon: LIFE_GROUP_NAME.trade_home.icon, ids: ['trading', 'stewardship'] },
-  { group: 'wild_social', label: LIFE_GROUP_NAME.wild_social.name, icon: LIFE_GROUP_NAME.wild_social.icon, ids: ['gathering_gardening', 'fishing_hunting', 'survival', 'social_street', 'etiquette_allure'] },
+  { group: 'wild_social', label: LIFE_GROUP_NAME.wild_social.name, icon: LIFE_GROUP_NAME.wild_social.icon, ids: ['camp_minstrel', 'gathering_gardening', 'fishing_hunting', 'survival', 'social_street', 'etiquette_allure'] },
 ]
+
+const campSpecialistsForSelected = computed(() => {
+  void game.stepTick
+  const list = state.value?.campReserve ?? []
+  return list
+    .map((m) => ({ m, info: primaryCampSkillOf(m) }))
+    .filter((entry) => entry.info.skillId === selectedSkillId.value)
+    .map((entry) => ({
+      id: entry.m.id,
+      name: entry.m.name,
+      campOnly: !!entry.m.campOnly,
+      level: entry.info.level,
+      benefit: describeCampSkillBenefit(entry.info.skillId, entry.info.level).desc,
+    }))
+})
 
 const currentDef = computed(() => LIFE_SKILL_DEFS[selectedSkillId.value])
 const currentProg = computed(() => {
@@ -459,6 +475,15 @@ const degreeLabel: Record<string, string> = {
                   </div>
                   <p class="hero-desc">{{ currentDef.summary }}</p>
                   <p class="hero-passive">{{ currentDef.passiveDesc }}</p>
+                  <div v-if="currentDef.campSynergy" class="camp-synergy-box">
+                    <div class="cs-title">⛺ 長休營地協作效應（招募普通人後勤或備戰同伴駐營觸發）</div>
+                    <p class="cs-desc">{{ currentDef.campSynergy }}</p>
+                    <div v-if="campSpecialistsForSelected.length" class="cs-roster">
+                      <span v-for="sp in campSpecialistsForSelected" :key="sp.id" class="cs-pill" :title="sp.benefit">
+                        {{ sp.campOnly ? '⛺' : '⚔️' }} {{ sp.name }}（Lv.{{ sp.level }}）
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="hero-r">
@@ -946,6 +971,25 @@ const degreeLabel: Record<string, string> = {
 }
 .hero-desc { margin: 3px 0 1px; font-size: 12px; color: #dfd0b4; }
 .hero-passive { margin: 0; font-size: 11px; color: #f0ca7c; }
+.camp-synergy-box {
+  margin-top: 7px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(90, 198, 146, 0.42);
+  background: rgba(24, 72, 52, 0.36);
+}
+.cs-title { font-size: 11px; font-weight: 700; color: #8ff0be; margin-bottom: 2px; }
+.cs-desc { margin: 0; font-size: 11px; line-height: 1.45; color: #d8f5e6; }
+.cs-roster { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.cs-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #eafff3;
+  background: rgba(34, 118, 79, 0.55);
+  border: 1px solid rgba(114, 214, 164, 0.5);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
 .hero-r { display: flex; gap: 8px; align-items: stretch; }
 .focus-card, .score-card {
   padding: 7px 10px; border-radius: 8px; text-align: center;

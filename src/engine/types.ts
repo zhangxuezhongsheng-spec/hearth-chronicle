@@ -532,8 +532,14 @@ export interface Character {
   isPlayer?: boolean
   /** 入隊方式；主角沒有（除非加入了別人的隊伍，見 GameState） */
   bond?: Bond
-  /** 處於不可參與戰鬥的狀態（例如被綁走隨行的俘虜：留在隊伍裡但戰鬥時不登場） */
+  /** 處於不可參與戰鬥的狀態（例如被綁走隨行的俘虜或營地後勤普通人：戰鬥時不登場） */
   nonCombatant?: boolean
+  /** 僅駐紮於長休營地（普通人後勤夥伴：不可切換進 4 人戰鬥隊列，專職在長休營地發揮生活技能效用） */
+  campOnly?: boolean
+  /** 營地後勤夥伴的原始職業頭銜（如「街頭藝人」「河岸漁夫」「旅店廚師」） */
+  campOccupation?: string
+  /** 營地後勤夥伴的互斥職業 ID（對應 npcProfessions） */
+  campProfession?: string
   /** 隊長的 id：跟著別人的隊伍一起行動的成員（bond = leader / ally） */
   group?: string
   /** 整隊邀請入隊的小隊（隊長的 id）：離隊、遣散時整隊一起走 */
@@ -1695,6 +1701,8 @@ export interface GameState {
   negotiations?: Negotiation[]
   /** 長休記事本：記錄冒險期間發生的關鍵關係／戰鬥／探索事件，於下次長休時交給 AI 編排演繹 */
   campLog?: CampNoteEntry[]
+  /** 長休營地備戰／後勤隊列（最多 4 人，與 4 人主力戰鬥隊合計 8 人編制；冒險者可於長休換班，普通人僅駐紮營地提供生活技能加成） */
+  campReserve?: Character[]
   /** 目前是否正身處長休專屬特殊地圖（旅店客房／野外營地／安全房／私宅），離開或入睡時還原回原座標 */
   campSession?: CampSessionState | null
   /** 入隊角色自選外觀裝束（角色 ID → 裝束模式，例如 npc_anastasia: 'royal' | 'traveler'；缺省或 'auto' 為依場景自動切換） */
@@ -1758,6 +1766,14 @@ export interface CampSessionState {
   diceGamesPlayed?: number
   /** 今晚營地小事紀錄 */
   activityLog?: string[]
+  /** 本次長休營地隨機站位種子（確保每次長休 NPC 位置皆不同） */
+  layoutSeed?: number
+  /** 本次長休預設坐在骰子棋盤桌旁的隊友 id（點棋盤預設與其對弈，亦可切換） */
+  diceHostNpcId?: string
+  /** 本次長休預設在烹飪灶台旁協助的隊友 id */
+  cookHelperNpcId?: string
+  /** 本次長休所有營地同伴的初始隨機站位與區域分派 */
+  companionPlacements?: Record<string, { x: number; y: number; zone: 'dice' | 'cook' | 'fire' | 'bed' | 'roster' | 'lounge'; activity: string }>
 }
 
 export interface Deal {

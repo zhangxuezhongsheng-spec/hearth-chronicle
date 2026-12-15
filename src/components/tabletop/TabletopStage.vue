@@ -40,6 +40,7 @@ import TabletopNpcLocator from './TabletopNpcLocator.vue'
 import TabletopAiFloatingPanel from './TabletopAiFloatingPanel.vue'
 import CampActivityOverlay from '@/components/camp/CampActivityOverlay.vue'
 import CampRestTheatre from '@/components/camp/CampRestTheatre.vue'
+import CampRosterDialog from '@/components/camp/CampRosterDialog.vue'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
 import { canCampHere, innCost, isBarracksBed, isDungeonCampfire, longRestBlocked, type RestPlace } from '@/engine/rest'
 import { formatMoney } from '@/engine/money'
@@ -84,8 +85,11 @@ const emit = defineEmits<{
 
 const game = useGame()
 const villageFlat = ref(false)
-const streetKey = computed(() => game.area.key === 'rivervale/bank' && game.area.cells.some(c => String(c.kind) === 'lm_idol_backstage') ? game.area.key+'-backstage' : game.area.key)
-const villageArea = computed(()=>game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
+const streetKey = computed(() => {
+  if (game.area.key.startsWith('camp/')) return `${game.area.key}-${game.state?.campSession?.layoutSeed ?? 0}`
+  return game.area.key === 'rivervale/bank' && game.area.cells.some(c => String(c.kind) === 'lm_idol_backstage') ? game.area.key + '-backstage' : game.area.key
+})
+const villageArea = computed(()=>game.area.key.startsWith('camp/') || game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
 const streetOpacity=ref(1)
 const villageView = computed(()=>villageArea.value && !villageFlat.value && (!boardHoisted.value || atlasPhase.value==='transition'))
 const streetBlend=computed(()=>atlasPhase.value==='transition'?streetOpacity.value:1)
@@ -310,9 +314,9 @@ const tiltMode = ref(true)
 const dmCollapsed = ref(false)
 const sorielCollapsed = ref(true)
 const dmPanelCollapsed = computed({
-  get: () => villageView.value && /^(soriel|dawnlight|rhineburg)\//.test(game.area.key) ? sorielCollapsed.value : dmCollapsed.value,
+  get: () => villageView.value && /^(soriel|dawnlight|rhineburg|camp)\//.test(game.area.key) ? sorielCollapsed.value : dmCollapsed.value,
   set: (value: boolean) => {
-    if (villageView.value && /^(soriel|dawnlight|rhineburg)\//.test(game.area.key)) sorielCollapsed.value = value
+    if (villageView.value && /^(soriel|dawnlight|rhineburg|camp)\//.test(game.area.key)) sorielCollapsed.value = value
     else dmCollapsed.value = value
   },
 })
@@ -742,9 +746,9 @@ onBeforeUnmount(() => {
     />
 
     <!-- 3D 大木桌世界輿圖全屏懸浮 HUD（隔斷門拉開後淡入） -->
-    <VillageStreet v-if="villageView" ref="villageStreetRef" :key="streetKey" :blocked="!!drawerTab || showRestDialog || inWorldMapView"
+    <VillageStreet v-if="villageView" ref="villageStreetRef" :key="streetKey" :blocked="!!drawerTab || showRestDialog || inWorldMapView || game.campRosterDialogOpen"
       :style="{opacity:streetBlend,transform:'scale('+(0.83+streetBlend*.17)+')',filter:streetBlend===1?'none':'blur('+((1-streetBlend)*7)+'px) brightness('+(1+.48*(1-streetBlend))+')',pointerEvents:inWorldMapView?'none':'auto'}"
-      @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" />
+      @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" @sleep="onBigCampButtonClick" />
     <WorldMapHud
       :here="loc.id"
       :visible="atlasPhase === 'open'"
@@ -952,18 +956,30 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 探索模式底部快捷動作條（正中嵌大圓形鎏金「長休／入睡」按鈕！） -->
+      <!-- 探索模式底部快捷動作條（左右嚴格 3-1-3 對稱鎏金托盤，正中嵌大圓形「長休／入睡」按鈕） -->
       <template v-if="!storyHere && !inCombat && !inWorldMapView">
         <div v-if="mapBoardOpen" class="dock-bar">
-          <button type="button" class="dock-btn" :class="{ hot: spotInfo.hot, on: drawerTab === 'place' }" @click="onSpotClick">
-            <GameIcon :name="inCampMap && game.cell.kind === 'bed' ? 'moon' : spotInfo.action === 'link' ? 'right' : 'door'" :size="14" />
-            <span>{{ inCampMap && game.cell.kind === 'bed' ? '就寢入睡' : spotInfo.label }}</span>
-          </button>
-          <button type="button" class="dock-btn" :class="{ on: drawerTab === 'people' }" @click="openDrawer('people')">
-            <GameIcon name="users" :size="14" />
-            <span>{{ inCampMap ? '營地隊友' : '此處人物' }}</span>
-            <small v-if="nearCount" class="dock-num">{{ nearCount }}</small>
-          </button>
+          <div class="dock-wing dock-left">
+            <button type="button" class="dock-btn" :class="{ hot: spotInfo.hot, on: drawerTab === 'place' }" @click="onSpotClick">
+              <GameIcon :name="inCampMap && game.cell.kind === 'bed' ? 'moon' : spotInfo.action === 'link' ? 'right' : 'door'" :size="14" />
+              <span>{{ inCampMap && game.cell.kind === 'bed' ? '就寢入睡' : inCampMap ? '營地設施' : spotInfo.label }}</span>
+            </button>
+            <button type="button" class="dock-btn" :class="{ on: drawerTab === 'people' || game.campRosterDialogOpen }" @click="inCampMap ? game.openCampRosterDialog() : openDrawer('people')">
+              <GameIcon name="users" :size="14" />
+              <span>{{ inCampMap ? '營地編隊' : '此處人物' }}</span>
+              <small v-if="inCampMap" class="dock-num">{{ (s.party.length + (s.campReserve?.length ?? 0)) }}/8</small>
+              <small v-else-if="nearCount" class="dock-num">{{ nearCount }}</small>
+            </button>
+            <button
+              type="button"
+              class="dock-btn"
+              title="打開生活技藝熟練度軌道（0～300 騎砍式專精）、AI 自由烹飪小遊戲與營地後勤加成"
+              @click="game.openLifeSkillsDialog('skills')"
+            >
+              <span>⚒️ 生活技藝</span>
+              <small v-if="totalPendingLifePerks(game.pc) > 0" class="dock-num">{{ totalPendingLifePerks(game.pc) }}</small>
+            </button>
+          </div>
 
           <!-- 底部正中醒目大圓形「長休／安然入睡」主按鈕 -->
           <button
@@ -975,38 +991,31 @@ onBeforeUnmount(() => {
             @click="onBigCampButtonClick"
           >
             <span class="orb-ring" aria-hidden="true" />
-            <GameIcon :name="inCampMap ? 'bed' : 'moon'" :size="22" />
+            <GameIcon :name="inCampMap ? 'bed' : 'moon'" :size="21" />
             <span class="orb-label">{{ inCampMap ? '入睡' : campPlace === 'barracks' && !campBlockedReason ? '教學長休' : '長休' }}</span>
             <span v-if="!inCampMap && campLogList.length > 0" class="orb-badge">{{ campLogList.length }}</span>
           </button>
 
-          <button type="button" class="dock-btn" title="查看長休記事本（下次長休預定演繹的事件佇列）" @click="showCampNotebook = true">
-            <GameIcon name="book" :size="14" />
-            <span>長休記事</span>
-            <small v-if="campLogList.length" class="dock-num">{{ campLogList.length }}</small>
-          </button>
-          <button type="button" class="dock-btn" title="收起區域地圖，第一人稱拖拽瀏覽 3D 雕花木桌與世界地圖" @click="mapBoardOpen = false">
-            <GameIcon name="compass" :size="14" />
-            <span>3D 賞桌</span>
-          </button>
-          <button
-            type="button"
-            class="dock-btn"
-            title="打開生活技藝熟練度軌道（0～300 騎砍式專精）、AI 自由烹飪小遊戲與垂釣小遊戲"
-            @click="game.openLifeSkillsDialog('skills')"
-          >
-            <span>⚒️ 生活技藝</span>
-            <small v-if="totalPendingLifePerks(game.pc) > 0" class="dock-num">{{ totalPendingLifePerks(game.pc) }}</small>
-          </button>
-          <button
-            type="button"
-            class="dock-btn"
-            title="打開骰子工坊與成就殿堂：自由配置武器／技能／附傷 3D 骰子外觀，查看成就解鎖進度"
-            @click="achievements.openDialog('dice')"
-          >
-            <span>🎲 骰子／成就</span>
-            <small v-if="achievements.unreadCount > 0" class="dock-num">{{ achievements.unreadCount }}</small>
-          </button>
+          <div class="dock-wing dock-right">
+            <button type="button" class="dock-btn" title="查看長休記事本（下次長休預定演繹的事件佇列）" @click="showCampNotebook = true">
+              <GameIcon name="book" :size="14" />
+              <span>長休記事</span>
+              <small v-if="campLogList.length" class="dock-num">{{ campLogList.length }}</small>
+            </button>
+            <button
+              type="button"
+              class="dock-btn"
+              title="打開骰子工坊與成就殿堂：自由配置武器／技能／附傷 3D 骰子外觀，查看成就解鎖進度"
+              @click="achievements.openDialog('dice')"
+            >
+              <span>🎲 骰子／成就</span>
+              <small v-if="achievements.unreadCount > 0" class="dock-num">{{ achievements.unreadCount }}</small>
+            </button>
+            <button type="button" class="dock-btn" :title="inCampMap ? '切回平面地圖或第一人稱賞桌' : '收起區域地圖，第一人稱拖拽瀏覽 3D 雕花木桌與世界地圖'" @click="mapBoardOpen = false">
+              <GameIcon name="compass" :size="14" />
+              <span>3D 賞桌</span>
+            </button>
+          </div>
         </div>
 
         <!-- 收起中間地圖後的「第一人稱坐姿原位 360° 環顧酒館與賞桌」浮動控制條 -->
@@ -1314,9 +1323,13 @@ onBeforeUnmount(() => {
     <!-- 長休營地非阻塞背景 AI 徽章、就緒提醒與營地整備活動面板 -->
     <CampActivityOverlay
       :dock-target="campDockReady ? '#camp-board-dock' : null"
+      :sandbox-mode="villageView"
       @open-party="emit('openParty')"
       @open-bag="emit('openInventory')"
     />
+
+    <!-- 8 人營地編隊與後勤整備彈窗 -->
+    <CampRosterDialog />
 
     <!-- 長休準備轉圈＋Galgame 雙框夜話＋入睡漸變過場 -->
     <CampRestTheatre />
@@ -2276,28 +2289,42 @@ onBeforeUnmount(() => {
 .alea-text small { font-size: 0.6rem; color: #77562e; letter-spacing: 0.06em; }
 .alea-text b { font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 
-/* 桌面底部情境快捷動作條（右側書本收起／長休營地時精準置中於螢幕中軸；打開右側日誌本時對齊左右安全區中線） */
+/* 桌面底部情境快捷動作條（左右嚴格 3-1-3 對稱鎏金托盤，正中圓球不溢出底邊、與上方操作提示拉開留白） */
 .dock-bar {
   position: absolute;
-  bottom: calc(14px * var(--hud-scale, 1));
+  bottom: calc(16px * var(--hud-scale, 1));
   left: 50%;
   transform: translateX(-50%);
   transform-origin: bottom center;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-wrap: nowrap;
   white-space: nowrap;
   gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(28, 20, 14, 0.86), rgba(16, 11, 8, 0.92));
+  border: 1px solid rgba(196, 152, 76, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 174, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   z-index: 9;
   pointer-events: auto;
+}
+.dock-wing {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 .table-center.tome-open .dock-bar {
   left: calc(50% - (var(--journal-width) - 224px) * .5 * var(--hud-scale, 1));
 }
-.table-center.village-centered .dock-bar,
-.table-center.tome-open.village-centered .dock-bar {
+.table-center.village-centered .dock-bar {
   left: 50%;
+}
+.table-center.tome-open.village-centered .dock-bar {
+  left: calc(50% - 108px * var(--hud-scale, 1));
 }
 .tabletop-root.hud-scaled .dock-bar {
   transform: translateX(-50%) scale(var(--hud-scale, 1));
@@ -2307,43 +2334,44 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  min-height: 0;
+  min-height: 32px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(36, 27, 20, 0.94), rgba(20, 15, 12, 0.96));
-  border: 1.5px solid #8c6a34;
+  background: linear-gradient(180deg, rgba(44, 32, 22, 0.94), rgba(24, 17, 12, 0.96));
+  border: 1px solid rgba(166, 126, 62, 0.72);
   color: #eedcb8;
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
-  transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s, background 0.14s;
 }
 .dock-btn:hover, .dock-btn.on {
-  border-color: #f0cf80;
-  color: #fff3cf;
+  border-color: #f3d284;
+  color: #fff5d8;
+  background: linear-gradient(180deg, rgba(64, 46, 30, 0.96), rgba(34, 24, 16, 0.98));
   transform: translateY(-1px);
 }
 .dock-btn.hot {
   background: linear-gradient(180deg, #b83d29, #7d2215);
   border-color: #f0c272;
   color: #fff2d4;
-  box-shadow: 0 0 18px rgba(214, 78, 48, 0.5), 0 6px 16px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 16px rgba(214, 78, 48, 0.45), 0 4px 12px rgba(0, 0, 0, 0.55);
 }
 .dock-num {
   padding: 0 6px;
   border-radius: 999px;
   background: #d9a54a;
   color: #211408;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
 }
 
-/* 底部正中醒目大圓形「長休／入睡」鎏金按鈕 */
+/* 底部正中醒目大圓形「長休／入睡」鎏金按鈕（上浮微凸、底緣嚴絲合縫不裁切） */
 .camp-orb-btn {
   position: relative;
-  width: 66px;
-  height: 66px;
-  margin: -18px 6px -6px;
+  width: 60px;
+  height: 60px;
+  margin: -16px 4px 0;
   padding: 0;
   border-radius: 50%;
   display: flex;
@@ -2351,25 +2379,25 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  border: 2.5px solid #f4cd72;
+  border: 2px solid #f4cd72;
   background:
     radial-gradient(circle at 32% 28%, #5e3f24 0%, #2d1c13 58%, #160e0a 100%);
   color: #ffe8a8;
   cursor: pointer;
   box-shadow:
-    0 0 0 3px rgba(24, 15, 10, 0.88),
-    0 10px 26px rgba(0, 0, 0, 0.78),
-    0 0 20px rgba(240, 190, 82, 0.36),
+    0 0 0 3px rgba(24, 15, 10, 0.9),
+    0 8px 22px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(240, 190, 82, 0.34),
     inset 0 2px 6px rgba(255, 240, 194, 0.35);
   transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.4, 1), box-shadow 0.18s ease, border-color 0.18s ease;
 }
 .camp-orb-btn:hover {
-  transform: translateY(-4px) scale(1.06);
+  transform: translateY(-3px) scale(1.06);
   border-color: #fff0b8;
   box-shadow:
-    0 0 0 3px rgba(24, 15, 10, 0.9),
-    0 14px 30px rgba(0, 0, 0, 0.84),
-    0 0 28px rgba(255, 210, 96, 0.62),
+    0 0 0 3px rgba(24, 15, 10, 0.92),
+    0 12px 26px rgba(0, 0, 0, 0.8),
+    0 0 24px rgba(255, 210, 96, 0.58),
     inset 0 2px 8px rgba(255, 245, 208, 0.5);
 }
 .camp-orb-btn.sleeping {
@@ -2383,15 +2411,15 @@ onBeforeUnmount(() => {
 }
 .camp-orb-btn.pulsing .orb-ring {
   position: absolute;
-  inset: -6px;
+  inset: -4px;
   border-radius: 50%;
-  border: 1.5px solid rgba(248, 208, 114, 0.55);
+  border: 1.5px solid rgba(248, 208, 114, 0.52);
   animation: orb-pulse 2.2s ease-out infinite;
   pointer-events: none;
 }
 @keyframes orb-pulse {
-  0% { transform: scale(0.96); opacity: 0.75; }
-  100% { transform: scale(1.22); opacity: 0; }
+  0% { transform: scale(0.98); opacity: 0.72; }
+  100% { transform: scale(1.16); opacity: 0; }
 }
 .orb-label {
   font-size: 0.72rem;

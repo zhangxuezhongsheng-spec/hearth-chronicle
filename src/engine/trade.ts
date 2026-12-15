@@ -146,19 +146,37 @@ export const EXTRA_FACILITY_SPOTS = [
 
 const EXTRA_FACILITY_SPOT_SET = new Set<string>(EXTRA_FACILITY_SPOTS)
 
+const NORMALIZED_FACILITY_OCC: Record<string, string> = {
+  guild: '公會接待員',
+  tavern: '酒館掌櫃',
+  inn: '旅店掌櫃',
+  shop: '雜貨掌櫃',
+  temple: '神殿看守',
+  informant: '密信情報商',
+  bank: '錢莊掌櫃',
+  stable: '驛站馬夫',
+  bakery: '麵包房店主',
+  butcher: '肉鋪老闆',
+  bathhouse: '浴場掌櫃',
+  tattoo: '紋身師',
+  carver: '刻印師',
+  apothecary: '草藥藥劑師',
+  cobbler: '鞋匠',
+}
+
 /** 統一將功能性建築駐守 NPC 的職業與身分調整為對應的單一駐守商人職業，標記為固定駐守（綠寶石）並清除會讓其離城／亂跑的 haunts */
 export function normalizeFacilityMerchant(
   rec: NpcRecord,
   opts?: { spot?: string; shopType?: ShopType; homeArea?: string; stallKind?: StreetStallKind },
 ): void {
-  const resolvedSpot = opts?.spot ?? rec.spot
-  const resolvedShop = opts?.shopType ?? (rec.keeper as ShopType | undefined)
+  const resolvedSpot = opts?.spot ?? rec.spot ?? (rec.keeper && EXTRA_FACILITY_SPOT_SET.has(rec.keeper) ? rec.keeper : undefined)
+  const resolvedShop = opts?.shopType ?? (rec.keeper && shopRules.types[rec.keeper as ShopType] ? (rec.keeper as ShopType) : undefined)
   const prof = opts?.stallKind || rec.stallKind || resolvedSpot === 'stall'
     ? 'stall_vendor'
     : merchantProfessionForSpot(resolvedSpot, resolvedShop)
-  const keepCustomOcc = rec.id === 'npc_greta_silverscale' && rec.occupation
+  const keepCustomOcc = rec.occupation && rec.occupation !== '駐守掌櫃' && rec.occupation !== '平民'
     ? rec.occupation
-    : undefined
+    : (resolvedSpot ? NORMALIZED_FACILITY_OCC[resolvedSpot] : undefined)
   enforceSingleProfession(rec, prof, {
     spot: resolvedSpot,
     shopType: resolvedShop,
@@ -457,10 +475,13 @@ const CELL_TO_SHOP: Partial<Record<string, ShopType>> = {
 }
 
 /** 判斷一位 NPC 是否為商店店主，若是則回傳他所經營的商店類型 */
-export function shopTypeOfNpc(rec: { id: string; keeper?: string }): ShopType | null {
+export function shopTypeOfNpc(rec: { id: string; keeper?: string; spot?: string }): ShopType | null {
   if (rec.keeper && shopRules.types[rec.keeper as ShopType]) return rec.keeper as ShopType
   const m = /^keeper_.+?_(shop_[a-z0-9]+|[a-z_]+)$/.exec(rec.id)
   if (m && shopRules.types[m[1] as ShopType]) return m[1] as ShopType
+  // 室外草藥藥劑鋪與鞋匠鋪駐守掌櫃直接綁定本人交易（分別對應藥劑魔導與服飾鞋履貨架）
+  if (rec.spot === 'apothecary') return 'magic'
+  if (rec.spot === 'cobbler') return 'tailor'
   return null
 }
 

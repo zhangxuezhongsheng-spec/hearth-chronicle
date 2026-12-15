@@ -249,6 +249,57 @@ export function anthropicThinking(config: ProviderConfig): Record<string, unknow
 
 const GEMINI_BUDGET: Record<ReasoningLevel, number> = { off: 0, low: 1024, medium: 8192, high: 24576 }
 
+/** 依任務類型收斂思考強度與輸出上限，避免裁判／大綱／夜話／地下城過度長考或爆字數 */
+export function compactReasoningConfig(
+  config: ProviderConfig,
+  mode: 'judge' | 'outline' | 'prose' | 'short_prose',
+): ProviderConfig {
+  const model = config.model || ''
+  const alwaysThinks = CLAUDE_ALWAYS_THINKS.test(model) || /deepseek[-_]?reasoner|\br1\b/i.test(model)
+  const capMax = (limit: number) => (config.maxTokens ? Math.min(config.maxTokens, limit) : limit)
+
+  if (mode === 'judge') {
+    return {
+      ...config,
+      showThinking: false,
+      reasoning: alwaysThinks ? 'low' : 'off',
+      maxTokens: capMax(alwaysThinks ? 2048 : 900),
+    }
+  }
+
+  if (mode === 'outline') {
+    return {
+      ...config,
+      showThinking: false,
+      reasoning: alwaysThinks ? 'low' : 'off',
+      maxTokens: capMax(alwaysThinks ? 3072 : 1600),
+    }
+  }
+
+  // prose / short_prose：允許輕量思考（絕不走 medium/high 長考），若玩家原本就關思考則維持 off
+  const format = !config.reasoningFormat || config.reasoningFormat === 'auto'
+    ? guessReasoningFormat(config.baseURL)
+    : config.reasoningFormat
+  const binaryThinkingVendor = format === 'thinking' || format === 'enable_thinking'
+  const nextReasoning: ReasoningLevel =
+    config.reasoning === 'off'
+      ? 'off'
+      : (!config.reasoning && binaryThinkingVendor && !alwaysThinks)
+        ? 'off'
+        : 'low'
+
+  const baseLimit = mode === 'short_prose'
+    ? (nextReasoning === 'off' ? 1800 : 3200)
+    : (nextReasoning === 'off' ? 3200 : 4800)
+
+  return {
+    ...config,
+    showThinking: false,
+    reasoning: nextReasoning,
+    maxTokens: capMax(baseLimit),
+  }
+}
+
 /** Gemini：thinkingConfig（includeThoughts 回傳思考摘要；Gemini 3 / 4 及之後的模型用 thinkingLevel） */
 export function geminiThinking(config: ProviderConfig): Record<string, unknown> | undefined {
   const level = config.reasoning

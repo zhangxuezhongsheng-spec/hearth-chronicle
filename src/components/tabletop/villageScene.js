@@ -1,5 +1,6 @@
 import {royalCourt} from './royalCourt.js'
 import {furnishRoom} from './roomFurnishings.js'
+import {buildCampScene} from './campScene.js'
 import {buildSoriel} from './sorielQuarter.js'
 import {buildRiver,bridgeHeight} from './riverQuarter.js'
 import {riverWorkshops} from './riverWorkshops.js'
@@ -96,6 +97,7 @@ for(const a of [-1,1]){
 roofs.push({start,end:boxes.length,x,z,w,f,h,name,board})
 
 }
+const camp=area.key.startsWith('camp/'),campOutdoor=camp&&!area.indoor
 const backstage=area.key==="sm/sm_idol_backstage",inside=backstage||!!area.indoor||area.key==='dawnlight/palace',cxRoom=(area.width-1)/2-16
 const palace=area.key==='dawnlight/palace'
 const dawn=area.key==='dawnlight/gate'
@@ -104,8 +106,10 @@ const soriel=rhine||dawn||!inside&&area.key.startsWith('soriel/')
 const city=soriel||!inside&&area.key.startsWith('rivervale/'),bank=area.key==='rivervale/bank'
 let quarterData
 const nvLamps=[]
-function terrace(z,x=0){return inside?0:soriel?quarterData.floor(z):city?(bank?(quarterData?.stageFloor?.(x,z)||bridgeHeight(x,z)):0):heightAt(z,x)}
-if(palace){
+function terrace(z,x=0){return (inside||camp)?0:soriel?quarterData.floor(z):city?(bank?(quarterData?.stageFloor?.(x,z)||bridgeHeight(x,z)):0):heightAt(z,x)}
+if(camp){
+ quarterData=buildCampScene({area,scene,B,label,pick,rand,tub})
+}else if(palace){
  scene.background=new T.Color(0x33202a)
  quarterData=royalCourt({area,B,label,flowers,tub,boxes,roofs,pick})
 }else if(inside){
@@ -412,12 +416,13 @@ for(const {x,z} of sites.filter(s=>s.kind==='board')){
  }
 }
 }
-const light=atmosphere(scene,r,inside,night(),quarterData?.trees)
+const light=atmosphere(scene,r,inside,camp?true:night(),quarterData?.trees)
+if(camp)for(const [x,y,z,sz=3.0] of quarterData.lamps)light.lamp(x,y,z,sz)
 if(palace)for(const [x,y,z] of quarterData.lamps)light.lamp(x,y,z,3)
 if(city)for(const [x,z,y] of quarterData.lamps)light.lamp(x,y,z,3.4)
-if(!inside&&!city)for(const [x,z,y] of nvLamps)light.lamp(x,y,z,3.4)
-if(!inside&&!city)for(const [x,z] of [[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]])light.lamp(x,2.16,z+.2,3)
-if(!inside&&!city)for(const a of [-1,1])for(const x of [2.7,7.3]){
+if(!inside&&!city&&!camp)for(const [x,z,y] of nvLamps)light.lamp(x,y,z,3.4)
+if(!inside&&!city&&!camp)for(const [x,z] of [[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]])light.lamp(x,2.16,z+.2,3)
+if(!inside&&!city&&!camp)for(const a of [-1,1])for(const x of [2.7,7.3]){
  light.lamp(a*x,3.28,-5.68,2.4)
  light.lamp(a*x,1.78,-1.71,2.25)
 }
@@ -446,7 +451,7 @@ fixed.push(...boxes.slice(cursor))
 const mesh=batch(fixed)
 for(const o of quarterData?.canopies||[])o.mesh=batch(o.parts)
 let closed=false
-if(!inside&&!soriel){
+if(!inside&&!soriel&&!camp){
  const names=['forge','guild','chapel','tailor','jewel','tavern','courier','rose','grocer','arcane','inn']
  quarter??=new GLTFLoader().loadAsync(quarterUrl)
  quarter.then(({scene:library})=>{
@@ -480,8 +485,8 @@ const footInk=new T.MeshBasicMaterial({color:0x251628,transparent:true,opacity:.
 function ground(s){
  const pos=s.position
  const moon=ambientPhase
- const streetLamp=city?Math.max(0,...quarterData.lamps.map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2)))):Math.max(...[[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]].map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2))),Math.exp(-.39*((Math.abs(pos.x)-3.61)**2+Math.min(...[4.86,8.13,11.6].map(z=>(pos.z-z)**2)))))
- const windowLight=inside?.44:Math.max(0,...roofs.map(o=>1-Math.hypot(pos.x-o.x,pos.z-o.f)/3))
+ const streetLamp=camp?Math.max(0,...(quarterData?.lamps||[]).map(([x,,z])=>Math.exp(-.26*((pos.x-x)**2+(pos.z-z)**2)))):city?Math.max(0,...quarterData.lamps.map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2)))):Math.max(...[[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]].map(([x,z])=>Math.exp(-.4*((pos.x-x)**2+(pos.z-z)**2))),Math.exp(-.39*((Math.abs(pos.x)-3.61)**2+Math.min(...[4.86,8.13,11.6].map(z=>(pos.z-z)**2)))))
+ const windowLight=(inside||camp)?.46:Math.max(0,...roofs.map(o=>1-Math.hypot(pos.x-o.x,pos.z-o.f)/3))
  const warm=Math.min(1,streetLamp+windowLight)
  s.material.color.setRGB(1-.48*moon,.87-.25*moon,.79+.17*moon)
  s.edgeStrength.value=.08+.38*warm
@@ -492,7 +497,7 @@ function ground(s){
  s.foot.scale.set(.39+warm*.09,.21+warm*.1,1)
 
  const {x,z}=s.position
- s.foot.position.set(x,terrace(z,x)+(inside?.055:!city&&Math.abs(z)<1.56?.136:.013),z)
+ s.foot.position.set(x,terrace(z,x)+((inside||camp)?.055:!city&&Math.abs(z)<1.56?.136:.013),z)
 }
 // 駐守 NPC 頭頂懸浮翠綠菱形寶石貼圖（3D 場景共用單張 CanvasTexture，與任務黃寶石清晰區分）
 function makeEmeraldGemTex(){
@@ -526,6 +531,60 @@ function makeEmeraldGemTex(){
 }
 const emeraldGemTex=makeEmeraldGemTex()
 const emeraldGemMat=new T.SpriteMaterial({map:emeraldGemTex,transparent:true,depthTest:true,depthWrite:false})
+
+// 玩家頭頂懸浮炫彩菱形寶石貼圖（與綠寶石同款菱形四切面建模，於拉高視角／全景俯視時浮現以便快速定位主角）
+function makeRainbowGemTex(){
+ const cv=document.createElement('canvas')
+ cv.width=64;cv.height=96
+ const ctx=cv.getContext('2d')
+ if(ctx){
+  ctx.save()
+  ctx.shadowColor='rgba(255, 196, 255, 0.98)'
+  ctx.shadowBlur=14
+  ctx.beginPath()
+  ctx.moveTo(32,6);ctx.lineTo(56,48);ctx.lineTo(32,90);ctx.lineTo(8,48);ctx.closePath()
+  const baseGrad=ctx.createLinearGradient(8,6,56,90)
+  baseGrad.addColorStop(0,'#ff5ea8')
+  baseGrad.addColorStop(0.28,'#ffd84d')
+  baseGrad.addColorStop(0.56,'#3df5d4')
+  baseGrad.addColorStop(0.8,'#4fa3ff')
+  baseGrad.addColorStop(1,'#c05cff')
+  ctx.fillStyle=baseGrad;ctx.fill()
+  ctx.restore()
+  // 四個稜鏡彩色切面（同款菱形結構，高辨識度七彩折射）
+  const tl=ctx.createLinearGradient(8,6,32,48)
+  tl.addColorStop(0,'#ff87c6');tl.addColorStop(1,'#ffe46b')
+  ctx.beginPath();ctx.moveTo(32,6);ctx.lineTo(32,48);ctx.lineTo(8,48);ctx.closePath();ctx.fillStyle=tl;ctx.fill()
+  const tr=ctx.createLinearGradient(32,6,56,48)
+  tr.addColorStop(0,'#fff3a1');tr.addColorStop(0.55,'#7cfce8');tr.addColorStop(1,'#53c4ff')
+  ctx.beginPath();ctx.moveTo(32,6);ctx.lineTo(56,48);ctx.lineTo(32,48);ctx.closePath();ctx.fillStyle=tr;ctx.fill()
+  const bl=ctx.createLinearGradient(8,48,32,90)
+  bl.addColorStop(0,'#ff6b9d');bl.addColorStop(1,'#a855f7')
+  ctx.beginPath();ctx.moveTo(32,48);ctx.lineTo(8,48);ctx.lineTo(32,90);ctx.closePath();ctx.fillStyle=bl;ctx.fill()
+  const br=ctx.createLinearGradient(32,48,56,90)
+  br.addColorStop(0,'#38e8c6');br.addColorStop(1,'#4f7cff')
+  ctx.beginPath();ctx.moveTo(32,48);ctx.lineTo(56,48);ctx.lineTo(32,90);ctx.closePath();ctx.fillStyle=br;ctx.fill()
+  // 中央晶體稜鏡反光
+  ctx.beginPath();ctx.moveTo(32,18);ctx.lineTo(42,48);ctx.lineTo(32,76);ctx.lineTo(22,48);ctx.closePath()
+  ctx.fillStyle='rgba(255,255,255,0.52)';ctx.fill()
+  // 頂端白金高光星點
+  ctx.beginPath();ctx.moveTo(32,13);ctx.lineTo(38,29);ctx.lineTo(32,37);ctx.lineTo(26,29);ctx.closePath()
+  ctx.fillStyle='rgba(255,255,255,0.85)';ctx.fill()
+  // 深紫金輪廓描邊（俯視亮色／暗色屋頂皆清晰醒目）
+  ctx.beginPath();ctx.moveTo(32,6);ctx.lineTo(56,48);ctx.lineTo(32,90);ctx.lineTo(8,48);ctx.closePath()
+  ctx.lineWidth=3.5;ctx.strokeStyle='#3b1654';ctx.lineJoin='round';ctx.stroke()
+ }
+ const t=new T.CanvasTexture(cv)
+ t.colorSpace=T.SRGBColorSpace
+ return t
+}
+const rainbowGemTex=makeRainbowGemTex()
+const heroGemMat=new T.SpriteMaterial({map:rainbowGemTex,transparent:true,opacity:0,depthTest:false,depthWrite:false})
+const heroGem=new T.Sprite(heroGemMat)
+heroGem.scale.set(.44,.65,1)
+heroGem.renderOrder=12
+heroGem.visible=false
+scene.add(heroGem)
 
 function attachStationedGem(a,stationed){
  if(stationed&&!a.gem){
@@ -813,9 +872,9 @@ function populate(people){
  syncAuthoritativeNpcPositions(isFirstPopulate)
  isFirstPopulate=false
 }
-const ZOOM_MIN=inside?6.2:7.0
-const ZOOM_DEFAULT=palace?13:inside?8.4:soriel?14:12.4
-const ZOOM_STREET_MAX=inside?11.5:16.0
+const ZOOM_MIN=camp?6.8:inside?6.2:7.0
+const ZOOM_DEFAULT=camp?(campOutdoor?13.2:11.6):palace?13:inside?8.4:soriel?14:12.4
+const ZOOM_STREET_MAX=camp?16.8:inside?11.5:16.0
 const OV_BG_COLOR=new T.Color(0x241e26)
 let keys={},extMove={x:0,z:0},zoom=ZOOM_DEFAULT,targetZoom=ZOOM_DEFAULT,overviewT=0,targetOverviewT=0,overview=false,near
 function setOverviewFlag(next){
@@ -931,8 +990,8 @@ ro.observe(root)
 function free(x,z){
  const ix=Math.round(x)+16,iy=Math.round(z)+10
  if(ix<0||ix>=area.width||iy<0||iy>=area.height||!walkable(area.cells[iy*area.width+ix]))return false
- if(!inside&&!isPointWalkable(area,x+16.5,z+10.5,.16))return false
- if(city)return true
+ if((!inside||camp)&&!isPointWalkable(area,x+16.5,z+10.5,.16))return false
+ if(city||camp)return true
  return inside||Math.hypot(x+1.79,z-6.8)>1.14&&x> -15.42&&x<31.42&&z>-9.4&&z<27.42&&(Math.abs(z)>1.46||[-10,0,10,18,28].some(t=>Math.abs(x-t)<.86))&&!walls.some(([a,b,w,d])=>Math.abs(a-x)<w&&Math.abs(b-z)<d)}
 
 mesh.frustumCulled=false
@@ -954,7 +1013,7 @@ scene.add(markerGroup)
 let markerAge=99
 
 function showClickMarker(wx,wz){
- markerGroup.position.set(wx,terrace(wz,wx)+.07+(!inside&&!city&&Math.abs(wz)<1.55?.11:0),wz)
+ markerGroup.position.set(wx,terrace(wz,wx)+.07+(!inside&&!city&&!camp&&Math.abs(wz)<1.55?.11:0),wz)
  markerGroup.visible=true
  markerAge=0
 }
@@ -973,7 +1032,7 @@ function furnishScale(){return Math.max(1,area.width/13,area.height/10)}
 const raycaster=new T.Raycaster(),ndc=new T.Vector2()
 function pickGround(ray){
  if(Math.abs(ray.direction.y)<1e-4)return null
- if(inside){
+ if(inside||camp){
   const t=-ray.origin.y/ray.direction.y
   if(t<=0)return null
   return ray.origin.clone().addScaledVector(ray.direction,t)
@@ -1135,6 +1194,23 @@ function onPointerUp(e){
   }
  }
 
+ // 2.5. 長休營地：檢測直接點擊四大實體互動設施（骰子棋盤桌／烹飪灶台／營地編隊案／床鋪與帳篷）
+ if(camp&&quarterData?.clickTargets?.length){
+  const stHits=raycaster.intersectObjects(quarterData.clickTargets,false)
+  if(stHits.length){
+   const ud=stHits[0].object.userData
+   if(ud&&ud.campStation){
+    clearFocus()
+    onManualMove?.()
+    const matchedSite=sites.find(s=>s.campStation===ud.campStation&&Math.hypot(s.x-(ud.gx-16),s.z-(ud.gy-10))<2.5)||sites.find(s=>s.campStation===ud.campStation)||{x:ud.gx-16,z:ud.gy-10,campStation:ud.campStation,interactable:true,name:ud.campStation}
+    const dist=Math.hypot(hero.position.x-ud.x,hero.position.z-ud.z)
+    if(dist<=2.25){clearClickMove();act(matchedSite);return}
+    buildClickRoute(ud.x,ud.z,matchedSite)
+    return
+   }
+  }
+ }
+
  // 3. 點擊 3D 地面尋路
  const pt=pickGround(raycaster.ray)
  if(!pt)return
@@ -1180,7 +1256,7 @@ function emitOverlays(nowMs){
   const dist=Math.hypot(p.x-hx,p.z-hz)
   const hasCommBubble=p.commissionBadge==='offer'||p.commissionBadge==='ready'
   const important=p.hasQuest||hasCommBubble||p.hostile||a.id===lockedId||a.id===focusNpcId||!!a.bubble
-  if(!ovOverlay&&dist>7.2&&!important)continue
+  if(!ovOverlay&&dist>(camp?15.5:7.2)&&!important)continue
   if(ovOverlay&&!important)continue
   // 簡易建築前向遮擋過濾：若 NPC 躲在鏡頭前方的實心建築後方（且該建築未淡出、NPC 亦非聚焦對象），不顯示穿牆名牌
   if(!ovOverlay&&!inside&&a.id!==lockedId&&a.id!==focusNpcId){
@@ -1285,7 +1361,7 @@ function updateFollowers(dt,heroMoved){
   const fRise=f.walking?[0,.024,.056,.072,.056,.02,-.006,.016,.052,.068,.044,.012][fPose]:0
   f.mesh.material.rotation=T.MathUtils.damp(f.mesh.material.rotation,f.walking?(f.dir==='right'?-.048:f.dir==='left'?.048:0)+.022*Math.sin(f.stride*6.28):0,16,dt)
   f.mesh.scale.set(figure*.96-fRise*.26,figure*.96+fRise*.28,1)
-  f.mesh.position.set(f.x,ankle+terrace(f.z,f.x)+fRise+(!inside&&!city&&Math.abs(f.z)<1.55?.11:0),f.z)
+  f.mesh.position.set(f.x,ankle+terrace(f.z,f.x)+fRise+(!inside&&!city&&!camp&&Math.abs(f.z)<1.55?.11:0),f.z)
   ground(f.mesh)
   f.mesh.material.map=tex(f.sprite,(f.walking&&fPose>=2&&fPose<=8?'walk_':'idle_')+f.dir)
  }
@@ -1347,7 +1423,8 @@ function tick(t){
   if(clickPath.length){
    const wp=clickPath[0]
    const dx=wp.x-h.x,dz=wp.z-h.z,dist=Math.hypot(dx,dz)
-   if(pendingAct&&Math.hypot(pendingAct.x-h.x,pendingAct.z-h.z)<=1.38){
+   const arriveRadius=pendingAct?.campStation?1.95:1.38
+   if(pendingAct&&Math.hypot(pendingAct.x-h.x,pendingAct.z-h.z)<=arriveRadius){
     const toRun=pendingAct,cb=onArriveCallback
     clearClickMove()
     act(toRun)
@@ -1362,7 +1439,7 @@ function tick(t){
       const mon=monsters.get(mId)
       if(mon&&Math.hypot(mon.fx-16.5-h.x,mon.fy-10.5-h.z)<=1.85)onEngageMonster?.(mon.cellX,mon.cellY)
      }else if(toRun){
-      if(Math.hypot(toRun.x-h.x,toRun.z-h.z)<=1.85)act(toRun)
+      if(Math.hypot(toRun.x-h.x,toRun.z-h.z)<=(toRun.campStation?2.45:1.85))act(toRun)
      }
      cb?.(true)
     }
@@ -1401,9 +1478,9 @@ function tick(t){
  const rise=moving?[0,.025,.061,.078,.061,.022,-.008,.018,.058,.075,.048,.013][pose]:0
  hero.material.rotation=T.MathUtils.damp(hero.material.rotation,moving?(dir==='right'?-.054:dir==='left'?.054:0)+.025*Math.sin(stride*6.28):0,17,dt)
  hero.scale.set(figure-rise*.29,figure+rise*.3,1)
- h.y=ankle+terrace(h.z,h.x)+rise+(!inside&&!city&&Math.abs(h.z)<1.55?.11:0)
+ h.y=ankle+terrace(h.z,h.x)+rise+(!inside&&!city&&!camp&&Math.abs(h.z)<1.55?.11:0)
 
- ambientPhase=T.MathUtils.damp(ambientPhase,night()?1:0,4,dt)
+ ambientPhase=T.MathUtils.damp(ambientPhase,(camp||night())?1:0,4,dt)
  ground(hero)
  hero.material.map=tex(leaderSprite,(moving&&pose>=2&&pose<=8?'walk_':'idle_')+dir)
 
@@ -1442,7 +1519,7 @@ function tick(t){
   const nRise=a.walking&&!paused?Math.max(0,Math.sin(ph))*.045:0
   const breath=!paused&&!a.walking?Math.sin(t*.0032+ph)*.018:0
   m.scale.set(figure*(1-breath*.45)-nRise*.24,figure*(1+breath)+nRise*.24,1)
-  m.position.set(p.x,ankle+terrace(p.z,p.x)+nRise+breath*ankle+(!inside&&!city&&Math.abs(p.z)<1.55?.11:0),p.z)
+  m.position.set(p.x,ankle+terrace(p.z,p.x)+nRise+breath*ankle+(!inside&&!city&&!camp&&Math.abs(p.z)<1.55?.11:0),p.z)
   ground(m)
   if(m.gem){
    const gemBob=paused?0:Math.sin(t*.0045+ph)*.055
@@ -1475,13 +1552,13 @@ function tick(t){
 
  let closest=1.45,hit
  let gateBest=2.65,gateHit
- // 讓 NPC（尤其是站在攤位／穀倉商行前的駐守掌櫃）優先於同格攤位觸發；城門與出口以門口範圍（<=2.65 格）即可按 E 進出城與旅行
+ // 讓 NPC（尤其是駐守掌櫃／攤主）優先於同格建築觸發；城門與出口以門口範圍（<=2.65 格）即可按 E 進出城與旅行
  for(const s of [...Array.from(actors.values(),a=>a.userData),...sites]){
   const rawDs=Math.hypot(h.x-s.x,h.z-s.z)
-  const ds=rawDs-(s.id&&(s.id.includes('_stall_')||s.id.includes('_arcade_'))?.18:s.kind==='link'?.16:0)
+  const ds=rawDs-(s.id&&s.stationed?.24:s.id&&(s.id.includes('_stall_')||s.id.includes('_arcade_'))?.18:s.campStation?.46:s.kind==='link'?.16:0)
   const ix=Math.round(s.x)+16,iy=Math.round(s.z)+10
   const inBounds=ix>=0&&ix<area.width&&iy>=0&&iy<area.height
-  const canUse=s.id||s.interactable||s.kind==='board'||(inBounds&&walkable(area.cells[iy*area.width+ix]))
+  const canUse=s.id||s.interactable||s.campStation||s.kind==='board'||(inBounds&&walkable(area.cells[iy*area.width+ix]))
   if(!canUse)continue
   if(ds<closest){closest=ds;hit=s}
   if((s.kind==='gate'||s.kind==='exit')&&rawDs<gateBest){gateBest=rawDs;gateHit=s}
@@ -1494,6 +1571,25 @@ function tick(t){
  if(Math.abs(zoom-targetZoom)<0.002)zoom=targetZoom
  overviewT=T.MathUtils.damp(overviewT,targetOverviewT,6.0,dt)
  if(Math.abs(overviewT-targetOverviewT)<0.0005)overviewT=targetOverviewT
+
+ // 玩家頭頂炫彩寶石：預設街景低視角隱藏，隨鏡頭往上拉高／進入俯瞰全景平滑顯現並適度放大，確保半高俯視與全景都能一眼鎖定玩家位置
+ const heroGemLift=Math.max(
+  T.MathUtils.smoothstep(overviewT,0.01,0.16),
+  T.MathUtils.smoothstep(zoom,ZOOM_DEFAULT+1.2,ZOOM_STREET_MAX)*0.95,
+ )
+ if(heroGemLift>0.01){
+  const gemBob=paused?0:Math.sin(t*.0048)*.09
+  const gemPulse=paused?1:1+Math.sin(t*.0062)*.055
+  const gemScale=T.MathUtils.lerp(0.62,1.32,T.MathUtils.smoothstep(overviewT,0,1))*gemPulse
+  const gemHeight=T.MathUtils.lerp(1.55,2.25,overviewT)
+  heroGem.visible=true
+  heroGemMat.opacity=Math.min(1,heroGemLift)
+  heroGem.scale.set(gemScale,gemScale*1.47,1)
+  heroGem.position.set(h.x,h.y+gemHeight+gemBob,h.z)
+ }else{
+  heroGem.visible=false
+  heroGemMat.opacity=0
+ }
 
  let ar=root.clientWidth/Math.max(root.clientHeight,1)||1
  const portraitFov=ar<0.9?Math.min(54,38+(0.9-ar)*30):38
@@ -1515,15 +1611,20 @@ function tick(t){
  focusX=focusTarget?T.MathUtils.damp(focusX,tx,8,dt):h.x
  focusZ=focusTarget?T.MathUtils.damp(focusZ,tz,8,dt):h.z
  cameraFloor=T.MathUtils.damp(cameraFloor,terrace(focusZ,focusX),16,dt)
- const streetPosY=cameraFloor+zoom*(inside?.4:alley?.49:soriel?.395:.352)
+ const streetPosY=cameraFloor+zoom*(camp?(campOutdoor?.45:.43):inside?.4:alley?.49:soriel?.395:.352)
  const streetPosX=focusX,streetPosZ=focusZ+zoom
  const streetLookX=focusX
- const streetLookY=streetPosY-zoom*(riverStreet?.224:rhine?(alley?.239:.129):palace?.129:inside?.202:soriel?.13-.102*basilicaView:.146)
+ const streetLookY=streetPosY-zoom*(camp?.235:riverStreet?.224:rhine?(alley?.239:.129):palace?.129:inside?.202:soriel?.13-.102*basilicaView:.146)
  const streetLookZ=focusZ
 
  // 2) 完整全景鏡頭終點 (ovPos -> ovLook)
  let ovPosX,ovPosY,ovPosZ,ovLookX,ovLookY,ovLookZ
- if(inside&&!/^(dawnlight|soriel|rivervale|rhineburg)\//.test(area.key)){
+ if(camp){
+  const x0=area.width/2-16.5,z0=area.height/2-10.5
+  const altitude=Math.max(area.height*1.46,area.width*1.16/ar)
+  ovPosX=x0;ovPosY=altitude;ovPosZ=z0+area.height*.52
+  ovLookX=x0;ovLookY=.15;ovLookZ=z0
+ }else if(inside&&!/^(dawnlight|soriel|rivervale|rhineburg)\//.test(area.key)){
   ovPosX=cxRoom;ovPosY=10;ovPosZ=2;ovLookX=cxRoom;ovLookY=0;ovLookZ=-6
  }else if(inside){
   const size=furnishScale()*(palace?Math.max(1.55,1.7/ar):1)
@@ -1592,7 +1693,12 @@ function tick(t){
  const ovVisual=overviewT>0.55
  if(soriel)quarterData.dusk.value=ambientPhase
  quarterData?.tick?.(t*.001,ovVisual,h,paused?0:dt)
- light.update(t*.001,paused?0:dt,night(),ovVisual?null:h,T.MathUtils.lerp(zoom,Math.max(zoom,22),arcU))
+ light.update(t*.001,paused?0:dt,camp?true:night(),ovVisual?null:h,T.MathUtils.lerp(zoom,Math.max(zoom,22),arcU))
+ if(camp){
+  scene.fog.near=T.MathUtils.lerp(campOutdoor?26:22,74,arcU)
+  scene.fog.far=T.MathUtils.lerp(campOutdoor?62:52,135,arcU)
+  if(campOutdoor&&scene.background&&scene.background.isColor)scene.background.setHex(0x11172c)
+ }
  if(palace){
   scene.fog.near=T.MathUtils.lerp(26,95,arcU)
   scene.fog.far=T.MathUtils.lerp(57,135,arcU)
@@ -1663,6 +1769,11 @@ return {
   const ag=agents.get(npcId)
   return ag?{fx:ag.fx,fy:ag.fy}:null
  },
+ getAllNpcWorldPositions(){
+  const out=new Map()
+  for(const [id,ag] of agents)out.set(id,{fx:ag.fx,fy:ag.fy})
+  return out
+ },
  setMoveVector(vx,vz){
   extMove.x=Number.isFinite(vx)?T.MathUtils.clamp(vx,-1,1):0
   extMove.z=Number.isFinite(vz)?T.MathUtils.clamp(vz,-1,1):0
@@ -1671,7 +1782,7 @@ return {
   return setOverviewMode(targetOverviewT<0.5)
  },
  isOverview(){return overview},
- getCameraState(){return {zoom,targetZoom,overviewT,targetOverviewT,overview,y:cam.position.y,z:cam.position.z,fov:cam.fov}},
+ getCameraState(){return {zoom,targetZoom,overviewT,targetOverviewT,overview,y:cam.position.y,z:cam.position.z,fov:cam.fov,heroGemVisible:heroGem.visible,heroGemOpacity:heroGemMat.opacity}},
  reset(x,y){
   blur();clearClickMove();clearFocus();markerGroup.visible=false;px=x;py=y
   hero.position.set(x-16,ankle+terrace(y-10,x-16),y-10)
@@ -1690,8 +1801,9 @@ return {
   monsterActors.clear()
   for(const t of monsterTexCache.values())t.dispose()
   monsterTexCache.clear()
+  quarterData?.dispose?.()
   scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
-  Object.values(maps).forEach(t=>t.dispose());emeraldGemTex.dispose();emeraldGemMat.dispose();for(const o of roofs)o.model.dispose();for(const o of quarterData?.canopies||[])o.mesh.dispose();light.dispose();mesh.dispose();r.dispose();r.forceContextLoss();r.domElement.remove()
+  Object.values(maps).forEach(t=>t.dispose());emeraldGemTex.dispose();emeraldGemMat.dispose();rainbowGemTex.dispose();heroGemMat.dispose();for(const o of roofs)o.model.dispose();for(const o of quarterData?.canopies||[])o.mesh.dispose();light.dispose();mesh.dispose();r.dispose();r.forceContextLoss();r.domElement.remove()
  }
 }
 }

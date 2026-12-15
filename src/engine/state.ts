@@ -635,6 +635,24 @@ export function migrate(state: GameState): GameState {
   for (const [id, move] of Object.entries(state.npcMovement ?? {})) {
     if (retiredDest(move.position.area) || retiredDest(move.target.area)) delete state.npcMovement![id]
   }
+  // 舊存檔中的晨光城肉鋪霍克與麵包房梅莉自癒校準：綁定至室外鋪前駐守點並標記綠寶石駐守
+  const DAWNLIGHT_FOOD_KEEPERS: Array<{ id: string; spot: 'butcher' | 'bakery'; x: number; y: number }> = [
+    { id: 'npc_butcher_hawk', spot: 'butcher', x: 14, y: 22 },
+    { id: 'npc_bakery_meli', spot: 'bakery', x: 17, y: 22 },
+  ]
+  for (const fk of DAWNLIGHT_FOOD_KEEPERS) {
+    const rec = state.npcs?.[fk.id]
+    if (!rec) continue
+    rec.spot = fk.spot
+    rec.keeper = fk.spot
+    rec.stationed = true
+    rec.facilityStaff = true
+    rec.homeArea = 'dawnlight/gate'
+    rec.fixed = { area: 'dawnlight/gate', x: fk.x, y: fk.y }
+    rec.stationAnchor = { area: 'dawnlight/gate', x: fk.x, y: fk.y }
+    delete rec.haunts
+    if (state.npcMovement?.[fk.id]) delete state.npcMovement[fk.id]
+  }
   const RETIRED_CHEST_FLAGS: Array<[string, string]> = [
     ['opened:rivervale/bank_s_in:7,5', 'opened:rivervale/bank:49,15'],
     ['opened:dawnlight/smithy_in:7,5', 'opened:dawnlight/gate:6,25'],

@@ -464,7 +464,29 @@ export function findNpcByName(state: GameState, name: string): string | undefine
 }
 
 const SHOP_SPOT: Record<string, string> = {
-  general: 'shop', temple: 'temple', tavern: 'tavern', smithy: 'smithy', tailor: 'tailor', jeweler: 'jeweler', magic: 'magic', informant: 'informant', wanderer: 'merchant', adult_shop: 'adult_shop', ...Object.fromEntries(COSTUME_SHOPS.map((k) => [k, k])),
+  general: 'shop',
+  temple: 'temple',
+  tavern: 'tavern',
+  smithy: 'smithy',
+  tailor: 'tailor',
+  jeweler: 'jeweler',
+  magic: 'magic',
+  informant: 'informant',
+  wanderer: 'merchant',
+  adult_shop: 'adult_shop',
+  inn: 'inn',
+  brothel: 'brothel',
+  bathhouse: 'bathhouse',
+  bank: 'bank',
+  stable: 'stable',
+  tattoo: 'tattoo',
+  carver: 'carver',
+  apothecary: 'apothecary',
+  bakery: 'bakery',
+  butcher: 'butcher',
+  cobbler: 'cobbler',
+  stall: 'stall',
+  ...Object.fromEntries(COSTUME_SHOPS.map((k) => [k, k])),
 }
 
 /** NPC 平常待的設施：店主在自己的店、公會職員在公會，冒險者與知情人在酒館。 */

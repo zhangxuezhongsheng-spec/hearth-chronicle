@@ -4,6 +4,7 @@ import { settleCampFarkleMatch } from '@/engine/campActivities'
 import { evaluatePanRound, summarizePanSession } from '@/engine/cookingDice'
 import { parseCutsceneScriptLines } from '@/engine/cutsceneScript'
 import { finalizeFreeCooking } from '@/engine/freeCooking'
+import { ensureLifeSkills } from '@/engine/lifeSkills'
 import { intimateReport } from '@/engine/sexRecord'
 import { addItem, commitReport, newGame, newReportId } from '@/engine/state'
 import { ensureRelationship } from '@/engine/social'
@@ -180,5 +181,74 @@ describe('Galgame／夜話記憶與性行為回寫 + 骰子棋局與炒菜正文
     expect(actions).toContain('第 3 輪終段撒調料')
     expect(actions).toContain('蓋鍋蒸騰彙總')
     expect(actions).toContain('自由烹飪檢定')
+  })
+
+  it('buildGalgameContext 在 compactContinuity 與 includeLifeSkills:false 模式下大幅精簡前情與夜話事件長度', () => {
+    const s = newGame({ name: '亞瑟', gender: 'male', classId: 'fighter' })
+    ensureLifeSkills(s.party[0]!).skills.cooking.level = 3
+    s.campLog = Array.from({ length: 6 }, (_, i) => ({
+      id: `c_${i}`,
+      day: i + 1,
+      kind: 'boss_victory' as const,
+      title: `事件${i + 1}`,
+      summary: `這是第${i + 1}條非常詳細的事件回顧內容`.repeat(8),
+      priority: 5,
+      consumed: false,
+    }))
+    const longNarr = '這是一段很長的前情敘事正文。'.repeat(80)
+    const r1 = commitReport(s, {
+      schema_version: '0.1',
+      report_id: newReportId(s),
+      kind: 'combat',
+      time: { start: { ...s.time }, end: { ...s.time } },
+      location: { at: s.location, region: 'central', scene: '舊城區' },
+      party: [],
+      timeline: [],
+      outcome: { result: 'success', summary: '擊敗第一波敵人' },
+      changes: {},
+    })
+    const r2 = commitReport(s, {
+      schema_version: '0.1',
+      report_id: newReportId(s),
+      kind: 'combat',
+      time: { start: { ...s.time }, end: { ...s.time } },
+      location: { at: s.location, region: 'central', scene: '鐘樓' },
+      party: [],
+      timeline: [],
+      outcome: { result: 'success', summary: '擊敗第二波敵人' },
+      changes: {},
+    })
+    const narrations = {
+      [r1.report_id]: { text: '第一段長敘事。'.repeat(60), status: 'done' },
+      [r2.report_id]: { text: longNarr, status: 'done' },
+    }
+
+    const full = buildGalgameContext({
+      state: s,
+      participants: ['pc'],
+      narrations,
+      includeContinuity: true,
+      continuityCount: 3,
+      includeCampHistory: true,
+      includeLifeSkills: true,
+    })
+    const slim = buildGalgameContext({
+      state: s,
+      participants: ['pc'],
+      narrations,
+      includeContinuity: true,
+      continuityCount: 1,
+      compactContinuity: true,
+      includeCampHistory: true,
+      campHistoryLimit: 3,
+      includeLifeSkills: false,
+    })
+
+    expect(slim.userContextBlock.length).toBeLessThan(full.userContextBlock.length)
+    expect(slim.userContextBlock).not.toContain('更早事件節錄')
+    expect(slim.userContextBlock).toContain('事件6')
+    expect(slim.userContextBlock).toContain('事件4')
+    expect(slim.userContextBlock).not.toContain('事件1')
+    expect(slim.userContextBlock).not.toContain('生活技藝')
   })
 })

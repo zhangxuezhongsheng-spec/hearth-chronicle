@@ -35,6 +35,12 @@ export interface GalgameContextOptions {
   includeIntimateFlag?: boolean
   /** 是否為 JSON 輸出模式（夜話等結構化呼叫） */
   jsonMode?: boolean
+  /** 是否帶入主角生活技藝數值清單（長休夜話與情感對話無須鍛造採礦等數值，可設 false 精簡輸入） */
+  includeLifeSkills?: boolean
+  /** 攜帶近期長休夜話重要事件的上限筆數（預設 5，夜話精簡模式可設 3） */
+  campHistoryLimit?: number
+  /** 精簡連續性上下文（壓縮正文截斷長度與幕間條數，減少冗餘輸入與長思考） */
+  compactContinuity?: boolean
   /** 是否帶入成人文風／性經歷／慾望摘要 */
   adult?: boolean
 }
@@ -71,12 +77,14 @@ export function stripThinkingTags(raw: string): string {
     .replace(/<(think[\w-]*|thinking|reasoning)\b[^>]*>[\s\S]*$/i, '')
 }
 
-function buildProtagonistSummary(state: GameState, participants: string[], adult: boolean): string {
+function buildProtagonistSummary(state: GameState, participants: string[], adult: boolean, includeLifeSkills: boolean): string {
   const pc = state.party.find((m) => m.isPlayer)
   if (!pc) return ''
   const parts: string[] = [protagonistText(pc, pc.birthplace ? locationById(pc.birthplace).name : undefined)]
-  const life = lifeSkillsPromptNote(pc)
-  if (life) parts.push(life)
+  if (includeLifeSkills) {
+    const life = lifeSkillsPromptNote(pc)
+    if (life) parts.push(life)
+  }
   if (adult) {
     parts.push(`慾望指標：${lewdSummary(state, pc)}`)
     const npcIds = participants.filter((id) => id && id !== 'pc')
@@ -86,15 +94,16 @@ function buildProtagonistSummary(state: GameState, participants: string[], adult
   return parts.filter(Boolean).join('\n')
 }
 
-function buildCampHistoryBlock(state: GameState): string {
+function buildCampHistoryBlock(state: GameState, limit = 5): string {
   const entries = state.campLog ?? []
   if (!entries.length) return ''
   const recent = [...entries]
     .sort((a, b) => (b.day - a.day) || (b.priority - a.priority))
-    .slice(0, 10)
+    .slice(0, Math.max(1, limit))
   const lines = recent.map((e) => {
     const tag = e.consumed ? '已演過' : '待演/近期'
-    return `- [第${e.day}天｜${tag}｜${e.kind}] ${e.title}：${e.summary}`
+    const sum = e.summary.length > 90 ? `${e.summary.slice(0, 90)}…` : e.summary
+    return `- [第${e.day}天｜${tag}｜${e.kind}] ${e.title}：${sum}`
   })
   return `<camp_important_events>\n${lines.join('\n')}\n</camp_important_events>`
 }
@@ -104,18 +113,22 @@ function buildContinuityBlock(
   narrations: Record<string, NarrationLike> | undefined,
   adult: boolean,
   count: number,
+  compact: boolean,
 ): string {
   if (!narrations) return ''
-  const c = continuityBefore(state, narrations, state.reports.length, state.time, adult, Math.max(1, Math.min(5, count)))
+  const effCount = compact ? 1 : Math.max(1, Math.min(5, count))
+  const c = continuityBefore(state, narrations, state.reports.length, state.time, adult, effCount)
   const blocks: string[] = []
-  if (c.earlier?.length) {
-    blocks.push('【更早的近期經歷節選】\n' + c.earlier.map((x) => x.slice(0, 420)).join('\n---\n'))
+  if (!compact && c.earlier?.length) {
+    blocks.push('【更早的近期經歷節選】\n' + c.earlier.map((x) => x.slice(0, 320)).join('\n---\n'))
   }
   if (c.previous) {
-    blocks.push('【最近一段冒險日誌正文結尾】\n' + c.previous.slice(0, 900))
+    const prevMax = compact ? 360 : 720
+    const text = c.previous.length > prevMax ? `…${c.previous.slice(-prevMax)}` : c.previous
+    blocks.push('【最近一段冒險日誌正文結尾】\n' + text)
   }
   if (c.interlude.length) {
-    blocks.push('【之後發生的事】\n' + c.interlude.slice(-8).join('\n'))
+    blocks.push('【之後發生的事】\n' + c.interlude.slice(compact ? -4 : -6).join('\n'))
   }
   if (!blocks.length) return ''
   return `<recent_story_continuity>\n${blocks.join('\n\n')}\n</recent_story_continuity>`
@@ -134,6 +147,9 @@ export function buildGalgameContext(opts: GalgameContextOptions): GalgameContext
     includeRelationshipUpdates = true,
     includeIntimateFlag = true,
     jsonMode = false,
+    includeLifeSkills = true,
+    campHistoryLimit = 5,
+    compactContinuity = false,
     adult = false,
   } = opts
 
@@ -156,7 +172,7 @@ export function buildGalgameContext(opts: GalgameContextOptions): GalgameContext
   // 2. 注入主角檔案與在場 NPC 記憶／關係
   if (state) {
     const uniqIds = Array.from(new Set(['pc', ...participants.filter(Boolean)]))
-    const protag = buildProtagonistSummary(state, uniqIds, adult)
+    const protag = buildProtagonistSummary(state, uniqIds, adult, includeLifeSkills)
     if (protag) {
       userParts.push(`<protagonist>\n${protag}\n</protagonist>`)
     }
@@ -168,11 +184,11 @@ export function buildGalgameContext(opts: GalgameContextOptions): GalgameContext
       userParts.push(`<relationships>\n${relCtx.trim()}\n</relationships>`)
     }
     if (includeCampHistory) {
-      const campBlock = buildCampHistoryBlock(state)
+      const campBlock = buildCampHistoryBlock(state, campHistoryLimit)
       if (campBlock) userParts.push(campBlock)
     }
     if (includeContinuity) {
-      const contBlock = buildContinuityBlock(state, narrations, adult, continuityCount)
+      const contBlock = buildContinuityBlock(state, narrations, adult, continuityCount, compactContinuity)
       if (contBlock) userParts.push(contBlock)
     }
   }

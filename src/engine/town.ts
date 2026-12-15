@@ -14,6 +14,7 @@ import {
 } from './data'
 import { roll, withBonus } from './rng'
 import { isFugitive, joinParty, leaveParty, partyMax, partyRoom, pcOf } from './party'
+import { campReserveRoom, joinPartyOrReserve, MAX_CAMP_RESERVE } from './campRoster'
 import { gainPerkMastery } from './perkMastery'
 import { ensureGuildClerk, npcRecord } from './npcs'
 import { cellName, clearQuestMarkers, landmarkHidden, settlementSpotNames, syncOutskirtsQuestMarkers, type CellKind } from './grid'
@@ -129,13 +130,18 @@ export function recruitableHere(state: GameState): NpcDef[] {
 export function recruit(state: GameState, npcId: string): Report {
   const def = recruitableHere(state).find((n) => n.id === npcId)
   if (!def) throw new Error('這裡沒有這位角色')
-  if (partyRoom(state) < 1) throw new Error(`隊伍最多 ${partyMax(state)} 人`)
+  if (partyRoom(state) < 1 && campReserveRoom(state) < 1) {
+    throw new Error(`隊伍已達 8 人上限（主力 ${partyMax(state)} 人 + 營地備戰 ${MAX_CAMP_RESERVE} 人）`)
+  }
   if (state.money_cc < def.hire_cc) throw new Error('招募費用不足')
   const report = baseReport(state, 'social', 1)
   const met = !!state.relationships?.[npcId]
-  const npc = joinParty(state, npcRecord(state, npcId)!, 'hired', report, { reason: met ? '再次同行' : '初次結識' })
+  const joined = joinPartyOrReserve(state, npcRecord(state, npcId)!, 'hired', report)
+  const npc = joined.member
   report.location.scene = `${locationById(state.location).name}的酒館`
-  report.outcome.summary = `在酒館招募了${npc.name}加入隊伍，支付 ${formatMoney(def.hire_cc)}。`
+  report.outcome.summary = joined.placedIn === 'reserve'
+    ? `在酒館招募了${npc.name}（主力 4 人已滿，已編入長休營地備戰席，長休時可隨時換班出戰），支付 ${formatMoney(def.hire_cc)}。`
+    : `在酒館招募了${npc.name}加入隊伍，支付 ${formatMoney(def.hire_cc)}。`
   report.changes.money_cc = -def.hire_cc
   report.changes.affinity = [{ npc: npc.id, delta: 0, after: npc.affinity ?? 0, reason: met ? '再次同行' : '初次結識' }]
   report.narration = { pov: 'second_person', length: 'short', focus: [`${npc.name}的第一印象與性格`] }

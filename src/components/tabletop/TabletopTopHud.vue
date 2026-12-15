@@ -297,6 +297,18 @@ function memberTitle(m: Character): string {
         </div>
       </div>
 
+      <!-- 8 人隊伍：營地備戰／普通人後勤快捷入口 -->
+      <button
+        type="button"
+        class="camp-reserve-chip"
+        :class="{ active: (s.campReserve?.length ?? 0) > 0 || game.inCampMap }"
+        title="查看 8 人隊伍編組（4 出戰 + 4 長休營地備戰／普通人後勤）與每晚長休產出預覽"
+        @click="game.openCampRosterDialog()"
+      >
+        <span>⛺ 營地後勤・備戰</span>
+        <b>{{ (s.campReserve?.length ?? 0) }}/4</b>
+      </button>
+
       <!-- 小隊地圖跟隨開關與主控快速輪換 -->
       <div v-if="hasTeammates && !game.inCampMap" class="party-march-bar" role="group" aria-label="小隊行進設定">
         <button
@@ -596,6 +608,39 @@ function memberTitle(m: Character): string {
   box-shadow: 0 0 8px rgba(243, 203, 108, 0.45);
 }
 
+.camp-reserve-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(132, 186, 152, 0.35);
+  background: rgba(20, 34, 27, 0.78);
+  color: #cdebd9;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(5px);
+  transition: border-color 0.16s, background 0.16s;
+}
+.camp-reserve-chip.active {
+  border-color: rgba(110, 212, 158, 0.62);
+  background: rgba(24, 52, 39, 0.86);
+  color: #e2fff0;
+}
+.camp-reserve-chip:hover {
+  border-color: #9df0c3;
+  background: rgba(30, 68, 50, 0.92);
+}
+.camp-reserve-chip b {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(96, 206, 148, 0.22);
+  color: #9ff5c7;
+}
 .party-march-bar {
   display: flex;
   gap: 5px;

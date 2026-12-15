@@ -534,6 +534,82 @@
         "initiative": 2
       },
       "clears": "long_rest"
+    },
+    "camp_song": {
+      "name": "營火歌詠",
+      "desc": "長休夜話時營地夥伴彈唱助興，令人精神抖擻。下次長休前，戰鬥命中 +1，主動行動檢定 +1。",
+      "group": "camp_music",
+      "rank": 1,
+      "check_penalty": -1,
+      "combat_mods": {
+        "hit": 1
+      },
+      "clears": "long_rest"
+    },
+    "camp_anthem": {
+      "name": "激昂詩篇",
+      "desc": "高階歌詠夥伴在長休營地高歌史詩與凱歌，全隊士氣如虹。下次長休前，戰鬥命中 +1、傷害 +1、豁免 +1，主動行動檢定 +1。",
+      "group": "camp_music",
+      "rank": 2,
+      "check_penalty": -1,
+      "combat_mods": {
+        "hit": 1,
+        "damage": 1,
+        "save": 1
+      },
+      "clears": "long_rest"
+    },
+    "camp_chef_meal": {
+      "name": "營地私房熱膳",
+      "desc": "營地廚藝夥伴連夜熬湯烤肉準備的豐盛熱食。下次長休前，每場戰鬥開局獲得 8 點暫時生命，主動行動檢定 +1。",
+      "group": "camp_chef",
+      "rank": 1,
+      "combat_temp_hp": 8,
+      "check_penalty": -1,
+      "clears": "long_rest"
+    },
+    "camp_artisan_gear": {
+      "name": "營地精鍛整備",
+      "desc": "營地工匠夥伴趁長休細緻打磨兵刃、縫補護甲。下次長休前，戰鬥傷害 +1、迴避 +1、豁免 +1。",
+      "group": "camp_artisan",
+      "rank": 1,
+      "combat_mods": {
+        "damage": 1,
+        "evade": 1,
+        "save": 1
+      },
+      "clears": "long_rest"
+    },
+    "camp_herbal_ward": {
+      "name": "藥草護體",
+      "desc": "營地藥師／煉金夥伴用草藥與薰香調理身心。下次長休前，開戰暫時生命 +5，戰鬥豁免 +2。",
+      "group": "camp_herbal",
+      "rank": 1,
+      "combat_temp_hp": 5,
+      "combat_mods": {
+        "save": 2
+      },
+      "clears": "long_rest"
+    },
+    "camp_scout_sense": {
+      "name": "山野耳目",
+      "desc": "營地漁獵／採集夥伴清晨探路回報地勢與獸蹤。下次長休前，戰鬥先攻 +3、迴避 +1。",
+      "group": "camp_scout",
+      "rank": 1,
+      "combat_mods": {
+        "initiative": 3,
+        "evade": 1
+      },
+      "clears": "long_rest"
+    },
+    "camp_steward_comfort": {
+      "name": "安適營帳",
+      "desc": "營地統籌／侍女夥伴將營帳打點得井井有條、溫水暖被一應俱全。下次長休前，開戰暫時生命 +6，主動行動檢定 +1。",
+      "group": "camp_steward",
+      "rank": 1,
+      "combat_temp_hp": 6,
+      "check_penalty": -1,
+      "clears": "long_rest"
     }
   }
 }

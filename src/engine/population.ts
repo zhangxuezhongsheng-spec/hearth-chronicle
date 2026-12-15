@@ -177,6 +177,10 @@ function createRoster(state: GameState, locId: string, batch?: NpcGenBatch): Ros
   const generatedAdvs: NpcRecord[] = []
   for (let i = namedCount('adventurer'); i < size.adventurer; i++) {
     const adv = generateResident(state, rng, loc, 'adventurer', undefined, batch)
+    // 嚴格職業互斥：隨機生成的冒險者不再混帶貴族／皇族標籤，避免稀釋「貴族人數最少」的生態分佈
+    if (adv.tags?.length) {
+      adv.tags = adv.tags.filter((t) => t !== 'noble' && t !== 'royal')
+    }
     members.push(adv.id)
     generatedAdvs.push(adv)
   }
@@ -196,7 +200,7 @@ function createRoster(state: GameState, locId: string, batch?: NpcGenBatch): Ros
     }
     cursor += groupSize
   }
-  let nobleCount = named.filter((n) => n.tags?.includes('noble') || n.tags?.includes('royal') || n.profession === 'noble').length
+  let nobleCount = named.filter((n) => n.kind === 'commoner' && (n.tags?.includes('noble') || n.tags?.includes('royal') || n.profession === 'noble')).length
   let slaveCount = named.filter((n) => n.tags?.includes('slave') || n.profession === 'slave').length
   // 為河谷鎮等聚落確保核心平民職能（漁夫／獵人／水手／農民／士兵／藝人／侍女／廚師／傭兵）與至少 1 位受上限封頂的貴族均衡登場
   const seededCommonerProfs: Array<{ profession: 'fisher' | 'hunter' | 'sailor' | 'soldier' | 'performer' | 'maid' | 'cook' | 'mercenary' | 'noble' | 'slave'; forceNoble?: boolean }> =
@@ -309,6 +313,9 @@ const FACILITY_OCC_LABEL: Record<string, string> = {
   butcher: '肉鋪老闆',
   bathhouse: '浴場掌櫃',
   tattoo: '紋身師',
+  carver: '刻印師',
+  apothecary: '草藥藥劑師',
+  cobbler: '鞋匠',
 }
 
 /**
@@ -340,7 +347,7 @@ function ensureStationedStaffForSettlement(state: GameState, loc: Location, batc
     const prof = stallKind ? 'stall_vendor' : merchantProfessionForSpot(spot, shopType)
     const occ = stallKind
       ? STREET_STALL_META[stallKind].vendorTitle
-      : (prof === 'keeper' ? (FACILITY_OCC_LABEL[spot] ?? '駐守掌櫃') : PROFESSION_DEFS[prof].label)
+      : (FACILITY_OCC_LABEL[spot] ?? (prof === 'keeper' ? '駐守掌櫃' : PROFESSION_DEFS[prof].label))
     const rec = generateNpc(state, rng, {
       id,
       kind: 'commoner',
@@ -356,13 +363,34 @@ function ensureStationedStaffForSettlement(state: GameState, loc: Location, batc
     rec.facilityStaff = true
   }
 
-  const coveredByIndoor = new Set<string>()
   for (const b of blocks) {
     if (!b.indoor) continue
     const roomKinds = [...b.kinds].filter(isFuncKind).sort()
     for (const kind of roomKinds) {
-      coveredByIndoor.add(kind)
-      if (kind === 'brothel') continue // 由 ensureMadam 負責
+      if (kind === 'brothel') {
+        const mid = madamId(loc.id)
+        const existingMadam = npcRecord(state, mid)
+        if (!existingMadam) {
+          const rec = generateNpc(state, rng, {
+            id: mid,
+            kind: 'commoner',
+            tags: ['merchant'],
+            occupation: '老鴇',
+            level: rng.int(2, 5),
+            location: loc.id,
+            spot: 'brothel',
+            facilityStaff: true,
+            homeArea: b.key,
+            ...(loc.faction ? { faction: loc.faction } : {}),
+          }, 'gen', batch)
+          enforceSingleProfession(rec, 'madam', { spot: 'brothel', homeArea: b.key, occupation: '老鴇' })
+        } else if (!existingMadam.homeArea) {
+          existingMadam.homeArea = b.key
+          existingMadam.stationed = true
+          existingMadam.facilityStaff = true
+        }
+        continue
+      }
       const shopType = POP_CELL_SHOP[kind] ?? (shopRules.types[kind as ShopType] ? (kind as ShopType) : undefined)
       if (hasNamedFixed(kind, shopType, b.key)) continue
       const safeBlock = b.key.replace(/[^a-z0-9]/gi, '_')
@@ -382,51 +410,55 @@ function ensureStationedStaffForSettlement(state: GameState, loc: Location, batc
     }
   }
   for (const [kind, blockKeys] of [...outdoorBlocksByKind.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    if (coveredByIndoor.has(kind)) continue
     if (kind === 'brothel') continue
     if (kind === 'stall') {
-      const blockKey = blockKeys[0]!
-      const area = settlementArea(blockKey)
-      // 1) 所有獨立露天街邊小攤（!c.bldg）：與 3D 小攤建模 1:1 對齊，配專屬駐守攤主（日出而作、日落而息）
-      const stallCoords = area ? freestandingStallCells(area) : []
-      const vendorCount = Math.max(1, Math.min(8, stallCoords.length || 3))
-      for (let i = 0; i < vendorCount; i++) {
-        const sk = streetStallKindForIndex(i)
-        const coord = stallCoords[i]
-        const id = i < 3 ? `mch_${loc.id}_stall_${sk}` : `mch_${loc.id}_stall_${i}_${sk}`
-        spawnStaff(id, 'stall', blockKey, undefined, sk)
-        const spawned = npcRecord(state, id)
-        if (spawned && coord) {
-          spawned.stationAnchor = { area: blockKey, x: coord.x, y: coord.y }
+      for (let bi = 0; bi < blockKeys.length; bi++) {
+        const blockKey = blockKeys[bi]!
+        const safeBlock = blockKey.replace(/[^a-z0-9]/gi, '_')
+        const area = settlementArea(blockKey)
+        // 1) 所有獨立露天街邊小攤（!c.bldg）：與 3D 小攤建模 1:1 對齊，按室外城區分別配專屬駐守攤主（日出而作、日落而息）
+        const stallCoords = area ? freestandingStallCells(area) : []
+        const vendorCount = bi === 0 ? Math.max(1, Math.min(8, stallCoords.length || 3)) : Math.min(8, stallCoords.length)
+        for (let i = 0; i < vendorCount; i++) {
+          const sk = streetStallKindForIndex(i)
+          const coord = stallCoords[i]
+          const id = bi === 0
+            ? (i < 3 ? `mch_${loc.id}_stall_${sk}` : `mch_${loc.id}_stall_${i}_${sk}`)
+            : `mch_${loc.id}_${safeBlock}_stall_${i}_${sk}`
+          spawnStaff(id, 'stall', blockKey, undefined, sk)
+          const spawned = npcRecord(state, id)
+          if (spawned && coord) {
+            spawned.stationAnchor = { area: blockKey, x: coord.x, y: coord.y }
+          }
         }
-      }
-      // 2) 街邊商鋪廊店（如河谷鎮的穀倉西棧、穀倉麥行、穀倉布行、穀倉果行、穀倉東棧）：各自配 1 位專屬駐守掌櫃（同樣日出而作日落而息）
-      const arcades = area ? arcadeStallCells(area) : []
-      for (const g of arcades) {
-        const safeId = g.bldgId.replace(/[^a-z0-9]/gi, '_')
-        const id = `mch_${loc.id}_arcade_${safeId}`
-        const isCloth = g.bldgName.includes('布')
-        const isGrainOrFruit = g.bldgName.includes('麥') || g.bldgName.includes('麦') || g.bldgName.includes('果')
-        if (isCloth) {
-          spawnStaff(id, 'tailor', blockKey, 'tailor')
-          const rec = npcRecord(state, id)
-          if (rec) {
-            rec.occupation = `${g.bldgName}掌櫃`
-            rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
-          }
-        } else if (isGrainOrFruit) {
-          spawnStaff(id, 'stall', blockKey, undefined, 'produce')
-          const rec = npcRecord(state, id)
-          if (rec) {
-            rec.occupation = `${g.bldgName}掌櫃`
-            rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
-          }
-        } else {
-          spawnStaff(id, 'shop', blockKey, 'general')
-          const rec = npcRecord(state, id)
-          if (rec) {
-            rec.occupation = `${g.bldgName}掌櫃`
-            rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
+        // 2) 街邊商鋪廊店（如河谷鎮的穀倉西棧、穀倉麥行、穀倉布行、穀倉果行、穀倉東棧）：各自配 1 位專屬駐守掌櫃（同樣日出而作日落而息）
+        const arcades = area ? arcadeStallCells(area) : []
+        for (const g of arcades) {
+          const safeId = g.bldgId.replace(/[^a-z0-9]/gi, '_')
+          const id = bi === 0 ? `mch_${loc.id}_arcade_${safeId}` : `mch_${loc.id}_${safeBlock}_arcade_${safeId}`
+          const isCloth = g.bldgName.includes('布')
+          const isGrainOrFruit = g.bldgName.includes('麥') || g.bldgName.includes('麦') || g.bldgName.includes('果')
+          if (isCloth) {
+            spawnStaff(id, 'tailor', blockKey, 'tailor')
+            const rec = npcRecord(state, id)
+            if (rec) {
+              rec.occupation = `${g.bldgName}掌櫃`
+              rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
+            }
+          } else if (isGrainOrFruit) {
+            spawnStaff(id, 'stall', blockKey, undefined, 'produce')
+            const rec = npcRecord(state, id)
+            if (rec) {
+              rec.occupation = `${g.bldgName}掌櫃`
+              rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
+            }
+          } else {
+            spawnStaff(id, 'shop', blockKey, 'general')
+            const rec = npcRecord(state, id)
+            if (rec) {
+              rec.occupation = `${g.bldgName}掌櫃`
+              rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
+            }
           }
         }
       }
@@ -435,7 +467,26 @@ function ensureStationedStaffForSettlement(state: GameState, loc: Location, batc
     const shopType = POP_CELL_SHOP[kind] ?? (shopRules.types[kind as ShopType] ? (kind as ShopType) : undefined)
     for (let bi = 0; bi < blockKeys.length; bi++) {
       const blockKey = blockKeys[bi]!
-      if (hasNamedFixed(kind, shopType, blockKey)) continue
+      if (hasNamedFixed(kind, shopType, blockKey)) {
+        const namedDef = namedNpcs.find((n) =>
+          n.location === loc.id
+          && (n.keeper === kind || (shopType && n.keeper === shopType))
+          && (!n.fixed?.area || n.fixed.area === blockKey),
+        )
+        if (namedDef) {
+          const area = settlementArea(blockKey)
+          const anchor = area ? findKind(area, kind as CellKind) : null
+          const rec = npcRecord(state, namedDef.id)
+          if (rec) {
+            rec.spot = kind
+            rec.stationed = true
+            rec.facilityStaff = true
+            rec.homeArea = blockKey
+            if (anchor) rec.stationAnchor = { area: blockKey, x: anchor.x, y: anchor.y }
+          }
+        }
+        continue
+      }
       const safeBlock = blockKey.replace(/[^a-z0-9]/gi, '_')
       const id =
         bi === 0
@@ -783,7 +834,7 @@ export function resolveSlaveMaster(
       .sort((a, b) => a.id.localeCompare(b.id))
     entry.byLoc.set(todayLoc, nobles)
   }
-  const inParty = new Set(state.party.map((m) => m.id))
+  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const candidates = nobles.filter((r) => r.id !== slave.id && !r.dead && !inParty.has(r.id))
   if (!candidates.length) return undefined
 
@@ -1600,7 +1651,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
   const now = absoluteGameMinute(state.time)
   if (!Number.isFinite(now)) return
   const nowDay = absoluteGameDayFromMinute(now)
-  const inParty = new Set(state.party.map((p) => p.id))
+  const inParty = new Set([...state.party.map((p) => p.id), ...(state.campReserve ?? []).map((p) => p.id)])
 
   // 1) 全世界在途 NPC（不限玩家當前城鎮）依遊戲絕對日推進，抵門驗證後原子接入；自動清掉已死亡或在隊中的無效旅程
   if (state.npcJourneys) {
@@ -1954,7 +2005,7 @@ export function npcSquadKey(state: GameState, rec: Pick<NpcRecord, 'id' | 'group
 
 /** 查詢指定格子周圍 radius 格內（含該格）可參與合戰的非敵對冒險者 NPC id（不在隊伍裡、存活、非敵對） */
 export function nearbyJointAllies(state: GameState, area: Area, x: number, y: number, radius = 1, maxAllies = 2): string[] {
-  const inParty = new Set(state.party.map((m) => m.id))
+  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const allies = allyPlacements(state)
   const found: { id: string; dist: number; level: number }[] = []
   for (const rec of allNpcs(state)) {
@@ -2024,7 +2075,7 @@ export function ensureAreaSkirmishes(state: GameState, area: Area) {
   const occupied = new Set(area.cells.flatMap((c) => c.skirmish?.allies ?? []))
   let remaining = target - area.cells.filter((c) => !c.done && c.skirmish?.allies.length).length
   if (remaining <= 0) return
-  const inParty = new Set(state.party.map((m) => m.id))
+  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const allies = allyPlacements(state)
   const candidates = allNpcs(state).filter((r) => !r.dead && !inParty.has(r.id) && !occupied.has(r.id)
     && npcKind(r) === 'adventurer' && !isStaffNpc(r) && !fixedCell(r)
@@ -2138,7 +2189,7 @@ function worldBossFlowFor(state: GameState, wb: WorldBossDef, day: number, slot:
   const roster = state.rosters?.[wb.townId]
   if (!roster?.members.length) return out
 
-  const inParty = new Set(state.party.map((m) => m.id))
+  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const pool: NpcRecord[] = []
   const seen = new Set<string>()
   const collectFrom = (ids: string[]) => {
@@ -2244,7 +2295,7 @@ export function peopleHere(state: GameState): PresentNpc[] {
   if (isCampAreaKey(area.key)) {
     return campPeopleHere(state, area, p)
   }
-  const inParty = new Set(state.party.map((m) => m.id))
+  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const out: PresentNpc[] = []
   if (area.kind === 'dungeon') {
     for (const sid of nearbySettlementsForDungeon(area.location)) {
@@ -2389,7 +2440,7 @@ function inTownArea(key: string): boolean {
 
 /** 今天在這座城裡（任何區塊）、可以雇用的冒險者 */
 export function adventurersInTown(state: GameState): NpcRecord[] {
-  const inParty = new Set(state.party.map((m) => m.id))
+  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   ensureRoster(state, state.location)
   return allNpcs(state).filter((rec) => {
     // 留在你家看家的夥伴、和你同居的人（cohabit.ts）不算
