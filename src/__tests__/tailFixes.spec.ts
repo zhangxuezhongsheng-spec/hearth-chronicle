@@ -103,11 +103,11 @@ describe('tail fixes & optimizations verification', () => {
 
   it('allows crossing building counters without collision so targets behind full-width counters are reachable', () => {
     expect(walkable({ kind: 'counter' })).toBe(true)
-    const state = createBootedGame(303, 'rivervale')
-    const bank = getArea(state, 'rivervale/bank_f_in')
+    const state = createBootedGame(303, 'rhineburg')
+    const bank = getArea(state, 'rhineburg/gate_f_in')
     expect(bank.cells.some((c) => c.kind === 'counter')).toBe(true)
     // 從門口 (4,6) 跨越 y=2 的整排櫃檯直達後方 (4,1)
-    state.position = { area: 'rivervale/bank_f_in', x: 4, y: 6 }
+    state.position = { area: 'rhineburg/gate_f_in', x: 4, y: 6 }
     const gridPath = pathTo(state, 4, 1)
     expect(gridPath).not.toBeNull()
     const smooth = findSmoothPath(bank, { x: 4.5, y: 6.5 }, { x: 4.5, y: 1.5 })

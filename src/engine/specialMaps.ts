@@ -80,9 +80,13 @@ export function specialArea(state: GameState, id: string): Area {
   ) {
     ensureRandomAdventurerSquads(state, area, findKind(area, 'exit'))
   }
-  // 灰石堡外幽暗洞窟：同步中央溪島支線 Boss 或擊敗後掉落的遇難冒險者寶箱
+  // 灰石堡外幽暗洞窟：同步中央溪島支線 Boss 或擊敗後掉落的遇難冒險者寶箱，並確保出口任務點已投放
   if (id === DEPRIVED_CAVE_MAP_ID) {
     ensureCaveBossCell(state, area)
+    if (hasFlag(state, 'deprived_leia_resolved') && !hasFlag(state, 'deprived_reached_rivervale')
+      && !area.cells.some((c) => c.storyNode === 'deprived_prologue:cave_to_rivervale')) {
+      withRng(state, (rng) => ensureStoryMarkers(state, area, rng))
+    }
   }
   return area
 }

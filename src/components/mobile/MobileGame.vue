@@ -404,7 +404,12 @@ onBeforeUnmount(() => {
       <main class="combat"><CombatView @open="emit('open', $event)" /></main>
     </template>
     <template v-else-if="storyVisible">
-      <DungeonBook :key="game.sessionRev" @settings="emit('open','logsettings')" @leave="storyTravel=true"/>
+      <DungeonBook :key="game.sessionRev"
+        @settings="emit('open','logsettings')"
+        @open-party="emit('open','party')"
+        @open-inventory="emit('open','party')"
+        @open-character="emit('open','party')"
+        @leave="storyTravel=true"/>
       <AppDialog :open="storyTravel" title="離開地牢" @close="storyTravel=false">
         <TravelDialog v-if="storyTravel" @close="storyTravel=false"/>
       </AppDialog>

@@ -232,8 +232,8 @@ describe('Dawnlight Kuttenberg-style 32x32 dense city & 2-floor tavern', () => {
 
     // 驗證河谷鎮（河邊小鎮：貫穿河流與古老石橋，不大）
     const riverBank = getArea(state, 'rivervale/bank')
-    expect(riverBank.width).toBe(18)
-    expect(riverBank.height).toBe(14)
+    expect(riverBank.width).toBe(61)
+    expect(riverBank.height).toBe(43)
     expect(riverBank.cells.filter((c) => c.kind === 'water').length).toBeGreaterThanOrEqual(16)
     expect(riverBank.cells.filter((c) => c.kind === 'bridge').length).toBeGreaterThanOrEqual(4)
 
@@ -260,9 +260,9 @@ describe('Dawnlight Kuttenberg-style 32x32 dense city & 2-floor tavern', () => {
 
   it('allows talking to smithy keeper across a 1-tile counter (distance 2) and provides a guild clerk + independent quest notice board', () => {
     const state = createDawnlightSandboxSave()
-    // 1. 進河谷鎮鐵匠鋪（雙壁爐＋長吧台格局）：老闆站在 y=1，實木吧台在 y=2，主角站在吧台前 y=3（距離 2 格），應可直接互動！
-    state.location = 'rivervale'
-    const smithy = getArea(state, 'rivervale/bank_f_in')
+    // 1. 進晨光城鐵匠鋪（雙壁爐＋長吧台格局）：老闆站在 y=1，實木吧台在 y=2，主角站在吧台前 y=3（距離 2 格），應可直接互動！
+    state.location = 'dawnlight'
+    const smithy = getArea(state, 'dawnlight/smithy_in')
     ensureAreaKeepers(state, smithy)
     const keeperCellIdx = smithy.cells.findIndex((c) => c.kind === 'smithy')
     const kx = keeperCellIdx % smithy.width

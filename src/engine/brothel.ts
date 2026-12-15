@@ -24,8 +24,8 @@ export function madamHere(state: GameState): NpcRecord | undefined {
 }
 
 /** 帶娼妓標籤的人是老鴇或娼妓 */
-export function isMadam(rec: Pick<NpcRecord, 'tags'>): boolean {
-  return !!rec.tags?.includes('prostitute') && !!rec.tags?.includes('merchant')
+export function isMadam(rec: Pick<NpcRecord, 'tags' | 'profession'>): boolean {
+  return rec.profession === 'madam' || (!!rec.tags?.includes('prostitute') && !!rec.tags?.includes('merchant'))
 }
 
 /** 消費的價格：依對象的種族（世界書的價格參考） */

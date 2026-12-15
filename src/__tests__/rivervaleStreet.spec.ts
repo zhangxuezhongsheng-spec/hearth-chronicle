@@ -5,7 +5,7 @@ import {findSmoothPath} from '../engine/freeMove'
 import {arrive} from '../engine/travel'
 import {bridgeHeight} from '../components/tabletop/riverQuarter.js'
 
-it('Rivervale streets, quays, upper district and nine interiors',()=>{
+it('Rivervale streets, quays, upper district and seven street entrances',()=>{
  const s=newGame({name:'旅人',race:'human',classId:'fighter',birthplace:'soriel',seed:1991} as any)
  s.location='rivervale'
  arrive(s,{gate:false})
@@ -30,7 +30,7 @@ it('Rivervale streets, quays, upper district and nine interiors',()=>{
    expect(currentArea(s).key).toBe(a.key)
   }
  }
- expect(doors).toBe(9)
+ expect(doors).toBe(7)
  expect(bridgeHeight(14,11)).toBeCloseTo(1.18)
  expect(bridgeHeight(6.5,11)).toBe(0)
  expect(bridgeHeight(21.5,11)).toBeCloseTo(0)
@@ -139,3 +139,33 @@ it('aligns 2.5D VillageStreet and villageScene with 2D sandbox systems',()=>{
  expect(sceneSrc).toContain("e.code==='Space'")
 })
 
+
+import { migrate } from '../engine/state'
+import { currentFacilityKind } from '../engine/grid'
+import { prebuildTradeStaff } from '../engine/trade'
+it('serves customers outdoors and relocates legacy shop visits and opened loot',()=>{
+ const s=newGame({name:'旅人',race:'human',classId:'fighter',birthplace:'rivervale',seed:33})
+ s.location='rivervale'
+ arrive(s,{gate:false})
+ prebuildTradeStaff(s)
+ for(const kind of ['smithy','shop','stable','butcher','apothecary']){
+  const a=getArea(s,'rivervale/bank')
+  const i=a.cells.findIndex(c=>c.kind===kind)
+  expect(i,kind).toBeGreaterThan(0)
+  expect(a.cells[i]?.link).toBeUndefined()
+  expect(walkable(a.cells[i+a.width])).toBe(true)
+  placeAt(s,a,i%a.width,Math.floor(i/a.width))
+  expect(currentFacilityKind(s)).toBe(kind)
+  expect(currentArea(s).key).toBe('rivervale/bank')
+ }
+ for(const [id,x,y] of [['bank_f_in',16,33],['bank_s_in',48,15]] as const){
+  s.position={area:'rivervale/'+id,x:4,y:3}
+  migrate(s)
+  expect(s.position).toEqual({area:'rivervale/bank',x,y})
+ }
+ const loot=()=>getArea(s,'rivervale/bank').cells[15*61+49]?.kind
+ expect(loot()).toBe('chest')
+ ;(s.flags??={})['opened:rivervale/bank_s_in:7,5']=true
+ migrate(s)
+ expect(loot()).toBe('floor')
+})

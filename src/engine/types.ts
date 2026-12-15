@@ -702,8 +702,22 @@ export interface NpcRecord extends NpcDef {
   spot?: string
   /** 專職駐守的店面／功能建築所屬區塊 key（如 'dawnlight/smithy_in'、'soriel/pilgrim_t_in'），確保每間獨立店面各有專屬店主且大多數時間待在自己店內 */
   homeArea?: string
-  /** 是否為分配駐守在功能性建築（公會／旅店／酒館／神殿／娼館／浴場／錢莊／馬廄／城門等）的專職駐守人員 */
+  /** 是否為分配駐守在功能性建築（公會／旅店／酒館／神殿／娼館／浴場／錢莊／馬廄／城門／街邊攤位等）的專職駐守人員 */
   facilityStaff?: boolean
+  /** 固定駐守 NPC 顯式標記（頭頂翠綠寶石標記） */
+  stationed?: boolean
+  /** 駐守攤位／店面正面坐標（營業時段站在此處，下班後依日出而作日落而息離崗去酒館或回家睡覺） */
+  stationAnchor?: { area: string; x: number; y: number }
+  /** 因臨時委託被勸離／趕走／躲避風頭而暫時離開當前城鎮直到這一天（含）之後才回來 */
+  awayUntilDay?: number
+  /** 單一互斥職業 ID（npcProfessions.ts） */
+  profession?: string
+  /** 貴族爵位階級（knight / baron / viscount / earl / duke） */
+  nobleRank?: 'knight' | 'baron' | 'viscount' | 'earl' | 'duke'
+  /** 街邊駐守攤主所經營的攤位款式（決定 3D 攤位建模與專屬貨品池） */
+  stallKind?: 'produce' | 'fish_dried' | 'spice_herb'
+  /** NPC 拿手的生活技能與熟練度（0～300），供玩家請教學習 */
+  lifeSkill?: { id: string; level: number }
   /** 被攻擊後敵對（不再接受雇用與一般互動） */
   hostile?: boolean
   /** 已經死亡（不再出現） */
@@ -1112,6 +1126,86 @@ export interface InventoryItem {
   name: string
   qty: number
   quality?: string
+  /** 臨時委託動態生成的專屬任務信物 id（不可售賣刷錢，委託結束自動回收） */
+  questCommissionId?: string
+}
+
+export type CommissionCategory =
+  | 'buy'
+  | 'gather'
+  | 'craft'
+  | 'mediate'
+  | 'persuade'
+  | 'steal'
+  | 'intimidate'
+  | 'investigate'
+  | 'assassinate'
+  | 'custom'
+
+export type CommissionRisk = 'trivial' | 'normal' | 'shady' | 'deadly'
+
+export type CommissionStatus =
+  | 'offered'    // 剛刷新，尚未接取（若為 hidden 尚未套出真相）
+  | 'revealed'   // 隱秘委託已過檢定套出真意，等待玩家決定接取／拒絕／舉報
+  | 'accepted'   // 已接取進行中
+  | 'ready'      // 已備齊條件／目標已解決，可回去找委託人交差
+  | 'completed'  // 已圓滿完成並領賞
+  | 'failed'     // 失敗／過期／放棄
+  | 'betrayed'   // 反手出賣或舉報委託人
+
+/** 城鎮活人 NPC 的「臨時委託」（長休刷新、白感嘆號氣泡、支援直白與隱秘套話，自由沙盒解題） */
+export interface TemporaryCommission {
+  id: string
+  /** 所屬城市 location id（郊外長休也歸屬本城） */
+  location: string
+  /** 委託人 NPC id（固定 / 特殊 / 流動皆可） */
+  giverId: string
+  giverName: string
+  createdDay: number
+  expireDay: number
+  category: CommissionCategory
+  risk: CommissionRisk
+  status: CommissionStatus
+  /** direct: 點開直接提請託；hidden: 初見欲言又止，需主動詢問並過檢定才吐露真意 */
+  visibility: 'direct' | 'hidden'
+  revealCheck?: {
+    attr: AttrId
+    dc: number
+    /** 初見時觀察到的眼神／微動作線索 */
+    tell: string
+    /** 還沒套出話前 NPC 拿來搪塞的藉口 */
+    surfaceLine: string
+    attempts: number
+    dcBonus?: number
+  }
+  mood: string
+  title: string
+  /** 大致任務要求（最初的委託起點，只定方向，一切皆有可能） */
+  brief: string
+  /** 當前明確目標／下一步指引（隨劇情與對方提出的新條件即時更新，在冒險筆記置頂顯示） */
+  currentObjective?: string
+  /** 委託人說出口的具體請託台詞 */
+  pitch: string
+  /** 可選關聯目標 NPC（必須為本城真實存在且非特殊不可殺角色若為 assassinate） */
+  targetNpcId?: string
+  targetNpcName?: string
+  /** 可選關聯物品與數量 */
+  targetItem?: string
+  targetQty?: number
+  /** 委託專屬信物名（由 AI 透過 quest_item 動態創建，不可賣店） */
+  questItemName?: string
+  /** 引擎鎖定的獎勵預算上限（防止 AI 通脹刷錢） */
+  rewardBudget: {
+    moneyMax: number
+    xpMax: number
+    affinityMax: number
+  }
+  /** 玩家自由推進過程中累積的子進度紀要 */
+  progressNotes: string[]
+  /** 結局摘要 */
+  resolution?: string
+  /** 是否已完成 AI 潤飾出題 */
+  aiGenerated?: boolean
 }
 
 /** 玩家買下的房子（見 engine/homes.ts） */
@@ -1332,6 +1426,10 @@ export interface GameState {
   party: Character[]
   inventory: InventoryItem[]
   quests: Quest[]
+  /** 城鎮活人 NPC 的臨時委託（長休刷新，可包含未接取／套話中／進行中／歷史結案） */
+  commissions?: TemporaryCommission[]
+  /** 各城市最近一次長休刷新臨時委託的遊戲日（locationId -> day） */
+  commissionRefreshDay?: Record<string, number>
   /** 已招募或已離隊的 NPC id */
   recruited: string[]
   reputation: Record<string, number>

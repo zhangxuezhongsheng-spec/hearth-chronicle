@@ -36,6 +36,7 @@ import { elixirShopDeals } from './elixirs'
 import { gainPerkMastery } from './perkMastery'
 import { marketMult, marketRules, pctText, tradeCategory, tradeCategoryName } from './market'
 import { gameRule } from './gameRules'
+import { enforceSingleProfession, isStationedNpc, merchantProfessionForSpot, type StreetStallKind } from './npcProfessions'
 import type { Deal, GameState, NpcRecord, Report, ShopState } from './types'
 
 const CELL_SHOP: Record<string, ShopType> = {
@@ -111,8 +112,8 @@ export function locationRank(type: string): number {
   return shopRules.location_rank[type] ?? 1
 }
 
-/** 擔任這間店店主的固定 NPC（內容頁籤的「擔任店主」）：要在這個地點、符合劇情旗標、沒有在隊伍裡、還活著 */
-export function fixedKeeper(state: GameState, type: ShopType, placeId = shopPlace(state).id): string | undefined {
+/** 擔任這間店或功能設施店主的固定具名 NPC（如銀鱗旅店的格蕾塔）：要在這個地點、符合劇情旗標、沒有在隊伍裡、還活著 */
+export function fixedKeeper(state: GameState, type: ShopType | string, placeId = shopPlace(state).id): string | undefined {
   for (const n of namedNpcs) {
     if (n.keeper !== type) continue
     const rec: NpcRecord = npcRecord(state, n.id) ?? n
@@ -123,51 +124,62 @@ export function fixedKeeper(state: GameState, type: ShopType, placeId = shopPlac
   return undefined
 }
 
-/** 所有需要安排駐守 NPC 的非商店類功能性建築格型（商店類由 shopTypeForCell 自動涵蓋） */
+/** 檢查某座非商店類功能建築（如旅店 inn）是否已有具名固定駐守 NPC（如格蕾塔・銀鱗駐守銀鱗旅店），避免重複生成多餘店主 */
+export function fixedFacilityKeeper(
+  state: GameState,
+  facilityKind: string,
+  placeId: string,
+  areaKey?: string,
+): string | undefined {
+  const fkId = fixedKeeper(state, facilityKind, placeId)
+  if (!fkId) return undefined
+  if (!areaKey) return fkId
+  const def = namedNpcs.find((n) => n.id === fkId)
+  return !def?.fixed?.area || def.fixed.area === areaKey ? fkId : undefined
+}
+
+/** 所有需要安排駐守 NPC 的非商店類功能性建築格型（商店類由 shopTypeForCell 自動涵蓋；城門 gate 出城不需駐守商人） */
 export const EXTRA_FACILITY_SPOTS = [
-  'inn', 'brothel', 'bathhouse', 'bank', 'stable', 'gate', 'tattoo', 'carver',
+  'inn', 'brothel', 'bathhouse', 'bank', 'stable', 'tattoo', 'carver',
   'apothecary', 'bakery', 'butcher', 'cobbler', 'stall',
 ] as const
 
 const EXTRA_FACILITY_SPOT_SET = new Set<string>(EXTRA_FACILITY_SPOTS)
 
-/** 駐守商人不可保留的非商人衝突身分標籤（娼館老鴇例外保留 prostitute） */
-const NON_MERCHANT_STAFF_TAGS = new Set<string>([
-  'commoner', 'traveler', 'priest', 'bishop', 'good', 'villain',
-  'slave', 'child', 'royal', 'noble', 'mercenary', 'scholar',
-  'performer', 'hunter', 'farmer', 'fisher', 'sailor', 'thief',
-  'smuggler', 'blacksmith', 'carpenter', 'leatherworker', 'jeweler',
-  'alchemist', 'cook',
-])
-
-/** 統一將功能性建築駐守 NPC 的職業與身分調整為「商人」，並清除會讓其離城／亂跑的 haunts */
+/** 統一將功能性建築駐守 NPC 的職業與身分調整為對應的單一駐守商人職業，標記為固定駐守（綠寶石）並清除會讓其離城／亂跑的 haunts */
 export function normalizeFacilityMerchant(
   rec: NpcRecord,
-  opts?: { spot?: string; shopType?: ShopType; homeArea?: string },
+  opts?: { spot?: string; shopType?: ShopType; homeArea?: string; stallKind?: StreetStallKind },
 ): void {
-  rec.kind = 'commoner'
-  rec.class = ''
-  rec.occupation = '商人'
+  const resolvedSpot = opts?.spot ?? rec.spot
+  const resolvedShop = opts?.shopType ?? (rec.keeper as ShopType | undefined)
+  const prof = opts?.stallKind || rec.stallKind || resolvedSpot === 'stall'
+    ? 'stall_vendor'
+    : merchantProfessionForSpot(resolvedSpot, resolvedShop)
+  const keepCustomOcc = rec.id === 'npc_greta_silverscale' && rec.occupation
+    ? rec.occupation
+    : undefined
+  enforceSingleProfession(rec, prof, {
+    spot: resolvedSpot,
+    shopType: resolvedShop,
+    homeArea: opts?.homeArea ?? rec.homeArea,
+    stallKind: opts?.stallKind ?? rec.stallKind,
+    ...(keepCustomOcc ? { occupation: keepCustomOcc } : {}),
+  })
+  rec.stationed = true
   rec.facilityStaff = true
-  if (opts?.shopType) rec.keeper = opts.shopType
-  if (opts?.spot) rec.spot = opts.spot
-  if (opts?.homeArea) rec.homeArea = opts.homeArea
-  delete rec.haunts
-  const isBrothelMadam = rec.spot === 'brothel' || rec.id.endsWith('_brothel')
-  const cleaned = (rec.tags ?? []).filter((t) => !NON_MERCHANT_STAFF_TAGS.has(t) && (isBrothelMadam || t !== 'prostitute'))
-  if (isBrothelMadam && !cleaned.includes('prostitute')) cleaned.unshift('prostitute')
-  if (!cleaned.includes('merchant')) cleaned.push('merchant')
-  rec.tags = cleaned
 }
 
 /** 判斷角色是否為某座功能性建築的駐守 NPC，回傳其駐守設施格型 */
 export function facilityKindOfNpc(rec: NpcRecord): CellKind | undefined {
   const isDedicated = !!(
-    rec.facilityStaff
+    isStationedNpc(rec)
+    || rec.facilityStaff
     || rec.keeper
     || /^keeper_.+?_(shop_[a-z0-9]+|[a-z]+)$/.test(rec.id)
     || rec.id.startsWith('clerk_')
     || rec.id.startsWith('staff_')
+    || rec.id.startsWith('mch_')
   )
   if (!isDedicated && rec.haunts?.length) return undefined
   if (!isDedicated && !rec.spot) return undefined
@@ -234,8 +246,8 @@ export function prebuildTradeStaff(state: GameState): void {
       pool = members.map((npcId) => npcRecord(state, npcId)).filter((r): r is NpcRecord => !!r
         && !namedIds.has(r.id)
         && r.location === location && !r.dead && !inParty.has(r.id)
-        && !r.keeper && !r.spot && !r.facilityStaff
-        && !r.id.startsWith('keeper_') && !r.id.startsWith('clerk_') && !r.id.startsWith('staff_')
+        && !r.keeper && !r.spot && !r.facilityStaff && !r.stationed
+        && !r.id.startsWith('keeper_') && !r.id.startsWith('clerk_') && !r.id.startsWith('staff_') && !r.id.startsWith('mch_')
         && !r.tags?.includes('slave') && !r.tags?.includes('child') && !r.tags?.includes('prostitute')
         && !r.tags?.includes('royal') && !r.tags?.includes('noble'))
         .sort((a, b) => a.id.localeCompare(b.id))
@@ -296,6 +308,7 @@ export function prebuildTradeStaff(state: GameState): void {
           continue
         }
         if (EXTRA_FACILITY_SPOT_SET.has(kind)) {
+          if (fixedFacilityKeeper(state, kind, loc.id, b.key)) continue
           if (!hasLocalStaffFor(kind, loc.id, b.key) && !claimUnboundStaff(kind, loc.id, b.key)) {
             add(`staff_${loc.id}_${kind}_${b.key.replace(/[^a-z0-9]/gi, '_')}`, loc.id, 'facility', kind, b.key)
           }
@@ -332,6 +345,7 @@ export function prebuildTradeStaff(state: GameState): void {
         continue
       }
       if (EXTRA_FACILITY_SPOT_SET.has(kind)) {
+        if (fixedFacilityKeeper(state, kind, loc.id, blockKey)) continue
         if (!hasLocalStaffFor(kind, loc.id) && !claimUnboundStaff(kind, loc.id, blockKey)) {
           add(`staff_${loc.id}_${kind}`, loc.id, 'facility', kind, blockKey)
         }
@@ -375,8 +389,8 @@ function claimIdleLocalResident(state: GameState, location: string, preferMercha
   for (const r of allNpcs) {
     if (r.location !== location || r.dead || inParty.has(r.id)) continue
     if (namedIds.has(r.id)) continue
-    if (r.keeper || r.spot || r.facilityStaff) continue
-    if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_') || r.id.startsWith('staff_')) continue
+    if (r.keeper || r.spot || r.facilityStaff || r.stationed) continue
+    if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_') || r.id.startsWith('staff_') || r.id.startsWith('mch_')) continue
     if (r.tags?.includes('slave') || r.tags?.includes('child') || r.tags?.includes('prostitute') || r.tags?.includes('royal') || r.tags?.includes('noble')) continue
     const rank = (r.kind === 'commoner' ? 0 : 2) + (preferMerchant && r.tags?.includes('merchant') ? -1 : 0)
     if (rank < bestRank || (rank === bestRank && best && r.id < best.id)) {
@@ -521,8 +535,8 @@ export function ensureAreaKeepers(state: GameState, area?: { key?: string; indoo
     let bestRank = Infinity
     for (const r of localNpcs) {
       if (namedIds.has(r.id)) continue
-      if (r.keeper || r.spot || r.facilityStaff) continue
-      if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_') || r.id.startsWith('staff_')) continue
+      if (r.keeper || r.spot || r.facilityStaff || r.stationed) continue
+      if (r.id.startsWith('keeper_') || r.id.startsWith('clerk_') || r.id.startsWith('staff_') || r.id.startsWith('mch_')) continue
       if (r.tags?.includes('slave') || r.tags?.includes('child') || r.tags?.includes('prostitute') || r.tags?.includes('royal') || r.tags?.includes('noble')) continue
       const rank = (r.kind === 'commoner' ? 0 : 2) + (preferMerchant && r.tags?.includes('merchant') ? -1 : 0)
       if (rank < bestRank || (rank === bestRank && best && r.id < best.id)) {
@@ -582,9 +596,10 @@ export function ensureAreaKeepers(state: GameState, area?: { key?: string; indoo
     }
     if (EXTRA_FACILITY_SPOT_SET.has(k) && !seenFacilities.has(k)) {
       seenFacilities.add(k)
+      if (fixedFacilityKeeper(state, k, locId, areaKey)) continue
       const hasStaff = area.indoor && areaKey
         ? localNpcs.some((r) => npcSpot(r) === k && r.homeArea === areaKey)
-        : localNpcs.some((r) => npcSpot(r) === k && (r.facilityStaff || r.keeper || !r.haunts?.length))
+        : localNpcs.some((r) => npcSpot(r) === k && (r.facilityStaff || r.keeper || r.stationed || !r.haunts?.length))
       if (!hasStaff) {
         const unbound = area.indoor && areaKey
           ? localNpcs.find((r) => npcSpot(r) === k && !r.homeArea && facilityKindOfNpc(r) === k)
@@ -860,6 +875,7 @@ export function sellRatio(state: Pick<GameState, 'options'>): number {
 }
 
 function sellPriceAt(state: GameState, key: string, name: string, extra: number): number | null {
+  if (state.inventory.some((i) => i.name === name && i.questCommissionId)) return null
   const type = typeOf(key)
   const cat = itemCategory(state, name)
   const value = itemValue(state, name)

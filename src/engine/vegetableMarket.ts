@@ -1,12 +1,14 @@
 // 街邊露天菜市場攤位引擎（提供平底鍋自由烹飪所需的全部新鮮主料與第三輪調料）
 
-import { itemDef, locationById } from './data'
+import { itemDef, locationById, setSaveItems, type ItemDef } from './data'
 import { FARMERS, type FarmerId, type FoodKeeperId } from './farmerPortraits'
+import { FISH_CATALOG } from './fishing'
 import { gainLifeSkillXp, hasLifePerk, lifeBuyDiscount, lifeSellBonus } from './lifeSkills'
+import { STREET_STALL_META, type StreetStallKind } from './npcProfessions'
 import { pcOf } from './party'
 import { addItem, commitReport, newReportId, removeItem } from './state'
 import { locationMult } from './trade'
-import type { GameState, Report } from './types'
+import type { GameState, NpcRecord, Report } from './types'
 
 export type FoodShopKind = 'stall' | 'butcher' | 'bakery'
 
@@ -237,6 +239,171 @@ export function sellToVegetableMarket(
     outcome: {
       result: 'success',
       summary: `在${meta.shopName}把【${itemName}】×${count}賣給${meta.name}，進帳 ${totalEarned} 白鸛。`,
+    },
+    changes: { money: totalEarned, items: { lost: [{ name: itemName, qty: count }] } },
+    story_hooks: [],
+  }
+  removeItem(state.inventory, itemName, count)
+  state.money_cc += totalEarned
+  gainLifeSkillXp(pcOf(state), 'trading', Math.min(16, Math.max(4, Math.round(totalEarned / 6))), { actionTier: 1 })
+  commitReport(state, report)
+  return { ok: true, totalEarned, report }
+}
+
+// ---- 專屬街邊攤主交易系統（各城獨立駐守攤主＋三種不同建模攤位，取代全大陸共用的老麥／青禾） ----
+
+export interface LocalStallVendorEntry {
+  kind: StreetStallKind
+  stallName: string
+  vendorTitle: string
+  icon: string
+  spriteId: string
+  vendorName: string
+  vendorId?: string
+  greeting: string
+}
+
+/** 查詢目前所在聚落的三類街邊駐守攤主（蔬果鮮菜攤／河鮮乾貨攤／香草調料攤） */
+export function localStallVendors(state: GameState): LocalStallVendorEntry[] {
+  const locId = state.location
+  const localStaff = Object.values(state.npcs ?? {}).filter(
+    (r) => r.location === locId && !r.dead && (r.profession === 'stall_vendor' || r.stallKind || r.spot === 'stall'),
+  )
+  const kinds: readonly StreetStallKind[] = ['produce', 'fish_dried', 'spice_herb']
+  return kinds.map((kind, idx) => {
+    const meta = STREET_STALL_META[kind]
+    const matched = localStaff.find((r) => r.stallKind === kind) ?? localStaff[idx]
+    return {
+      kind,
+      stallName: meta.stallName,
+      vendorTitle: meta.vendorTitle,
+      icon: meta.icon,
+      spriteId: meta.spriteId,
+      vendorName: matched?.name ?? meta.vendorTitle,
+      ...(matched ? { vendorId: matched.id } : {}),
+      greeting: meta.greetings[(state.time.day + idx) % meta.greetings.length]!,
+    }
+  })
+}
+
+function ensureStallItemDef(state: GameState, name: string): void {
+  if (itemDef(name)) return
+  const fish = FISH_CATALOG.find((f) => f.name === name)
+  if (!fish) return
+  const def: ItemDef = {
+    name: fish.name,
+    category: 'food',
+    price_cc: fish.price,
+    tags: ['fish', 'ingredient'],
+    desc: fish.desc,
+  }
+  state.inventions ??= {}
+  state.inventions[fish.name] = def
+  setSaveItems(Object.values(state.inventions))
+}
+
+/** 列出指定款式街邊小攤（鮮菜蔬果／河鮮乾貨／香草調料）的全部貨品 */
+export function listStallGoods(state: GameState, kind: StreetStallKind): MarketGoodsEntry[] {
+  const meta = STREET_STALL_META[kind]
+  return meta.catalog.map((name) => {
+    const def = itemDef(name)
+    const fish = def ? undefined : FISH_CATALOG.find((f) => f.name === name)
+    const basePrice = def?.price_cc ?? fish?.price ?? 6
+    const owned = state.inventory.find((i) => i.name === name)?.qty ?? 0
+    const pc = pcOf(state)
+    const locM = locationMult(state)
+    const tradeDisc = lifeBuyDiscount(state, true)
+    const cookDisc = hasLifePerk(pc, 'cook_50_extra') ? 0.1 : 0
+    const priceCc = Math.max(1, Math.round(basePrice * locM * (1 - tradeDisc) * (1 - cookDisc)))
+    return {
+      name,
+      group: kind === 'spice_herb' ? 'spice' : 'produce',
+      priceCc,
+      basePriceCc: basePrice,
+      desc: def?.desc ?? fish?.desc ?? '街邊小攤的新鮮在地好貨。',
+      owned,
+    }
+  })
+}
+
+/** 向當地駐守街邊攤主購買貨品（嚴格綁定在攤主 NPC 本人，若攤主死亡／敵對則不可交易） */
+export function buyFromStallVendor(
+  state: GameState,
+  kind: StreetStallKind,
+  itemName: string,
+  qty: number,
+  vendorRec?: Pick<NpcRecord, 'id' | 'name' | 'dead' | 'hostile'>,
+): { ok: boolean; error?: string; totalCost?: number; report?: Report } {
+  if (vendorRec?.dead || vendorRec?.hostile) {
+    return { ok: false, error: `${vendorRec.name}目前無法與你交易。` }
+  }
+  const goods = listStallGoods(state, kind)
+  const item = goods.find((g) => g.name === itemName)
+  const count = Math.max(1, Math.floor(qty))
+  const unit = item?.priceCc ?? marketItemBuyPrice(state, itemName)
+  const totalCost = unit * count
+  if (state.money_cc < totalCost) {
+    return { ok: false, error: `白鸛不足（需要 ${totalCost} 白鸛，目前只有 ${state.money_cc} 白鸛）` }
+  }
+  ensureStallItemDef(state, itemName)
+  state.money_cc -= totalCost
+  addItem(state.inventory, itemName, count)
+
+  const meta = STREET_STALL_META[kind]
+  const localVendor = vendorRec ?? localStallVendors(state).find((v) => v.kind === kind)
+  const vendorName = localVendor && 'vendorName' in localVendor ? localVendor.vendorName : (localVendor?.name ?? meta.vendorTitle)
+  const now = { ...state.time }
+  const loc = locationById(state.location)
+  const report: Report = {
+    schema_version: '0.1',
+    report_id: newReportId(state),
+    kind: 'action',
+    time: { start: now, end: now },
+    location: { at: state.location, region: loc.region, scene: `${loc.name}・${meta.stallName}` },
+    party: [],
+    timeline: [],
+    outcome: {
+      result: 'success',
+      summary: `在${meta.stallName}向${vendorName}買了【${itemName}】×${count}（花費 ${totalCost} 白鸛）。`,
+    },
+    changes: { money: -totalCost, items: { gained: [{ name: itemName, qty: count, owner: 'pc' }] } },
+    story_hooks: [],
+  }
+  gainLifeSkillXp(pcOf(state), 'trading', Math.min(18, Math.max(4, Math.round(totalCost / 6))), { actionTier: 1 })
+  commitReport(state, report)
+  return { ok: true, totalCost, report }
+}
+
+/** 把背包裡的新鮮食材／鮮魚賣給當地駐守街邊攤主 */
+export function sellToStallVendor(
+  state: GameState,
+  kind: StreetStallKind,
+  itemName: string,
+  qty: number,
+  vendorRec?: Pick<NpcRecord, 'id' | 'name'>,
+): { ok: boolean; error?: string; totalEarned?: number; report?: Report } {
+  const count = Math.max(1, Math.floor(qty))
+  const unit = marketItemSellPrice(state, itemName)
+  if (unit === null) return { ok: false, error: '這裡只收新鮮食材、鮮魚與農產喔。' }
+  const owned = state.inventory.find((i) => i.name === itemName)?.qty ?? 0
+  if (owned < count) return { ok: false, error: '行囊裡沒有那麼多數量。' }
+  const totalEarned = unit * count
+  const meta = STREET_STALL_META[kind]
+  const localVendor = vendorRec ?? localStallVendors(state).find((v) => v.kind === kind)
+  const vendorName = localVendor && 'vendorName' in localVendor ? localVendor.vendorName : (localVendor?.name ?? meta.vendorTitle)
+  const now = { ...state.time }
+  const loc = locationById(state.location)
+  const report: Report = {
+    schema_version: '0.1',
+    report_id: newReportId(state),
+    kind: 'action',
+    time: { start: now, end: now },
+    location: { at: state.location, region: loc.region, scene: `${loc.name}・${meta.stallName}` },
+    party: [],
+    timeline: [],
+    outcome: {
+      result: 'success',
+      summary: `在${meta.stallName}把【${itemName}】×${count}賣給${vendorName}，進帳 ${totalEarned} 白鸛。`,
     },
     changes: { money: totalEarned, items: { lost: [{ name: itemName, qty: count }] } },
     story_hooks: [],

@@ -508,7 +508,7 @@ export const useSettings = defineStore('settings', () => {
 
   /** 這則日誌要不要自動寫出經過：AI 判定的主動行動只看種類開關，其他還要開啟 AI 細節描述；觸發「特質領悟」或啟用「戰敗nsfw」時只要開啟 AI 細節描述一律送寫正文 */
   function autoNarrates(report: Report): boolean {
-    if (aiNarration.value && report.outcome.tags?.includes('特質領悟')) return true
+    if (aiNarration.value && (report.outcome.tags?.includes('特質領悟') || report.outcome.tags?.includes('交付結案'))) return true
     if (aiNarration.value && defeatNsfwFor(report)) return true
     const kind = narrateKindOf(report)
     if (!narrateKinds.value[kind]) return false

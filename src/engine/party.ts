@@ -32,14 +32,14 @@ export function partyMax(state: GameState): number {
   return state.party.some((m) => m.bond === 'leader') ? Math.max(combatRules.party_max, combatRules.party_max_following ?? combatRules.party_max) : combatRules.party_max
 }
 
-/** 隊伍還有幾個名額（任務同行的夥伴不佔名額） */
+/** 隊伍還有幾個名額（任務同行夥伴與非戰鬥隨隊俘虜不佔名額） */
 export function partyRoom(state: GameState): number {
-  return partyMax(state) - state.party.filter((m) => m.bond !== 'guest').length
+  return partyMax(state) - state.party.filter((m) => m.bond !== 'guest' && m.bond !== 'captive').length
 }
 
 /** 加入別人的隊伍時還有幾個名額（以放寬後的上限計）：對方的隊長和隊員要放得進來 */
 export function followRoom(state: GameState): number {
-  return Math.max(combatRules.party_max, combatRules.party_max_following ?? combatRules.party_max) - state.party.filter((m) => m.bond !== 'guest').length
+  return Math.max(combatRules.party_max, combatRules.party_max_following ?? combatRules.party_max) - state.party.filter((m) => m.bond !== 'guest' && m.bond !== 'captive').length
 }
 
 export function pcOf(state: GameState): Character {
@@ -90,7 +90,7 @@ export function joinParty(state: GameState, rec: NpcRecord, bond: Bond, report?:
   if (state.party.some((m) => m.id === rec.id)) throw new Error(`${rec.name}已經在隊伍裡了`)
   if (bond === 'guest') {
     if (state.party.filter((m) => m.bond === 'guest').length >= companionRules.guest_max) throw new Error(`任務同行的夥伴最多 ${companionRules.guest_max} 人`)
-  } else if (partyRoom(state) < 1 && bond !== 'leader') throw new Error(`隊伍最多 ${partyMax(state)} 人`)
+  } else if (partyRoom(state) < 1 && bond !== 'leader' && bond !== 'captive') throw new Error(`隊伍最多 ${partyMax(state)} 人`)
   const known = !!state.relationships?.[rec.id]
   const rel = ensureRelationship(state, rec)
   if (!known) setAffinity(state, rec.id, companionRules.initial_affinity[bond])

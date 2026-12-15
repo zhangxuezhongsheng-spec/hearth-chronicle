@@ -29,6 +29,35 @@ function undoLast() {
 const hideTrade = ref(false)
 const favoritesOpen = ref(false)
 const favoriteCount = computed(() => game.favoriteLogs.length)
+
+// 冒險日誌正文字體大小自由調節（12px ～ 24px，預設 15px，記在瀏覽器 localStorage）
+const LOG_FONT_KEY = 'elondia.logFontSize'
+const LOG_FONT_DEFAULT = 15
+const LOG_FONT_MIN = 12
+const LOG_FONT_MAX = 24
+function readLogFontSize(): number {
+  try {
+    const v = Number(localStorage.getItem(LOG_FONT_KEY))
+    if (Number.isFinite(v) && v >= LOG_FONT_MIN && v <= LOG_FONT_MAX) return Math.round(v)
+  } catch {
+    // 讀不到就用預設
+  }
+  return LOG_FONT_DEFAULT
+}
+const logFontSize = ref<number>(readLogFontSize())
+function stepLogFont(delta: number) {
+  logFontSize.value = Math.max(LOG_FONT_MIN, Math.min(LOG_FONT_MAX, logFontSize.value + delta))
+}
+function resetLogFont() {
+  logFontSize.value = LOG_FONT_DEFAULT
+}
+watch(logFontSize, (v) => {
+  try {
+    localStorage.setItem(LOG_FONT_KEY, String(v))
+  } catch {
+    // 記不住也沒關係
+  }
+})
 const shown = ref(PAGE)
 const feed = ref<HTMLElement | null>(null)
 // token 用量分三份：目前的日誌、已封存的日誌、不屬於任何日誌的呼叫（酒館候選人、商店清單、談判方式等）
@@ -93,10 +122,34 @@ onMounted(() => toBottom(true))
 </script>
 
 <template>
-  <section class="panel log">
+  <section class="panel log" :style="{ '--log-font-size': `${logFontSize}px` }">
     <header class="row log-head">
       <h2><GameIcon name="book" :size="20" />冒險日誌</h2>
       <span class="spacer" />
+      <div class="font-size-ctrl" role="group" aria-label="調整冒險日誌字體大小" title="自由調整冒險日誌正文字體大小（點中間數字恢復預設）">
+        <button
+          type="button"
+          class="small ghost fs-btn"
+          :disabled="logFontSize <= LOG_FONT_MIN"
+          title="縮小正文字體"
+          aria-label="縮小正文字體"
+          @click="stepLogFont(-1)"
+        >A−</button>
+        <button
+          type="button"
+          class="small ghost fs-val"
+          :title="`目前字號 ${logFontSize}px（點擊恢復預設 ${LOG_FONT_DEFAULT}px）`"
+          @click="resetLogFont"
+        >{{ logFontSize }}</button>
+        <button
+          type="button"
+          class="small ghost fs-btn"
+          :disabled="logFontSize >= LOG_FONT_MAX"
+          title="放大正文字體"
+          aria-label="放大正文字體"
+          @click="stepLogFont(1)"
+        >A+</button>
+      </div>
       <button
         type="button"
         class="small ghost fav-entry"
@@ -177,6 +230,43 @@ onMounted(() => toBottom(true))
 .fav-entry { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .fav-entry.has { color: var(--gold-hi); border-color: color-mix(in srgb, var(--gold-lo) 70%, transparent); }
 .fav-count { font-size: var(--fs-xs); font-weight: 700; padding: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--gold-lo) 28%, transparent); color: var(--gold-hi); line-height: 1.4; }
+.font-size-ctrl {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--gold-lo, var(--border)) 65%, transparent);
+  border-radius: 999px;
+  padding: 1px 2px;
+  gap: 1px;
+  background: color-mix(in srgb, var(--panel, #221a14) 55%, transparent);
+}
+.font-size-ctrl .fs-btn {
+  padding: 1px 6px;
+  min-width: 24px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  border: none;
+  border-radius: 999px;
+}
+.font-size-ctrl .fs-val {
+  padding: 1px 4px;
+  min-width: 24px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: none;
+  opacity: 0.9;
+}
+.feed :deep(.report .story.story-paper),
+.feed :deep(.report .story.story-paper .narration),
+.feed :deep(.report .story.story-paper p),
+.feed :deep(.report .summary),
+.feed :deep(.report .reason),
+.feed :deep(.report .findings),
+.feed :deep(.archived .story) {
+  font-size: var(--log-font-size, 15px);
+  line-height: 1.72;
+}
 .redo { gap: 8px; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--gold-lo, var(--border)); border-radius: 4px; background: #3a2a1033; flex-wrap: wrap; }
 .redo > span { flex: 1; min-width: 0; }
 .log-head label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }

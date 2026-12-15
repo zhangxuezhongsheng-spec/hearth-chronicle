@@ -1,12 +1,23 @@
 import {startJourney,finishJourney} from '@/engine/road'
-﻿import {describe,it,expect} from 'vitest'
-import {newGame} from '@/engine/state'
+import {describe,it,expect} from 'vitest'
+import {newGame,addItem} from '@/engine/state'
 import {arrive} from '@/engine/travel'
-import {battlePrompt,writeBattle,storyPrompt,enterStory,planTurn,commitTurn,settleStory,decide,eligible} from '@/engine/dungeonStory'
+import {MAX_EVENT_TURNS,battlePrompt,writeBattle,storyPrompt,enterStory,planTurn,commitTurn,settleStory,skipStoryTask,decide,eligible,collectDungeonTasks} from '@/engine/dungeonStory'
 import {beginStoryFight,exitStory} from '@/engine/storyBattle'
 import {afterCombat,canTravelHere} from '@/engine/grid'
 import {finishCombat} from '@/engine/combat'
-import {dungeonEncounters} from '@/engine/data'
+import {dungeonEncounters,enemies} from '@/engine/data'
+import {captureStoryFoeAsCaptive,resolveCaptive} from '@/engine/captives'
+import {joinParty,partyMax,partyRoom} from '@/engine/party'
+import {generateNpc,registerNpc} from '@/engine/npcs'
+import {Rng} from '@/engine/rng'
+import * as social from '@/engine/social'
+import {startStory,playNode} from '@/engine/story'
+import {pendingEvents} from '@/components/events/eventQueue'
+import {defaultPromptConfig} from '@/narrator/promptConfig'
+import {initDeprivedPrologue} from '@/engine/deprivedPrologue'
+import {setFlag} from '@/engine/storyFlags'
+import {enterSpecial} from '@/engine/specialMaps'
 
 const d=decide(JSON.stringify({check:'none',dc:10,success:{end:true,effect:'none'},failure:{end:false,effect:'none'}}))
 function setup(){
@@ -234,4 +245,142 @@ it.each(['victory','defeat','fled'] as const)('writes the battle log once withou
  expect(book.events).toHaveLength(1)
  expect(book.phase).toBe(result==='victory'?'opening':'failed')
  expect(()=>writeBattle(loaded,book,id,prose)).toThrow()
+})
+
+describe('story mode quest chain, pacing, memory, captives, and cave exit fixes', () => {
+  it('integrates dungeon guild quests & special dungeon story nodes into Story Mode task chain and completes them', () => {
+    const s = newGame({ name: '勇者', race: 'human', classId: 'fighter', birthplace: 'soriel', seed: 2026 })
+    s.quests.push(
+      {
+        id: 'q-clear-mist', title: '清剿晨霧修道院淺層魔物', rank: 'E', kind: 'clear_dungeon',
+        area: 'dungeon', layer: 'shallow', giver: 'dawnlight', target: 'mist_abbey',
+        goal: 2, progress: 0, reward_cc: 120, status: 'accepted',
+      },
+      {
+        id: 'q-gather-mist', title: '採集晨霧修道院的夜光苔（2 份）', rank: 'E', kind: 'gather_dungeon',
+        area: 'dungeon', layer: 'shallow', giver: 'dawnlight', target: 'mist_abbey',
+        item: '夜光苔', goal: 2, progress: 0, reward_cc: 90, status: 'accepted',
+      },
+      {
+        id: 'q-boss-mist', title: '討伐瘋狂的敲鐘人', rank: 'D', kind: 'boss_hunt',
+        area: 'dungeon', layer: 'shallow', giver: 'dawnlight', target: 'mist_abbey',
+        monster: 'mad_bellringer', goal: 1, progress: 0, reward_cc: 200, status: 'accepted',
+      },
+    )
+    startStory(s, 'epic_bellringer')
+    s.location = 'mist_abbey'
+    arrive(s)
+    const q = s.dungeonStory!
+    expect(q.tasks?.length).toBeGreaterThanOrEqual(4)
+    expect(collectDungeonTasks(s, 'mist_abbey').map((t) => t.source)).toContain('story')
+
+    // 1) 開場直接切入第一個戰鬥任務（1 個會話就緒開戰）
+    const p1 = planTurn(s, q, d)
+    commitTurn(s, q, '踏入修道院', p1, prose)
+    expect(q.phase).toBe('ready')
+    expect(q.activeTaskId).toBe('guild:q-clear-mist')
+    beginStoryFight(s)
+    for (const c of s.combat!.combatants) if (c.side === 'enemy') c.hp = 0
+    s.combat!.status = 'victory'
+    const r1 = finishCombat(s)
+    settleStory(s, r1.outcome.result, r1.outcome.summary!, r1)
+    expect(s.quests.find((x) => x.id === 'q-clear-mist')!.status).toBe('ready')
+    expect(q.pages.at(-1)?.completedTask).toContain('清剿')
+    expect(q.pages.at(-1)?.result).toContain('任務完成')
+
+    // 2) 下一個進入採集事件類任務，最多 3 個會話強制講完並發放委託物資與「任務完成」
+    const p2 = planTurn(s, q, d)
+    commitTurn(s, q, '繼續推進', p2, prose)
+    expect(q.phase).toBe('play')
+    expect(q.activeTaskId).toBe('guild:q-gather-mist')
+
+    const hold = decide(JSON.stringify({ check: 'none', dc: 10, success: { end: false, effect: 'none' }, failure: { end: false, effect: 'none' } }))
+    for (let turn = 1; turn <= MAX_EVENT_TURNS; turn++) {
+      const pt = planTurn(s, q, hold)
+      if (turn < MAX_EVENT_TURNS) {
+        expect(pt.end).toBe(false)
+      } else {
+        expect(pt.end).toBe(true)
+        expect(pt.completedTask).toContain('夜光苔')
+      }
+      commitTurn(s, q, `搜尋第${turn}步`, pt, prose)
+    }
+    expect(s.inventory.find((i) => i.name === '夜光苔')?.qty ?? 0).toBeGreaterThanOrEqual(2)
+    expect(q.tasks!.find((t) => t.id === 'guild:q-gather-mist')!.status).toBe('done')
+
+    // 3) 測試「跳過此任務」按鈕：強制略過當前任務進入下一個任務
+    expect(q.activeTaskId).toBe('guild:q-boss-mist')
+    skipStoryTask(s)
+    expect(q.tasks!.find((t) => t.id === 'guild:q-boss-mist')!.status).toBe('skipped')
+    expect(q.phase).toBe('opening')
+    const pNext = planTurn(s, q, d)
+    commitTurn(s, q, '繼續下一個任務', pNext, prose)
+    expect(q.activeTaskId).toBe('story:epic_bellringer:bell')
+  })
+
+  it('injects protagonist profile, companion relationships/memories, equipment, and player prompt styles into Story Mode prompts', () => {
+    const s = setup()
+    const rng = new Rng(77)
+    const ally = generateNpc(s, rng, { name: '艾莉絲', level: 3 }, 'test')
+    registerNpc(s, ally)
+    joinParty(s, ally, 'voluntary')
+    social.addMemory(s, {
+      time: { day: 1, hour: 12, minute: 0 },
+      location: 'mist_abbey',
+      participants: ['pc', ally.id],
+      summary: '兩人曾在雨夜鐘樓互相掩護擊退石像鬼。',
+      importance: 3,
+      pinned: true,
+    })
+    const q = s.dungeonStory!
+    const cfg = defaultPromptConfig()
+    const prompt = storyPrompt(s, q, '推開大門', undefined, cfg)
+    const userObj = JSON.parse(prompt.user)
+    expect(userObj.主角檔案).toContain('旅人')
+    expect(userObj.隊伍裝備與狀態.length).toBe(2)
+    expect(userObj.隊伍關係與記憶).toContain('艾莉絲')
+    expect(userObj.隊伍關係與記憶).toContain('雨夜鐘樓互相掩護')
+    expect(prompt.system).toContain('玩家文風偏好')
+  })
+
+  it('suppresses pending events in Story Mode and allows capturing defeated enemies even with a full party', () => {
+    const s = setup()
+    const rng = new Rng(99)
+    while (partyRoom(s) > 0) {
+      const ally = generateNpc(s, rng, { level: 2 }, 'full')
+      registerNpc(s, ally)
+      joinParty(s, ally, 'voluntary')
+    }
+    expect(partyRoom(s)).toBe(0)
+    expect(s.party.length).toBe(partyMax(s))
+
+    s.townEvent = { template: 'test', location: 'mist_abbey' } as never
+    s.pendingDefeat = { foes: [], location: 'mist_abbey', scene: 'test', report: 'r0' } as never
+    expect(pendingEvents(s)).toEqual([])
+    delete s.townEvent
+    delete s.pendingDefeat
+
+    const capNpc = generateNpc(s, rng, { name: '黑衣盜賊', level: 2 }, 'foe')
+    registerNpc(s, capNpc)
+    s.captives = { npcs: [capNpc.id], aggressor: 'npc', location: 'mist_abbey', area: 'dungeon/mist_abbey/1', day: 1 }
+    resolveCaptive(s, capNpc.id, 'abduct')
+    expect(s.party.some((m) => m.id === capNpc.id && m.bond === 'captive' && m.nonCombatant)).toBe(true)
+    expect(partyRoom(s)).toBe(0)
+
+    captureStoryFoeAsCaptive(s, { name: '修道院異端信徒', level: 3 })
+    expect(s.party.some((m) => m.name === '修道院異端信徒' && m.bond === 'captive' && m.nonCombatant)).toBe(true)
+    expect(s.party.length).toBe(partyMax(s) + 2)
+  })
+
+  it('allows clicking/triggering prologue cave exit quest node from 1 tile adjacent', () => {
+    const s = newGame({ name: '流民', race: 'human', classId: 'fighter', origin: 'deprived', birthplace: 'rivervale', seed: 1234 })
+    initDeprivedPrologue(s)
+    setFlag(s, 'deprived_leia_resolved', true)
+    enterSpecial(s, 'sm_deprived_cave')
+    s.position = { area: 'sm/sm_deprived_cave', x: 19, y: 7 }
+    const rep = playNode(s, 'deprived_prologue:cave_to_rivervale')
+    expect(rep).toBeTruthy()
+    expect(s.flags['story:deprived_reached_rivervale']).toBe(true)
+    expect(s.pendingCutscene).toBe('deprived_cave_exit_farewell')
+  })
 })

@@ -48,6 +48,22 @@ export function rivervaleTerrainTileUrl(
 
 /** 河谷鎮河岸區與議事區全部建築 → 模組化拼裝像素建築精靈 */
 export const RIVERVALE_BUILDING_SPRITES: Record<string, string> = {
+  // 俯视地图沿用原有图集，露天铺面的三维结构由 riverWorkshops 绘制。
+  ...Object.fromEntries([17,18,21,22,23,26,27,28,30,31,32,33].map((n,i) =>
+    ['b_bank_'+n,bldg(['house_blue_cottage','house_garden_cottage','house_red_cottage'][i%3]!)])),
+  b_upper_6:bldg('house_blue_cottage'),
+  b_upper_7:bldg('house_garden_cottage'),
+  b_upper_8:bldg('house_red_cottage'),
+  b_bank_P:bldg('bldg_stable'),
+  b_bank_Z:bldg('bldg_guild'),
+  b_bank_A:bldg('house_granary'),
+  b_bank_U:bldg('house_garden_cottage'),
+  b_bank_R:bldg('bldg_shop'),
+  b_bank_2:bldg('house_granary'),
+  b_bank_4:bldg('house_granary'),
+  b_bank_6:bldg('bldg_tailor'),
+  b_bank_8:bldg('bldg_shop'),
+  b_bank_10:bldg('house_granary'),
   // 河岸區（bank）核心設施
   b_bank_g: bldg('bldg_guild'),
   b_bank_t: bldg('bldg_tavern'),

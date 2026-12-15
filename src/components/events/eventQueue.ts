@@ -47,9 +47,10 @@ function hash(v: unknown): string {
   return h.toString(36)
 }
 
-/** 目前所有要回應的事件（擋住行動的在前）；戰鬥中、播過場動畫或正在判定行動時不列出事件，避免舊彈窗蓋住 Galgame 過場 */
+/** 目前所有要回應的事件（擋住行動的在前）；戰鬥中、播過場動畫或地下城故事模式中不列出待決事件，避免彈窗與故事模式衝突 */
 export function pendingEvents(state: GameState | null): GameEvent[] {
   if (!state || state.combat || state.pendingCutscene) return []
+  if (state.dungeonStory && state.dungeonStory.id === state.location && !state.road && !state.side && !state.special) return []
   const out: GameEvent[] = []
   // 正在判定的主動行動（例如回應主人的要求）：判定完再說
   if (!state.pendingAction) {

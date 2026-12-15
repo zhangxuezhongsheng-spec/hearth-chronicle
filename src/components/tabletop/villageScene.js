@@ -8,16 +8,16 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import quarterUrl from './quarter.glb?url'
 let quarter
 import {atmosphere} from './villageArt.js'
-import {syncNpcAgents,syncMonsterAgents,tickWorldEcosystem,findSmoothPath,isPointWalkable,hasClearLine,slideMove,dirFromVector} from '@/engine/freeMove'
+import {syncNpcAgents,syncMonsterAgents,tickWorldEcosystem,findSmoothPath,isPointWalkable,hasClearLine,slideMove,dirFromVector,clearLiveNpcPurposes} from '@/engine/freeMove'
 import {seedFollowerTrail,recordLeaderTrail,sampleTrailAtDistance,dirFromDelta,LOCAL_FOLLOWER_SPACING,MAX_LOCAL_FOLLOWERS} from '../partyFollowTrain'
 import {pixelMonsterMapUrl,preloadPixelMonsterSprites} from '../ui/monsterSprites'
 import {walkable} from '@/engine/grid'
 import * as T from 'three'
-import {charSpriteUrl} from '../ui/charSprites'
-export function street(root,{night,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,resolveHuntQuestGroup,onClockTick}){
+import {charSpriteUrl, hasCharExtraPose} from '../ui/charSprites'
+export function street(root,{night,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,resolveHuntQuestGroup,onClockTick,onOverviewChange}){
 let sites=initSites||[]
 let leaderSprite=leader||'hero'
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.1,180),r=new T.WebGLRenderer({antialias:false})
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.1,260),r=new T.WebGLRenderer({antialias:false})
 root.append(r.domElement);r.setPixelRatio(Math.min(devicePixelRatio,1.5));scene.background=new T.Color(0xf9dcaf)
 scene.fog=new T.Fog(0xf5d1ae,19,52);let lift=0;const boxes=[],walls=[],spots=[],obj=new T.Object3D(),wood=0x663e30,oak=0xa66b40,cream=0xf0d5a2,stone=0xa69a83,ink=0x332e30,brass=0xe4ac50,teal=0x337676,red=0xb54b32,blue=0x445977
 let seed=39;function rand(){seed=seed*16807%2147483647;return seed/2147483647}
@@ -432,6 +432,52 @@ function ground(s){
  const {x,z}=s.position
  s.foot.position.set(x,terrace(z,x)+(inside?.055:!city&&Math.abs(z)<1.56?.136:.013),z)
 }
+// 駐守 NPC 頭頂懸浮翠綠菱形寶石貼圖（3D 場景共用單張 CanvasTexture，與任務黃寶石清晰區分）
+function makeEmeraldGemTex(){
+ const cv=document.createElement('canvas')
+ cv.width=64;cv.height=96
+ const ctx=cv.getContext('2d')
+ if(ctx){
+  ctx.save()
+  ctx.shadowColor='rgba(46, 232, 126, 0.95)'
+  ctx.shadowBlur=12
+  // 菱形外框
+  ctx.beginPath()
+  ctx.moveTo(32,6);ctx.lineTo(56,48);ctx.lineTo(32,90);ctx.lineTo(8,48);ctx.closePath()
+  ctx.fillStyle='#22d36b';ctx.fill()
+  ctx.restore()
+  // 四個切面高光與陰影
+  ctx.beginPath();ctx.moveTo(32,6);ctx.lineTo(56,48);ctx.lineTo(32,48);ctx.closePath();ctx.fillStyle='#a7f3c8';ctx.fill()
+  ctx.beginPath();ctx.moveTo(32,6);ctx.lineTo(32,48);ctx.lineTo(8,48);ctx.closePath();ctx.fillStyle='#4ade80';ctx.fill()
+  ctx.beginPath();ctx.moveTo(32,48);ctx.lineTo(56,48);ctx.lineTo(32,90);ctx.closePath();ctx.fillStyle='#0f9f52';ctx.fill()
+  ctx.beginPath();ctx.moveTo(32,48);ctx.lineTo(8,48);ctx.lineTo(32,90);ctx.closePath();ctx.fillStyle='#16b863';ctx.fill()
+  // 中央晶體反光
+  ctx.beginPath();ctx.moveTo(32,18);ctx.lineTo(42,48);ctx.lineTo(32,76);ctx.lineTo(22,48);ctx.closePath()
+  ctx.fillStyle='rgba(235,255,244,0.45)';ctx.fill()
+  // 深墨綠描邊
+  ctx.beginPath();ctx.moveTo(32,6);ctx.lineTo(56,48);ctx.lineTo(32,90);ctx.lineTo(8,48);ctx.closePath()
+  ctx.lineWidth=3.5;ctx.strokeStyle='#0b4f2a';ctx.lineJoin='round';ctx.stroke()
+ }
+ const t=new T.CanvasTexture(cv)
+ t.colorSpace=T.SRGBColorSpace
+ return t
+}
+const emeraldGemTex=makeEmeraldGemTex()
+const emeraldGemMat=new T.SpriteMaterial({map:emeraldGemTex,transparent:true,depthTest:true,depthWrite:false})
+
+function attachStationedGem(a,stationed){
+ if(stationed&&!a.gem){
+  const g=new T.Sprite(emeraldGemMat)
+  g.scale.set(.34,.5,1)
+  g.renderOrder=6
+  scene.add(g)
+  a.gem=g
+ }else if(!stationed&&a.gem){
+  scene.remove(a.gem)
+  a.gem=null
+ }
+}
+
 function person(x,z,k){let s=new T.Sprite(new T.SpriteMaterial({map:tex(k),alphaTest:.35,transparent:false}));s.edgeColor={value:new T.Color()}
 s.edgeStrength={value:0}
 s.material.onBeforeCompile=shader=>{
@@ -570,7 +616,7 @@ function stepAuthGoalWalks(dt,nowMs){
   }
   goal.arrivedAt=undefined
   if(!goal.path.length)goal.path.push({x:goal.x,y:goal.y})
-  const speed=isScheduleMoving?Math.max(1.02,Math.min(1.7,totalDist/0.52)):Math.max(agent.speed,Math.min(agent.speed*1.2,1.55))
+  const speed=isScheduleMoving?Math.max(0.72,Math.min(1.18,totalDist/0.72)):Math.max(agent.speed,Math.min(agent.speed*1.15,1.05))
   let remaining=speed*dt
   while(remaining>1e-4&&goal.path.length){
    const wp=goal.path[0]
@@ -668,10 +714,12 @@ function populate(people){
   followMasterId:p.followMasterId,
   followLeaderId:p.followLeaderId,
   isBard:!!p.isBard,
+  anchored:!!p.anchored,
+  working:!!p.working,
  }))
  agents=syncNpcAgents(agents,seeds)
  for(const id of Array.from(lastAuthPos.keys()))if(!agents.has(id)){lastAuthPos.delete(id);authGoals.delete(id);npcWalkPhases.delete(id)}
- for(const [id,a] of actors)if(!agents.has(id)){scene.remove(a,a.foot);a.material.dispose();actors.delete(id)}
+ for(const [id,a] of actors)if(!agents.has(id)){if(a.gem)scene.remove(a.gem);scene.remove(a,a.foot);a.material.dispose();actors.delete(id)}
  for(const p of people){
   const ag=agents.get(p.id)
   if(!ag)continue
@@ -680,6 +728,7 @@ function populate(people){
    a=person(ag.fx-16.5,ag.fy-10.5,p.sprite)
    actors.set(p.id,a)
   }
+  attachStationedGem(a,!!p.stationed)
   if(!npcWalkPhases.has(p.id)){
    let h0=0;for(let i=0;i<p.id.length;i++)h0=(h0*31+p.id.charCodeAt(i))>>>0
    npcWalkPhases.set(p.id,(h0%100)/100*6.28)
@@ -689,9 +738,12 @@ function populate(people){
    name:p.name,
    sprite:p.sprite,
    hasQuest:!!p.hasQuest,
+   commissionBadge:p.commissionBadge||null,
    hostile:!!p.hostile,
    inSquad:!!p.squadKey,
    staff:!!p.staff,
+   stationed:!!p.stationed,
+   working:!!p.working,
    x:ag.fx-16.5,
    z:ag.fy-10.5,
   }
@@ -699,7 +751,62 @@ function populate(people){
  syncAuthoritativeNpcPositions(isFirstPopulate)
  isFirstPopulate=false
 }
-let keys={},extMove={x:0,z:0},zoom=palace?13:inside?8.4:soriel?14:12.4,overview=false,near
+const ZOOM_MIN=inside?6.2:7.0
+const ZOOM_DEFAULT=palace?13:inside?8.4:soriel?14:12.4
+const ZOOM_STREET_MAX=inside?11.5:16.0
+const OV_BG_COLOR=new T.Color(0x241e26)
+let keys={},extMove={x:0,z:0},zoom=ZOOM_DEFAULT,targetZoom=ZOOM_DEFAULT,overviewT=0,targetOverviewT=0,overview=false,near
+function setOverviewFlag(next){
+ const v=!!next
+ if(v!==overview){overview=v;onOverviewChange?.(v)}
+}
+function setOverviewMode(next){
+ const v=!!next
+ if(v){
+  targetZoom=ZOOM_STREET_MAX
+  targetOverviewT=1
+  clearFocus()
+ }else{
+  targetOverviewT=0
+ }
+ setOverviewFlag(v)
+ return v
+}
+function applyZoomStep(step){
+ if(!Number.isFinite(step)||Math.abs(step)<1e-4)return
+ if(step>0){
+  // 滾輪往外拉遠：先平滑拉到街景最遠端，接著無縫沿弧線拉升至整城全景
+  if(targetOverviewT<=0.001&&targetZoom<ZOOM_STREET_MAX){
+   const nextZ=targetZoom+step*1.15
+   if(nextZ<=ZOOM_STREET_MAX){
+    targetZoom=nextZ
+   }else{
+    const overflow=(nextZ-ZOOM_STREET_MAX)/1.15
+    targetZoom=ZOOM_STREET_MAX
+    targetOverviewT=T.MathUtils.clamp(overflow*0.14,0,1)
+   }
+  }else{
+   targetZoom=ZOOM_STREET_MAX
+   targetOverviewT=T.MathUtils.clamp(targetOverviewT+step*0.14,0,1)
+  }
+ }else{
+  // 滾輪往裡拉近：若正處於弧線／全景段，先沿弧線順滑俯衝回街道，再繼續拉近至近景特寫
+  if(targetOverviewT>0.001){
+   const nextT=targetOverviewT+step*0.145
+   if(nextT>=0){
+    targetOverviewT=nextT
+   }else{
+    const overflow=nextT/0.145
+    targetOverviewT=0
+    targetZoom=T.MathUtils.clamp(targetZoom+overflow*1.15,ZOOM_MIN,ZOOM_STREET_MAX)
+   }
+  }else{
+   targetZoom=T.MathUtils.clamp(targetZoom+step*1.15,ZOOM_MIN,ZOOM_STREET_MAX)
+  }
+ }
+ if(targetOverviewT>0.2)clearFocus()
+ setOverviewFlag(targetOverviewT>=0.82)
+}
 let focusTarget=null,focusX=hero.position.x,focusZ=hero.position.z
 function clearFocus(){focusTarget=null}
 function key(e){
@@ -718,12 +825,18 @@ function key(e){
   onManualMove?.()
  }
  if(e.repeat)return
- if(e.code==='KeyM'){overview=!overview;if(overview)clearFocus()}
+ if(e.code==='KeyM'){setOverviewMode(targetOverviewT<0.5)}
  if(e.code==='KeyE'&&near)act(near)
 }
 const up=e=>delete keys[e.code],blur=()=>{keys={};extMove.x=0;extMove.z=0}
 window.addEventListener('keydown',key);window.addEventListener('keyup',up);window.addEventListener('blur',blur)
-r.domElement.onwheel=e=>{e.preventDefault();overview=false;zoom=T.MathUtils.clamp(zoom+Math.sign(e.deltaY)*.65,8,16)}
+r.domElement.onwheel=e=>{
+ e.preventDefault()
+ if(!enabled())return
+ const raw=e.deltaMode===1?e.deltaY*32:e.deltaMode===2?e.deltaY*320:e.deltaY
+ const step=T.MathUtils.clamp(raw/100,-1.5,1.5)
+ applyZoomStep(step)
+}
 r.domElement.style.touchAction='none'
 let pinchDist=0,pinchBlockUntil=0
 function touchDist(ts){return Math.hypot(ts[0].clientX-ts[1].clientX,ts[0].clientY-ts[1].clientY)}
@@ -735,8 +848,7 @@ function onTouchMove(e){
   e.preventDefault()
   const d=touchDist(e.touches)
   if(pinchDist>0){
-   overview=false
-   zoom=T.MathUtils.clamp(zoom-(d-pinchDist)*.028,8,16)
+   applyZoomStep(-(d-pinchDist)*0.032)
   }
   pinchDist=d
   pinchBlockUntil=performance.now()+320
@@ -1002,12 +1114,14 @@ function emitOverlays(nowMs){
   const m=actors.get(a.id)
   if(!m)continue
   const p=m.userData
+  const ovOverlay=overviewT>0.45
   const dist=Math.hypot(p.x-hx,p.z-hz)
-  const important=p.hasQuest||p.hostile||a.id===lockedId||a.id===focusNpcId||!!a.bubble
-  if(!overview&&dist>7.2&&!important)continue
-  if(overview&&!important)continue
+  const hasCommBubble=p.commissionBadge==='offer'||p.commissionBadge==='ready'
+  const important=p.hasQuest||hasCommBubble||p.hostile||a.id===lockedId||a.id===focusNpcId||!!a.bubble
+  if(!ovOverlay&&dist>7.2&&!important)continue
+  if(ovOverlay&&!important)continue
   // 簡易建築前向遮擋過濾：若 NPC 躲在鏡頭前方的實心建築後方（且該建築未淡出、NPC 亦非聚焦對象），不顯示穿牆名牌
-  if(!overview&&!inside&&a.id!==lockedId&&a.id!==focusNpcId){
+  if(!ovOverlay&&!inside&&a.id!==lockedId&&a.id!==focusNpcId){
    let occluded=false
    for(const o of roofs){
     if(o.fade>0.25)continue
@@ -1024,17 +1138,30 @@ function emitOverlays(nowMs){
   const sx=(projVec.x*.5+.5)*w
   const sy=(-projVec.y*.5+.5)*hPx
   if(sx<-90||sx>w+90||sy<-40||sy>hPx+40)continue
+  let commX=sx+28,commY=sy+16
+  if(hasCommBubble){
+   projVec.set(m.position.x+0.44,m.position.y+figure*.26,m.position.z)
+   projVec.project(cam)
+   if(projVec.z>=-1&&projVec.z<=1){
+    commX=(projVec.x*.5+.5)*w
+    commY=(-projVec.y*.5+.5)*hPx
+   }
+  }
   items.push({
    kind:'npc',
    id:a.id,
    name:p.name||'',
    bubble:a.bubble||'',
    hasQuest:!!p.hasQuest,
+   commissionBadge:p.commissionBadge||null,
+   commX,
+   commY,
+   stationed:!!p.stationed,
    hostile:!!p.hostile,
    focused:a.id===lockedId||a.id===focusNpcId,
    x:sx,
    y:sy,
-   zIndex:Math.max(1,Math.round(500-dist*10)+(a.bubble?60:0)+(a.id===focusNpcId?100:0)),
+   zIndex:Math.max(1,Math.round(500-dist*10)+(a.bubble?60:0)+(hasCommBubble?45:0)+(a.id===focusNpcId?100:0)),
    dist,
   })
  }
@@ -1081,7 +1208,7 @@ function updateFollowers(dt,heroMoved){
   const tx=target.x-16.5,tz=target.y-10.5
   const dx=tx-f.x,dz=tz-f.z,d=Math.hypot(dx,dz)
   if(d>0.015){
-   const stepLen=Math.min(d,Math.max(4.8,d*7.5)*dt)
+   const stepLen=Math.min(d,Math.max(6.2,d*8.2)*dt)
    f.x+=(dx/d)*stepLen
    f.z+=(dz/d)*stepLen
    f.dir=dirFromDelta(dx,dz,f.dir)
@@ -1129,7 +1256,7 @@ function tick(t){
   clearFocus()
   onManualMove?.()
   const spd=kx||kz?1:Math.min(1,l)
-  const v=dt*4.35*spd/l
+  const v=dt*5.85*spd/l
   dir=Math.abs(x)>=Math.abs(z)?(x>0?'right':'left'):(z>0?'down':'up')
   const ox=h.x,oz=h.z
   if(Math.abs(x)>1e-4)slide(h.x+x*v,h.z)
@@ -1178,7 +1305,7 @@ function tick(t){
      cb?.(true)
     }
    }else{
-    const stepDist=Math.min(dist,dt*4.35)
+    const stepDist=Math.min(dist,dt*5.85)
     const vx=(dx/dist)*stepDist,vz=(dz/dist)*stepDist
     dir=Math.abs(dx)>Math.abs(dz)?(dx>0?'right':'left'):(dz>0?'down':'up')
     const ox=h.x,oz=h.z
@@ -1251,9 +1378,20 @@ function tick(t){
   let ph=npcWalkPhases.get(a.id)||0
   if(!paused&&a.walking){ph+=dt*7.4;npcWalkPhases.set(a.id,ph)}
   const nRise=a.walking&&!paused?Math.max(0,Math.sin(ph))*.045:0
-  m.position.set(p.x,ankle+terrace(p.z,p.x)+nRise+(!inside&&!city&&Math.abs(p.z)<1.55?.11:0),p.z)
+  const breath=!paused&&!a.walking?Math.sin(t*.0032+ph)*.018:0
+  m.scale.set(figure*(1-breath*.45)-nRise*.24,figure*(1+breath)+nRise*.24,1)
+  m.position.set(p.x,ankle+terrace(p.z,p.x)+nRise+breath*ankle+(!inside&&!city&&Math.abs(p.z)<1.55?.11:0),p.z)
   ground(m)
-  m.material.map=tex(p.sprite,(a.walking&&Math.sin(ph)>0?'walk_':'idle_')+a.dir)
+  if(m.gem){
+   const gemBob=paused?0:Math.sin(t*.0045+ph)*.055
+   m.gem.position.set(p.x,m.position.y+1.24+gemBob,p.z)
+  }
+  let pose=(a.walking&&Math.sin(ph)>0?'walk_':'idle_')+a.dir
+  // 僅在偶發觸發工作待機演出（a.state === 'work' 且 workAnimTimer > 0）時短暫播放 work_1/work_2，其餘時間正常平靜站立
+  if(!a.walking&&a.state==='work'&&a.workAnimTimer>0&&hasCharExtraPose(p.sprite,'work_1')){
+   pose=a.workAnimFrame===1&&hasCharExtraPose(p.sprite,'work_2')?'work_2':'work_1'
+  }
+  m.material.map=tex(p.sprite,pose)
  }
  // 同步 3D 活體怪物與玩家主動碰撞開戰
  let engagedMonster=false
@@ -1274,67 +1412,135 @@ function tick(t){
  }
 
  let closest=1.45,hit
- for(const s of [...sites,...Array.from(actors.values(),a=>a.userData)]){
-  const ds=Math.hypot(h.x-s.x,h.z-s.z)-(s.kind==='link'?.16:0)
+ let gateBest=2.65,gateHit
+ // 讓 NPC（尤其是站在攤位／穀倉商行前的駐守掌櫃）優先於同格攤位觸發；城門與出口以門口範圍（<=2.65 格）即可按 E 進出城與旅行
+ for(const s of [...Array.from(actors.values(),a=>a.userData),...sites]){
+  const rawDs=Math.hypot(h.x-s.x,h.z-s.z)
+  const ds=rawDs-(s.id&&(s.id.includes('_stall_')||s.id.includes('_arcade_'))?.18:s.kind==='link'?.16:0)
   const ix=Math.round(s.x)+16,iy=Math.round(s.z)+10
   const inBounds=ix>=0&&ix<area.width&&iy>=0&&iy<area.height
   const canUse=s.id||s.interactable||s.kind==='board'||(inBounds&&walkable(area.cells[iy*area.width+ix]))
-  if(ds<closest&&canUse){closest=ds;hit=s}
+  if(!canUse)continue
+  if(ds<closest){closest=ds;hit=s}
+  if((s.kind==='gate'||s.kind==='exit')&&rawDs<gateBest){gateBest=rawDs;gateHit=s}
  }
+ // 若未貼身鎖定 NPC／近距設施，只要處於城門或出口門口範圍內就自動亮起 E 出城／旅行提示
+ if(!hit&&gateHit)hit=gateHit
  if(hit!==near){near=hit;focus(hit)}
+ // 順滑指數阻尼更新縮放距離與全景弧線進度
+ zoom=T.MathUtils.damp(zoom,targetZoom,8.5,dt)
+ if(Math.abs(zoom-targetZoom)<0.002)zoom=targetZoom
+ overviewT=T.MathUtils.damp(overviewT,targetOverviewT,6.0,dt)
+ if(Math.abs(overviewT-targetOverviewT)<0.0005)overviewT=targetOverviewT
+
  let ar=root.clientWidth/Math.max(root.clientHeight,1)||1
  const portraitFov=ar<0.9?Math.min(54,38+(0.9-ar)*30):38
+ const riverStreet=bank||area.key==='rivervale/upper'
  const alley=area.key==='rhineburg/lower'
  const basilicaView=rhine?(alley?.43:.72):dawn?.73*(1-T.MathUtils.smoothstep(Math.abs(h.x+.5),3,9)):area.key==='soriel/sanctum'?(1-T.MathUtils.smoothstep(Math.abs(h.x-1),4,10))*(1-.24*T.MathUtils.smoothstep(h.z,-2,6)):area.key==='soriel/pilgrim'?.57:0
- cam.aspect=ar;cam.fov=overview?Math.max(39,portraitFov-2):portraitFov+16*basilicaView;cam.updateProjectionMatrix()
- if(overview&&inside&&!/^(dawnlight|soriel|rivervale|rhineburg)\//.test(area.key)){cam.position.set(cxRoom,10,2);cam.lookAt(cxRoom,0,-6)}
- else if(overview&&inside){const size=furnishScale()*(palace?Math.max(1.55,1.7/cam.aspect):1);cam.position.set(cxRoom,10*size,8*size-10+area.height/2);cam.lookAt(cxRoom,0,area.height/2-10)}
- else if(overview&&!inside){
-  if(city){
-   const x0=area.width/2-16.5,z0=area.height/2-10.5-(soriel?1.6:0)
-   const altitude=Math.max(area.height*(soriel?2.14:1.59),area.width*(soriel?1.91:1.62)/ar)
-   cam.position.set(x0,altitude,z0+area.height*(soriel?1.14:.44))
-   cam.lookAt(x0,soriel?2:0,z0)
+
+ // 1) 街景鏡頭起點 (streetPos -> streetLook)
+ let tx=h.x,tz=h.z
+ if(focusTarget){
+  if(focusTarget.npcId){
+   const ag=agents.get(focusTarget.npcId)
+   if(ag){tx=ag.fx-16.5;tz=ag.fy-10.5}
+   else focusTarget=null
+  }else if(Number.isFinite(focusTarget.x)&&Number.isFinite(focusTarget.z)){
+   tx=focusTarget.x;tz=focusTarget.z
   }
-  else{cam.position.set(8,Math.max(66,87/ar),27);cam.lookAt(8,0,8)}
+ }
+ focusX=focusTarget?T.MathUtils.damp(focusX,tx,8,dt):h.x
+ focusZ=focusTarget?T.MathUtils.damp(focusZ,tz,8,dt):h.z
+ cameraFloor=T.MathUtils.damp(cameraFloor,terrace(focusZ,focusX),16,dt)
+ const streetPosY=cameraFloor+zoom*(inside?.4:alley?.49:soriel?.395:.352)
+ const streetPosX=focusX,streetPosZ=focusZ+zoom
+ const streetLookX=focusX
+ const streetLookY=streetPosY-zoom*(riverStreet?.224:rhine?(alley?.239:.129):palace?.129:inside?.202:soriel?.13-.102*basilicaView:.146)
+ const streetLookZ=focusZ
+
+ // 2) 完整全景鏡頭終點 (ovPos -> ovLook)
+ let ovPosX,ovPosY,ovPosZ,ovLookX,ovLookY,ovLookZ
+ if(inside&&!/^(dawnlight|soriel|rivervale|rhineburg)\//.test(area.key)){
+  ovPosX=cxRoom;ovPosY=10;ovPosZ=2;ovLookX=cxRoom;ovLookY=0;ovLookZ=-6
+ }else if(inside){
+  const size=furnishScale()*(palace?Math.max(1.55,1.7/ar):1)
+  ovPosX=cxRoom;ovPosY=10*size;ovPosZ=8*size-10+area.height/2
+  ovLookX=cxRoom;ovLookY=0;ovLookZ=area.height/2-10
+ }else if(city){
+  const x0=area.width/2-16.5,z0=area.height/2-10.5-(soriel?1.6:0)
+  const altitude=Math.max(area.height*(soriel?2.14:1.59),area.width*(soriel?1.91:1.62)/ar)
+  ovPosX=x0;ovPosY=altitude;ovPosZ=z0+area.height*(soriel?1.14:.44)
+  ovLookX=x0;ovLookY=soriel?2:0;ovLookZ=z0
  }else{
-  let tx=h.x,tz=h.z
-  if(focusTarget){
-   if(focusTarget.npcId){
-    const ag=agents.get(focusTarget.npcId)
-    if(ag){tx=ag.fx-16.5;tz=ag.fy-10.5}
-    else focusTarget=null
-   }else if(Number.isFinite(focusTarget.x)&&Number.isFinite(focusTarget.z)){
-    tx=focusTarget.x;tz=focusTarget.z
-   }
-  }
-  focusX=focusTarget?T.MathUtils.damp(focusX,tx,8,dt):h.x
-  focusZ=focusTarget?T.MathUtils.damp(focusZ,tz,8,dt):h.z
-  cameraFloor=T.MathUtils.damp(cameraFloor,terrace(focusZ,focusX),16,dt)
-  cam.position.set(focusX,cameraFloor+zoom*(inside?.4:alley?.49:soriel?.395:.352),focusZ+zoom)
-  cam.lookAt(focusX,cam.position.y-zoom*(rhine?(alley?.239:.129):palace?.129:inside?.202:soriel?.13-.102*basilicaView:.146),focusZ)
+  ovPosX=8;ovPosY=Math.max(66,87/ar);ovPosZ=27
+  ovLookX=8;ovLookY=0;ovLookZ=8
+ }
+
+ // 3) 球面弧線軌道運鏡（對數均勻拉遠半徑 + 正弦仰角圓弧拉升，起止 100% 精準對齊街景與整城全景）
+ const arcU=overviewT*overviewT*(3-2*overviewT)
+ const streetFov=portraitFov+16*basilicaView
+ const ovFov=Math.max(39,portraitFov-2)
+ cam.aspect=ar
+ cam.fov=T.MathUtils.lerp(streetFov,ovFov,arcU)
+ cam.updateProjectionMatrix()
+
+ if(overviewT<=0.0005){
+  cam.position.set(streetPosX,streetPosY,streetPosZ)
+  cam.lookAt(streetLookX,streetLookY,streetLookZ)
+ }else if(overviewT>=0.9995){
+  cam.position.set(ovPosX,ovPosY,ovPosZ)
+  cam.lookAt(ovLookX,ovLookY,ovLookZ)
+ }else{
+  const uLook=T.MathUtils.smoothstep(overviewT,0.1,0.96)
+  const lx=T.MathUtils.lerp(streetLookX,ovLookX,uLook)
+  const ly=T.MathUtils.lerp(streetLookY,ovLookY,uLook)
+  const lz=T.MathUtils.lerp(streetLookZ,ovLookZ,uLook)
+  const dy0=streetPosY-streetLookY,dz0=streetPosZ-streetLookZ
+  const dy1=ovPosY-ovLookY,dz1=ovPosZ-ovLookZ
+  const r0=Math.max(0.1,Math.hypot(dy0,dz0))
+  const r1=Math.max(0.1,Math.hypot(dy1,dz1))
+  const pitch0=Math.atan2(dy0,dz0)
+  const pitch1=Math.atan2(dy1,dz1)
+  // 幾何對數均速縮放半徑 + 正弦圓弧抬升仰角（先優雅沿圓弧昂首拉起，再平穩落定俯瞰全景）
+  const rArc=r0*Math.pow(r1/r0,arcU)
+  const pitchArc=T.MathUtils.lerp(pitch0,pitch1,Math.sin(arcU*Math.PI*0.5))
+  const cx=T.MathUtils.lerp(streetPosX,ovPosX,uLook)
+  const cy=ly+rArc*Math.sin(pitchArc)
+  const cz=lz+rArc*Math.cos(pitchArc)
+  cam.position.set(cx,cy,cz)
+  cam.lookAt(lx,ly,lz)
  }
  cam.clearViewOffset()
  const fadeAnchorX=focusTarget?focusX:h.x,fadeAnchorZ=focusTarget?focusZ:h.z
+ const roofFadeScale=1-T.MathUtils.smoothstep(overviewT,0.06,0.42)
  for(const o of roofs){
   const dz=(dawn||rhine?o.f:o.z)-fadeAnchorZ
-  const overlap=o.w/2+(alley?1.82:dawn?1.56:soriel?1.24:city?2.14:1.02)-Math.abs(fadeAnchorX-o.x)
-  const target=overview?0:T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,(palace||soriel)?.27:1.1,(palace||soriel)?.81:1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
+  const overlap=o.w/2+(riverStreet?2.85:alley?1.82:dawn?1.56:soriel?1.24:city?2.14:1.02)-Math.abs(fadeAnchorX-o.x)
+  const target=roofFadeScale*T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,(palace||soriel)?.27:1.1,(palace||soriel)?.81:1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
   o.fade=soriel&&o.firstFrame!==false?target:T.MathUtils.damp(o.fade,target,12,dt)
   o.firstFrame=false
   if(o.fade<.001&&target===0)o.fade=0
   for(const m of [o.model.material,...(o.board?[o.board.material]:[]),...(o.extraSigns||[]).map(s=>s.material),...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
    const fading=o.fade>0
    if(m.transparent!==fading){m.transparent=fading;m.needsUpdate=true}
-   m.opacity=1-o.fade*((soriel||palace)?.994:.8)
+   m.opacity=1-o.fade*((soriel||palace||riverStreet)?.994:.8)
   }
  }
+ const ovVisual=overviewT>0.55
  if(soriel)quarterData.dusk.value=ambientPhase
- quarterData?.tick?.(t*.001,overview,h,paused?0:dt)
- light.update(t*.001,paused?0:dt,night(),overview?null:h,zoom)
- if(palace){scene.fog.near=overview?95:26;scene.fog.far=overview?135:57}
- if(soriel&&!overview){scene.fog.near=rhine?25:19;scene.fog.far=64}
- if(overview&&!inside){scene.fog.near=cam.position.y+48;scene.fog.far=cam.position.y+95;scene.background.set(0x241e26)}
+ quarterData?.tick?.(t*.001,ovVisual,h,paused?0:dt)
+ light.update(t*.001,paused?0:dt,night(),ovVisual?null:h,T.MathUtils.lerp(zoom,Math.max(zoom,22),arcU))
+ if(palace){
+  scene.fog.near=T.MathUtils.lerp(26,95,arcU)
+  scene.fog.far=T.MathUtils.lerp(57,135,arcU)
+ }
+ if(soriel&&overviewT<=0.002){scene.fog.near=rhine?25:19;scene.fog.far=64}
+ if(overviewT>0.002&&!inside){
+  scene.fog.near=T.MathUtils.lerp(scene.fog.near,cam.position.y+48,arcU)
+  scene.fog.far=T.MathUtils.lerp(scene.fog.far,cam.position.y+95,arcU)
+  if(scene.background&&scene.background.isColor)scene.background.lerp(OV_BG_COLOR,arcU)
+ }
  r.render(scene,cam)
  emitOverlays(t)
  frame=requestAnimationFrame(tick)
@@ -1347,7 +1553,7 @@ return {
  setPartySprites,
  setSites(nextSites){sites=nextSites||[]},
  walkToGrid(gx,gy,onArrive){
-  overview=false;clearFocus()
+  setOverviewMode(false);clearFocus()
   const wx=gx-16,wz=gy-10
   if(Math.hypot(hero.position.x-wx,hero.position.z-wz)<=0.45){
    clearClickMove()
@@ -1357,7 +1563,7 @@ return {
   return buildClickRoute(wx,wz,null,{onArrive})
  },
  walkToNpc(npcId,onArrive){
-  overview=false;clearFocus()
+  setOverviewMode(false);clearFocus()
   const m=actors.get(npcId)
   const ag=agents.get(npcId)
   if(!m||!ag)return false
@@ -1373,7 +1579,7 @@ return {
  },
  focusCamera(target){
   if(!target){focusTarget=null;return}
-  overview=false
+  setOverviewMode(false)
   focusX=hero.position.x;focusZ=hero.position.z
   focusTarget=target
   if(target.npcId){
@@ -1400,18 +1606,19 @@ return {
   extMove.z=Number.isFinite(vz)?T.MathUtils.clamp(vz,-1,1):0
  },
  toggleOverview(){
-  overview=!overview
-  if(overview)clearFocus()
-  return overview
+  return setOverviewMode(targetOverviewT<0.5)
  },
  isOverview(){return overview},
+ getCameraState(){return {zoom,targetZoom,overviewT,targetOverviewT,overview,y:cam.position.y,z:cam.position.z,fov:cam.fov}},
  reset(x,y){
   blur();clearClickMove();clearFocus();markerGroup.visible=false;px=x;py=y
   hero.position.set(x-16,ankle+terrace(y-10,x-16),y-10)
   rebuildFollowers(followerEntries.map(f=>f.sprite))
-  overview=false;near=sites.find(s=>s.x===x-16&&s.z===y-10);focus(near)
+  targetZoom=ZOOM_DEFAULT;zoom=ZOOM_DEFAULT;targetOverviewT=0;overviewT=0;setOverviewFlag(false)
+  near=sites.find(s=>s.x===x-16&&s.z===y-10);focus(near)
  },
  dispose(){
+  clearLiveNpcPurposes(area.key)
   closed=true;cancelAnimationFrame(frame);ro.disconnect()
   window.removeEventListener('keydown',key);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur)
   r.domElement.removeEventListener('pointerdown',onPointerDown);r.domElement.removeEventListener('pointerup',onPointerUp)
@@ -1422,7 +1629,7 @@ return {
   for(const t of monsterTexCache.values())t.dispose()
   monsterTexCache.clear()
   scene.traverse(o=>{o.geometry?.dispose();o.material?.map?.dispose();o.material?.dispose()})
-  Object.values(maps).forEach(t=>t.dispose());for(const o of roofs)o.model.dispose();for(const o of quarterData?.canopies||[])o.mesh.dispose();light.dispose();mesh.dispose();r.dispose();r.forceContextLoss();r.domElement.remove()
+  Object.values(maps).forEach(t=>t.dispose());emeraldGemTex.dispose();emeraldGemMat.dispose();for(const o of roofs)o.model.dispose();for(const o of quarterData?.canopies||[])o.mesh.dispose();light.dispose();mesh.dispose();r.dispose();r.forceContextLoss();r.domElement.remove()
  }
 }
 }

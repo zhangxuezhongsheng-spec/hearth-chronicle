@@ -1,3 +1,4 @@
+import {riverWorkshops} from './riverWorkshops.js'
 import {concertStage} from './starlightStage.js'
 import * as T from 'three'
 
@@ -9,6 +10,7 @@ export function bridgeHeight(x,z){
 export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red}){
  let stageFloor
  const canopies=[],trees=[],lamps=[],signs=[],blocks=new Map(),w=area.width,h=area.height
+ const {shed,goods}=riverWorkshops({B,boxes,roofs,label,lamps,wood,oak,cream,ink,stone,brass,teal,red,tub})
  const grass=[0x869740,0x899c49,0x99a44e,0x97a553],paver=[0xccac87,0xdec49e,0xc6aa8c,0xdab996],brick=[0x968677,0xb19b85,0xa79980,0xbda487]
  const at=(i,j)=>area.cells[j*w+i]
  const wheat=(i,j)=>bank&&((i>42&&j<3)||(i>43&&j>38)||(i<8&&j>38))
@@ -21,17 +23,79 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   B(x,y+1.63,z,.39,.07,.39,brass)
   lamps.push([x,z,1.86+y])
  }
- function stall(x,z,c){
+ let stallSeq=0
+ function stall(x,z,kind='produce'){
   const start=boxes.length
-  for(const a of [-1,1])B(x+a*.89,.99,z-.55,.09,2,.09,wood)
-  for(let j=-5;j<=5;j++){
-   const u=x+j*.187,col=j%2?cream:c
-   for(let n=0;n<5;n++)B(u,2.16-.064*n,z-1.15+n*.241,.188,.09,.25,col)
-   B(u,1.78,z-.065,.188,.25,.08,col)
-   B(u,.38,z-.67,.18,.76,.59,oak)
-   for(let n=0;n<3;n++)B(u,.81+rand()*.055,z-.88+.17*n,.14,.16,.148,j<-2?red:j<2?brass:0x8ea042,rand()*.45)
+  const postCol=kind==='fish_dried'?0x5a4636:wood
+  for(const a of [-1,1])B(x+a*.92,.99,z-.55,.09,2.04,.09,postCol)
+  if(kind==='produce'){
+   // 蔬果鮮菜攤：翠綠米白條紋棚頂 + 傾斜果蔬木箱（番茄／胡蘿蔔／青菜）+ 兩側編織菜籃
+   for(let j=-5;j<=5;j++){
+    const u=x+j*.187,col=j%2?cream:0x3d8a4b
+    for(let n=0;n<5;n++)B(u,2.16-.064*n,z-1.15+n*.241,.188,.09,.25,col)
+    B(u,1.78,z-.065,.188,.25,.08,col)
+    B(u,.38,z-.67,.18,.76,.59,oak)
+    for(let n=0;n<3;n++){
+     const vegCol=j<-2?0xd94330:j<1?0xe8862b:0x5fa23b
+     B(u,.81+rand()*.06,z-.88+.17*n,.14,.16,.148,vegCol,rand()*.45)
+    }
+   }
+   for(const y of [.16,.68])B(x,y,z-.35,2.14,.09,.06,wood)
+   // 兩側草編蔬果籃
+   for(const s of [-1,1]){
+    B(x+s*1.12,.22,z-.46,.34,.42,.34,0xc29356)
+    B(x+s*1.12,.45,z-.46,.28,.12,.28,s<0?0x5da038:0xd94330)
+   }
+  }else if(kind==='fish_dried'){
+   // 河鮮乾貨攤：湖藍米白條紋棚頂 + 碎冰銀魚木槽 + 簷下吊掛臘魚乾貨架 + 岸邊活水木桶
+   for(let j=-5;j<=5;j++){
+    const u=x+j*.187,col=j%2?cream:0x2e6f9e
+    for(let n=0;n<5;n++)B(u,2.14-.06*n,z-1.15+n*.241,.188,.09,.25,col)
+    B(u,1.79,z-.065,.188,.21,.08,col)
+   }
+   // 低矮冰鮮木槽 + 碎冰層 + 銀魚／河蝦陳列
+   B(x,.34,z-.67,2.04,.68,.64,0x7c5a3c)
+   B(x,.69,z-.67,1.92,.09,.52,0xcde6f2)
+   for(let j=-4;j<=4;j++){
+    const u=x+j*.21
+    B(u,.78,z-.75+(j%2)*.14,.16,.08,.26,j%3===0?0xdc6f52:j%2?0xa9c5d9:0x7c9eb5,(j%3-.5)*.28)
+   }
+   // 簷下橫桿與吊掛風乾河魚／燻肉
+   B(x,1.62,z-.38,1.94,.06,.06,wood)
+   for(let k=-3;k<=3;k+=2){
+    B(x+k*.24,1.38,z-.38,.09,.36,.07,k%4===1?0xa47144:0x8da6b8)
+   }
+   // 側邊活水木桶
+   B(x+1.12,.27,z-.52,.38,.54,.38,0x6e4f35)
+   B(x+1.12,.53,z-.52,.32,.05,.32,0x4ea3b8)
+   for(const y of [.16,.66])B(x,y,z-.34,2.08,.08,.06,postCol)
+  }else{
+   // 香草調料攤：赭紅暖金條紋棚頂 + 雙層香料瓶木架 + 垂掛乾香草束 + 粗麻海鹽袋
+   for(let j=-5;j<=5;j++){
+    const u=x+j*.187,col=j%2?0xdfa444:0xb33223
+    for(let n=0;n<5;n++)B(u,2.18-.066*n,z-1.15+n*.241,.188,.09,.25,col)
+    B(u,1.77,z-.065,.188,.24,.08,col)
+   }
+   // 櫃台與階梯式香料罐層架
+   B(x,.38,z-.67,2.06,.76,.58,0x855331)
+   B(x,.86,z-.84,1.94,.16,.24,0x6e4124)
+   const jarCols=[0xf0b83a,0xc83728,0x599d57,0xd48b2d,0xe8d9b5,0xa84b7a]
+   for(let j=-4;j<=4;j++){
+    const u=x+j*.21
+    B(u,.84,z-.55,.11,.17,.11,jarCols[Math.abs(j)%jarCols.length])
+    B(u,1.03,z-.84,.12,.19,.12,jarCols[Math.abs(j+2)%jarCols.length])
+   }
+   // 簷下垂掛乾香草束
+   for(const s of [-.68,-.22,.24,.7]){
+    B(x+s,1.52,z-.42,.12,.32,.11,0x4d7e39,s*.2)
+   }
+   // 攤前粗麻香料袋
+   for(const s of [-1,1]){
+    B(x+s*1.08,.24,z-.46,.32,.46,.28,0xd4ba8b)
+    B(x+s*1.08,.48,z-.46,.16,.07,.16,0xb33223)
+   }
+   for(const y of [.16,.70])B(x,y,z-.36,2.12,.08,.06,wood)
   }
-  for(const y of [.16,.68])B(x,y,z-.35,2.12,.09,.06,wood)
   canopies.push({x,z:z-.68,parts:boxes.splice(start)})
  }
  function jetty(x,z){
@@ -53,7 +117,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
     trees.push([(side<0?a:b)+side*(1.5+k*3.8+rand()),-11-j,3+rand()*5,k%3])
   }
   for(const [x,len] of [[-9,15],[34,19]])B(x,-.76,36,len,1.48,7,grass[0])
-  for(let i=0;i<55;i++)if(i<17||i>29)trees.push([i-16,34+rand()*2,4+rand()*3,i%3])
+  for(let i=0;i<55;i++)if(i<17||i>29)trees.push([i-16,39+rand()*2,4+rand()*3,i%3])
   // Rolled hay, stubble and the sheep grazing above the mill.
   for(const [x,z] of [[29,-8],[33,-9],[38,-8],[31,30],[36,31],[40,30],[-12,30]]){
    for(let a=0;a<10;a++)for(let b=0;b<9;b++){
@@ -111,7 +175,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    B(u,.07,v,.044,.15,.045,0x58682b,rand()-.5)
    if(n%2)B(u,.161,v,.08,.063,.08,pick([cream,brass,red]))
   }
-  if(k==='stall'&&!c.bldg)stall(x,z-.32,i%4===0?0xca5229:0xb33223)
+  if(k==='stall'&&!c.bldg)stall(x,z-.32,['produce','fish_dried','spice_herb'][stallSeq++%3])
   if(k==='cart'||k==='crate'||k==='chest'){
    B(x,.34,z,.82,.58,.62,oak)
    for(const a of [-1,1])B(x+a*.27,.34,z,.064,.62,.66,k==='chest'?brass:wood)
@@ -127,23 +191,52 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    for(let n=0;n<12;n++)B(x+.49*Math.sin(n*Math.PI/6),.22,z+.49*Math.cos(n*Math.PI/6),.28,.44,.28,stone)
    B(x,.34,z,.8,.04,.8,teal);B(x,.66,z,.16,1.3,.16,brass)
   }
-  if(k==='link'&&!c.doorKind||k==='gate'){
-   const post=k==="gate"?x+2.21:x-.67
+  if(k==='link'&&!c.doorKind){
+   const post=x-.67
    B(post,1,z,.115,2,.115,wood)
-   label(post,1.77,z+.1,k==='gate'?'西门 · 驿道':bank?'议事区 ↑':'河岸区 ↓')
+   label(post,1.77,z+.1,bank?'议事区 ↑':'河岸区 ↓')
+  }
+  if(k==='gate'){
+   // 在西門（最左）與東門（最右）各築一座石基木樑鎮門牌坊與暖燈路牌
+   const isEast=i>w/2
+   const gx=isEast?x+.55:x-.55
+   for(const dz of [-1.25,1.25]){
+    B(gx,.32,z+dz,.52,.64,.52,stone)
+    B(gx,1.65,z+dz,.24,2.2,.24,wood)
+    B(gx,2.78,z+dz,.34,.18,.34,oak)
+    lamps.push([gx+(isEast?-.22:.22),2.15,z+dz])
+    B(gx+(isEast?-.22:.22),2.15,z+dz,.2,.26,.2,0xffd67a)
+   }
+   B(gx,2.62,z,.28,.24,2.85,wood)
+   B(gx,2.92,z,.46,.22,3.15,0x9b452c)
+   const signX=isEast?x+.15:x+1.35
+   const signZ=isEast?z+1.25:z-1.2
+   B(signX,1,signZ,.115,2,.115,wood)
+   label(signX,1.77,signZ+.1,isEast?'东门 · 驿道':'西门 · 驿道')
   }
  }
  for(let i=-1;i<=w;i+=2){
   if(!bank||i<27||i>36)trees.push([i-16,-10-rand()*2,4+rand()*3,Math.abs(i)%3])
  }
- for(let j=0;j<h;j+=2)for(const x of [-17,w-15])trees.push([x,j-10,4+rand()*2,j%3])
+ for(let j=0;j<h;j+=2)for(const x of [-17,w-15]){
+  // 西門與東門通道處留出豁口，讓驛道向鎮外敞開
+  if(bank&&((x===-17&&j>=19&&j<=23)||(x===w-15&&j>=20&&j<=24)))continue
+  trees.push([x,j-10,4+rand()*2,j%3])
+ }
  // Market plots share a party wall. The upper floors project over a continuous shop arcade.
  function arcade(x,z,name,kind){
   const start=boxes.length,f=z+1.49,idx=(x+16)%5,h=[4.05,4.46,4.26,3.9,4.58][idx]
   const plaster=[0xf3dbaf,0xeac597,0xffe3b4,0xe6b481,0xf6d69e][idx]
   const trim=0x543224,cloth=[0xa32f25,0xcf7329,0xb8452a,0xb84a26,0x9c3024][idx]
   const tiles=[0x93402a,0xc05b36,0xba5029,0x9d422f,0xb34c2b]
-  B(x,h/2,z,3,h,2.98,plaster)
+  const open=['shop','butcher','cloth','grain','fruit','store'].includes(kind)
+  if(open){
+   B(x,1.1,z-1.39,3,2.2,.16,wood)
+   for(const y of [.54,1.17,1.77])B(x,y,z-.98,2.82,.1,.64,oak)
+   for(let j=-4;j<=4;j++)for(let i=0;i<2;i++)
+    B(x+j*.286,.78+i*.64,z-.84,.23,.31,.34,[oak,cream,teal,red][(j+4+i)%4])
+   goods(x,z+.07,kind)
+  }else B(x,h/2,z,3,h,2.98,plaster)
   B(x,h*.5+1.1,z+.14,3,h-2.2,3.27,plaster)
   for(const side of [-1,1]){
    for(const y of [.32,2.22,h-.1])B(x+side*1.47,y,z,.11,.15,3.41,trim)
@@ -163,17 +256,19 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
     B(u+j*.108,v-.51,f+.49,.127,.155,.19,pick([0x4a702d,0x759431]))
     B(u+j*.108,v-.44+rand()*.1,f+.59,.087,.082,.081,pick([cream,red,brass]))
    }
-   B(x+side*1.05,1.02,f+.046,.55,.84,.09,trim)
-   for(let a of [-1,1])B(x+side*1.05+a*.111,1.02,f+.109,.172,.681,.067,0xffb648)
+   if(!open)B(x+side*1.05,1.02,f+.046,.55,.84,.09,trim)
+   if(!open)for(let a of [-1,1])B(x+side*1.05+a*.111,1.02,f+.109,.172,.681,.067,0xffb648)
   }
   for(const y of [2.22,h-.086])B(x,y,f+.326,3,.166,.21,trim)
   B(x,(h+2.2)*.5,f+.316,.124,h-2.2,.13,trim)
-  B(x,.77,f+.04,.99,1.54,.16,trim)
-  for(let j=-2;j<=2;j++)B(x+j*.153,.69,f+.14,.144,1.38,.08,oak)
-  B(x+.251,.71,f+.209,.083,.079,.071,brass)
-  for(let n=0;n<10;n++){
-   const t=n*Math.PI/9
-   B(x+.51*Math.cos(t),1.36+.44*Math.sin(t),f+.14,.167,.16,.18,stone,t)
+  if(!open){
+   B(x,.77,f+.04,.99,1.54,.16,trim)
+   for(let j=-2;j<=2;j++)B(x+j*.153,.69,f+.14,.144,1.38,.08,oak)
+   B(x+.251,.71,f+.209,.083,.079,.071,brass)
+   for(let n=0;n<10;n++){
+    const t=n*Math.PI/9
+    B(x+.51*Math.cos(t),1.36+.44*Math.sin(t),f+.14,.167,.16,.18,stone,t)
+   }
   }
   if(kind==='tavern'||kind==='tailor'){
    B(x,2.49,f+.58,2.77,.115,.64,wood)
@@ -205,14 +300,14 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   }
   for(let j=-7;j<=7;j++){
    const col=j%2?(kind==="shop"||kind==="butcher"?0xda862e:cloth):0xffe7b3
-   for(let n=0;n<6;n++)B(x+j*.2,2.31-n*.066,f+.38+n*.198,.2,.062,.21,col)
-   B(x+j*.2,1.89,f+1.42,.198,.193,.072,col)
+   for(let n=0;n<6;n++)B(x+j*.2,2.31-n*(open?.027:.066),f+.38+n*(open?.089:.198),.2,.062,open?.1:.21,col)
+   B(x+j*.2,open?2.11:1.89,f+(open?.86:1.42),.198,open?.13:.193,.072,col)
   }
   for(const a of [-1,1]){
    B(x+a*1.4,1.61,f+.18,.14,.26,.145,0xffcf59)
    B(x+a*1.4,1.78,f+.18,.23,.07,.24,trim)
   }
-  const board=label(x,1.61,f+1.474,name)
+  const board=label(x,open?2.65:1.61,open?f+.679:f+1.474,name)
   board.scale.setScalar(.84)
   if(kind==='stall'){
    board.visible=false
@@ -221,7 +316,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
     B(x+j*.205,.71,f+.16,.163,.193,.22,pick([red,brass,0x769540]),rand()*.5)
    }
   }
-  roofs.push({start,end:boxes.length,x,z,w:3,h,f,name,board,arcade:true})
+  roofs.push({start,end:boxes.length,x,z,w:3,h,f:open?z+.55:f,name,board,arcade:true})
  }
 
  // Every doorway and facade derives from the same building cells as NPC navigation.
@@ -238,28 +333,20 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   const k=door?.c.doorKind||door?.c.kind
   const cap={guild:'guild',smithy:'forge',tavern:'tavern',shop:'grocer',tailor:'tailor',inn:'inn',temple:'chapel',informant:'courier',brothel:'rose',bakery:'inn',bank:'jewel',apothecary:'arcane',stable:'courier',butcher:'grocer'}[k]||pick(['courier','inn','tailor','grocer'])
   const name=cells[0].c.bldg.name
-  if(bank&&x>=23&&z>=2&&z<=9&&width<3&&door){arcade(x,z,name,k);continue}
+  if(k==='smithy'||k==='stable'||k==='apothecary'){
+   shed(x,z,name,k)
+   continue
+  }
+  if(bank&&x>=23&&z>=2&&z<=9&&width<3&&door){
+   const trade={b_bank_2:'store',b_bank_4:'grain',b_bank_6:'cloth',b_bank_8:'fruit',b_bank_10:'store'}
+   arcade(x,z,name,trade[id]||k)
+   continue
+  }
   house(x,z,width,k==='guild'?4.49:k==='temple'?4.15:door?3.28:2.66+rand()*.53,pick([teal,red,blue]),name)
   const o=roofs.at(-1);o.capKey=cap;o.board.visible=!!door
   if(id.includes('_house_')){
    o.capKey=['courier','inn','grocer','tailor'][Number(id.slice(-1))]
    if(id.endsWith('_2'))for(const a of [-1,1])flowers(x+a*.89,z+1.45,.71)
-  }
-  if(id==='b_upper_stable'||id==='b_bank_P'){
-   for(const side of [-1,1]){
-    const u=x+side*1.48
-    B(u,.84,z+1.59,1.29,1.66,.16,0x342126)
-    for(let j=-3;j<=3;j++)B(u+j*.17,.43,z+1.72,.152,.78,.08,oak)
-    for(let y of [.15,.74,1.69])B(u,y,z+1.77,1.34,.087,.08,wood)
-    B(u,1.25,z+1.74,.42,.55,.31,side===1?0x9d512f:0xb8865e)
-    for(const a of [-1,1]){
-     B(u+a*.148,1.54,z+1.76,.09,.23,.09,wood,-a*.21)
-     B(u+a*.138,1.28,z+1.91,.059,.065,.03,ink)
-    }
-    B(u,1.06,z+1.92,.37,.22,.22,0xe2b68b)
-    B(u,1.38,z+1.912,.065,.33,.03,cream)
-   }
-   o.end=boxes.length
   }
   if(k==='guild'){
    for(let q=-1;q<=1;q++){
@@ -315,7 +402,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    if(z<11)lantern(x,z,y+.47)
   }
   // The willow fringe breaks up the straight quay without blocking the landing.
-  for(const [x,z] of [[9.9,-4],[9,3],[22.5,2],[5.35,17],[3.6,24],[-2,29]]){
+  for(const [x,z] of [[9.9,-4],[9,3],[22.5,2],[5.35,17],[5.18,23.1],[-4.6,30.3]]){
    trees.push([x,z,4.82,1])
    for(let n=0;n<35;n++){
     const a=n*.85,u=x+Math.cos(a)*1.24,v=z+Math.sin(a)*.79,len=.56+rand()*1.93
@@ -362,7 +449,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    const dz=o.z-hero.z
    const fade=!overview&&dz>.28&&dz<7.5&&Math.abs(hero.x-o.x)<1.83
    const m=o.mesh.material
-   m.opacity=T.MathUtils.damp(m.opacity,fade?.2:1,15,dt)
+   m.opacity=T.MathUtils.damp(m.opacity,fade?.025:1,15,dt)
    const transparent=m.opacity<.991
    if(m.transparent!==transparent){m.transparent=transparent;m.depthWrite=!transparent;m.needsUpdate=true}
   }

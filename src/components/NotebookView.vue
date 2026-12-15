@@ -17,6 +17,8 @@ import type { Intel, Quest } from '@/engine/types'
 import { storyBoard } from '@/engine/storyBoard'
 import { STORY_CATEGORY_NAME, storyCategory, storyCategoryLabel, type StoryCategory } from '@/engine/storyPins'
 import { isTaskTracked } from '@/engine/taskTracker'
+import { COMMISSION_CATEGORY_NAME, COMMISSION_RISK_NAME, commissionCurrentObjective } from '@/engine/commissions'
+import type { TemporaryCommission } from '@/engine/types'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import BestiaryPanel from './BestiaryPanel.vue'
@@ -24,20 +26,21 @@ import FoldMenu from './ui/FoldMenu.vue'
 import GameIcon from './ui/GameIcon.vue'
 import FactionPanel from './FactionPanel.vue'
 
-// 冒險筆記：收藏的特殊任務、一般委託、特殊任務（目前的目標與經過）、情報（買到的與打聽到的傳聞）、勢力（聲望、警戒與通緝）、怪物圖鑑
+// 冒險筆記：收藏的特殊任務、一般委託、臨時委託、特殊任務（目前的目標與經過）、情報（買到的與打聽到的傳聞）、勢力（聲望、警戒與通緝）、怪物圖鑑
 const game = useGame()
 const settings = useSettings()
 const s = computed(() => game.state!)
-type Tab = 'pinned' | 'quests' | 'stories' | 'intel' | 'factions' | 'bestiary'
+type Tab = 'pinned' | 'quests' | 'commissions' | 'stories' | 'intel' | 'factions' | 'bestiary'
 // 有收藏中、還在進行的特殊任務時，一打開就是收藏頁
 const pinnedActive = () => (game.state?.pinnedStories ?? []).filter((id) => game.state?.stories?.[id]?.status === 'active').length
 const tab = ref<Tab>(pinnedActive() ? 'pinned' : 'quests')
 
 // ---- 每一頁的篩選：上次選的狀態記在這個瀏覽器；搜尋不記 ----
 type QuestView = 'active' | 'completed'
+type CommissionView = 'active' | 'revealed' | 'history'
 type StoryView = 'active' | 'available' | 'completed' | 'failed'
 type IntelView = 'active' | 'rumor' | 'old'
-interface Views { quests: QuestView; stories: StoryView; intel: IntelView }
+interface Views { quests: QuestView; commissions: CommissionView; stories: StoryView; intel: IntelView }
 const VIEW_KEY = 'elondia.notebookViews'
 function readViews(): Views {
   let v: Partial<Views> = {}
@@ -48,6 +51,7 @@ function readViews(): Views {
   }
   return {
     quests: v.quests === 'completed' ? 'completed' : 'active',
+    commissions: v.commissions === 'revealed' || v.commissions === 'history' ? v.commissions : 'active',
     stories: v.stories === 'completed' || v.stories === 'failed' || v.stories === 'available' ? v.stories : 'active',
     intel: v.intel === 'rumor' || v.intel === 'old' ? v.intel : 'active',
   }
@@ -60,7 +64,7 @@ watch(views, (v) => {
     // 記不住也沒關係
   }
 })
-const search = reactive({ quests: '', stories: '', intel: '' })
+const search = reactive({ quests: '', commissions: '', stories: '', intel: '' })
 /** 搜尋字有沒有出現在這些文字裡（沒輸入時都算） */
 function matches(query: string, ...texts: (string | undefined)[]): boolean {
   const q = query.trim().toLowerCase()
@@ -86,6 +90,52 @@ function where(q: Quest): string {
 
 function abandonQuest(q: Quest) {
   if (confirm(`放棄委託「${q.title}」？公會聲望 -1。`)) game.abandonQuest(q.id)
+}
+
+// ---- 臨時委託 ----
+const allCommissions = computed(() => {
+  void game.stepTick
+  return s.value.commissions ?? []
+})
+const commActive = computed(() =>
+  allCommissions.value.filter((c) => c.status === 'accepted' || c.status === 'ready').sort((a, b) => (a.status === 'ready' ? -1 : 0) - (b.status === 'ready' ? -1 : 0) || a.expireDay - b.expireDay),
+)
+const commRevealed = computed(() =>
+  allCommissions.value.filter((c) => c.status === 'revealed' && s.value.time.day <= c.expireDay),
+)
+const commHistory = computed(() =>
+  allCommissions.value.filter((c) => c.status === 'completed' || c.status === 'failed' || c.status === 'betrayed').slice().reverse(),
+)
+const commissionViews = computed(() => [
+  { id: 'active' as const, label: '進行中', n: commActive.value.length },
+  { id: 'revealed' as const, label: '已聽聞', n: commRevealed.value.length },
+  { id: 'history' as const, label: '已結束', n: commHistory.value.length },
+])
+const commMatch = (c: TemporaryCommission) =>
+  matches(search.commissions, c.title, c.giverName, c.brief, c.pitch, c.targetNpcName, c.targetItem, locationById(c.location)?.name)
+const shownCommissions = computed(() => {
+  const src = views.commissions === 'active' ? commActive.value : views.commissions === 'revealed' ? commRevealed.value : commHistory.value
+  return src.filter(commMatch)
+})
+const COMM_STATUS_LABEL: Record<TemporaryCommission['status'], string> = {
+  offered: '待探問',
+  revealed: '已揭露・未接取',
+  accepted: '進行中',
+  ready: '可交付',
+  completed: '已完成',
+  failed: '已失敗',
+  betrayed: '反水舉報',
+}
+function abandonCommissionItem(c: TemporaryCommission) {
+  if (confirm(`確定要放棄臨時委託「${c.title}」？`)) game.abandonCommission(c.id)
+}
+function locateCommissionNpc(npcId?: string) {
+  if (!npcId) return
+  game.panCameraToNpc(npcId)
+}
+function commissionOwnedQty(itemName?: string): number {
+  if (!itemName) return 0
+  return s.value.inventory.filter((i) => i.name === itemName).reduce((sum, i) => sum + i.qty, 0)
 }
 
 // ---- 特殊任務 ----
@@ -151,6 +201,8 @@ const STATUS: Record<string, string> = { active: '有效', done: '已完成', ex
 const counts = computed(() => ({
   pinned: pinnedStories.value.length,
   quests: active.value.length,
+  commissions: commActive.value.length,
+  commReady: commActive.value.filter((c) => c.status === 'ready').length,
   stories: myStories.value.filter((x) => x.p.status === 'active').length,
   intel: intel.value.filter((i) => i.status === 'active' && i.kind === 'point').length,
   wanted: Object.keys(s.value.wanted ?? {}).filter((f) => s.value.wanted?.[f]).length,
@@ -162,6 +214,7 @@ const counts = computed(() => ({
     <nav class="row tabs">
       <button :class="{ active: tab === 'pinned' }" title="收藏的特殊任務：在特殊任務的卡片上按 ☆ 收藏" @click="tab = 'pinned'"><span class="pin-mark">★</span>收藏 <span v-if="counts.pinned" class="tag">{{ counts.pinned }}</span></button>
       <button :class="{ active: tab === 'quests' }" @click="tab = 'quests'"><GameIcon name="scroll" :size="15" />一般委託 <span v-if="counts.quests" class="tag">{{ counts.quests }}</span></button>
+      <button :class="{ active: tab === 'commissions' }" title="城鎮居民在每次長休後主動產生的活人臨時委託（小人右上角顯示白色「！」氣泡）" @click="tab = 'commissions'"><span class="comm-tab-icon">!</span>臨時委託 <span v-if="counts.commissions" class="tag" :class="{ ok: counts.commReady > 0 }">{{ counts.commissions }}</span></button>
       <button :class="{ active: tab === 'stories' }" @click="tab = 'stories'"><GameIcon name="star" :size="15" />特殊任務 <span v-if="counts.stories" class="tag">{{ counts.stories }}</span></button>
       <button :class="{ active: tab === 'intel' }" @click="tab = 'intel'"><GameIcon name="eye" :size="15" />情報 <span v-if="counts.intel" class="tag">{{ counts.intel }}</span></button>
       <button :class="{ active: tab === 'factions' }" @click="tab = 'factions'"><GameIcon name="flag" :size="15" />勢力 <span v-if="counts.wanted" class="tag bad">通緝 {{ counts.wanted }}</span></button>
@@ -206,6 +259,56 @@ const counts = computed(() => ({
           <li v-for="q in shownFinished" :key="q.id"><span class="tag">{{ q.rank }}</span> {{ q.title }}<template v-if="q.delivered && q.delivered > q.goal">（交了 {{ q.delivered }} 份）</template> <span class="muted">・{{ where(q) }}</span></li>
         </ul>
       </template>
+    </template>
+
+    <template v-else-if="tab === 'commissions'">
+      <div class="row filters">
+        <button v-for="o in commissionViews" :key="o.id" class="small" :class="{ active: views.commissions === o.id }" @click="views.commissions = o.id">{{ o.label }} {{ o.n }}</button>
+        <input v-model="search.commissions" class="grow" type="search" placeholder="搜尋委託標題、委託人、城鎮或目標" />
+      </div>
+      <p v-if="!shownCommissions.length" class="muted">
+        <template v-if="search.commissions.trim()">沒有符合的臨時委託。</template>
+        <template v-else-if="views.commissions === 'active'">目前沒有進行中的臨時委託。在城鎮逛逛，尋找右上角掛著白色「！」氣泡的居民主動搭話吧（每次於城內或郊外長休都會刷新本城臨時委託）。</template>
+        <template v-else-if="views.commissions === 'revealed'">沒有已聽聞但尚未接取的臨時委託。</template>
+        <template v-else>還沒有已結束的臨時委託記錄。</template>
+      </p>
+      <div
+        v-for="c in shownCommissions"
+        :key="c.id"
+        class="card comm-notebook-card"
+        :class="[c.status, { ready: c.status === 'ready', shady: c.risk === 'shady' || c.risk === 'deadly' }]"
+      >
+        <div class="row">
+          <span class="tag">{{ COMMISSION_CATEGORY_NAME[c.category] }}</span>
+          <span class="tag" :class="{ warn: c.risk === 'shady' || c.risk === 'deadly' }">{{ COMMISSION_RISK_NAME[c.risk] }}</span>
+          <b class="grow">{{ c.title }}</b>
+          <span class="tag" :class="{ ok: c.status === 'ready' || c.status === 'completed', warn: c.status === 'failed' || c.status === 'betrayed' }">{{ COMM_STATUS_LABEL[c.status] }}</span>
+          <span v-if="c.status === 'accepted' || c.status === 'revealed'" class="tag">第 {{ c.expireDay }} 天前</span>
+          <button v-if="c.status === 'revealed'" class="small" @click="game.acceptCommission(c.id)">接下</button>
+          <button v-if="c.status === 'accepted' || c.status === 'ready' || c.status === 'revealed'" class="small" @click="locateCommissionNpc(c.giverId)">定位委託人</button>
+          <button v-if="c.targetNpcId && (c.status === 'accepted' || c.status === 'revealed')" class="small" @click="locateCommissionNpc(c.targetNpcId)">定位當前目標</button>
+          <button v-if="c.status === 'accepted'" class="small" @click="abandonCommissionItem(c)">放棄</button>
+        </div>
+        <div
+          v-if="c.status === 'accepted' || c.status === 'ready' || c.status === 'revealed'"
+          class="comm-obj-bar"
+          :class="{ ready: c.status === 'ready' }"
+        >
+          <span class="comm-obj-label">{{ c.status === 'ready' ? '✓ 交付指引' : '🎯 當前目標' }}</span>
+          <strong class="comm-obj-text">{{ commissionCurrentObjective(c) }}</strong>
+        </div>
+        <div class="small muted">
+          委託人：{{ c.giverName }}・地點：{{ locationById(c.location)?.name ?? c.location }}
+          <template v-if="c.targetNpcName">・當前關聯人物：{{ c.targetNpcName }}</template>
+          <template v-if="c.targetItem">・需求物品：{{ c.targetItem }}（{{ commissionOwnedQty(c.targetItem) }}/{{ c.targetQty ?? 1 }}）</template>
+          <template v-if="c.questItemName">・任務信物：{{ c.questItemName }}</template>
+        </div>
+        <ol v-if="c.progressNotes.length" class="comm-steps small">
+          <li v-for="(note, idx) in c.progressNotes" :key="idx">{{ note }}</li>
+        </ol>
+        <p class="small muted">最初請託：{{ c.brief }}（原話：「{{ c.pitch }}」）</p>
+        <p v-if="c.resolution" class="small">結案：{{ c.resolution }}</p>
+      </div>
     </template>
 
     <template v-else-if="tab === 'stories' || tab === 'pinned'">
@@ -402,6 +505,58 @@ const counts = computed(() => ({
 .pin { padding: 0 4px; font-size: 1.1em; line-height: 1; color: var(--muted); }
 .pin.on, .pin-mark { color: var(--gold, #c9a227); }
 .pin-mark { margin-right: 2px; }
+.comm-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 8px 8px 8px 2px;
+  background: #ffffff;
+  border: 1.5px solid #2b2118;
+  color: #1c130a;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+.comm-notebook-card.ready {
+  border-color: var(--gold, #c9a227);
+  box-shadow: inset 3px 0 0 var(--gold, #c9a227);
+}
+.comm-notebook-card.shady {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+}
+.comm-obj-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-left: 3px solid var(--accent);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.comm-obj-bar.ready {
+  background: color-mix(in srgb, var(--gold, #c9a227) 18%, transparent);
+  border-left-color: var(--gold, #c9a227);
+}
+.comm-obj-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.comm-obj-bar.ready .comm-obj-label {
+  color: var(--gold, #b27a12);
+}
+.comm-steps {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
 .tag.cat { opacity: 0.85; }
 .tag.ok { border-color: var(--accent); color: var(--accent); }
 .tag.warn { border-color: var(--danger); color: var(--danger); }

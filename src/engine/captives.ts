@@ -21,7 +21,7 @@ import { locationById, npcTags, regionById, slaveryRules } from './data'
 import { makeContract } from './slavery'
 import { setContract } from './tattoos'
 import { currentArea, getArea } from './grid'
-import { clearNpcMotion, npcRecord, registerNpc } from './npcs'
+import { clearNpcMotion, generateNpc, npcRecord, registerNpc } from './npcs'
 import { addAffinity, isEnslaved, joinParty, partyRoom, pcOf } from './party'
 import { alertLevel, consequences, isWanted, securityRules } from './security'
 import { ensureRelationship } from './social'
@@ -141,6 +141,7 @@ export function persuadeAbductedCompanion(state: GameState, id: string): Report 
   if (curAffinity < PERSUADE_CAPTIVE_MIN_AFFINITY) {
     throw new Error(`${rec.name}目前好感度為 ${curAffinity}，必須達到 ${PERSUADE_CAPTIVE_MIN_AFFINITY} 以上才能說服加入隊伍`)
   }
+  if (partyRoom(state) < 1) throw new Error('隊伍戰鬥名額已滿，請先騰出位子再讓對方正式入隊')
   const pc = pcOf(state)
   const dc = 15
   const natural = withRng(state, (rng) => roll(rng, '1d20').total)
@@ -179,6 +180,7 @@ export function enslaveAbductedCompanion(state: GameState, id: string): Report {
   if (state.combat) throw new Error('戰鬥中不能處置隊員')
   if (state.pendingAction) throw new Error('還有一個行動等待判定')
   if (isEnslaved(state)) throw new Error('身上還有奴隸印記，不能擁有奴隸')
+  if (partyRoom(state) < 1) throw new Error('隊伍戰鬥名額已滿，請先騰出位子再刻印為奴隸')
   const member = state.party.find((m) => m.id === id && !m.isPlayer)
   if (!member || member.bond !== 'captive') throw new Error('這個人不是隨隊俘虜')
   const rec = npcRecord(state, id)
@@ -363,7 +365,7 @@ export function resolveCaptive(state: GameState, id: string, choice: CaptiveChoi
   const rec = npcRecord(state, id)
   if (!rec) throw new Error('找不到這個人')
   const todo = [...new Set(deeds)]
-  if ((choice === 'enslave' || choice === 'abduct') && partyRoom(state) < 1) throw new Error('隊伍已滿，帶不走更多人')
+  if (choice === 'enslave' && partyRoom(state) < 1) throw new Error('隊伍已滿，帶不走更多人')
   if (choice === 'enslave' && isEnslaved(state)) throw new Error('身上還有奴隸印記，不能擁有奴隸')
   const stored = state.npcs?.[rec.id] ?? registerNpc(state, { ...rec })
   // 家裡的人（家僕、幫忙做家務、同居）被制伏：不管怎麼處置，都不再是家裡的人
@@ -445,6 +447,60 @@ export function resolveCaptive(state: GameState, id: string, choice: CaptiveChoi
   if (!captiveRecords(state).length) delete state.captives
   // 處決了任務需要的角色：那個任務失敗
   if (choice === 'execute') failStoriesOnDeath(state, r)
+  const committed = commitReport(state, r)
+  refreshStoryMarkers(state)
+  return committed
+}
+
+/**
+ * 故事模式戰勝後抓捕擊敗的敵人為隨隊俘虜（滿隊亦可抓捕，不佔戰鬥名額）：
+ * - 若對象本身是具名／隨機 NPC 且仍在 state.captives 中，直接走 resolveCaptive(abduct)
+ * - 若是故事模式擊敗的一般人形／智能敵人（尚未建檔為 NPC），即時依名稱與等級建檔後以俘虜身分隨隊
+ */
+export function captureStoryFoeAsCaptive(
+  state: GameState,
+  foe: { npcId?: string; name: string; level: number; race?: string },
+): Report {
+  if (state.combat) throw new Error('戰鬥中')
+  if (foe.npcId && state.captives?.npcs.includes(foe.npcId)) {
+    return resolveCaptive(state, foe.npcId, 'abduct', '在地下城故事模式中制伏並綁走為俘虜')
+  }
+  if (foe.npcId && state.party.some((m) => m.id === foe.npcId)) {
+    throw new Error(`${foe.name}已經在隊伍裡了`)
+  }
+  const pc = pcOf(state)
+  let rec: NpcRecord
+  if (foe.npcId && state.npcs?.[foe.npcId]) {
+    rec = state.npcs[foe.npcId]!
+    delete rec.dead
+    delete rec.hostile
+    delete rec.at
+  } else {
+    rec = withRng(state, (rng) =>
+      generateNpc(
+        state,
+        rng,
+        {
+          name: foe.name,
+          level: Math.max(1, Math.round(foe.level || pc.level)),
+        },
+        'story_captive',
+      ),
+    )
+    delete rec.hostile
+    delete rec.at
+    registerNpc(state, rec)
+  }
+  const r = report(state, rec, ['俘虜'])
+  const member = joinParty(state, rec, 'captive', r, {
+    reason: '地下城戰後抓捕隨行',
+    toPlayer: '在地下城戰鬥中被擊敗制伏後，被主角五花大綁抓為隨隊俘虜（不參與戰鬥）。',
+  })
+  member.nonCombatant = true
+  member.hp = Math.max(1, Math.ceil(member.maxHp * 0.25))
+  const i = r.party.findIndex((x) => x.id === member.id)
+  if (i >= 0) r.party[i] = snapshot(member, undefined, pc)
+  r.outcome.summary = `在地下城戰後把被擊敗的${rec.name}五花大綁抓為隨隊俘虜（不佔戰鬥名額，滿隊亦可攜帶）。`
   const committed = commitReport(state, r)
   refreshStoryMarkers(state)
   return committed

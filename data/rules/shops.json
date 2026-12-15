@@ -569,6 +569,7 @@
       ]
     },
     "overrides": {
+      "rivervale":{"smithy":{"name":"橋頭鐵匠鋪","desc":"木棚下的爐火映紅了石牆，鐵砧旁的水桶裡還浮著一層薄薄的白汽。"},"general":{"name":"河岸商隊雜貨","desc":"條紋篷下擺滿了商隊剛卸下的貨物，櫃檯後的木架上碼著一捆捆布匹。"}},
       "$comment": "手寫的店名：地點 id → 店型 → { name, desc, greeting }（都可以只寫一部分，沒寫的用規則生成）",
       "soriel": {
         "tavern": {

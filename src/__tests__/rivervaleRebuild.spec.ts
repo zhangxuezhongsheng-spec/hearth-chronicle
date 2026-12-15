@@ -9,7 +9,7 @@ import {
   rivervaleSpriteDoorAnchor,
   rivervaleTerrainTileUrl,
 } from '@/components/ui/rivervaleBuildingSprites'
-import { cellAt, crossLink, enterLocation, getArea, placeAt } from '@/engine/grid'
+import { cellAt, crossLink, enterLocation, getArea, placeAt, walkable } from '@/engine/grid'
 import { newGame } from '@/engine/state'
 
 describe('Modular town asset library & Rivervale road-first rebuild', () => {
@@ -80,7 +80,8 @@ describe('Modular town asset library & Rivervale road-first rebuild', () => {
         const front = cellAt(area, d.x, d.y + 1)
         expect(front, `door ${d.id} at (${d.x},${d.y}) has no front cell`).toBeDefined()
         expect(front!.bldg, `door ${d.id} front cell should not be blocked by another building`).toBeUndefined()
-        expect(['floor', 'alley', 'plaza', 'bridge', 'gate', 'link']).toContain(front!.kind)
+        expect(walkable(front), d.id).toBe(true)
+        expect(['floor', 'alley', 'plaza', 'bridge', 'gate', 'link', 'lm_silverscale_inn']).toContain(front!.kind)
       }
     }
 
@@ -91,34 +92,29 @@ describe('Modular town asset library & Rivervale road-first rebuild', () => {
     expect(rivervalePropSpriteUrl('fountain', 14, 15)).toContain('fountain.webp')
   })
 
-  it('connects Rivervale bank and upper districts bidirectionally and keeps all 9 facility interiors enterable', () => {
+  it('connects Rivervale bank and upper districts bidirectionally and keeps the seven interiors and both outdoor services accessible', () => {
     const state = newGame({ name: '旅人', race: 'human', classId: 'fighter', birthplace: 'rivervale', seed: 202 })
     enterLocation(state)
 
     const bank = getArea(state, 'rivervale/bank')
-    expect(bank.width).toBe(30)
-    expect(bank.height).toBe(24)
-
-    // 測試從河岸區東口 (28, 7) 穿越至議事區，再從議事區西口 (1, 8) 返回河岸區
-    placeAt(state, bank, 28, 7)
+    expect(bank.width).toBe(61)
+    expect(bank.height).toBe(43)
+    placeAt(state, bank, 18, 10)
     crossLink(state)
     expect(state.position?.area).toBe('rivervale/upper')
-
     const upper = getArea(state, 'rivervale/upper')
-    expect(upper.width).toBe(28)
+    expect(upper.width).toBe(31)
     expect(upper.height).toBe(20)
-    placeAt(state, upper, 1, 8)
+    placeAt(state, upper, 15, 17)
     crossLink(state)
     expect(state.position?.area).toBe('rivervale/bank')
-
-    // 測試河岸區 6 棟 + 議事區 3 棟全部 9 間室內皆可正常進出
+    expect(cellAt(bank,16,32)?.kind).toBe('smithy')
+    expect(cellAt(bank,48,14)?.kind).toBe('shop')
     const bankDoors = [
-      { x: 6, y: 6, target: 'rivervale/bank_f_in' },
-      { x: 14, y: 6, target: 'rivervale/bank_g_in' },
-      { x: 22, y: 6, target: 'rivervale/bank_d_in' },
-      { x: 9, y: 15, target: 'rivervale/bank_s_in' },
-      { x: 20, y: 15, target: 'rivervale/bank_t_in' },
-      { x: 20, y: 20, target: 'rivervale/bank_i_in' },
+      { x: 16, y: 15, target: 'rivervale/bank_g_in' },
+      { x: 55, y: 21, target: 'rivervale/bank_d_in' },
+      { x: 42, y: 16, target: 'rivervale/bank_t_in' },
+      { x: 47, y: 34, target: 'rivervale/bank_i_in' },
     ]
     for (const d of bankDoors) {
       placeAt(state, bank, d.x, d.y)
@@ -129,9 +125,9 @@ describe('Modular town asset library & Rivervale road-first rebuild', () => {
     }
 
     const upperDoors = [
-      { x: 13, y: 5, target: 'rivervale/upper_c_in' },
-      { x: 6, y: 7, target: 'rivervale/upper_n_in' },
-      { x: 20, y: 16, target: 'rivervale/upper_b_in' },
+      { x: 15, y: 6, target: 'rivervale/upper_c_in' },
+      { x: 5, y: 8, target: 'rivervale/upper_n_in' },
+      { x: 24, y: 14, target: 'rivervale/upper_b_in' },
     ]
     for (const d of upperDoors) {
       placeAt(state, upper, d.x, d.y)

@@ -6,7 +6,7 @@ import mapUrl from '../../../assets/map/elondia-map.webp'
 import eastMapUrl from '../../../assets/map/yanhua-map.webp'
 import worldOverviewUrl from '../../../assets/map/world-overview.webp'
 import { attrName, geography, locationById } from '@/engine/data'
-import { cellName, effectiveKind, linkTargetName, position, questRunnableHere, type CellKind } from '@/engine/grid'
+import { cellName, effectiveKind, findTriggerCellInRange, GATE_TRIGGER_RADIUS, linkTargetName, position, questRunnableHere, type CellKind } from '@/engine/grid'
 import { questSpot } from '@/engine/town'
 import { sceneSpots } from '@/engine/landmarks'
 import { formatTime } from '@/engine/state'
@@ -431,6 +431,10 @@ watch(
 onBeforeUnmount(() => game.releaseWorldPause(DESKTOP_PEOPLE_PAUSE_TOKEN))
 
 const inCampMap = computed(() => game.inCampMap)
+const campDockEl = ref<HTMLElement | null>(null)
+const campDockReady = computed(
+  () => !!campDockEl.value && inCampMap.value && !storyHere.value && !inCombat.value && !inWorldMapView.value && mapBoardOpen.value && !boardHoisted.value,
+)
 const campLogList = computed(() => game.campLogEntries)
 const campPlace = computed<RestPlace | null>(() => {
   const c = game.cell
@@ -584,6 +588,13 @@ const spotInfo = computed(() => {
     return { label: `打開・${spotName}`, action: 'place' as const, hot: true }
   }
   const passive = new Set(['floor', 'grass', 'tallgrass', 'trail', 'alley', 'plaza', 'bridge', 'carpet', 'sand', 'snow', 'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground', 'road'])
+  if (passive.has(k)) {
+    const nearGate = findTriggerCellInRange(s.value, (x) => x.kind === 'gate' || x.kind === 'exit', GATE_TRIGGER_RADIUS)
+    if (nearGate) {
+      const gName = nearGate.cell.name || cellName(nearGate.cell.kind) || '城門'
+      return { label: `打開・${gName}`, action: 'place' as const, hot: true }
+    }
+  }
   const name = c.name || cellName(k) || '此處'
   return {
     label: passive.has(k) ? `場所卷宗` : `打開・${name}`,
@@ -776,7 +787,11 @@ onBeforeUnmount(() => {
       @bypass-encounter="fastTravel.chooseBypass()"
     />
     <DungeonBook v-if="reading" :key="game.sessionRev" :surface="combatProjection?.surface"
-      @settings="emit('openSettings','models')" @leave="openWorldMap" />
+      @settings="emit('openSettings','models')"
+      @open-party="emit('openParty')"
+      @open-inventory="emit('openInventory')"
+      @open-character="(id) => emit('openCharacter', id, 'stats')"
+      @leave="openWorldMap" />
     <div v-if="inCombat && combatProjection" class="combat-orbit-controls" role="group" aria-label="戰典視角控制">
       <span class="orbit-hint">中鍵拖動旋轉・滾輪縮放</span>
       <button type="button" title="向左旋轉" aria-label="向左旋轉戰典視角" @click="combatProjection?.orbit(-0.24, 0)">↶</button>
@@ -793,7 +808,7 @@ onBeforeUnmount(() => {
     <!-- 魔獸爭霸 3 風格鐵鏈吊裝總成：頂部 DM 三欄位＋沙盒世界地圖作為整體，點擊 3D 賞桌或進入戰鬥時由雙鐵鏈垂直拉出畫面，結束／重開時原位垂降歸位 -->
     <div
       v-if="!storyHere" class="table-center wc3-hoist-stage"
-      :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted, 'village-centered': villageView }"
+      :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted, 'village-centered': villageView, 'camp-centered': inCampMap }"
     >
       <div
         class="wc3-hoist-rig"
@@ -886,7 +901,7 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- 長休營地快捷活動列專屬槽位：流內排在羊皮紙地圖與底部墨綠卡之間，徹底避免按鈕與底欄重疊 -->
-            <div v-if="inCampMap" id="camp-board-dock" class="camp-board-dock" />
+            <div v-if="inCampMap" id="camp-board-dock" ref="campDockEl" class="camp-board-dock" />
 
             <!-- 墨綠黑板場景與檢定速覽卡（自右側古籍全量移至羊皮紙地圖板底部，整合地點、天數與火漆印章） -->
             <footer class="board-slate-card">
@@ -1298,7 +1313,7 @@ onBeforeUnmount(() => {
 
     <!-- 長休營地非阻塞背景 AI 徽章、就緒提醒與營地整備活動面板 -->
     <CampActivityOverlay
-      :dock-target="inCampMap && !storyHere && !inCombat && !inWorldMapView && mapBoardOpen && !boardHoisted ? '#camp-board-dock' : null"
+      :dock-target="campDockReady ? '#camp-board-dock' : null"
       @open-party="emit('openParty')"
       @open-bag="emit('openInventory')"
     />
@@ -1689,7 +1704,7 @@ onBeforeUnmount(() => {
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
 }
 
-/* 中央桌面焦點區（嚴格依縮放後左欄 324px、右書本＋最右耳欄 與底欄 76px 留足安全邊距，絕不與任何懸浮窗重疊或頂出螢幕上緣） */
+/* 中央桌面焦點區：右側日誌書本收起（含長休營地）時左右嚴格對稱，確保 DM 桌屏、羊皮紙板與底欄精準居中不向右歪斜；打開右側日誌本時再依左右安全邊距居中 */
 .table-center {
   position: absolute;
   inset: 0;
@@ -1698,7 +1713,7 @@ onBeforeUnmount(() => {
     calc(16px * var(--hud-scale, 1))
     calc(86px * var(--hud-scale, 1))
     calc(76px * var(--hud-scale, 1))
-    calc(324px * var(--hud-scale, 1));
+    calc(86px * var(--hud-scale, 1));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1709,9 +1724,10 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .table-center.tome-open {
+  padding-left: calc(324px * var(--hud-scale, 1));
   padding-right: calc((var(--journal-width) + 100px) * var(--hud-scale, 1));
 }
-/* 僅新手村 3D 街道模式：中央安全區左右完全對稱，讓頂部三卡與中軸嚴格全屏置中 */
+/* 3D 街道模式：中央安全區左右完全對稱，讓頂部三卡與中軸嚴格全屏置中 */
 .table-center.village-centered,
 .table-center.tome-open.village-centered {
   padding-left: calc(86px * var(--hud-scale, 1));
@@ -1730,9 +1746,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   width: 100%;
+  height: 100%;
   max-height: 100%;
   min-height: 0;
-  margin: auto 0;
+  justify-content: flex-start;
   transform: translate3d(0, 0, 0);
   will-change: transform;
   pointer-events: none;
@@ -1904,13 +1921,16 @@ onBeforeUnmount(() => {
   position: relative;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: 100%;
+  max-height: calc(100% - var(--dm-raw-h, 182px) * var(--hud-scale, 1) - 10px);
   width: min(calc(740px * var(--hud-scale, 1)), calc((100vh - (var(--dm-raw-h, 182px) + 264px) * var(--hud-scale, 1)) * 1.52), 100%);
   min-width: min(260px, 100%);
   perspective: 1200px;
   display: flex;
   justify-content: center;
   pointer-events: auto;
+}
+.table-center.camp-centered .board-perspective {
+  width: min(calc(740px * var(--hud-scale, 1)), calc((100vh - (var(--dm-raw-h, 182px) + 312px) * var(--hud-scale, 1)) * 1.52), 100%);
 }
 .parchment-board {
   position: relative;
@@ -2256,11 +2276,11 @@ onBeforeUnmount(() => {
 .alea-text small { font-size: 0.6rem; color: #77562e; letter-spacing: 0.06em; }
 .alea-text b { font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 
-/* 桌面底部情境快捷動作條（精準置中於中央安全區正下方，視窗化時等比例縮小、絕不換行或遮擋地圖底欄） */
+/* 桌面底部情境快捷動作條（右側書本收起／長休營地時精準置中於螢幕中軸；打開右側日誌本時對齊左右安全區中線） */
 .dock-bar {
   position: absolute;
   bottom: calc(14px * var(--hud-scale, 1));
-  left: calc(50% + 149px * var(--hud-scale, 1));
+  left: 50%;
   transform: translateX(-50%);
   transform-origin: bottom center;
   display: flex;

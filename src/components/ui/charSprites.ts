@@ -4,6 +4,7 @@
 
 import spriteManifest from '@/data/spritePoolManifest.json'
 import { resolveCharVariantId, type CharOutfitContext } from '@/engine/charOutfits'
+import { professionSpriteIdFor } from '@/engine/npcProfessions'
 import { heroCombatPose4, heroSpriteUrl, type HeroDirection, type HeroPose, HERO_POSES } from './heroSprites'
 
 export type CharGenderCode = 'm' | 'f'
@@ -84,6 +85,12 @@ export interface SpriteResolveInput {
   tags?: readonly string[]
   keeper?: string | null
   occupation?: string
+  profession?: string
+  stallKind?: 'produce' | 'fish_dried' | 'spice_herb'
+  nobleRank?: 'knight' | 'baron' | 'viscount' | 'earl' | 'duke'
+  stationed?: boolean
+  facilityStaff?: boolean
+  spot?: string
   staff?: boolean
   hasQuest?: boolean
   /** 多裝束角色的情境資訊（用於城內／郊外自動切換與入隊手動裝束） */
@@ -211,6 +218,27 @@ export function resolveCharSpriteId(input: SpriteResolveInput): string {
     if (aliased && AVAILABLE_SET.has(aliased)) return aliased
   }
   if (input.role === 'pc') return resolveHeroSpriteId(input.classId, input.gender)
+  // 非冒險者且非孩童 NPC：優先命中 23 套專屬職業像素小人（含漁夫釣魚／鐵匠打鐵／攤主吆喝等 work_1/work_2 差分）
+  const tags = input.tags ?? []
+  const isChild = tags.includes('child') || (!!input.occupation && CHILD_OCC.test(input.occupation))
+  const isAdv = input.kind === 'adventurer' || tags.includes('adventurer') || (input.kind !== 'commoner' && !!input.classId && ADVENTURER_CLASS_SPRITES.has(input.classId.toLowerCase()))
+  if (!isChild && !isAdv && (input.profession || input.stallKind || input.stationed || input.facilityStaff || input.keeper || input.nobleRank || input.kind === 'commoner')) {
+    const profSprite = professionSpriteIdFor({
+      id: input.id ?? 'npc',
+      kind: (input.kind as 'commoner' | 'adventurer' | undefined) ?? 'commoner',
+      class: input.classId ?? '',
+      profession: input.profession,
+      tags: [...tags],
+      occupation: input.occupation,
+      keeper: input.keeper ?? undefined,
+      facilityStaff: input.facilityStaff ?? input.staff,
+      stationed: input.stationed,
+      spot: input.spot,
+      stallKind: input.stallKind,
+      nobleRank: input.nobleRank,
+    })
+    if (profSprite && AVAILABLE_SET.has(profSprite)) return profSprite
+  }
   const g = resolveGenderCode(input.gender)
   const base = resolveSpriteBaseCategory(input)
   if (base === 'hero') return 'hero'

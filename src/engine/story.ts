@@ -579,6 +579,24 @@ function placeName(n: StoryNode, state?: GameState): string {
  */
 export function playNode(state: GameState, ref: string, option?: number, intent?: string): Report | CombatState {
   const n = active(state, ref)
+  if (!nodeIsHere(state, n)) {
+    // 容錯：玩家緊鄰（切比雪夫距離 ≤ 1）可通行的特殊地圖／近郊／地下城任務點點擊時，自動踏上該格再觸發
+    const w = n.node.at.where
+    if (w === 'special' || w === 'outskirts' || w === 'dungeon' || w === 'side') {
+      const area = currentArea(state)
+      const p = state.position
+      if (p && p.area === area.key) {
+        const idx = area.cells.findIndex((c) => c.kind === 'quest' && c.storyNode === n.ref && !c.done)
+        if (idx >= 0) {
+          const qx = idx % area.width
+          const qy = Math.floor(idx / area.width)
+          if (Math.max(Math.abs(qx - p.x), Math.abs(qy - p.y)) <= 1 && walkable(area.cells[idx])) {
+            state.position = { area: area.key, x: qx, y: qy, prev: { x: p.x, y: p.y } }
+          }
+        }
+      }
+    }
+  }
   if (!nodeIsHere(state, n)) throw new Error('要在任務點才能進行')
   const { def, node } = n
   const dress = wearGate(state, node)
@@ -663,6 +681,54 @@ export function playNode(state: GameState, ref: string, option?: number, intent?
   }
   refreshStoryMarkers(state)
   return committed
+}
+
+/**
+ * 供地下城故事模式（dungeonStory.ts）直接結算非戰鬥型地下城特殊任務點（story / choice / check）：
+ * 繞過格子座標檢查，套用對應結果（選項優先取第一個可選的非戰鬥項），寫入任務進度、獎勵與旗標。
+ */
+export function resolveDungeonStoryNode(
+  state: GameState,
+  ref: string,
+  opts: { passed?: boolean; optionIndex?: number; intent?: string } = {},
+): { report: Report; summary: string; completedStory: boolean } | undefined {
+  const n = activeNodes(state).find((x) => x.ref === ref)
+  if (!n) return undefined
+  const { def, node } = n
+  let outcome: StoryOutcome | undefined
+  let label = ''
+  const passed = opts.passed !== false
+  if (node.kind === 'story') {
+    outcome = node.success
+  } else if (node.kind === 'check') {
+    outcome = passed ? node.success : (node.failure ?? node.success)
+  } else if (node.kind === 'choice') {
+    const openList = (node.options ?? [])
+      .map((o, i) => ({ o, i }))
+      .filter(({ i }) => optionOpen(state, node, i))
+    const picked = (opts.optionIndex !== undefined ? openList.find((x) => x.i === opts.optionIndex) : undefined)
+      ?? openList.find((x) => !x.o.combat)
+      ?? openList[0]
+    if (picked) {
+      label = picked.o.label
+      outcome = passed ? (picked.o.success ?? picked.o.combat?.onWin) : (picked.o.failure ?? picked.o.success)
+    } else {
+      outcome = node.success
+    }
+  } else if (node.kind === 'combat') {
+    outcome = passed ? node.success : (node.failure ?? node.success)
+  }
+  const report = storyReport(state, def, 'progress', 1, node)
+  if (opts.intent) report.narration = { ...report.narration, player_intent: opts.intent }
+  const lines = resolveOutcome(state, report, n.progress, def, node, outcome, passed, label)
+  report.outcome = { ...report.outcome, result: passed ? 'success' : 'neutral', summary: lines.join('') || `完成「${node.title}」` }
+  const committed = commitReport(state, report)
+  refreshStoryMarkers(state)
+  return {
+    report: committed,
+    summary: report.outcome.summary,
+    completedStory: n.progress.status === 'completed',
+  }
 }
 
 // ---- 判定（主動行動 story） ----

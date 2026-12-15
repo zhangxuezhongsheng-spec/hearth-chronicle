@@ -755,8 +755,8 @@ function closeAnd(fn: () => void) {
 .log-tome.compact .tome-log-host :deep(.report) {
   margin-bottom: 7px;
   padding: 8px 10px 8px 13px;
-  font-size: 0.85rem;
-  line-height: 1.62;
+  font-size: var(--log-font-size, 15px);
+  line-height: 1.66;
   color: #f6eedb;
   background: rgba(14, 10, 8, 0.46) !important;
   border: 1px solid rgba(214, 174, 102, 0.22) !important;
@@ -764,9 +764,23 @@ function closeAnd(fn: () => void) {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.68);
 }
 .log-tome.compact .tome-log-host :deep(.report .summary),
-.log-tome.compact .tome-log-host :deep(.report .story),
-.log-tome.compact .tome-log-host :deep(.report p) {
+.log-tome.compact .tome-log-host :deep(.report .reason),
+.log-tome.compact .tome-log-host :deep(.report > p) {
   color: #f6eedb;
+  font-size: var(--log-font-size, 15px);
+}
+/* 沙盒地圖冒險日誌欄內的羊皮紙正文區塊（.story-paper）：淺米黃紙面必須配清晰純黑墨字，並跟隨使用者自訂字號 */
+.log-tome.compact .tome-log-host :deep(.report .story.story-paper),
+.log-tome.compact .tome-log-host :deep(.report .story.story-paper .narration),
+.log-tome.compact .tome-log-host :deep(.report .story.story-paper p) {
+  color: #16110c !important;
+  text-shadow: none !important;
+  font-size: var(--log-font-size, 15px) !important;
+  line-height: 1.72 !important;
+}
+.log-tome.compact .tome-log-host :deep(.report .story.story-paper .err) {
+  color: #a8281c !important;
+  text-shadow: none !important;
 }
 .log-tome.compact .tome-log-host :deep(.report .when),
 .log-tome.compact .tome-log-host :deep(.report .muted),

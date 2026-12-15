@@ -5,7 +5,7 @@ import HomePanel from './HomePanel.vue'
 import { computed, ref, watch } from 'vue'
 import { attrOf, mod } from '@/engine/character'
 import { COSTUME_SHOPS, attrName, attributeRules, isCustomShopId, landmarkDef, locationById, parkPlaza, shopRules, specialMapOfKey, specialMaps, type ShopType } from '@/engine/data'
-import { canTravelHere, CELL_ICON, CELL_NAME, cellName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findAdjacentTriggerCell, nearbyInteractables, position, linkEntryBlock, linkTargetName, LOCK_METHODS, lockPicker, questRunnableHere, type CellKind, type LockMethod } from '@/engine/grid'
+import { canTravelHere, CELL_ICON, CELL_NAME, cellName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findAdjacentTriggerCell, findTriggerCellInRange, GATE_TRIGGER_RADIUS, nearbyInteractables, position, linkEntryBlock, linkTargetName, LOCK_METHODS, lockPicker, questRunnableHere, type CellKind, type LockMethod } from '@/engine/grid'
 import { isWorldBossQuest } from '@/engine/worldBoss'
 import { formatMoney } from '@/engine/money'
 import { marketsHere } from '@/engine/companions'
@@ -33,7 +33,9 @@ import AdultShopMenu from './adult/AdultShopMenu.vue'
 import GuardStatus from './GuardStatus.vue'
 import { isWanted, palacePersuadeDc } from '@/engine/security'
 import MarketPanel from './MarketPanel.vue'
-import VegetableMarketPanel from './VegetableMarketPanel.vue'
+import { npcCharSpriteUrl } from './ui/npcSprites'
+import { npcProfessionBadge } from '@/engine/npcProfessions'
+import { isHostile } from '@/engine/population'
 import FoodShopPanel from './FoodShopPanel.vue'
 import NegotiationPanel from './NegotiationPanel.vue'
 import StoryPanel from './StoryPanel.vue'
@@ -94,7 +96,11 @@ const cell = computed(() => {
   }
   const cur = game.cell
   if (!PLAIN_WALK_KINDS.has(cur.kind)) return cur
-  return findAdjacentTriggerCell(s.value, (c) => ADJACENT_TRIGGER_KINDS.has(c.kind))?.cell ?? cur
+  return (
+    findAdjacentTriggerCell(s.value, (c) => ADJACENT_TRIGGER_KINDS.has(c.kind))?.cell
+    ?? findTriggerCellInRange(s.value, (c) => c.kind === 'gate' || c.kind === 'exit', GATE_TRIGGER_RADIUS)?.cell
+    ?? cur
+  )
 })
 // 安全的室內（地標的內部）：空地叫「室內」，不叫道路
 const insideRoom = computed(() => !!area.value.indoor || (area.value.kind === 'special' && !!specialMaps[area.value.special ?? '']?.peaceful))
@@ -198,6 +204,17 @@ function runQuest(id: string) {
 // ---- 市場 ----
 const publicMarket = computed(() => marketsHere(s.value).some((m) => m.kind === 'public'))
 const rations = computed(() => s.value.inventory.find((i) => i.name === '乾糧')?.qty ?? 0)
+/** 街邊小攤／穀倉商行買賣嚴格綁定「攤位前該位駐守 NPC 本人」，絕不綁定在空攤位上遠端買賣 */
+const stallVendorHere = computed(() => {
+  if (!game.state) return null
+  return game.here.find(
+    (p) =>
+      (p.rec.profession === 'stall_vendor' || !!p.rec.stallKind || !!p.rec.stationAnchor)
+      && !p.rec.dead
+      && !isHostile(s.value, p.rec)
+      && p.dist <= 2,
+  ) ?? null
+})
 
 // ---- 旅行：目的地在對話框裡（TravelDialog） ----
 const showTravel = ref(false)
@@ -427,7 +444,31 @@ const shopDesc = computed(() => {
         </template>
 
         <template v-else-if="activeKind === 'stall'">
-          <VegetableMarketPanel />
+          <div v-if="stallVendorHere" class="stall-npc-card">
+            <img
+              :src="npcCharSpriteUrl(stallVendorHere.rec, { staff: stallVendorHere.staff }, 'idle_down')"
+              :alt="stallVendorHere.rec.name"
+              class="stall-npc-sprite"
+            />
+            <div class="stall-npc-body">
+              <div class="stall-npc-head">
+                <span class="stall-gem">◆ 駐守</span>
+                <strong>{{ stallVendorHere.rec.name }}</strong>
+                <span class="muted small">· {{ npcProfessionBadge(stallVendorHere.rec).icon }} {{ stallVendorHere.rec.occupation || npcProfessionBadge(stallVendorHere.rec).label }}</span>
+              </div>
+              <p class="muted small">買賣綁定在攤位／商行前的駐守 NPC 本人，直接點擊本人對話即可交易或請教技藝。</p>
+              <button
+                type="button"
+                class="primary small"
+                @click="game.openNpcDialogue(stallVendorHere.rec.id)"
+              >
+                💬 與 {{ stallVendorHere.rec.name }} 對話並交易
+              </button>
+            </div>
+          </div>
+          <p v-else class="muted small">
+            這處攤位／商行此刻無人看守（可能已日落收攤下班），無法直接買賣。
+          </p>
         </template>
 
         <template v-else-if="activeKind === 'stable'">
@@ -811,4 +852,9 @@ const shopDesc = computed(() => {
 .place-title .tag { font-weight: normal; letter-spacing: 0; }
 .shop-desc { margin: 0 0 4px; font-family: var(--font-story); color: var(--text); opacity: 0.9; font-size: var(--fs-sm); line-height: 1.8; }
 .greeting { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--gold-lo); color: var(--muted); font-family: var(--font-story); }
+.stall-npc-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius); border: 1px solid rgba(74, 222, 128, 0.45); background: rgba(20, 42, 30, 0.22); }
+.stall-npc-sprite { width: 52px; height: 52px; image-rendering: pixelated; flex-shrink: 0; }
+.stall-npc-body { display: grid; gap: 4px; min-width: 0; }
+.stall-npc-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.stall-gem { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(22, 163, 74, 0.88); color: #d7ffe6; border: 1px solid #4ade80; }
 </style>

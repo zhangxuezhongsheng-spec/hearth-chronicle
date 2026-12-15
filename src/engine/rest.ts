@@ -43,6 +43,7 @@ import { blockingNode } from './story'
 import { checkParts, rollBreakdown, sumParts } from './rollParts'
 import { hasFlag } from './storyFlags'
 import { bestPartyLifeLevel, gainLifeSkillXp, partyHasLifePerk } from './lifeSkills'
+import { refreshCityCommissions } from './commissions'
 
 /** 奴隸營房的床上或正交相鄰一格。 */
 export function isBarracksBed(state: GameState): boolean {
@@ -456,6 +457,20 @@ export function longRest(state: GameState, place: RestPlace, opts?: { fromCampSe
     tags: [...new Set(['長休', ...(place === 'safe' ? ['安全房'] : place === 'home' ? ['在家'] : place === 'slave_room' ? ['奴房'] : place === 'camp' ? ['紮營'] : []), ...(report.outcome.tags ?? [])])],
   }
   const committed = commitReport(state, report)
+  // 在城市內（旅店／自宅／奴房）或該城市所屬郊外（wild 且有 location）長休後（時間已推進至次日清晨），刷新本城的 NPC 臨時委託
+  const commissionCityId =
+    place === 'inn' || place === 'home' || place === 'slave_room'
+      ? (area.location || state.location)
+      : place === 'camp' && area.kind === 'wild' && area.location
+        ? area.location
+        : undefined
+  if (commissionCityId) {
+    const refreshed = refreshCityCommissions(state, commissionCityId, { force: true })
+    if (refreshed.length > 0) {
+      const cityName = locationById(commissionCityId)?.name ?? '城裡'
+      committed.outcome.summary = `${committed.outcome.summary ?? ''}次日清晨，${cityName}共有 ${refreshed.length} 位居民似乎多了新的臨時請託。`
+    }
+  }
   // 安全房醒來之前：夜襲、淫夢（地下城事件）
   // 時段看入睡的時間（事件在醒來之後才抽，這時時間已經推到早上了）
   const slept = report.time.start

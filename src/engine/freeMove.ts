@@ -8,7 +8,7 @@
 
 import type { HeroDirection } from '@/components/ui/heroSprites'
 import type { EncounterGroup } from './data'
-import { cellAt, walkable, type Area } from './grid'
+import { cellAt, cellName, walkable, type Area, type CellKind } from './grid'
 import { pickChatBubble, pickNpcBubble, type NpcBubbleRole } from './npcBubbles'
 
 export interface Vec2 {
@@ -340,6 +340,42 @@ export interface NpcSimSeed {
   followLeaderId?: string
   /** 是否為吟遊詩人（城內與酒館傳唱氣泡） */
   isBard?: boolean
+  /** 固定駐守在攤位／櫃台前的 NPC：圍繞自己攤位小範圍活動並偶爾做出職業動作 */
+  anchored?: boolean
+  /** 當前日程時段是否處於工作狀態（供低機率自然觸發偶發工作動作，絕不持續鬼畜） */
+  working?: boolean
+}
+
+export type NpcPurposeKind =
+  | 'stall'
+  | 'table'
+  | 'counter'
+  | 'board'
+  | 'shelf'
+  | 'fireplace'
+  | 'barrel'
+  | 'shopfront'
+  | 'fountain'
+  | 'well'
+  | 'bridge'
+  | 'water_edge'
+  | 'temple'
+  | 'plaza'
+  | 'stroll'
+
+export interface AreaPurposeSpot {
+  key: string
+  kind: NpcPurposeKind
+  /** 目標物件本身所在格 */
+  x: number
+  y: number
+  /** NPC 駐足時站立的可通行世界座標 */
+  standX: number
+  standY: number
+  /** 站定後應該面向的方向（面對攤位／木桌／吧台／公告欄等） */
+  faceDir: HeroDirection
+  targetCellKind: CellKind
+  targetName?: string
 }
 
 export interface NpcSimAgent {
@@ -353,6 +389,24 @@ export interface NpcSimAgent {
   followMasterId: string | null
   followLeaderId: string | null
   isBard: boolean
+  anchored: boolean
+  working: boolean
+  /** 偶發職業動作倒計時（> 0 時才顯示 work_1 / work_2，歸零即恢復正常站立） */
+  workAnimTimer: number
+  /** 當前偶發職業動作幀（0 -> work_1, 1 -> work_2） */
+  workAnimFrame: 0 | 1
+  /** 偶發動作幀切換累計秒數 */
+  workAnimTick: number
+  /** 當前正在執行的具體有目的行為分類 */
+  purposeKind: NpcPurposeKind | null
+  /** 當前具體行為描述（供對話面板與人員清單與畫面站位 100% 同步） */
+  purposeText: string | null
+  /** 抵達目標後應面向的方向 */
+  purposeFaceDir: HeroDirection | null
+  /** 當前佔用的 POI 座標鍵，避免多個 NPC 擠在同一格重疊 */
+  purposeSpotKey: string | null
+  /** 待到達的目的點資訊（正在走過去途中） */
+  pendingPurpose: AreaPurposeSpot | null
   homeX: number
   homeY: number
   fx: number
@@ -395,11 +449,11 @@ function hashId(str: string): number {
 }
 
 function speedForRole(role: NpcSimRole): number {
-  if (role === 'child') return 1.85
-  if (role === 'staff') return 0.85
-  if (role === 'adventurer') return 1.45
-  if (role === 'special') return 1.1
-  return 1.2
+  if (role === 'child') return 1.28
+  if (role === 'staff') return 0.62
+  if (role === 'adventurer') return 0.98
+  if (role === 'special') return 0.78
+  return 0.82
 }
 
 /** 同步／建立當前區域所有 NPC 的自主仿真代理（保留已在場 NPC 的即時位置，不瞬移重置） */
@@ -425,6 +479,12 @@ export function syncNpcAgents(
       existing.followMasterId = followMasterId
       existing.followLeaderId = followLeaderId
       existing.isBard = isBard
+      existing.anchored = !!s.anchored
+      existing.working = !!s.working
+      if (!existing.working) {
+        existing.workAnimTimer = 0
+        if (existing.state === 'work') existing.state = 'idle'
+      }
       existing.homeX = s.x + 0.5
       existing.homeY = s.y + 0.5
       next.set(s.id, existing)
@@ -443,14 +503,24 @@ export function syncNpcAgents(
       followMasterId,
       followLeaderId,
       isBard,
+      anchored: !!s.anchored,
+      working: !!s.working,
+      workAnimTimer: 0,
+      workAnimFrame: 0,
+      workAnimTick: 0,
+      purposeKind: null,
+      purposeText: null,
+      purposeFaceDir: null,
+      purposeSpotKey: null,
+      pendingPurpose: null,
       homeX: s.x + 0.5,
       homeY: s.y + 0.5,
       fx: s.x + 0.5,
       fy: s.y + 0.5,
-      dir: dirs[seedState % dirs.length]!,
+      dir: s.anchored ? 'down' : dirs[seedState % dirs.length]!,
       walking: false,
       state: 'idle',
-      timer: 0.25 + (seedState % 1600) / 1000,
+      timer: 1.8 + (seedState % 3600) / 1000,
       path: [],
       speed: speedForRole(s.role),
       bubble: null,
@@ -469,18 +539,633 @@ export function syncNpcAgents(
   return next
 }
 
+// ======================== 有目的行為 POI 掃描與即時狀態表 ========================
+
+const liveNpcPurposes = new Map<string, Map<string, string>>()
+
+/** 查詢某 NPC 此刻在當前地圖上正在執行的具體有目的行為（供對話框／人員列表與站位 100% 同步） */
+export function getLiveNpcPurpose(areaKey: string, npcId: string): string | undefined {
+  return liveNpcPurposes.get(areaKey)?.get(npcId)
+}
+
+/** 寫入或更新 NPC 的即時目的描述 */
+function recordLiveNpcPurpose(areaKey: string, npcId: string, text: string | null): void {
+  if (!text) {
+    liveNpcPurposes.get(areaKey)?.delete(npcId)
+    return
+  }
+  let bucket = liveNpcPurposes.get(areaKey)
+  if (!bucket) {
+    if (liveNpcPurposes.size > 16) liveNpcPurposes.clear()
+    bucket = new Map<string, string>()
+    liveNpcPurposes.set(areaKey, bucket)
+  }
+  bucket.set(npcId, text)
+}
+
+/** 換圖或重置時清空即時目的快取 */
+export function clearLiveNpcPurposes(areaKey?: string): void {
+  if (areaKey) liveNpcPurposes.delete(areaKey)
+  else liveNpcPurposes.clear()
+}
+
+type IndoorVenueKind = 'tavern' | 'guild' | 'inn' | 'temple' | 'smithy' | 'tailor' | 'jeweler' | 'magic' | 'brothel' | 'shop' | 'other'
+
+const indoorVenueCache = new WeakMap<Area, IndoorVenueKind>()
+function detectIndoorVenue(area: Area): IndoorVenueKind {
+  const hit = indoorVenueCache.get(area)
+  if (hit) return hit
+  let venue: IndoorVenueKind = 'other'
+  const kinds = new Set<CellKind>()
+  for (const c of area.cells) kinds.add(c.kind)
+  if (kinds.has('tavern') || area.name.includes('酒館') || area.name.includes('酒馆') || area.key.includes('_t_in')) venue = 'tavern'
+  else if (kinds.has('guild') || area.name.includes('公會') || area.name.includes('公会') || area.key.includes('_g_in')) venue = 'guild'
+  else if (kinds.has('inn') || area.name.includes('旅店') || area.name.includes('旅舍') || area.key.includes('_i_in')) venue = 'inn'
+  else if (kinds.has('temple') || area.name.includes('神殿') || area.name.includes('祈禱') || area.name.includes('教堂') || area.key.includes('_c_in')) venue = 'temple'
+  else if (kinds.has('smithy') || area.name.includes('鐵匠') || area.name.includes('铁匠') || area.key.includes('_f_in')) venue = 'smithy'
+  else if (kinds.has('tailor') || area.name.includes('裁縫') || area.name.includes('裁缝') || area.key.includes('_d_in')) venue = 'tailor'
+  else if (kinds.has('jeweler') || area.name.includes('珠寶') || area.name.includes('珠宝') || area.key.includes('_j_in')) venue = 'jeweler'
+  else if (kinds.has('magic') || area.name.includes('魔法') || area.key.includes('_m_in')) venue = 'magic'
+  else if (kinds.has('brothel') || area.name.includes('娼館') || area.name.includes('暗香') || area.key.includes('_b_in')) venue = 'brothel'
+  else if (kinds.has('shop') || kinds.has('bakery') || kinds.has('butcher') || kinds.has('apothecary') || area.name.includes('店') || area.name.includes('鋪')) venue = 'shop'
+  indoorVenueCache.set(area, venue)
+  return venue
+}
+
+const OUTDOOR_SHOPFRONT_KINDS = new Set<CellKind>([
+  'shop', 'smithy', 'bakery', 'butcher', 'tailor', 'jeweler', 'magic', 'apothecary', 'cobbler',
+  'tavern', 'guild', 'temple', 'inn', 'brothel', 'bank', 'stable', 'bathhouse',
+])
+
+const areaPurposeSpotCache = new WeakMap<Area, AreaPurposeSpot[]>()
+
+/** 掃描地圖上所有有明確意義的駐足互動點（木桌旁、吧台前、攤位前、公告欄前、貨架前、壁爐旁、商鋪門前、噴泉／水井／河岸邊） */
+export function collectAreaPurposeSpots(area: Area): AreaPurposeSpot[] {
+  const hit = areaPurposeSpotCache.get(area)
+  if (hit) return hit
+
+  const spots: AreaPurposeSpot[] = []
+  if (area.kind !== 'settlement' && area.kind !== 'home' && !area.indoor) {
+    areaPurposeSpotCache.set(area, spots)
+    return spots
+  }
+
+  const w = area.width
+  const h = area.height
+  const seenKey = new Set<string>()
+  const addSpot = (
+    kind: NpcPurposeKind,
+    x: number,
+    y: number,
+    sx: number,
+    sy: number,
+    faceDir: HeroDirection,
+    targetCellKind: CellKind,
+    targetName?: string,
+  ) => {
+    if (!isPointWalkable(area, sx, sy, 0.22)) return
+    const key = `${kind}:${x},${y}@${Math.round(sx * 10)},${Math.round(sy * 10)}`
+    if (seenKey.has(key)) return
+    seenKey.add(key)
+    spots.push({ key, kind, x, y, standX: sx, standY: sy, faceDir, targetCellKind, targetName })
+  }
+
+  const ortho: readonly [number, number, HeroDirection][] = [
+    [0, 1, 'up'],
+    [-1, 0, 'right'],
+    [1, 0, 'left'],
+    [0, -1, 'down'],
+  ]
+
+  let waterCount = 0
+  let plazaCount = 0
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = area.cells[y * w + x]
+      if (!c) continue
+      const ck = c.kind
+
+      // 1) 木桌：四鄰可通行格皆可作為圍桌站位，自動面朝木桌
+      if (ck === 'table') {
+        for (const [dx, dy, face] of ortho) {
+          const nx = x + dx
+          const ny = y + dy
+          const nc = cellAt(area, nx, ny)
+          if (!nc || !walkable(nc) || nc.kind === 'counter' || nc.kind === 'bed') continue
+          addSpot('table', x, y, nx + 0.5, ny + 0.5, face, ck, c.name)
+        }
+        continue
+      }
+
+      // 2) 吧台／前台：客人站在南側（或相鄰非吧台可走格）面向吧台點酒／問事
+      if (ck === 'counter') {
+        const south = cellAt(area, x, y + 1)
+        if (south && walkable(south) && south.kind !== 'counter') {
+          addSpot('counter', x, y, x + 0.5, y + 1.42, 'up', ck, c.name)
+        } else {
+          for (const [dx, dy, face] of ortho) {
+            const nc = cellAt(area, x + dx, y + dy)
+            if (nc && walkable(nc) && nc.kind !== 'counter' && nc.kind !== 'tavern' && nc.kind !== 'inn' && nc.kind !== 'guild') {
+              addSpot('counter', x, y, x + dx + 0.5, y + dy + 0.5, face, ck, c.name)
+              break
+            }
+          }
+        }
+        continue
+      }
+
+      // 3) 委託公告欄：站在正前方（優先南側）面朝公告欄細看委託
+      if (ck === 'board') {
+        for (const [dx, dy, face] of ortho) {
+          const nc = cellAt(area, x + dx, y + dy)
+          if (nc && walkable(nc)) {
+            addSpot('board', x, y, x + dx + 0.5, y + dy + 0.5, face, ck, c.name)
+            if (dx === 0 && dy === 1) {
+              // 公告欄正前方稍微左右錯開也可多站一位冒險者
+              addSpot('board', x, y, x + 0.25, y + 1.52, 'up', ck, c.name)
+              addSpot('board', x, y, x + 0.78, y + 1.52, 'up', ck, c.name)
+            }
+            break
+          }
+        }
+        continue
+      }
+
+      // 4) 貨架／書架、壁爐、酒桶、噴泉、水井：鄰格駐足並面向目標
+      if (ck === 'shelf' || ck === 'fireplace' || ck === 'barrel' || ck === 'fountain' || ck === 'well') {
+        const pKind: NpcPurposeKind = ck
+        const maxSides = (ck === 'fountain' || ck === 'well') ? 4 : 2
+        let added = 0
+        for (const [dx, dy, face] of ortho) {
+          if (added >= maxSides) break
+          const nc = cellAt(area, x + dx, y + dy)
+          if (!nc || !walkable(nc) || nc.kind === 'counter') continue
+          addSpot(pKind, x, y, x + dx + 0.5, y + dy + 0.5, face, ck, c.name)
+          added++
+        }
+        continue
+      }
+
+      // 5) 室外市集攤位／廊簷商鋪：客人站在攤位正前方南側（絕不與攤主重疊），面朝北挑菜／買東西
+      if (ck === 'stall' && !area.indoor) {
+        const south = cellAt(area, x, y + 1)
+        if (south && walkable(south) && south.kind !== 'stall') {
+          addSpot('stall', x, y, x + 0.5, y + 1.48, 'up', ck, c.name)
+        } else {
+          for (const [dx, dy, face] of ortho) {
+            const nc = cellAt(area, x + dx, y + dy)
+            if (nc && walkable(nc) && nc.kind !== 'stall') {
+              addSpot('stall', x, y, x + dx + 0.5, y + dy + 0.5, face, ck, c.name)
+              break
+            }
+          }
+        }
+        continue
+      }
+
+      // 6) 室內神殿祭壇：信徒與冒險者面朝神像祈禱
+      if (ck === 'temple' && area.indoor) {
+        const south = cellAt(area, x, y + 1)
+        if (south && walkable(south)) addSpot('temple', x, y, x + 0.5, y + 1.55, 'up', ck, c.name)
+        const s2 = cellAt(area, x, y + 2)
+        if (s2 && walkable(s2)) addSpot('temple', x, y, x + 0.5, y + 2.45, 'up', ck, c.name)
+        continue
+      }
+
+      // 7) 室外商鋪與功能建築門前：駐足打量櫥窗／整理行裝準備進店
+      if (!area.indoor && OUTDOOR_SHOPFRONT_KINDS.has(ck)) {
+        const south = cellAt(area, x, y + 1)
+        if (south && walkable(south) && !OUTDOOR_SHOPFRONT_KINDS.has(south.kind)) {
+          addSpot('shopfront', x, y, x + 0.5, y + 1.45, 'up', ck, c.name || cellName(ck))
+        } else if (walkable(c)) {
+          addSpot('shopfront', x, y, x + 0.5, y + 0.62, 'up', ck, c.name || cellName(ck))
+        }
+        continue
+      }
+
+      // 8) 室外石橋與臨水觀景點（稀疏採樣，避免過密）
+      if (!area.indoor && ck === 'bridge' && (x + y) % 2 === 0 && waterCount < 10) {
+        addSpot('bridge', x, y, x + 0.5, y + 0.5, 'down', ck, c.name)
+        waterCount++
+        continue
+      }
+      if (!area.indoor && (ck === 'floor' || ck === 'plaza') && (x * 7 + y * 13) % 5 === 0 && waterCount < 14) {
+        for (const [dx, dy, face] of ortho) {
+          if (cellAt(area, x + dx, y + dy)?.kind === 'water') {
+            addSpot('water_edge', x, y, x + 0.5, y + 0.5, face, ck, '河岸')
+            waterCount++
+            break
+          }
+        }
+        continue
+      }
+
+      // 9) 室外廣場（稀疏採樣數個駐足點）
+      if (!area.indoor && ck === 'plaza' && (x % 3 === 1 && y % 3 === 1) && plazaCount < 8) {
+        addSpot('plaza', x, y, x + 0.5, y + 0.5, 'down', ck, c.name)
+        plazaCount++
+      }
+    }
+  }
+
+  areaPurposeSpotCache.set(area, spots)
+  return spots
+}
+
+function pickFrom<T>(arr: readonly T[], r: number): T {
+  return arr[Math.min(arr.length - 1, Math.floor(r * arr.length))]!
+}
+
+/** 依地圖語境、NPC 身分與目前目標 POI 產生真實且有目的的活動文案（絕不出現「一個人靜靜地站著」） */
+export function describePurposeSpot(
+  area: Area,
+  agent: Pick<NpcSimAgent, 'role' | 'subRole' | 'isAdventurer' | 'isBard' | 'classId'>,
+  spot: AreaPurposeSpot,
+  roll: number,
+): string {
+  const isAdv = agent.isAdventurer || agent.role === 'adventurer'
+  const isNoble = agent.subRole === 'noble' || agent.subRole === 'royal'
+  const isPriest = agent.subRole === 'priest'
+  const venue = area.indoor ? detectIndoorVenue(area) : 'other'
+
+  switch (spot.kind) {
+    case 'stall':
+      if (isAdv) {
+        return pickFrom([
+          '在市集攤位前採買遠行口糧與乾糧',
+          '站在攤位前挑選新鮮果蔬與旅途補給',
+          '在攤位前向攤主詢價置辦行糧',
+        ], roll)
+      }
+      if (isNoble) return '在攤位前細挑今日最上乘的新鮮貨色'
+      return pickFrom([
+        '在市集攤位前仔細挑選今日鮮菜與食材',
+        '站在攤位前與攤主討價還價買菜',
+        '在攤位前查看今日剛擺出的鮮貨',
+      ], roll)
+
+    case 'table':
+      if (venue === 'tavern') {
+        if (agent.isBard || agent.classId === 'bard') return '在酒館木桌旁輕撥琴弦、聽眾人說著見聞'
+        if (isAdv) {
+          return pickFrom([
+            '在酒館木桌旁舉杯喝麥酒歇腳',
+            '在木桌前盤點戰利品並和熟人交換委託情報',
+            '在酒館桌旁享用熱餐、養精蓄銳',
+          ], roll)
+        }
+        return pickFrom([
+          '在酒館木桌旁小酌麥酒解解乏',
+          '在木桌前邊吃熱飯邊聽大夥兒聊家常',
+        ], roll)
+      }
+      if (venue === 'guild') {
+        return isAdv
+          ? pickFrom(['在公會木桌前攤開地圖商議委託路線', '在桌旁核對委託單與清點隨身補給'], roll)
+          : '在公會桌案前填寫要張貼的委託單'
+      }
+      if (venue === 'inn') {
+        return isAdv
+          ? pickFrom(['在旅店大廳木桌旁歇腳整頓行囊', '在長桌前吃口熱飯、盤算明日出發時辰'], roll)
+          : '在旅店木桌旁喝茶歇腳、打聽過客消息'
+      }
+      if (venue === 'temple') {
+        return '在祈禱長椅旁合十靜心默禱'
+      }
+      if (venue === 'tailor') return '在展示台前細看布料紋理與成衣做工'
+      if (venue === 'smithy') return '在陳列桌前檢視新鍛出的兵刃鋒口'
+      return pickFrom(['在桌案前仔細端詳陳列物品', '在木桌旁歇腳整理隨身物件'], roll)
+
+    case 'counter':
+      if (venue === 'tavern') {
+        return pickFrom([
+          '在吧台前向酒保點酒並打聽城內風聲',
+          '靠在吧台前結帳順口問起近郊新消息',
+        ], roll)
+      }
+      if (venue === 'guild') {
+        return isAdv
+          ? pickFrom(['在公會櫃台前詢問委託細節與報酬', '在櫃台前登記剛完成的委託交差'], roll)
+          : '在公會櫃台前向職員說明委託需求'
+      }
+      if (venue === 'inn') return '在旅店前台打聽客房與城鎮近況'
+      return '在櫃台前向掌櫃詢價採買物資'
+
+    case 'board':
+      return isAdv
+        ? pickFrom([
+            '在委託公告欄前細看今日懸賞與賞金',
+            '站在公告欄前盤算下一樁要接的委託',
+            '逐條查閱公告欄上的魔物討伐與護送任務',
+          ], roll)
+        : pickFrom([
+            '站在公告欄前閱讀城鎮告示與招工單',
+            '在公告欄前留意近期商路與物價通告',
+          ], roll)
+
+    case 'shelf':
+      if (venue === 'magic') return '在藥劑與卷軸架前仔細辨認魔法物品'
+      if (venue === 'tailor') return '在布匹貨架前比對衣料顏色與手感'
+      if (venue === 'jeweler') return '在展櫃貨架前鑑賞寶石與飾品成色'
+      return isAdv
+        ? '在貨架前比對補給藥水與遠行裝備'
+        : '在貨架前精挑細選日常所需貨物'
+
+    case 'fireplace':
+      return pickFrom([
+        '在壁爐旁烤火暖身、靜心整理思緒',
+        '靠在暖爐邊烘乾衣角順便歇口氣',
+      ], roll)
+
+    case 'barrel':
+      return venue === 'tavern'
+        ? '在酒桶旁端詳酒館剛開封的新釀麥酒'
+        : '在木桶貨堆旁查看剛運抵的存貨'
+
+    case 'temple':
+      return isPriest
+        ? '在神像前整理供品並低聲誦念祈福經文'
+        : isAdv
+          ? '在神像前靜心祈求下一次冒險平安歸來'
+          : '在神像前點燭默禱、祈願家人安康'
+
+    case 'shopfront': {
+      const ck = spot.targetCellKind
+      if (ck === 'smithy') return isAdv ? '在鐵匠鋪門前打量新打的兵刃與護甲' : '在鐵匠鋪外看著火光聽打鐵聲'
+      if (ck === 'bakery') return '在麵包房門前聞香挑選剛出爐的熱麵包'
+      if (ck === 'butcher') return '在肉鋪門前查看今日鮮肉與燻腸成色'
+      if (ck === 'apothecary' || ck === 'magic') return isAdv ? '在店門前盤算添置療傷藥水與卷軸' : '在鋪子門前打量架上的藥瓶與草藥'
+      if (ck === 'tailor') return '在裁縫鋪櫥窗前欣賞新上架的衣裳'
+      if (ck === 'jeweler') return '在珠寶店門前打量櫥窗裡閃亮的飾品'
+      if (ck === 'tavern') return '在酒館門前聽著裡頭笑鬧聲準備進去歇腳'
+      if (ck === 'guild') return isAdv ? '在冒險者公會門前整理裝備準備接活' : '在公會門前留意往來冒險者與布告'
+      if (ck === 'temple') return '在神殿台階前整頓衣襟、準備入內祈禱'
+      if (ck === 'inn') return '在旅店門前整理行囊、盤算今晚落腳處'
+      if (ck === 'stable') return '在馬廄外查看健馬與商旅車馬動向'
+      return `在${spot.targetName || cellName(ck)}門前駐足打量貨色與價錢`
+    }
+
+    case 'fountain':
+      return isAdv
+        ? '在噴泉旁歇腳擦汗並檢視隨身裝備'
+        : '在噴泉邊乘涼歇腳、留意廣場往來行人'
+
+    case 'well':
+      return '在水井邊打水潤喉、稍作停歇'
+
+    case 'bridge':
+    case 'water_edge':
+      return isAdv
+        ? '站在河岸石橋邊吹風、盤算下一趟出城路線'
+        : '憑欄望著河面水勢、靜心整理今日瑣事'
+
+    case 'plaza':
+      if (agent.isBard || agent.classId === 'bard') return '在廣場旁試撥琴弦準備獻唱一曲'
+      return isAdv
+        ? '在廣場一側靜立觀察街頭動靜並盤算行程'
+        : '在廣場旁駐足聽著市集喧鬧、盤算接下來去處'
+
+    default:
+      return isAdv
+        ? '沿街巡看各處商鋪與市集準備採買補給'
+        : '沿街緩步趕往下一處辦事'
+  }
+}
+
+/** 抵達特定 POI 時冒出的簡短貼景氣泡（4–12 字，讓站位、氣泡與目的文案完全一致） */
+function pickPurposeBubble(area: Area, agent: NpcSimAgent, spot: AreaPurposeSpot, roll: number): string | null {
+  const venue = area.indoor ? detectIndoorVenue(area) : 'other'
+  const isAdv = agent.isAdventurer || agent.role === 'adventurer'
+  const pool: readonly string[] = (() => {
+    switch (spot.kind) {
+      case 'stall':
+        return isAdv
+          ? ['買點乾糧路上吃', '老闆，這果子怎麼賣？', '挑點新鮮口糧補貨', '這攤的貨看著挺不錯']
+          : ['這批鮮菜水靈得很', '老闆，稱兩斤這個', '比昨天便宜了些嘛', '挑幾樣今晚做菜用']
+      case 'table':
+        if (venue === 'tavern') return ['這杯麥酒夠順口', '先歇腳吃口熱飯', '聽說城外又有委託了', '乾杯，辛苦一整天啦']
+        if (venue === 'guild') return ['這條路線應該最穩妥', '先把補給清單對一遍', '這單委託報酬真不錯']
+        if (venue === 'inn') return ['終於能坐下喘口氣了', '今晚好好睡上一覺', '旅店燉湯味道真香']
+        if (venue === 'temple') return ['願聖光護佑一路平安', '心裡頓時安靜了許多']
+        return ['這件做工確實精細', '仔細挑挑哪樣更合手']
+      case 'counter':
+        if (venue === 'tavern') return ['老闆，來杯麥酒！', '最近城裡有啥新鮮事？', '今天燉的什麼熱湯？']
+        if (venue === 'guild') return ['我想接這張委託單', '麻煩幫忙核對一下報酬']
+        if (venue === 'inn') return ['掌櫃，今晚還有空房嗎？', '打聽一下近郊路況']
+        return ['掌櫃，這件怎麼算？', '麻煩幫我包起來']
+      case 'board':
+        return isAdv
+          ? ['看看今天有啥好委託', '這張懸賞賞金真高', '接個近郊清剿試試手', '剛貼了張新任務單']
+          : ['瞧瞧鎮上出了啥新告示', '最近商路好像挺太平']
+      case 'shelf':
+        return ['比對一下這瓶藥水', '這架上貨色挺齊全', '備兩樣路上用得著的']
+      case 'fireplace':
+        return ['烤烤火真暖和呀', '爐火邊歇著最舒服']
+      case 'temple':
+        return ['祈願明日平安順利', '在神像前靜心片刻']
+      case 'shopfront':
+        return spot.targetCellKind === 'smithy'
+          ? ['這把劍打得真亮堂', '該抽空來修修護甲了']
+          : spot.targetCellKind === 'bakery'
+            ? ['剛出爐的麵包真香！', '買條熱麵包帶著吃']
+            : ['進去瞧瞧有啥好貨', '看看今天新上了什麼']
+      case 'fountain':
+      case 'well':
+        return ['洗把臉清醒清醒', '在噴泉邊歇一會兒']
+      case 'bridge':
+      case 'water_edge':
+        return ['河風吹著真舒坦', '望著河水理理思緒']
+      default:
+        return []
+    }
+  })()
+  if (!pool.length) return null
+  return pickFrom(pool, roll)
+}
+
+/** 計算某個目的點對某 NPC 的吸引力權重（避免隨機亂挑，並自動過濾已打烊無攤主的夜間空攤） */
+function scorePurposeSpot(
+  area: Area,
+  agent: NpcSimAgent,
+  spot: AreaPurposeSpot,
+  occupiedCounts: Map<string, number>,
+  hasOpenStallVendors: boolean,
+): number {
+  const isAdv = agent.isAdventurer || agent.role === 'adventurer'
+  const venue = area.indoor ? detectIndoorVenue(area) : 'other'
+
+  // 夜間攤主全都收攤回家時，路人不再跑去黑漆漆的空攤買東西
+  if (spot.kind === 'stall' && !hasOpenStallVendors) return 0
+
+  let w = 1
+  if (area.indoor) {
+    if (venue === 'tavern') {
+      if (spot.kind === 'table') w = 9
+      else if (spot.kind === 'counter') w = 5.5
+      else if (spot.kind === 'fireplace') w = 2.5
+      else if (spot.kind === 'barrel') w = 1.5
+      else w = 1
+    } else if (venue === 'guild') {
+      if (spot.kind === 'board') w = isAdv ? 10 : 4
+      else if (spot.kind === 'counter') w = 6
+      else if (spot.kind === 'table') w = 5.5
+      else if (spot.kind === 'fireplace' || spot.kind === 'shelf') w = 1.5
+    } else if (venue === 'inn') {
+      if (spot.kind === 'table') w = 7
+      else if (spot.kind === 'fireplace') w = 4.5
+      else if (spot.kind === 'counter') w = 4
+      else if (spot.kind === 'shelf') w = 2
+    } else if (venue === 'temple') {
+      if (spot.kind === 'temple') w = 9
+      else if (spot.kind === 'table') w = 5
+      else w = 1.5
+    } else {
+      if (spot.kind === 'shelf') w = 7
+      else if (spot.kind === 'table') w = 5.5
+      else if (spot.kind === 'counter') w = 5
+      else w = 1.5
+    }
+  } else {
+    // 室外城鎮街區：攤位購物、公告欄看懸賞、商鋪門前挑貨、噴泉／橋邊歇腳
+    if (spot.kind === 'stall') w = isAdv ? 6.5 : 8.5
+    else if (spot.kind === 'board') w = isAdv ? 9.5 : 2.8
+    else if (spot.kind === 'shopfront') {
+      w = isAdv && (spot.targetCellKind === 'smithy' || spot.targetCellKind === 'guild' || spot.targetCellKind === 'tavern' || spot.targetCellKind === 'apothecary' || spot.targetCellKind === 'magic')
+        ? 7.5
+        : 4.5
+    } else if (spot.kind === 'fountain' || spot.kind === 'well') w = 3.2
+    else if (spot.kind === 'bridge' || spot.kind === 'water_edge') w = 2.6
+    else if (spot.kind === 'plaza') w = (agent.isBard || agent.classId === 'bard') ? 6.5 : 1.6
+  }
+
+  // 距離越近越自然（避免橫跨整張 60 格大地圖長途奔襲）
+  const dist = Math.hypot(spot.standX - agent.fx, spot.standY - agent.fy)
+  const maxDist = area.indoor ? 14 : 13
+  if (dist > maxDist) return 0
+  if (dist < 0.35 && spot.key === agent.purposeSpotKey) return 0
+  const distFactor = 1 / (1 + dist * 0.22)
+
+  // 避免多個 NPC 疊在同一格上
+  const occ = occupiedCounts.get(spot.key) ?? 0
+  const crowdFactor = occ === 0 ? 1 : occ === 1 ? 0.12 : 0.01
+
+  return w * distFactor * crowdFactor
+}
+
+function pickPurposeTarget(
+  area: Area,
+  agent: NpcSimAgent,
+  allAgents: readonly NpcSimAgent[],
+  spots: readonly AreaPurposeSpot[],
+): { spot: AreaPurposeSpot; path: Vec2[] } | null {
+  if (!spots.length) return null
+  const occupied = new Map<string, number>()
+  let hasOpenStallVendors = false
+  for (const other of allAgents) {
+    if (other.anchored && other.working) hasOpenStallVendors = true
+    if (other.id === agent.id) continue
+    if (other.purposeSpotKey) occupied.set(other.purposeSpotKey, (occupied.get(other.purposeSpotKey) ?? 0) + 1)
+    if (other.pendingPurpose) occupied.set(other.pendingPurpose.key, (occupied.get(other.pendingPurpose.key) ?? 0) + 1)
+  }
+
+  const scored: { spot: AreaPurposeSpot; w: number }[] = []
+  let totalW = 0
+  for (const sp of spots) {
+    const w = scorePurposeSpot(area, agent, sp, occupied, hasOpenStallVendors)
+    if (w > 0) {
+      scored.push({ spot: sp, w })
+      totalW += w
+    }
+  }
+  if (!scored.length || totalW <= 0) return null
+
+  // 最多嘗試 4 個按權重抽出的候選點，找到一條順暢可達的路徑
+  for (let attempt = 0; attempt < Math.min(4, scored.length); attempt++) {
+    let roll = nextRand(agent) * totalW
+    let chosenIdx = scored.length - 1
+    for (let i = 0; i < scored.length; i++) {
+      roll -= scored[i]!.w
+      if (roll <= 0) {
+        chosenIdx = i
+        break
+      }
+    }
+    const pick = scored.splice(chosenIdx, 1)[0]!
+    totalW -= pick.w
+    const spot = pick.spot
+    const path = findSmoothPath(
+      area,
+      { x: agent.fx, y: agent.fy },
+      { x: spot.standX, y: spot.standY },
+      { radius: 0.22, maxNodes: 260, allowGoalSnap: true },
+    )
+    if (path && path.length) return { spot, path }
+  }
+  return null
+}
+
+function findNearestPurposeSpot(spots: readonly AreaPurposeSpot[], fx: number, fy: number, maxDist = 0.85): AreaPurposeSpot | null {
+  let best: AreaPurposeSpot | null = null
+  let bestD = maxDist
+  for (const sp of spots) {
+    const d = Math.hypot(sp.standX - fx, sp.standY - fy)
+    if (d <= bestD) {
+      bestD = d
+      best = sp
+    }
+  }
+  return best
+}
+
+/** 駐守攤主／掌櫃專屬的攤前小範圍踱步：只在自己攤位正面左右走動理貨與迎客，絕不離開自己的攤位（<= 1.0 格） */
+function pickStallPacePath(area: Area, agent: NpcSimAgent): Vec2[] | null {
+  const candidates: Vec2[] = []
+  // 優先沿自己攤位正面左右小幅踱步，偶爾向前邁半步招呼路人，絕不繞去別家攤位
+  const offsets: readonly [number, number][] = [
+    [-0.72, 0.14],
+    [0.72, 0.14],
+    [-0.52, 0.42],
+    [0.52, 0.42],
+    [0.0, 0.48],
+    [-0.82, 0.0],
+    [0.82, 0.0],
+    [0.0, 0.0],
+  ]
+  for (const [ox, oy] of offsets) {
+    const tx = agent.homeX + ox
+    const ty = agent.homeY + oy
+    if (Math.hypot(tx - agent.fx, ty - agent.fy) < 0.36) continue
+    if (Math.hypot(tx - agent.homeX, ty - agent.homeY) > 1.0) continue
+    if (!isPointWalkable(area, tx, ty, 0.2)) continue
+    candidates.push({ x: tx, y: ty })
+  }
+  // 打亂候選順序並挑第一個直線或近距可達的點
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand(agent) * (i + 1))
+    const tmp = candidates[i]!; candidates[i] = candidates[j]!; candidates[j] = tmp
+  }
+  for (const pt of candidates.slice(0, 4)) {
+    const path = findSmoothPath(area, { x: agent.fx, y: agent.fy }, pt, { radius: 0.2, maxNodes: 140, allowGoalSnap: false })
+    if (path && path.length) return path
+  }
+  return null
+}
+
 function pickWanderPath(area: Area, agent: NpcSimAgent): Vec2[] | null {
-  const radius = agent.role === 'staff'
-    ? 1.15
-    : area.kind === 'dungeon'
-      ? 1.8
-      : area.kind === 'wild'
-        ? (agent.isAdventurer ? 4.4 : 2.2)
-        : agent.role === 'child'
-          ? 4.6
-          : agent.role === 'adventurer'
-            ? 5.2
-            : 4.0
+  const radius = agent.anchored
+    ? 0.65
+    : agent.role === 'staff'
+      ? 1.05
+      : area.kind === 'dungeon'
+        ? 1.8
+        : area.kind === 'wild'
+          ? (agent.isAdventurer ? 4.4 : 2.2)
+          : agent.role === 'child'
+            ? 4.6
+            : agent.role === 'adventurer'
+              ? 5.2
+              : 4.0
 
   for (let tries = 0; tries < 10; tries++) {
     const angle = nextRand(agent) * Math.PI * 2
@@ -521,7 +1206,34 @@ export function tickNpcAgents(
   if (dt <= 0) return
 
   const list = [...agents.values()]
+  const purposeSpots = collectAreaPurposeSpots(area)
   for (const a of list) {
+    // 首次進入有 POI 的城鎮／室內場景時，若腳下正處於木桌／吧台／攤位／公告欄旁，立刻面向目標並同步真實目的
+    if (
+      !a.purposeKind
+      && !a.pendingPurpose
+      && !a.anchored
+      && a.role !== 'staff'
+      && !a.hostile
+      && !a.followMasterId
+      && !a.followLeaderId
+      && purposeSpots.length > 0
+    ) {
+      const nearSpot = findNearestPurposeSpot(purposeSpots, a.fx, a.fy, 0.92)
+      if (nearSpot) {
+        a.purposeKind = nearSpot.kind
+        a.purposeSpotKey = nearSpot.key
+        a.purposeFaceDir = nearSpot.faceDir
+        a.purposeText = describePurposeSpot(area, a, nearSpot, nextRand(a))
+        a.dir = nearSpot.faceDir
+        a.timer = area.indoor ? (5.5 + nextRand(a) * 7.5) : (4.5 + nextRand(a) * 6.5)
+        recordLiveNpcPurpose(area.key, a.id, a.purposeText)
+      } else {
+        // 不在任何興趣點旁：盡快走向一個有目的的地方，不站在空地上發呆
+        a.timer = Math.min(a.timer, 0.45 + nextRand(a) * 1.35)
+      }
+    }
+
     if (a.bubbleTimer > 0) {
       a.bubbleTimer -= dt
       if (a.bubbleTimer <= 0) {
@@ -675,22 +1387,58 @@ export function tickNpcAgents(
         if (!a.path.length) {
           a.walking = false
           a.state = 'idle'
-          a.timer = (a.role === 'child' ? 0.9 : 1.5) + nextRand(a) * (a.role === 'staff' ? 2.6 : 2.2)
-          // 到達後偶爾冒出專屬職業／身分日常氣泡
-          if (nextRand(a) < 0.42) {
-            const line = pickNpcBubble({
-              role: a.role,
-              subRole: a.subRole,
-              classId: a.classId,
-              isBard: a.isBard,
-              isAdventurer: a.isAdventurer,
-              lastBubble: a.lastBubble,
-              indoor: area.indoor,
-              areaKind: area.kind,
-            }, () => nextRand(a))
-            a.bubble = line
-            a.lastBubble = line
-            a.bubbleTimer = 2.8
+          const arrivedSpot = a.pendingPurpose
+          a.pendingPurpose = null
+          if (arrivedSpot) {
+            // 抵達具體有目的的點位（攤位前、木桌旁、吧台前、公告欄前、貨架前等）：面朝目標並穩穩駐足辦事
+            a.purposeKind = arrivedSpot.kind
+            a.purposeSpotKey = arrivedSpot.key
+            a.purposeFaceDir = arrivedSpot.faceDir
+            a.purposeText = describePurposeSpot(area, a, arrivedSpot, nextRand(a))
+            a.dir = arrivedSpot.faceDir
+            a.timer = area.indoor
+              ? (7.5 + nextRand(a) * 7.5)
+              : (a.role === 'child' ? 2.6 + nextRand(a) * 2.4 : 5.5 + nextRand(a) * 6.0)
+            recordLiveNpcPurpose(area.key, a.id, a.purposeText)
+            if (nextRand(a) < 0.48) {
+              const pLine = pickPurposeBubble(area, a, arrivedSpot, nextRand(a))
+              const line = pLine || pickNpcBubble({
+                role: a.role,
+                subRole: a.subRole,
+                classId: a.classId,
+                isBard: a.isBard,
+                isAdventurer: a.isAdventurer,
+                lastBubble: a.lastBubble,
+                indoor: area.indoor,
+                areaKind: area.kind,
+              }, () => nextRand(a))
+              a.bubble = line
+              a.lastBubble = line
+              a.bubbleTimer = 3.0
+            }
+          } else {
+            if (a.anchored) {
+              if (nextRand(a) < 0.72) a.dir = 'down'
+              a.timer = 1.4 + nextRand(a) * 1.8
+            } else {
+              a.timer = (a.role === 'child' ? 0.9 : 1.5) + nextRand(a) * (a.role === 'staff' ? 2.6 : 2.2)
+            }
+            // 到達後偶爾冒出專屬職業／身分日常氣泡
+            if (nextRand(a) < 0.42) {
+              const line = pickNpcBubble({
+                role: a.role,
+                subRole: a.subRole,
+                classId: a.classId,
+                isBard: a.isBard,
+                isAdventurer: a.isAdventurer,
+                lastBubble: a.lastBubble,
+                indoor: area.indoor,
+                areaKind: area.kind,
+              }, () => nextRand(a))
+              a.bubble = line
+              a.lastBubble = line
+              a.bubbleTimer = 2.8
+            }
           }
         }
       } else {
@@ -703,6 +1451,7 @@ export function tickNpcAgents(
         a.walking = !res.blocked
         if (res.blocked) {
           a.path = []
+          a.pendingPurpose = null
           a.walking = false
           a.state = 'idle'
           a.timer = 1.6 + nextRand(a) * 2.0
@@ -727,10 +1476,87 @@ export function tickNpcAgents(
       continue
     }
 
-    // 3. 待機倒數完畢 -> 自主決定下一個鮮活行為（找附近人聊兩句 / 四處漫步 / 原地做事）
+    // 2.5 偶發職業動作短暫演出（少數時間觸發，做完 2.2～3.6 秒立刻恢復正常平靜站立，絕不鬼畜循環）
+    if (a.state === 'work' && a.workAnimTimer > 0) {
+      a.walking = false
+      a.workAnimTimer -= dt
+      a.workAnimTick += dt
+      if (a.workAnimTick >= 0.95) {
+        a.workAnimTick = 0
+        a.workAnimFrame = a.workAnimFrame === 0 ? 1 : 0
+      }
+      if (a.workAnimTimer <= 0) {
+        a.workAnimTimer = 0
+        a.workAnimTick = 0
+        a.workAnimFrame = 0
+        a.state = 'idle'
+        a.dir = a.anchored ? 'down' : a.dir
+        a.timer = a.anchored ? (1.4 + nextRand(a) * 1.6) : (2.6 + nextRand(a) * 3.6)
+      }
+      continue
+    }
+
+    // 3. 待機倒數完畢 -> 攤主圍繞自己攤位自然小步踱步／轉身理貨／偶爾觸發職業動作，絕不僵直站樁也不離開攤位
     a.walking = false
     a.timer -= dt
     if (a.timer > 0) continue
+
+    if (a.anchored) {
+      const actRoll = nextRand(a)
+      // ~24%：觸發一次短暫職業專屬動作（舉菜籃／托鮮魚／晃香料瓶／撥算盤），做完即切回走動或張望
+      if (a.working && actRoll < 0.24) {
+        a.state = 'work'
+        a.dir = 'down'
+        a.workAnimTimer = 2.2 + nextRand(a) * 1.1
+        a.workAnimFrame = 0
+        a.workAnimTick = 0
+        if (nextRand(a) < 0.45 && !a.bubble) {
+          const line = pickNpcBubble({
+            role: 'staff',
+            subRole: a.subRole ?? 'staff',
+            lastBubble: a.lastBubble,
+            indoor: area.indoor,
+            areaKind: area.kind,
+          }, () => nextRand(a))
+          a.bubble = line
+          a.lastBubble = line
+          a.bubbleTimer = 2.6
+        }
+        continue
+      }
+      // ~50%：在自己攤位正面周邊小範圍左右踱步理貨／迎客，始終守在自家攤位前（<= 1.0 格）
+      if (actRoll < 0.74 && (!pathBudget || pathBudget.left > 0)) {
+        const distHome = Math.hypot(a.fx - a.homeX, a.fy - a.homeY)
+        const path = distHome > 0.65
+          ? findSmoothPath(area, { x: a.fx, y: a.fy }, { x: a.homeX, y: a.homeY }, { radius: 0.2, maxNodes: 140, allowGoalSnap: true })
+          : pickStallPacePath(area, a)
+        if (pathBudget) pathBudget.left--
+        if (path && path.length) {
+          a.path = path
+          a.state = 'walk'
+          a.walking = true
+          continue
+        }
+      }
+      // ~26%：在攤位前自然轉身張望、回頭整理一下貨架或招呼過路人（絕不死板一直盯正前方）
+      const glanceDirs: HeroDirection[] = ['down', 'left', 'right', 'up', 'down']
+      a.dir = glanceDirs[Math.floor(nextRand(a) * glanceDirs.length)]!
+      a.state = 'idle'
+      a.timer = 1.4 + nextRand(a) * 1.6
+      if (nextRand(a) < 0.26 && !a.bubble) {
+        const line = pickNpcBubble({
+          role: 'staff',
+          subRole: a.subRole ?? 'staff',
+          lastBubble: a.lastBubble,
+          indoor: area.indoor,
+          areaKind: area.kind,
+        }, () => nextRand(a))
+        a.bubble = line
+        a.lastBubble = line
+        a.bubbleTimer = 2.4
+      }
+      continue
+    }
 
     // 3a. 檢查身旁有沒有同樣空閒的鄰居可以面對面聊兩句（城鎮／室內限定）
     if (a.role !== 'staff' && (area.kind === 'settlement' || area.kind === 'home' || area.indoor) && nextRand(a) < 0.28) {
@@ -761,10 +1587,70 @@ export function tickNpcAgents(
       }
     }
 
-    // 3b. 自主挑選新目標漫步（孩童為玩耍跑動）
+    // 3b. 正常情況平靜站著，少數時間（~16%）觸發一次專屬職業待機動效；
+    //     在有 POI 的城鎮／室內場景中，所有非駐守 NPC 均以明確目的點為導向（攤位前買菜、酒館木桌前喝酒、吧台前點酒、公告欄前看委託、貨架前挑貨等），絕不莫名其妙亂逛！
     const roll = nextRand(a)
-    const walkChance = a.role === 'staff' ? 0.68 : a.role === 'child' ? 0.88 : 0.82
-    if (roll < walkChance) {
+    if (a.working && roll < 0.16) {
+      a.state = 'work'
+      a.workAnimTimer = 2.4 + nextRand(a) * 1.4
+      a.workAnimFrame = 0
+      a.workAnimTick = 0
+      continue
+    }
+
+    if (purposeSpots.length > 0 && a.role !== 'staff' && !a.hostile) {
+      // 已在某個具體興趣點前：約 45% 繼續穩穩留在這裡辦事（面朝目標，不瞎跑），約 55% 換去下一個有目的的地點
+      const stayHere = !!a.purposeSpotKey && roll < (area.indoor ? 0.62 : 0.48)
+      if (!stayHere) {
+        if (pathBudget && pathBudget.left <= 0) {
+          a.timer = 0.35 + nextRand(a) * 0.55
+          continue
+        }
+        if (pathBudget) pathBudget.left--
+        const nextGoal = pickPurposeTarget(area, a, list, purposeSpots)
+        if (nextGoal) {
+          a.path = nextGoal.path
+          a.pendingPurpose = nextGoal.spot
+          a.purposeSpotKey = null
+          a.purposeKind = nextGoal.spot.kind
+          a.purposeFaceDir = nextGoal.spot.faceDir
+          // 在前往途中也掛上明確去向目的
+          const destDesc = describePurposeSpot(area, a, nextGoal.spot, nextRand(a))
+          a.purposeText = destDesc
+          recordLiveNpcPurpose(area.key, a.id, destDesc)
+          a.state = a.role === 'child' ? 'play' : 'walk'
+          a.walking = true
+          continue
+        }
+      }
+      // 留在當前目標前繼續平靜駐足（保持面朝目標，絕不背對木桌／攤位亂轉）
+      if (a.purposeFaceDir) a.dir = a.purposeFaceDir
+      a.state = 'idle'
+      a.timer = area.indoor ? (5.0 + nextRand(a) * 6.5) : (3.6 + nextRand(a) * 4.5)
+      const bubbleProb = a.isBard || a.classId === 'bard' ? 0.72 : 0.36
+      if (!a.bubble && nextRand(a) < bubbleProb) {
+        const curSpot = a.purposeSpotKey ? purposeSpots.find((sp) => sp.key === a.purposeSpotKey) : undefined
+        const pLine = curSpot ? pickPurposeBubble(area, a, curSpot, nextRand(a)) : null
+        const line = pLine || pickNpcBubble({
+          role: a.role,
+          subRole: a.subRole,
+          classId: a.classId,
+          isBard: a.isBard,
+          isAdventurer: a.isAdventurer,
+          lastBubble: a.lastBubble,
+          indoor: area.indoor,
+          areaKind: area.kind,
+        }, () => nextRand(a))
+        a.bubble = line
+        a.lastBubble = line
+        a.bubbleTimer = a.isBard || a.classId === 'bard' ? 3.2 : 2.6
+      }
+      continue
+    }
+
+    // 無 POI 場景（荒野／地下城／空白測試區）或職員：保持原有近距離自然巡走與兜底邏輯
+    const walkChance = a.role === 'staff' ? 0.36 : a.role === 'child' ? 0.68 : 0.44
+    if (roll < 0.16 + walkChance) {
       if (pathBudget && pathBudget.left <= 0) {
         a.timer = 0.25 + nextRand(a) * 0.45
         continue
@@ -791,10 +1677,10 @@ export function tickNpcAgents(
       }
     }
 
-    // 3c. 原地轉身張望或做專屬職業／身分小動作（吟遊詩人高機率彈琴傳唱）
+    // 3c. 原地短暫停頓或冒出日常氣泡（吟遊詩人高機率彈琴傳唱）
     const dirs: HeroDirection[] = ['down', 'left', 'right', 'up']
-    a.dir = dirs[Math.floor(nextRand(a) * dirs.length)]!
-    a.state = 'work'
+    a.dir = a.purposeFaceDir ?? dirs[Math.floor(nextRand(a) * dirs.length)]!
+    a.state = 'idle'
     a.timer = 2.2 + nextRand(a) * 2.6
     const bubbleProb = a.isBard || a.classId === 'bard' ? 0.78 : 0.48
     if (nextRand(a) < bubbleProb) {

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { FARMERS, farmerPortraitUrl, pickFarmerLine, type FarmerId, type FarmerMood } from '@/engine/farmerPortraits'
+import { charSpriteUrl, hasCharExtraPose } from '@/components/ui/charSprites'
 import { hasLifePerk } from '@/engine/lifeSkills'
 import { formatMoney } from '@/engine/money'
+import type { StreetStallKind } from '@/engine/npcProfessions'
 import { pcOf } from '@/engine/party'
 import {
-  buyFromVegetableMarket,
-  defaultFarmerForLocation,
-  listMarketGoods,
+  buyFromStallVendor,
   listSellableToFarmer,
-  sellToVegetableMarket,
+  listStallGoods,
+  localStallVendors,
+  sellToStallVendor,
 } from '@/engine/vegetableMarket'
 import { useGame } from '@/stores/game'
 import AppDialog from './AppDialog.vue'
@@ -19,29 +20,42 @@ const s = computed(() => game.state!)
 const pc = computed(() => pcOf(s.value))
 
 const open = ref(false)
-const activeFarmer = ref<FarmerId>(defaultFarmerForLocation(s.value?.location ?? 'rivervale'))
-const mood = ref<FarmerMood>('neutral')
+const activeKind = ref<StreetStallKind>('produce')
+const mood = ref<'neutral' | 'happy' | 'hawk' | 'sweat'>('neutral')
 const lineSeed = ref(0)
 const subTab = ref<'buy' | 'sell'>('buy')
 const feedback = ref('')
 
+const vendors = computed(() => {
+  void game.stepTick
+  return localStallVendors(s.value)
+})
+
+const activeVendor = computed(() => vendors.value.find((v) => v.kind === activeKind.value) ?? vendors.value[0]!)
+
 watch(
   () => s.value?.location,
-  (loc) => {
-    if (!loc) return
-    activeFarmer.value = defaultFarmerForLocation(loc)
+  () => {
+    activeKind.value = 'produce'
     mood.value = 'neutral'
+    feedback.value = ''
   },
 )
 
-const farmerMeta = computed(() => FARMERS[activeFarmer.value])
-const portraitSrc = computed(() => farmerPortraitUrl(activeFarmer.value, mood.value))
-const dialogue = computed(() => feedback.value || pickFarmerLine(activeFarmer.value, mood.value, lineSeed.value))
+function vendorSpriteFor(spriteId: string, m: 'neutral' | 'happy' | 'hawk' | 'sweat'): string {
+  if (m === 'hawk' && hasCharExtraPose(spriteId, 'work_1')) return charSpriteUrl(spriteId, 'work_1')
+  if (m === 'happy') return charSpriteUrl(spriteId, 'emote_happy')
+  if (m === 'sweat') return charSpriteUrl(spriteId, 'emote_sweat')
+  return charSpriteUrl(spriteId, 'idle_down')
+}
+
+const portraitSrc = computed(() => vendorSpriteFor(activeVendor.value.spriteId, mood.value))
+const dialogue = computed(() => feedback.value || activeVendor.value.greeting)
 const hasCookDiscount = computed(() => hasLifePerk(pc.value, 'cook_50_extra'))
 
 const goods = computed(() => {
   void game.stepTick
-  return listMarketGoods(s.value, activeFarmer.value)
+  return listStallGoods(s.value, activeKind.value)
 })
 
 const sellables = computed(() => {
@@ -49,15 +63,15 @@ const sellables = computed(() => {
   return listSellableToFarmer(s.value)
 })
 
-function switchFarmer(id: FarmerId) {
-  activeFarmer.value = id
+function switchStall(kind: StreetStallKind) {
+  activeKind.value = kind
   mood.value = 'hawk'
   feedback.value = ''
   lineSeed.value += 1
 }
 
-function chatFarmer() {
-  const moods: FarmerMood[] = ['hawk', 'happy', 'neutral', 'sweat']
+function chatVendor() {
+  const moods: Array<'neutral' | 'happy' | 'hawk' | 'sweat'> = ['hawk', 'happy', 'neutral', 'sweat']
   const next = moods[(moods.indexOf(mood.value) + 1) % moods.length]!
   mood.value = next
   feedback.value = ''
@@ -65,7 +79,7 @@ function chatFarmer() {
 }
 
 function doBuy(name: string, qty: number) {
-  const res = buyFromVegetableMarket(s.value, activeFarmer.value, name, qty)
+  const res = buyFromStallVendor(s.value, activeKind.value, name, qty)
   if (!res.ok) {
     mood.value = 'sweat'
     feedback.value = res.error ?? '白鸛不太夠呢……'
@@ -77,7 +91,7 @@ function doBuy(name: string, qty: number) {
 }
 
 function doSell(name: string, qty: number) {
-  const res = sellToVegetableMarket(s.value, activeFarmer.value, name, qty)
+  const res = sellToStallVendor(s.value, activeKind.value, name, qty)
   if (!res.ok) {
     mood.value = 'sweat'
     feedback.value = res.error ?? '這個我收不了喔。'
@@ -88,8 +102,8 @@ function doSell(name: string, qty: number) {
   feedback.value = `「好貨好貨！【${name}】×${qty} 我收下了，這是 ${formatMoney(res.totalEarned ?? 0)}！」`
 }
 
-function openMarket(initial?: FarmerId) {
-  if (initial) activeFarmer.value = initial
+function openMarket(initial?: StreetStallKind) {
+  if (initial) activeKind.value = initial
   mood.value = 'hawk'
   feedback.value = ''
   lineSeed.value += 1
@@ -100,41 +114,43 @@ function openMarket(initial?: FarmerId) {
 <template>
   <div class="vm-card">
     <div class="vm-preview" @click="openMarket()">
-      <img :src="farmerPortraitUrl(activeFarmer, 'neutral')" :alt="farmerMeta.name" class="vm-mini-sprite" />
+      <img :src="vendorSpriteFor(activeVendor.spriteId, 'neutral')" :alt="activeVendor.vendorName" class="vm-mini-sprite" />
       <div class="vm-preview-body">
         <div class="vm-preview-title">
-          <strong>🥬 露天菜市場攤位</strong>
-          <span class="vm-badge">常駐菜農・{{ FARMERS.npc_farmer_mai.name }} &amp; {{ FARMERS.npc_farmer_qinghe.name }}</span>
+          <strong>🧺 街邊露天集市小攤</strong>
+          <span class="vm-badge">💎 當地駐守攤主 ×{{ vendors.length }}</span>
         </div>
         <p class="small muted vm-preview-desc">
-          街邊支著帆布棚的鮮菜與香料攤：買齊新鮮蔬果、肉蛋與烹飪第三輪必備調料，也能順手把剛釣起的鮮魚賣給菜農換錢！
+          各城專屬駐守攤主經營的三款街邊小攤（鮮菜蔬果攤、河鮮乾貨攤、香草調料攤）：備齊新鮮主材、河鮮與第三輪收尾調料，也可直售鮮魚農產。
         </p>
       </div>
     </div>
     <div class="vm-entry-btns">
-      <button type="button" class="primary small" @click="openMarket('npc_farmer_mai')">🥕 逛老麥鮮菜肉蛋攤</button>
-      <button type="button" class="small" @click="openMarket('npc_farmer_qinghe')">🌿 逛青禾香草調料攤</button>
+      <button
+        v-for="v in vendors"
+        :key="v.kind"
+        type="button"
+        class="small"
+        :class="{ primary: v.kind === 'produce' }"
+        @click="openMarket(v.kind)"
+      >
+        {{ v.icon }} {{ v.stallName }}（{{ v.vendorName }}）
+      </button>
     </div>
 
-    <AppDialog :open="open" title="街邊露天菜市場" icon="store" width="960px" @close="open = false">
+    <AppDialog :open="open" title="街邊露天集市小攤" icon="store" width="960px" @close="open = false">
       <div class="vm-modal">
-        <!-- 攤位切換條 -->
+        <!-- 攤位切換條（三款獨立建模與駐守攤主） -->
         <div class="vm-tabs">
           <button
+            v-for="v in vendors"
+            :key="v.kind"
             type="button"
             class="vm-tab"
-            :class="{ active: activeFarmer === 'npc_farmer_mai' }"
-            @click="switchFarmer('npc_farmer_mai')"
+            :class="{ active: activeKind === v.kind }"
+            @click="switchStall(v.kind)"
           >
-            🥕 老麥鮮菜肉蛋攤（主料）
-          </button>
-          <button
-            type="button"
-            class="vm-tab"
-            :class="{ active: activeFarmer === 'npc_farmer_qinghe' }"
-            @click="switchFarmer('npc_farmer_qinghe')"
-          >
-            🌿 青禾香草調料攤（第三輪調料）
+            {{ v.icon }} {{ v.stallName }}・{{ v.vendorName }}
           </button>
           <div class="vm-wallet">
             💰 錢袋：<b>{{ formatMoney(s.money_cc) }}</b>
@@ -143,18 +159,18 @@ function openMarket(initial?: FarmerId) {
         </div>
 
         <div class="vm-grid">
-          <!-- 左側：像素菜農立繪差分舞台 -->
+          <!-- 左側：專屬駐守攤主像素小人差分舞台 -->
           <aside class="vm-farmer-stage">
             <div class="vm-awning" aria-hidden="true" />
-            <div class="vm-sprite-wrap" @click="chatFarmer">
-              <img :src="portraitSrc" :alt="farmerMeta.name" class="vm-sprite" :class="`mood-${mood}`" />
+            <div class="vm-sprite-wrap" @click="chatVendor">
+              <img :src="portraitSrc" :alt="activeVendor.vendorName" class="vm-sprite" :class="`mood-${mood}`" />
             </div>
             <div class="vm-farmer-meta">
-              <h4>{{ farmerMeta.name }} <small>・{{ farmerMeta.title }}</small></h4>
+              <h4>💎 {{ activeVendor.vendorName }} <small>・{{ activeVendor.vendorTitle }}</small></h4>
               <div class="vm-speech">
                 {{ dialogue }}
               </div>
-              <button type="button" class="vm-chat-btn" @click="chatFarmer">💬 搭話問今日鮮貨</button>
+              <button type="button" class="vm-chat-btn" @click="chatVendor">💬 搭話問今日鮮貨</button>
             </div>
           </aside>
 
@@ -162,7 +178,7 @@ function openMarket(initial?: FarmerId) {
           <section class="vm-shelf">
             <div class="vm-subtabs">
               <button type="button" :class="{ active: subTab === 'buy' }" @click="subTab = 'buy'">
-                🧺 採買{{ farmerMeta.specialty === 'produce' ? '鮮菜與肉蛋' : '香料與調料' }}（{{ goods.length }}）
+                🧺 採買{{ activeVendor.stallName }}貨品（{{ goods.length }}）
               </button>
               <button type="button" :class="{ active: subTab === 'sell' }" @click="subTab = 'sell'">
                 🐟 賣出鮮魚／農產（{{ sellables.length }}）

@@ -5087,9 +5087,10 @@ export function finishCombat(state: GameState): Report {
   }
   // 怪物的苗床：戰鬥中被植入的（打贏也算，卵已經在體內了；淫鬥場與劇情必敗／撤退不算）
   if (!combat.arena && !noDefeatPenalty) settleImplants(state, report, combat.combatants.find((c) => c.id === pc.id)?.implants)
-  // 成人向的戰敗事件：沒有人搬來救兵時，起意的敵人圍上來（敘事停在動手前，等玩家回應）；園區改成那個園區的專屬戰敗；劇情必敗／撤退不觸發
+  // 成人向的戰敗事件：沒有人搬來救兵時，起意的敵人圍上來（敘事停在動手前，等玩家回應）；園區改成那個園區的專屬戰敗；劇情必敗／撤退／地下城故事模式不觸發待決戰敗事件
+  const inDungeonStory = !!state.dungeonStory && state.dungeonStory.id === state.location && !state.road && !state.side && !state.special
   if (combat.arena) settleArena(state, combat, report)
-  else if (combat.status === 'defeat' && !rescued && !noDefeatPenalty && !parkDefeat(state, report)) withRng(state, (rng) => rollDefeatEvent(state, rng, report, foes, 0))
+  else if (combat.status === 'defeat' && !rescued && !noDefeatPenalty && !inDungeonStory && !parkDefeat(state, report)) withRng(state, (rng) => rollDefeatEvent(state, rng, report, foes, 0))
   // 園區：打倒最終層主蓋一個章
   if (victory && cellHere?.kind === 'boss' && !cellHere.then && inPark(state) && parkStamps(combat.location)) {
     // 集章旗標是劇情旗標（story: 前綴），特殊任務與入口廣場的鐵柵才讀得到

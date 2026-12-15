@@ -2306,30 +2306,44 @@ export function blockedMove(state: GameState, dx: number, dy: number): string | 
   return walkable(cellAt(area, p.x + dx, p.y + dy)) ? null : '那邊走不過去'
 }
 
+/** 城門／進城出城範圍觸發半徑（切比雪夫距離 ≤ 2，到達城門門口範圍即可出城／回城／旅行，無需精準踩死單格） */
+export const GATE_TRIGGER_RADIUS = 2
+
+/** 在自身與指定半徑（切比雪夫距離 ≤ radius）內，依距離由近到遠尋找符合條件的可觸發地格 */
+export function findTriggerCellInRange(
+  state: GameState,
+  pred: (cell: Cell, x: number, y: number) => boolean,
+  radius = 1,
+  preferredPos?: { x: number; y: number },
+): { cell: Cell; x: number; y: number } | null {
+  const area = currentArea(state)
+  const p = position(state)
+  const r = Math.max(0, Math.floor(radius))
+  if (preferredPos && Math.max(Math.abs(preferredPos.x - p.x), Math.abs(preferredPos.y - p.y)) <= r) {
+    const c = cellAt(area, preferredPos.x, preferredPos.y)
+    if (c && pred(c, preferredPos.x, preferredPos.y)) return { cell: c, x: preferredPos.x, y: preferredPos.y }
+  }
+  let best: { cell: Cell; x: number; y: number; d2: number } | null = null
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const x = p.x + dx
+      const y = p.y + dy
+      const c = cellAt(area, x, y)
+      if (!c || !pred(c, x, y)) continue
+      const d2 = dx * dx + dy * dy
+      if (!best || d2 < best.d2) best = { cell: c, x, y, d2 }
+    }
+  }
+  return best ? { cell: best.cell, x: best.x, y: best.y } : null
+}
+
 /** 在自身與周邊 1 格（切比雪夫距離 ≤ 1，依「指定格 → 腳下 → 上下左右 → 四斜角」優先順序）尋找符合條件的可觸發地格 */
 export function findAdjacentTriggerCell(
   state: GameState,
   pred: (cell: Cell, x: number, y: number) => boolean,
   preferredPos?: { x: number; y: number },
 ): { cell: Cell; x: number; y: number } | null {
-  const area = currentArea(state)
-  const p = position(state)
-  if (preferredPos && Math.max(Math.abs(preferredPos.x - p.x), Math.abs(preferredPos.y - p.y)) <= 1) {
-    const c = cellAt(area, preferredPos.x, preferredPos.y)
-    if (c && pred(c, preferredPos.x, preferredPos.y)) return { cell: c, x: preferredPos.x, y: preferredPos.y }
-  }
-  const offsets: [number, number][] = [
-    [0, 0],
-    [0, -1], [0, 1], [-1, 0], [1, 0],
-    [-1, -1], [1, -1], [-1, 1], [1, 1],
-  ]
-  for (const [dx, dy] of offsets) {
-    const x = p.x + dx
-    const y = p.y + dy
-    const c = cellAt(area, x, y)
-    if (c && pred(c, x, y)) return { cell: c, x, y }
-  }
-  return null
+  return findTriggerCellInRange(state, pred, 1, preferredPos)
 }
 
 /** 自身或周邊 1 格內的出入口（link）通往哪一區（沒有時 null）；只讀名字，不生成地圖 */
@@ -3016,10 +3030,10 @@ function passGate(state: GameState): Report | undefined {
   throw new Error(g.reason)
 }
 
-/** 從城門前往近郊（每天重新生成一次）。被衛兵攔下時回傳盤查的紀錄，不會出城。 */
+/** 從城門門口範圍前往近郊（每天重新生成一次）。被衛兵攔下時回傳盤查的紀錄，不會出城。 */
 export function goOutskirts(state: GameState): Report | undefined {
   if (state.location === 'novice_village') throw new Error('新手村没有近郊，请打开世界地图旅行')
-  if (currentCell(state).kind !== 'gate') throw new Error('要在城門才能出城')
+  if (!findTriggerCellInRange(state, (c) => c.kind === 'gate', GATE_TRIGGER_RADIUS)) throw new Error('要在城門門口範圍內才能出城')
   assertNoStandoff(state)
   assertMasterAllows(state)
   const blocked = passGate(state)
@@ -3071,9 +3085,9 @@ export function placeOutside(state: GameState) {
   syncWorldNpcMovement(state)
 }
 
-/** 從近郊的出口回到城門。被衛兵攔下時回傳盤查的紀錄，不會進城。 */
+/** 從近郊出口範圍回到城門。被衛兵攔下時回傳盤查的紀錄，不會進城。 */
 export function returnToTown(state: GameState): Report | undefined {
-  if (currentArea(state).kind !== 'wild' || currentCell(state).kind !== 'exit') throw new Error('要在近郊的出口才能回城')
+  if (currentArea(state).kind !== 'wild' || !findTriggerCellInRange(state, (c) => c.kind === 'exit', GATE_TRIGGER_RADIUS)) throw new Error('要在近郊的出口範圍內才能回城')
   assertNoStandoff(state)
   const blocked = passGate(state)
   if (blocked) return blocked
@@ -3176,7 +3190,13 @@ export function afterCombat(state: GameState, report: Report) {
     }
   } else if (result === 'fled' && p.prev) {
     state.position = { area: p.area, x: p.prev.x, y: p.prev.y }
-  } else if (result === 'defeat' && !state.pendingDefeat && !report.outcome.tags?.includes('劇情必敗') && !report.outcome.tags?.includes('劇情撤退')) {
+  } else if (
+    result === 'defeat'
+    && !(state.dungeonStory && state.dungeonStory.id === state.location && !state.road && !state.side && !state.special)
+    && !state.pendingDefeat
+    && !report.outcome.tags?.includes('劇情必敗')
+    && !report.outcome.tags?.includes('劇情撤退')
+  ) {
     // 成人向的戰敗事件等玩家回應之後才離開（defeat.ts）；劇情必敗則留在原事件地圖推進後續劇情
     afterDefeat(state, report)
   }
@@ -3296,14 +3316,14 @@ export function retreat(state: GameState): StepResult {
   return { report: r.report, combat: startCombat(state, r.pursuit.group, { scene: r.pursuit.scene, surprise: 'enemy', dark: inDarkness(state, area), deploy: true }) }
 }
 
-/** 可以啟程旅行的位置：城門或冒險區域周邊的出口。 */
+/** 可以啟程旅行的位置：城門門口範圍或冒險區域周邊出口範圍。 */
 export function canTravelHere(state: GameState): boolean {
   const area = currentArea(state)
   if (area.kind === 'settlement') {
-    return !!findAdjacentTriggerCell(state, (c) => c.kind === 'gate')
+    return !!findTriggerCellInRange(state, (c) => c.kind === 'gate', GATE_TRIGGER_RADIUS)
   }
   if (area.kind === 'dungeon' && !parkPlaza(area.location)) {
-    return !!findAdjacentTriggerCell(state, (c) => c.kind === 'exit')
+    return !!findTriggerCellInRange(state, (c) => c.kind === 'exit', GATE_TRIGGER_RADIUS)
   }
   return false
 }

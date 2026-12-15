@@ -6,12 +6,16 @@
 //   不需要另外存檔，重新整理也不會變。
 // - 店主、公會職員等職員沒有活躍地點，固定待在自己的設施；舊資料（沒有活躍地點）沿用同樣的規則。
 
-import { contentRevision, dungeonDepth, dungeonFirstLayer, findLocation, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, specialMaps, tagsExclusive, type Haunt, type Location, type NpcKind } from './data'
+import { contentRevision, COSTUME_SHOPS, dungeonDepth, dungeonFirstLayer, findLocation, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, shopRules, specialMaps, tagsExclusive, type Haunt, type Location, type NpcKind, type ShopType } from './data'
 import {
-  areaKeyName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
+  areaKeyName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementArea, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
 } from './grid'
 import { effectiveNpcRecord, flagsSignature, generateNpc, hashString, inLeadEvent, npcKind, npcRecord, npcRecordFast, npcSpot, occupationFor, pickNpcClass, weightedPick } from './npcs'
 import { buildNpcHaunts, createNpcGenBatch, generateWorldNpc, nearbyDungeonsFor, nearbySettlementsForDungeon, pickNpcTags, type NpcGenBatch } from './npcGenerator'
+import {
+  enforceSingleProfession, isStationedNpc, merchantProfessionForSpot, pickGeneratedCivilianProfession,
+  PROFESSION_DEFS, resolveNpcProfession, STREET_STALL_META, streetStallKindForIndex, type StreetStallKind,
+} from './npcProfessions'
 import { lineageJobs } from './traits'
 import { Rng } from './rng'
 import { condMet } from './storyFlags'
@@ -23,7 +27,7 @@ import type { GameState, NpcRecord, Roster } from './types'
 import { isWorldBossDefeated, WORLD_BOSSES, worldBossByMap, type WorldBossDef } from './worldBoss'
 import type { GameTime } from './types'
 import { addHours } from './state'
-import { isPointWalkable } from './freeMove'
+import { collectAreaPurposeSpots, isPointWalkable } from './freeMove'
 import { advanceNpcMovement, createNpcMovement, createNpcMovementContext, setNpcMovementTarget, type NpcMovementContext, type NpcMovementState } from './npcMovement'
 import { advanceNpcJourney, npcJourneyPosition, planNpcJourney, startNpcJourney, type NpcJourney } from './npcJourney'
 import type { NpcTransitEdge, NpcTransitPosition } from './npcTransit'
@@ -164,6 +168,7 @@ function createRoster(state: GameState, locId: string, batch?: NpcGenBatch): Ros
   const rosters = (state.rosters ??= {})
   if (rosters[locId]) return rosters[locId]
   ensureMadam(state, loc, batch)
+  ensureStationedStaffForSettlement(state, loc, batch)
   // 具名 NPC：所屬地點是這裡的算進冒險者或普通人的名額（不受雇用的統治者、機構首長不佔名額）
   const named = namedNpcs.filter((n) => n.location === locId)
   const rng = new Rng(hashString(`${state.seed}:roster:${locId}`))
@@ -191,11 +196,63 @@ function createRoster(state: GameState, locId: string, batch?: NpcGenBatch): Ros
     }
     cursor += groupSize
   }
-  for (let i = namedCount('commoner'); i < size.commoner; i++) members.push(generateResident(state, rng, loc, 'commoner', undefined, batch).id)
-  // 有娼館的城鎮：至少有幾位娼妓
+  let nobleCount = named.filter((n) => n.tags?.includes('noble') || n.tags?.includes('royal') || n.profession === 'noble').length
+  let slaveCount = named.filter((n) => n.tags?.includes('slave') || n.profession === 'slave').length
+  // 為河谷鎮等聚落確保核心平民職能（漁夫／獵人／水手／農民／士兵／藝人／侍女／廚師／傭兵）與至少 1 位受上限封頂的貴族均衡登場
+  const seededCommonerProfs: Array<{ profession: 'fisher' | 'hunter' | 'sailor' | 'soldier' | 'performer' | 'maid' | 'cook' | 'mercenary' | 'noble' | 'slave'; forceNoble?: boolean }> =
+    loc.id === 'rivervale'
+      ? [
+        { profession: 'fisher' },
+        { profession: 'fisher' },
+        { profession: 'hunter' },
+        { profession: 'hunter' },
+        { profession: 'sailor' },
+        { profession: 'soldier' },
+        { profession: 'performer' },
+        { profession: 'maid' },
+        { profession: 'cook' },
+        { profession: 'mercenary' },
+        { profession: 'noble', forceNoble: true },
+        { profession: 'slave' },
+      ]
+      : []
+  let seededIdx = 0
+  for (let i = namedCount('commoner'); i < size.commoner; i++) {
+    const cmn = generateResident(state, rng, loc, 'commoner', undefined, batch)
+    // 保留非河谷鎮大城的隨機孩童（維持晨光沙盒孩童立繪規則），其餘所有非冒險者一律套用嚴格單一互斥職業
+    const keepChild = loc.id !== 'rivervale' && !!cmn.tags?.includes('child')
+    if (!keepChild) {
+      let prof: ReturnType<typeof pickGeneratedCivilianProfession>
+      if (seededIdx < seededCommonerProfs.length) {
+        const s = seededCommonerProfs[seededIdx++]!
+        prof = s.forceNoble
+          ? { profession: 'noble', nobleRank: 'baron' }
+          : { profession: s.profession }
+      } else {
+        prof = pickGeneratedCivilianProfession(rng, loc, nobleCount, slaveCount)
+        if (prof.profession === 'slave' && nobleCount === 0) {
+          prof = { profession: 'farmer' }
+        }
+      }
+      enforceSingleProfession(cmn, prof.profession, { nobleRank: prof.nobleRank })
+      if (prof.profession === 'noble') nobleCount++
+      if (prof.profession === 'slave') slaveCount++
+      const allowOut = prof.profession === 'fisher' || prof.profession === 'hunter' || prof.profession === 'farmer' || prof.profession === 'mercenary'
+      cmn.haunts = allowOut
+        ? [{ location: loc.id, zone: 'town', weight: 1 }, { location: loc.id, zone: 'outskirts', weight: 0.45 }]
+        : [{ location: loc.id, zone: 'town', weight: 1 }]
+    }
+    members.push(cmn.id)
+  }
+  // 有娼館的城鎮：至少有幾位娼妓（單一互斥職業 prostitute）
   if (zonesOf(loc).includes('brothel')) {
     const have = members.filter((id) => npcRecord(state, id)?.tags?.includes('prostitute')).length
-    for (let i = have; i < population.brothel_workers; i++) members.push(generateWorker(state, rng, loc, batch).id)
+    for (let i = have; i < population.brothel_workers; i++) {
+      const worker = generateWorker(state, rng, loc, batch)
+      enforceSingleProfession(worker, 'prostitute')
+      worker.haunts = [{ location: loc.id, zone: 'town', weight: 1 }]
+      members.push(worker.id)
+    }
   }
   rosters[locId] = { members, day: state.time.day }
   return rosters[locId]
@@ -213,7 +270,7 @@ function generateWorker(state: GameState, rng: Rng, loc: Location, batch?: NpcGe
   })
 }
 
-/** 娼館的老鴇：店主（商人）兼娼妓，固定待在娼館 */
+/** 娼館的老鴇：固定駐守商人（單一職業 madam），固定待在娼館 */
 export function madamId(locId: string): string {
   return `keeper_${locId}_brothel`
 }
@@ -222,10 +279,160 @@ function ensureMadam(state: GameState, loc: Location, batch?: NpcGenBatch) {
   if (!zonesOf(loc).includes('brothel') || npcRecord(state, madamId(loc.id))) return
   const rng = new Rng(hashString(`${state.seed}:madam:${loc.id}`))
   const brothelBlock = settlementBlocks(loc).find((b) => b.indoor && b.kinds.has('brothel')) ?? settlementBlocks(loc).find((b) => b.kinds.has('brothel'))
-  generateNpc(state, rng, {
-    id: madamId(loc.id), kind: 'commoner', tags: ['prostitute', 'merchant'], occupation: '商人', level: rng.int(2, 5),
+  const rec = generateNpc(state, rng, {
+    id: madamId(loc.id), kind: 'commoner', tags: ['merchant'], occupation: '老鴇', level: rng.int(2, 5),
     location: loc.id, spot: 'brothel', facilityStaff: true, ...(brothelBlock ? { homeArea: brothelBlock.key } : {}), ...(loc.faction ? { faction: loc.faction } : {}),
   }, 'gen', batch)
+  enforceSingleProfession(rec, 'madam', { spot: 'brothel', homeArea: brothelBlock?.key, occupation: '老鴇' })
+}
+
+const POP_CELL_SHOP: Record<string, ShopType> = {
+  shop: 'general', temple: 'temple', tavern: 'tavern', smithy: 'smithy', tailor: 'tailor',
+  jeweler: 'jeweler', magic: 'magic', informant: 'informant', adult_shop: 'adult_shop',
+  ...Object.fromEntries(COSTUME_SHOPS.map((k) => [k, k])),
+}
+const POP_EXTRA_FACILITIES = new Set<string>([
+  'inn', 'brothel', 'bathhouse', 'bank', 'stable', 'tattoo', 'carver',
+  'apothecary', 'bakery', 'butcher', 'cobbler', 'stall',
+])
+const FACILITY_OCC_LABEL: Record<string, string> = {
+  guild: '公會接待員',
+  tavern: '酒館掌櫃',
+  inn: '旅店掌櫃',
+  shop: '雜貨掌櫃',
+  temple: '神殿看守',
+  informant: '密信情報商',
+  bank: '錢莊掌櫃',
+  stable: '馬廄看管人',
+  gate: '城門看守',
+  bakery: '麵包房店主',
+  butcher: '肉鋪老闆',
+  bathhouse: '浴場掌櫃',
+  tattoo: '紋身師',
+}
+
+/**
+ * 為聚落內每一座功能建築與街邊小攤預先生成專屬「駐守類商人 NPC」（獨立於流動名單，不搶佔平民名額）：
+ * - 已有具名固定駐守者（如銀鱗旅店的格蕾塔）直接略過，絕不重複造人；
+ * - 街邊攤位（stall）依攤位數配齊 3 位獨立駐守攤主（鮮菜蔬果／河鮮乾貨／香草調料），各自配專屬像素差分與攤位建模。
+ */
+function ensureStationedStaffForSettlement(state: GameState, loc: Location, batch?: NpcGenBatch): void {
+  const blocks = settlementBlocks(loc)
+  if (!blocks.length) return
+  const rng = new Rng(hashString(`${state.seed}:stationed:${loc.id}`))
+  const isFuncKind = (k: string): boolean => k === 'guild' || POP_EXTRA_FACILITIES.has(k) || !!POP_CELL_SHOP[k] || !!shopRules.types[k as ShopType]
+  const hasNamedFixed = (kind: string, shopType: ShopType | undefined, areaKey?: string): boolean =>
+    namedNpcs.some((n) => {
+      if (n.location !== loc.id) return false
+      if (n.keeper !== kind && (!shopType || n.keeper !== shopType)) return false
+      return !areaKey || !n.fixed?.area || n.fixed.area === areaKey
+    })
+
+  const spawnStaff = (
+    id: string,
+    kind: string,
+    homeArea: string,
+    shopType?: ShopType,
+    stallKind?: StreetStallKind,
+  ) => {
+    if (npcRecord(state, id)) return
+    const spot = shopType === 'general' ? 'shop' : kind
+    const prof = stallKind ? 'stall_vendor' : merchantProfessionForSpot(spot, shopType)
+    const occ = stallKind
+      ? STREET_STALL_META[stallKind].vendorTitle
+      : (prof === 'keeper' ? (FACILITY_OCC_LABEL[spot] ?? '駐守掌櫃') : PROFESSION_DEFS[prof].label)
+    const rec = generateNpc(state, rng, {
+      id,
+      kind: 'commoner',
+      tags: ['merchant'],
+      occupation: occ,
+      level: rng.int(2, 5),
+      location: loc.id,
+      spot,
+      ...(loc.faction ? { faction: loc.faction } : {}),
+    }, 'mch', batch)
+    enforceSingleProfession(rec, prof, { spot, shopType, homeArea, stallKind, occupation: occ })
+    rec.stationed = true
+    rec.facilityStaff = true
+  }
+
+  const coveredByIndoor = new Set<string>()
+  for (const b of blocks) {
+    if (!b.indoor) continue
+    const roomKinds = [...b.kinds].filter(isFuncKind).sort()
+    for (const kind of roomKinds) {
+      coveredByIndoor.add(kind)
+      if (kind === 'brothel') continue // 由 ensureMadam 負責
+      const shopType = POP_CELL_SHOP[kind] ?? (shopRules.types[kind as ShopType] ? (kind as ShopType) : undefined)
+      if (hasNamedFixed(kind, shopType, b.key)) continue
+      const safeBlock = b.key.replace(/[^a-z0-9]/gi, '_')
+      const id = kind === 'guild' ? `clerk_${loc.id}_${safeBlock}` : `mch_${loc.id}_${safeBlock}_${kind}`
+      spawnStaff(id, kind, b.key, shopType)
+    }
+  }
+
+  const outdoorFirstBlock = new Map<string, string>()
+  for (const b of blocks) {
+    if (b.indoor) continue
+    for (const k of b.kinds) {
+      if (isFuncKind(k) && !outdoorFirstBlock.has(k)) outdoorFirstBlock.set(k, b.key)
+    }
+  }
+  for (const [kind, blockKey] of [...outdoorFirstBlock.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (coveredByIndoor.has(kind)) continue
+    if (kind === 'brothel') continue
+    if (kind === 'stall') {
+      const area = settlementArea(blockKey)
+      // 1) 所有獨立露天街邊小攤（!c.bldg）：與 3D 小攤建模 1:1 對齊，配專屬駐守攤主（日出而作、日落而息）
+      const stallCoords = area ? freestandingStallCells(area) : []
+      const vendorCount = Math.max(1, Math.min(8, stallCoords.length || 3))
+      for (let i = 0; i < vendorCount; i++) {
+        const sk = streetStallKindForIndex(i)
+        const coord = stallCoords[i]
+        const id = i < 3 ? `mch_${loc.id}_stall_${sk}` : `mch_${loc.id}_stall_${i}_${sk}`
+        spawnStaff(id, 'stall', blockKey, undefined, sk)
+        const spawned = npcRecord(state, id)
+        if (spawned && coord) {
+          spawned.stationAnchor = { area: blockKey, x: coord.x, y: coord.y }
+        }
+      }
+      // 2) 街邊商鋪廊店（如河谷鎮的穀倉西棧、穀倉麥行、穀倉布行、穀倉果行、穀倉東棧）：各自配 1 位專屬駐守掌櫃（同樣日出而作日落而息）
+      const arcades = area ? arcadeStallCells(area) : []
+      for (const g of arcades) {
+        const safeId = g.bldgId.replace(/[^a-z0-9]/gi, '_')
+        const id = `mch_${loc.id}_arcade_${safeId}`
+        const isCloth = g.bldgName.includes('布')
+        const isGrainOrFruit = g.bldgName.includes('麥') || g.bldgName.includes('麦') || g.bldgName.includes('果')
+        if (isCloth) {
+          spawnStaff(id, 'tailor', blockKey, 'tailor')
+          const rec = npcRecord(state, id)
+          if (rec) {
+            rec.occupation = `${g.bldgName}掌櫃`
+            rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
+          }
+        } else if (isGrainOrFruit) {
+          spawnStaff(id, 'stall', blockKey, undefined, 'produce')
+          const rec = npcRecord(state, id)
+          if (rec) {
+            rec.occupation = `${g.bldgName}掌櫃`
+            rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
+          }
+        } else {
+          spawnStaff(id, 'shop', blockKey, 'general')
+          const rec = npcRecord(state, id)
+          if (rec) {
+            rec.occupation = `${g.bldgName}掌櫃`
+            rec.stationAnchor = { area: blockKey, x: g.x, y: g.y }
+          }
+        }
+      }
+      continue
+    }
+    const shopType = POP_CELL_SHOP[kind] ?? (shopRules.types[kind as ShopType] ? (kind as ShopType) : undefined)
+    if (hasNamedFixed(kind, shopType, blockKey)) continue
+    const id = kind === 'guild' ? `clerk_${loc.id}_guild` : `mch_${loc.id}_out_${kind}`
+    spawnStaff(id, kind, blockKey, shopType)
+  }
 }
 
 // ---- 每天在哪裡 ----
@@ -594,6 +801,7 @@ function resolveStaffHomeArea(
 /** NPC 此刻在哪個區域（區域 key）；若此刻歸寢休息或不在地圖上時為 undefined */
 export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, allies?: AllyPlacements): string | undefined {
   if (rec.dead) return undefined
+  if (rec.awayUntilDay && day <= rec.awayUntilDay) return undefined
   // 特殊任務在場的友方：站在任務點旁邊（不看自己的出現條件）；allies 是一次算好的整批（peopleHere）
   const ally = allyPlacement(state, rec.id, allies)
   if (ally) return ally.area
@@ -610,23 +818,25 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
   if (lead) return areaOf(state, lead, day, allies)
   // 固定 NPC：站在指定的格子
   if (fixed) return fixed.area
-  // 功能性建築駐守商人／店主（公會接待員／各商店店主／旅店／神殿／酒館／娼館／浴場／錢莊／馬廄／城門等）：
-  // 行動邏輯：大多數時間穩守在自己的店面建築內，少部分時間在同城內街道逛街，絕對不會離開自己所屬的城市。
+  // 舊存檔遺留的城門駐守商人（出城不需商人看守）：直接隱藏不再佔位
+  if (rec.spot === 'gate' && /^(mch|staff)_/.test(rec.id)) return undefined
+  // 功能性建築駐守商人／店主／街邊攤主／穀倉掌櫃（日出而作、日落而息，絕不離開所屬城市）：
   if (isFixedFacilityStaff(rec) && !state.party.some((m) => m.id === rec.id)) {
     const loc = locationById(rec.location)
     const blocks = settlementBlocks(loc)
     const staffSpot = npcSpot(rec)
-    const homeArea = resolveStaffHomeArea(rec, blocks, staffSpot)
+    const homeArea = rec.stationAnchor?.area ?? resolveStaffHomeArea(rec, blocks, staffSpot)
     if (homeArea) {
-      const phase = resolveShopkeeperPhase(rec.id, day, { hour: state.time.hour ?? 9, minute: state.time.minute ?? 0 })
+      const phase = resolveShopkeeperPhase(rec.id, day, { hour: state.time.hour ?? 9, minute: state.time.minute ?? 0 }, undefined, staffSpot)
+      if (phase.mode === 'sleep') return undefined
+      if (phase.mode === 'off_duty_tavern') {
+        const tavernBlock = blocks.find((b) => b.indoor && b.kinds.has('tavern')) ?? blocks.find((b) => b.kinds.has('tavern'))
+        if (tavernBlock) return tavernBlock.key
+      }
       if (phase.mode === 'city_stroll') {
         const outdoorBlocks = blocks.filter((b) => !b.indoor && b.zone !== 'outskirts' && b.zone !== 'dungeon')
         if (outdoorBlocks.length > 0) {
-          const homeBlock = blocks.find((b) => b.key === homeArea)
-          const strollCandidates = homeBlock && !homeBlock.indoor && outdoorBlocks.length > 1
-            ? outdoorBlocks.filter((b) => b.key !== homeArea)
-            : outdoorBlocks
-          return strollCandidates[phase.strollIndex % strollCandidates.length]!.key
+          return outdoorBlocks[phase.strollIndex % outdoorBlocks.length]!.key
         }
       }
       return homeArea
@@ -879,14 +1089,28 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
     const at = npcCell(state, master, area, allies)
     return at ? besideCell(area, at, rec.id) : null
   }
-  // 功能性建築駐守商人／店主：在自己店面建築內時站穩設施崗位；少數在同城街道逛街時依城內街道可走格自然落位
-  const spot = (rec.facilityStaff || rec.keeper || !rec.haunts?.length) ? npcSpot(rec) : undefined
+  // 功能性建築駐守商人／店主／街邊攤主／穀倉掌櫃：日間營業時段穩守各自店面或攤位正面；傍晚下班去酒館或散步時自然落位
+  const spot = (rec.facilityStaff || rec.keeper || rec.stationed || !rec.haunts?.length) ? npcSpot(rec) : undefined
   if (isFixedFacilityStaff(rec)) {
-    const phase = resolveShopkeeperPhase(rec.id, state.time.day, state.time)
-    const isStrollingOutdoors = phase.mode === 'city_stroll' && !area.indoor
-    if (!isStrollingOutdoors && spot) {
-      const pos = findKind(area, spot as CellKind)
-      if (pos) return pos
+    const phase = resolveShopkeeperPhase(rec.id, state.time.day, state.time, undefined, spot)
+    if (phase.mode === 'sleep') return null
+    if (phase.mode === 'in_shop') {
+      if (rec.stationAnchor && rec.stationAnchor.area === area.key && rec.stationAnchor.x < area.width && rec.stationAnchor.y < area.height) {
+        return { x: rec.stationAnchor.x, y: rec.stationAnchor.y }
+      }
+      const isStallStaff = rec.profession === 'stall_vendor' || !!rec.stallKind || spot === 'stall'
+      if (isStallStaff) {
+        const coords = freestandingStallCells(area)
+        if (coords.length > 0) {
+          const order: StreetStallKind[] = ['produce', 'fish_dried', 'spice_herb']
+          const idx = Math.max(0, order.indexOf(rec.stallKind ?? 'produce')) % coords.length
+          return coords[idx]!
+        }
+      }
+      if (spot) {
+        const pos = findKind(area, spot as CellKind)
+        if (pos) return pos
+      }
     }
   } else {
     if (validNpcJourney(state.npcJourneys?.[rec.id])) return null
@@ -907,7 +1131,54 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
     const wbPos = worldBossFlowCell(state, rec, area)
     if (wbPos) return wbPos
   }
-  // 室內區塊：一般客人與冒險者分佈在地板與地毯上，把櫃檯與床鋪留給店主與住宿使用
+  // 漁夫垂釣／水手靠岸作業時，優先站立於臨河可走格，讓地圖上真的能看到漁夫在河邊甩竿釣魚
+  if (!area.indoor && area.kind === 'settlement') {
+    const schedWater = resolveNpcSchedule(rec, state.time)
+    if (schedWater.preferWaterEdge) {
+      const edgeCells = areaWaterEdgeCells(area)
+      if (edgeCells.length > 0) {
+        const slot = Math.floor((state.time.hour ?? 0) / 3)
+        const pickIdx = hashString(`${rec.id}@${state.time.day}#${slot}:water`) % edgeCells.length
+        return edgeCells[pickIdx]!
+      }
+    }
+  }
+  // 室內區塊：一般客人與冒險者優先落位在木桌旁、吧台前、委託公告欄前、貨架前或壁爐旁（把櫃檯後方與床鋪留給店主與住宿使用）
+  if (area.indoor) {
+    const spots = collectAreaPurposeSpots(area).filter((sp) =>
+      sp.kind === 'table' || sp.kind === 'counter' || sp.kind === 'board' || sp.kind === 'shelf' || sp.kind === 'fireplace' || sp.kind === 'temple',
+    )
+    if (spots.length > 0) {
+      const slot = Math.floor((state.time.hour ?? 0) / 4)
+      const h = hashString(`${rec.id}@${state.time.day}#${slot}@${area.key}:indoorPoi`)
+      // 酒館／旅店／公會的桌前與吧台權重最高
+      const preferred = spots.filter((sp) => sp.kind === 'table' || sp.kind === 'counter' || sp.kind === 'board' || sp.kind === 'temple')
+      const pool = preferred.length > 0 && (h % 10) < 8 ? preferred : spots
+      const picked = pool[h % pool.length]!
+      return { x: Math.floor(picked.standX), y: Math.floor(picked.standY) }
+    }
+  } else if (area.kind === 'settlement') {
+    // 室外城鎮街區：讓多數冒險者與市民一進場就站在攤位前買菜、公告欄前看懸賞、商鋪門前挑貨或噴泉／橋邊歇腳，而非無目的地散在空地上
+    const hour = state.time.hour ?? 9
+    const marketOpen = hour >= 6 && hour < 19
+    const spots = collectAreaPurposeSpots(area).filter((sp) => {
+      if (sp.kind === 'stall') return marketOpen
+      return sp.kind === 'board' || sp.kind === 'shopfront' || sp.kind === 'fountain' || sp.kind === 'well' || sp.kind === 'bridge'
+    })
+    if (spots.length > 0) {
+      const slot = Math.floor(hour / 4)
+      const h = hashString(`${rec.id}@${state.time.day}#${slot}@${area.key}:streetPoi`)
+      if ((h % 10) < 6) {
+        const isAdv = npcKind(rec) === 'adventurer'
+        const advPref = isAdv
+          ? spots.filter((sp) => sp.kind === 'stall' || sp.kind === 'board' || sp.kind === 'shopfront')
+          : spots.filter((sp) => sp.kind === 'stall' || sp.kind === 'shopfront' || sp.kind === 'fountain' || sp.kind === 'well')
+        const pool = advPref.length > 0 ? advPref : spots
+        const picked = pool[Math.floor(h / 10) % pool.length]!
+        return { x: Math.floor(picked.standX), y: Math.floor(picked.standY) }
+      }
+    }
+  }
   const weights: Partial<Record<CellKind, number>> = area.indoor ? { floor: 5, carpet: 3 } : { ...CELL_WEIGHTS[npcKind(rec)] }
   if (!area.indoor) {
     for (const t of rec.tags ?? []) Object.assign(weights, TAG_CELLS[t] ?? {})
@@ -965,7 +1236,78 @@ function areaKindBuckets(area: Area): Map<CellKind, number[]> {
   return buckets
 }
 
-const NPC_WALK_SPEED = 0.6
+const areaFreestandingStallCache = new WeakMap<Area, { x: number; y: number }[]>()
+/**
+ * 取得區域內「獨立街邊露天小攤」（k === 'stall' && !c.bldg）的行列順序座標，
+ * 與 3D 場景 riverQuarter.js 的 stall(x, z, ['produce','fish_dried','spice_herb'][stallSeq++ % 3]) 嚴格 1:1 對齊！
+ * 若該城鎮沒有獨立露天小攤，則退回全部 stall 格。
+ */
+export function freestandingStallCells(area: Area): { x: number; y: number }[] {
+  const hit = areaFreestandingStallCache.get(area)
+  if (hit) return hit
+  const free: { x: number; y: number }[] = []
+  const all: { x: number; y: number }[] = []
+  const { width, height, cells } = area
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const c = cells[y * width + x]!
+      if (c.kind !== 'stall') continue
+      const pt = { x, y }
+      all.push(pt)
+      if (!c.bldg) free.push(pt)
+    }
+  }
+  const res = free.length > 0 ? free : all
+  areaFreestandingStallCache.set(area, res)
+  return res
+}
+
+const areaArcadeStallCache = new WeakMap<Area, { x: number; y: number; bldgId: string; bldgName: string }[]>()
+/** 取得區域內帶有商鋪門面的廊店攤位（如穀倉西棧、穀倉麥行、穀倉布行、穀倉果行、穀倉東棧） */
+export function arcadeStallCells(area: Area): { x: number; y: number; bldgId: string; bldgName: string }[] {
+  const hit = areaArcadeStallCache.get(area)
+  if (hit) return hit
+  const out: { x: number; y: number; bldgId: string; bldgName: string }[] = []
+  const seen = new Set<string>()
+  const { width, height, cells } = area
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const c = cells[y * width + x]!
+      if (c.kind !== 'stall' || !c.bldg) continue
+      if (seen.has(c.bldg.id)) continue
+      seen.add(c.bldg.id)
+      out.push({ x, y, bldgId: c.bldg.id, bldgName: c.bldg.name })
+    }
+  }
+  areaArcadeStallCache.set(area, out)
+  return out
+}
+
+const areaWaterEdgeCache = new WeakMap<Area, { x: number; y: number }[]>()
+/** 取得區域內緊鄰水岸（4 鄰接含 water）且可站立的地格清單，供漁夫垂釣與水手靠岸作業使用 */
+function areaWaterEdgeCells(area: Area): { x: number; y: number }[] {
+  const hit = areaWaterEdgeCache.get(area)
+  if (hit) return hit
+  const out: { x: number; y: number }[] = []
+  const blocked = new Set<CellKind>(['wall', 'water', 'tree', 'bush', 'fence', 'counter'])
+  const { width, height, cells } = area
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const k = cells[y * width + x]!.kind
+      if (blocked.has(k)) continue
+      const touchesWater =
+        (x > 0 && cells[y * width + (x - 1)]!.kind === 'water')
+        || (x + 1 < width && cells[y * width + (x + 1)]!.kind === 'water')
+        || (y > 0 && cells[(y - 1) * width + x]!.kind === 'water')
+        || (y + 1 < height && cells[(y + 1) * width + x]!.kind === 'water')
+      if (touchesWater) out.push({ x, y })
+    }
+  }
+  areaWaterEdgeCache.set(area, out)
+  return out
+}
+
+const NPC_WALK_SPEED = 0.42
 
 interface LocalNpcIndex {
   npcsRef: GameState['npcs']
@@ -1579,6 +1921,10 @@ export interface PresentNpc {
   scheduleActivity?: string
   /** 是否為吟遊詩人（留駐酒館與街道傳唱） */
   isBard?: boolean
+  /** 是否為固定駐守類 NPC（所有功能建築／街邊攤主／格蕾塔均為 true，頭頂懸浮翠綠寶石） */
+  stationed?: boolean
+  /** 此時段是否正在進行該職業專屬工作（驅動像素小人 work_1 / work_2 動畫幀） */
+  working?: boolean
 }
 
 /** 取得 NPC 所屬的小隊識別鍵（隨機組隊 rec.group 優先，其次為固定劇情小隊） */
@@ -1896,12 +2242,14 @@ export function peopleHere(state: GameState): PresentNpc[] {
     const cell = npcCell(state, rec, area, allies)
     if (!cell) continue
     const fixedStaff = isFixedFacilityStaff(rec)
-    const staffPhase = fixedStaff ? resolveShopkeeperPhase(rec.id, state.time.day, state.time) : undefined
-    const isStrollingOutdoors = fixedStaff && staffPhase?.mode === 'city_stroll' && !area.indoor
+    const sched = resolveNpcSchedule(rec, state.time)
+    const staffPhase = fixedStaff ? resolveShopkeeperPhase(rec.id, state.time.day, state.time, sched.activity, npcSpot(rec)) : undefined
+    const isStrollingOutdoors = fixedStaff && (staffPhase?.mode === 'city_stroll' || staffPhase?.mode === 'off_duty_tavern')
     const staff = isStaffNpc(rec)
+    const stationed = isStationedNpc(rec)
+    const working = fixedStaff ? !!staffPhase?.isWorking : !!sched.isWorking
     const squadKey = npcSquadKey(state, rec)
-    const sched = fixedStaff ? undefined : (!staff ? resolveNpcSchedule(rec, state.time) : undefined)
-    const scheduleActivity = staffPhase?.activity ?? sched?.activity
+    const scheduleActivity = staffPhase?.activity ?? sched.activity
     const followMaster = !staff && rec.tags?.includes('slave')
       ? resolveSlaveMaster(state, rec, state.time.day, allies)?.id
       : undefined
@@ -1913,6 +2261,8 @@ export function peopleHere(state: GameState): PresentNpc[] {
       rec,
       kind: npcKind(rec),
       staff,
+      ...(stationed ? { stationed: true } : {}),
+      ...(working ? { working: true } : {}),
       ...(isStrollingOutdoors ? { strollingOutdoors: true } : {}),
       ...cell,
       dist: Math.max(Math.abs(cell.x - p.x), Math.abs(cell.y - p.y)),
@@ -1957,8 +2307,8 @@ export function peopleHere(state: GameState): PresentNpc[] {
  * 和其他冒險者一樣可以雇用、偷襲（玩家回報：待在地標的角色明明能雇用，卻沒有雇用與偷襲的按鈕）
  */
 function isFixedFacilityStaff(rec: NpcRecord): boolean {
-  if (rec.facilityStaff || rec.keeper) return true
-  if (rec.id.startsWith('keeper_') || rec.id.startsWith('clerk_') || rec.id.startsWith('staff_')) return true
+  if (rec.facilityStaff || rec.keeper || rec.stationed) return true
+  if (rec.id.startsWith('keeper_') || rec.id.startsWith('clerk_') || rec.id.startsWith('staff_') || rec.id.startsWith('mch_')) return true
   if (rec.haunts?.length) return false
   // AI 偶遇（如旅店同住旅客）生成的非職員冒險者不鎖定為固定駐守職員，保留其偶遇位置與可招募性
   if (rec.generated && npcKind(rec) === 'adventurer') return false
@@ -1976,7 +2326,7 @@ function isFacilityStaffNpc(rec: NpcRecord): boolean {
  * 和其他冒險者一樣可以雇用、偷襲（玩家回報：待在地標的角色明明能雇用，卻沒有雇用與偷襲的按鈕）
  */
 export function isStaffNpc(rec: NpcRecord): boolean {
-  if (rec.facilityStaff || rec.keeper) return true
+  if (rec.facilityStaff || rec.keeper || rec.stationed || rec.id.startsWith('mch_')) return true
   if (rec.haunts?.length) return false
   if (npcKind(rec) === 'adventurer' && !rec.keeper && (fixedCell(rec) || rec.generated)) return false
   return !!npcSpot(rec)

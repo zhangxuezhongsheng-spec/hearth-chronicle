@@ -45,11 +45,25 @@ import { rumorFrom } from './intel'
 import { applyStoryCheck, refreshStoryMarkers } from './story'
 import { applyPendingMove } from './road'
 import { gearRules, sanitizeGearSpec, shiftRarity } from './gear'
-import { npcRecord } from './npcs'
+import { npcRecord, registerNpc } from './npcs'
 import { peopleHere, presentHere } from './population'
 import { addAffinity, pcOf } from './party'
+import { startCombat } from './combat'
+import { raiseAlert } from './security'
+import {
+  acceptCommission,
+  completeCommission,
+  failCommission,
+  grantCommissionQuestItem,
+  isSpecialProtectedNpc,
+  npcGiverCommission,
+  nudgeHiddenCommissionClue,
+  progressCommission,
+  revealCommission,
+  syncCommissionPhysicalProgress,
+} from './commissions'
 import { applyNegotiationOutcome } from './negotiation'
-import { addSuggestions } from './social'
+import { addMemory, addSuggestions, ensureRelationship } from './social'
 import { applyBargain } from './trade'
 import { roll } from './rng'
 import { addHours, commitReport, newReportId, withRng } from './state'
@@ -81,6 +95,10 @@ export interface ActionInput {
   item?: string
   /** 說服主人重簽契約：提出的新條款（resign.ts） */
   terms?: Partial<MarkTerms>
+  /** 程式指定檢定屬性（如試探隱秘臨時委託時採用其 revealCheck.attr） */
+  overrideAttr?: AttrId
+  /** 程式指定參考 DC（如試探隱秘臨時委託時採用其 revealCheck.dc） */
+  overrideDc?: number
 }
 
 export interface ActionPending extends ActionInput {
@@ -123,6 +141,30 @@ export interface ActionPending extends ActionInput {
 
 export interface RelationshipUpdate { id: string; to_player: string }
 
+export type WorldOp =
+  | { op: 'commission_reveal'; id: string; note?: string }
+  | { op: 'commission_accept'; id: string }
+  | {
+      op: 'commission_progress'
+      id: string
+      note: string
+      ready?: boolean
+      next_objective?: string
+      target_npc?: string
+      target_item?: string
+      target_qty?: number
+      quest_item_name?: string
+    }
+  | { op: 'commission_complete'; id: string; money?: number; xp?: number; affinity?: number; resolution?: string; consume_item?: boolean }
+  | { op: 'commission_fail'; id: string; reason?: string; betrayed?: boolean }
+  | { op: 'quest_item'; commission_id: string; name: string; qty: number }
+  | { op: 'npc_hostile'; npc: string; reason?: string }
+  | { op: 'start_combat'; npc: string; surprise?: 'party' | 'enemy'; unseen?: boolean; reason?: string }
+  | { op: 'npc_kill'; npc: string; witnessed?: boolean; reason?: string }
+  | { op: 'crime_alert'; delta: number; reason?: string }
+  | { op: 'npc_relocate'; npc: string; days?: number; reason?: string }
+  | { op: 'npc_memory'; npc: string; note: string }
+
 export interface Judgment {
   attr: AttrId
   /** 自由行動：AI 選的檢定分類（沒有時不分類） */
@@ -145,6 +187,8 @@ export interface Judgment {
   /** AI 依經過填的花費時間（小時，只有標了 hours_range 的行動），已夾在範圍內 */
   hours?: number
   effects: RewardEffect[]
+  /** 開放式 AI 世界指令總線（臨時委託生命週期、信物、敵對／開戰、暗殺結算、治安警戒、NPC 暫離與記憶） */
+  world_ops?: WorldOp[]
   relationship_updates: RelationshipUpdate[]
   /** 被程式截掉的數值（AI 提議的超過上限）：交給寫手，敘事照實際結算的數字寫 */
   adjusted?: string[]
@@ -248,8 +292,8 @@ export function prepareAction(state: GameState, input: ActionInput): ActionPendi
     id: `a-${state.nextReportNo}`,
     natural,
     ...(ownSlave ? { rolls, advantage: targets.length > 1 ? '對方都是主角的奴隸，抗拒時處於劣勢' : '對方是主角的奴隸，抗拒時處於劣勢' } : {}),
-    base_dc: setup.dc,
-    attr: setup.attr ?? kind.attr,
+    base_dc: input.overrideDc ?? setup.dc,
+    attr: input.overrideAttr ?? setup.attr ?? kind.attr,
     ...(setup.hours ? { hours: setup.hours } : {}),
     // 工藝檢定：屬性的影響縮小、不加熟練（工藝等級 × 2 在情境修正）；委託打造由店主擲，屬性不算
     modifiers: Object.fromEntries(ATTR_IDS.map((a) => [a,
@@ -564,6 +608,7 @@ export function sanitizeJudgment(state: GameState, p: ActionPending, raw: unknow
     }
   }
   if (joinAsk) judgeJoin(state, p, joinAsk, degree, attr, skill, affinitySeen, effects, adjusted, notes)
+  const worldOps = sanitizeWorldOps(state, r.world_ops, degree, adjusted, notes)
   const updates: RelationshipUpdate[] = []
   for (const u of Array.isArray(r.relationship_updates) ? r.relationship_updates : []) {
     const id = String((u as Record<string, unknown>)?.id ?? '')
@@ -585,10 +630,348 @@ export function sanitizeJudgment(state: GameState, p: ActionPending, raw: unknow
     ...(p.kind === 'invent' && r.invention && typeof r.invention === 'object' ? { invention: r.invention as Record<string, unknown> } : {}),
     ...(p.kind === 'perk_pitch' && r.perk && typeof r.perk === 'object' ? { perk: r.perk as Record<string, unknown> } : {}),
     effects,
+    ...(worldOps.length ? { world_ops: worldOps } : {}),
     relationship_updates: updates,
     ...(adjusted.length ? { adjusted } : {}),
     ...(notes.length ? { notes } : {}),
   }
+}
+
+/** 校驗 AI 回傳的 world_ops（嚴格保護特殊不可殺 NPC、真實實體 ID 與獎勵上限） */
+function sanitizeWorldOps(
+  state: GameState,
+  rawOps: unknown,
+  degree: Degree | undefined,
+  adjusted: string[],
+  notes: string[],
+): WorldOp[] {
+  if (!Array.isArray(rawOps)) return []
+  const out: WorldOp[] = []
+  const isSuccess = degree === 'critical' || degree === 'success'
+  let combatQueued = false
+
+  for (const item of rawOps.slice(0, 8)) {
+    if (!item || typeof item !== 'object') continue
+    const x = item as Record<string, unknown>
+    const op = String(x.op ?? '').trim()
+    switch (op) {
+      case 'commission_reveal': {
+        const id = clipText(x.id, 60)
+        const c = state.commissions?.find((k) => k.id === id)
+        if (!c || (c.status !== 'offered' && c.status !== 'revealed')) break
+        if (!isSuccess) {
+          if (degree === 'partial') {
+            nudgeHiddenCommissionClue(state, id)
+            notes.push(`你套出了半句端倪，下次對${c.giverName}試探的難度降低了。`)
+          } else {
+            adjusted.push(`${c.giverName}沒有說出真實委託（套話檢定未通過）`)
+          }
+          break
+        }
+        out.push({ op, id, ...(clipText(x.note, 80) ? { note: clipText(x.note, 80) } : {}) })
+        break
+      }
+      case 'commission_accept': {
+        const id = clipText(x.id, 60)
+        const c = state.commissions?.find((k) => k.id === id)
+        if (!c || (c.status !== 'offered' && c.status !== 'revealed')) break
+        if (c.visibility === 'hidden' && c.status !== 'revealed' && !out.some((o) => o.op === 'commission_reveal' && o.id === id)) break
+        out.push({ op, id })
+        break
+      }
+      case 'commission_progress': {
+        const id = clipText(x.id, 60)
+        const note = clipText(x.note, 100)
+        const c = state.commissions?.find((k) => k.id === id)
+        if (!c || !note) break
+        if (c.status !== 'accepted' && c.status !== 'ready' && !out.some((o) => o.op === 'commission_accept' && o.id === id)) break
+        const next_objective = clipText(x.next_objective, 90) || undefined
+        const rawNpc = clipText(x.target_npc, 60)
+        const target_npc = rawNpc && npcRecord(state, rawNpc) && !npcRecord(state, rawNpc)!.dead ? rawNpc : undefined
+        const target_item = clipText(x.target_item, 20) || undefined
+        const target_qty = target_item ? clamp(Math.round(num(x.target_qty) || 1), 1, 10) : undefined
+        const quest_item_name = clipText(x.quest_item_name, 20) || undefined
+        out.push({
+          op,
+          id,
+          note,
+          ...(x.ready === true ? { ready: true } : {}),
+          ...(next_objective ? { next_objective } : {}),
+          ...(target_npc ? { target_npc } : {}),
+          ...(target_item ? { target_item, target_qty } : {}),
+          ...(quest_item_name ? { quest_item_name } : {}),
+        })
+        break
+      }
+      case 'commission_complete': {
+        const id = clipText(x.id, 60)
+        const c = state.commissions?.find((k) => k.id === id)
+        if (!c || (c.status !== 'accepted' && c.status !== 'ready')) break
+        if (out.some((o) => o.op === 'commission_complete' && o.id === id)) break
+        const money = Number.isFinite(num(x.money)) ? Math.round(num(x.money)) : undefined
+        const xp = Number.isFinite(num(x.xp)) ? Math.round(num(x.xp)) : undefined
+        const affinity = Number.isFinite(num(x.affinity)) ? Math.round(num(x.affinity)) : undefined
+        const resolution = clipText(x.resolution, 120) || undefined
+        out.push({
+          op, id,
+          ...(money !== undefined ? { money } : {}),
+          ...(xp !== undefined ? { xp } : {}),
+          ...(affinity !== undefined ? { affinity } : {}),
+          ...(resolution ? { resolution } : {}),
+          ...(x.consume_item === false ? { consume_item: false } : {}),
+        })
+        break
+      }
+      case 'commission_fail': {
+        const id = clipText(x.id, 60)
+        const c = state.commissions?.find((k) => k.id === id)
+        if (!c || c.status === 'completed' || c.status === 'failed' || c.status === 'betrayed') break
+        out.push({
+          op, id,
+          ...(clipText(x.reason, 120) ? { reason: clipText(x.reason, 120) } : {}),
+          ...(x.betrayed === true ? { betrayed: true } : {}),
+        })
+        break
+      }
+      case 'quest_item': {
+        const cid = clipText(x.commission_id, 60)
+        const name = clipText(x.name, 24)
+        const qty = Math.round(num(x.qty))
+        const c = state.commissions?.find((k) => k.id === cid)
+        if (!c || !name || Number.isNaN(qty) || qty === 0) break
+        out.push({ op, commission_id: cid, name, qty: clamp(qty, -5, 5) })
+        break
+      }
+      case 'npc_hostile': {
+        const npc = clipText(x.npc, 60)
+        const rec = npcRecord(state, npc)
+        if (!rec || rec.dead || state.party.some((m) => m.id === npc)) break
+        out.push({ op, npc, ...(clipText(x.reason, 60) ? { reason: clipText(x.reason, 60) } : {}) })
+        break
+      }
+      case 'start_combat': {
+        if (combatQueued || state.combat) break
+        const npc = clipText(x.npc, 60)
+        const rec = npcRecord(state, npc)
+        if (!rec || rec.dead || state.party.some((m) => m.id === npc) || !presentHere(state, npc)) break
+        if (state.party.filter((m) => m.hp > 0).length === 0) break
+        combatQueued = true
+        const surprise = x.surprise === 'party' || x.surprise === 'enemy' ? x.surprise : undefined
+        out.push({
+          op, npc,
+          ...(surprise ? { surprise } : {}),
+          ...(x.unseen === true ? { unseen: true } : {}),
+          ...(clipText(x.reason, 60) ? { reason: clipText(x.reason, 60) } : {}),
+        })
+        break
+      }
+      case 'npc_kill': {
+        const npc = clipText(x.npc, 60)
+        const rec = npcRecord(state, npc)
+        if (!rec || rec.dead) break
+        // 鐵律護欄：特殊 NPC 與重要保護人物絕不可被擊殺！
+        if (isSpecialProtectedNpc(state, rec)) {
+          adjusted.push(`${rec.name}屬於特殊保護人物，無法被直接擊殺`)
+          break
+        }
+        // 必須擲骰判定成功以上才能直接暗殺得手
+        if (!isSuccess) {
+          adjusted.push(`暗殺${rec.name}未得手（檢定未成功）`)
+          break
+        }
+        out.push({
+          op, npc,
+          ...(x.witnessed === true ? { witnessed: true } : {}),
+          ...(clipText(x.reason, 60) ? { reason: clipText(x.reason, 60) } : {}),
+        })
+        break
+      }
+      case 'crime_alert': {
+        const d = Math.round(num(x.delta))
+        if (Number.isNaN(d) || d === 0) break
+        out.push({ op, delta: clamp(d, -2, 3), ...(clipText(x.reason, 60) ? { reason: clipText(x.reason, 60) } : {}) })
+        break
+      }
+      case 'npc_relocate': {
+        const npc = clipText(x.npc, 60)
+        const rec = npcRecord(state, npc)
+        if (!rec || rec.dead || isSpecialProtectedNpc(state, rec)) break
+        const days = clamp(Math.round(num(x.days) || 3), 1, 7)
+        out.push({ op, npc, days, ...(clipText(x.reason, 60) ? { reason: clipText(x.reason, 60) } : {}) })
+        break
+      }
+      case 'npc_memory': {
+        const npc = clipText(x.npc, 60)
+        const note = clipText(x.note, 80)
+        const rec = npcRecord(state, npc)
+        if (!rec || !note) break
+        out.push({ op, npc, note })
+        break
+      }
+    }
+  }
+  return out
+}
+
+/** 執行經過安全校驗的 AI 世界指令總線（World Action Bus） */
+function applyWorldOps(state: GameState, report: Report, ops: readonly WorldOp[] | undefined): string[] {
+  if (!ops?.length) return []
+  const logs: string[] = []
+  for (const op of ops) {
+    switch (op.op) {
+      case 'commission_reveal': {
+        const c = revealCommission(state, op.id, op.note)
+        if (c) logs.push(`【臨時委託揭露】${c.giverName}吐露了真正請託：「${c.title}」。`)
+        break
+      }
+      case 'commission_accept': {
+        const res = acceptCommission(state, op.id)
+        if (res.ok) logs.push(`【已接臨時委託】${res.commission.title}（委託人：${res.commission.giverName}）。`)
+        break
+      }
+      case 'commission_progress': {
+        const c = progressCommission(state, op.id, op.note, !!op.ready, {
+          ...(op.next_objective ? { nextObjective: op.next_objective } : {}),
+          ...(op.target_npc ? { targetNpcId: op.target_npc } : {}),
+          ...(op.target_item ? { targetItem: op.target_item, targetQty: op.target_qty } : {}),
+          ...(op.quest_item_name ? { questItemName: op.quest_item_name } : {}),
+        })
+        if (c) {
+          const objHint = c.currentObjective ? `｜當前目標更新為：${c.currentObjective}` : ''
+          logs.push(`【臨時委託進展】${c.title}：${op.note}${objHint}${op.ready ? '（已可回去交付）' : ''}。`)
+        }
+        break
+      }
+      case 'commission_complete': {
+        const res = completeCommission(state, op.id, {
+          money: op.money,
+          xp: op.xp,
+          affinity: op.affinity,
+          resolution: op.resolution,
+          consumeItem: op.consume_item,
+        })
+        if (res.ok) {
+          const parts: string[] = []
+          if (res.money > 0) parts.push(`獲得 ${formatMoney(res.money)}`)
+          if (res.xp > 0) parts.push(`經驗 +${res.xp}`)
+          if (res.affinity) parts.push(`${res.commission.giverName}親密度 ${res.affinity > 0 ? `+${res.affinity}` : res.affinity}`)
+          logs.push(`【臨時委託完成】${res.commission.title}${parts.length ? `（${parts.join('、')}）` : ''}。`)
+        }
+        break
+      }
+      case 'commission_fail': {
+        const c = failCommission(state, op.id, op.reason, !!op.betrayed)
+        if (c) logs.push(op.betrayed ? `【臨時委託反水】你出賣／舉報了「${c.title}」（${c.resolution}）。` : `【臨時委託失敗】${c.title}（${c.resolution}）。`)
+        break
+      }
+      case 'quest_item': {
+        if (grantCommissionQuestItem(state, op.commission_id, op.name, op.qty)) {
+          logs.push(op.qty > 0 ? `【任務信物】取得「${op.name}」×${op.qty}。` : `【任務信物】交出「${op.name}」×${-op.qty}。`)
+        }
+        break
+      }
+      case 'npc_hostile': {
+        const rec = npcRecord(state, op.npc)
+        if (rec) {
+          ;(state.npcs?.[rec.id] ?? registerNpc(state, { ...rec })).hostile = true
+          logs.push(`${rec.name}轉為敵對${op.reason ? `（${op.reason}）` : ''}！`)
+        }
+        break
+      }
+      case 'start_combat': {
+        const rec = npcRecord(state, op.npc)
+        if (rec && !rec.dead && !state.combat) {
+          ;(state.npcs?.[rec.id] ?? registerNpc(state, { ...rec })).hostile = true
+          startCombat(state, undefined, {
+            npcs: [rec.id],
+            scene: currentArea(state).name,
+            aggressor: op.surprise === 'enemy' ? 'npc' : 'party',
+            deploy: true,
+            ...(op.unseen ? { unseen: true } : {}),
+            ...(op.surprise ? { surprise: op.surprise } : {}),
+          })
+          logs.push(`與${rec.name}爆發戰鬥${op.reason ? `（${op.reason}）` : ''}！`)
+        }
+        break
+      }
+      case 'npc_kill': {
+        const rec = npcRecord(state, op.npc)
+        if (rec && !rec.dead && !isSpecialProtectedNpc(state, rec)) {
+          const stored = state.npcs?.[rec.id] ?? registerNpc(state, { ...rec })
+          stored.dead = true
+          logs.push(`【暗殺得手】${rec.name}已身亡${op.reason ? `（${op.reason}）` : ''}。`)
+          if (op.witnessed && currentArea(state).kind === 'settlement') {
+            const alertText = raiseAlert(state, state.location, 2)
+            if (alertText) logs.push(alertText)
+          }
+        }
+        break
+      }
+      case 'crime_alert': {
+        if (currentArea(state).kind === 'settlement' && op.delta > 0) {
+          const msg = raiseAlert(state, state.location, op.delta)
+          if (msg) logs.push(`${msg}${op.reason ? `（${op.reason}）` : ''}`)
+        }
+        break
+      }
+      case 'npc_relocate': {
+        const rec = npcRecord(state, op.npc)
+        if (rec && !rec.dead && !isSpecialProtectedNpc(state, rec)) {
+          const stored = state.npcs?.[rec.id] ?? registerNpc(state, { ...rec })
+          stored.awayUntilDay = state.time.day + (op.days ?? 3)
+          logs.push(`${rec.name}暫時離開了此城${op.reason ? `（${op.reason}）` : ''}。`)
+        }
+        break
+      }
+      case 'npc_memory': {
+        const rec = npcRecord(state, op.npc)
+        if (rec) {
+          ensureRelationship(state, { id: rec.id, name: rec.name })
+          addMemory(state, {
+            time: { ...state.time },
+            location: state.location,
+            participants: ['pc', rec.id],
+            summary: `${rec.name}：${op.note}`,
+            importance: 2,
+          })
+        }
+        break
+      }
+    }
+  }
+  syncCommissionPhysicalProgress(state)
+  if (logs.length) report.outcome.tags = [...(report.outcome.tags ?? []), '世界變化']
+  return logs
+}
+
+/** 離線規則兜底（未開 AI 判定時）：對帶有隱秘臨時委託的 NPC 試探成功即揭露、部分成功降 DC；對進行中的社交類委託目標判定成功則標為可交付 */
+function offlineCommissionFallback(state: GameState, p: ActionPending, degree: Degree): string[] {
+  const logs: string[] = []
+  const targetId = p.target?.includes(':') ? p.target.split(':')[1] : p.target
+  if (!targetId) return logs
+
+  const hidden = npcGiverCommission(state, targetId)
+  if (hidden && hidden.visibility === 'hidden' && hidden.status === 'offered') {
+    if (degree === 'critical' || degree === 'success') {
+      revealCommission(state, hidden.id, '一番試探之下，對方壓低聲音說出了真正所託')
+      logs.push(`【臨時委託揭露】${hidden.giverName}吐露了真正請託：「${hidden.title}」。`)
+    } else if (degree === 'partial') {
+      nudgeHiddenCommissionClue(state, hidden.id)
+      logs.push(`【試探線索】${hidden.giverName}仍未鬆口，但語氣露出破綻（下次試探難度降低）。`)
+    }
+    return logs
+  }
+
+  // 對非物資類的進行中委託，若在目標 NPC 身邊擲骰成功，離線推進為可交付
+  const socialCats = new Set(['mediate', 'persuade', 'investigate', 'intimidate', 'steal', 'escort', 'other'])
+  const active = (state.commissions ?? []).filter((c) => c.status === 'accepted' && socialCats.has(c.category))
+  for (const c of active) {
+    if (c.targetNpcId === targetId && (degree === 'critical' || degree === 'success')) {
+      progressCommission(state, c.id, `已處理與${c.targetNpcName ?? '目標'}相關的事宜`, true)
+      logs.push(`【臨時委託進展】「${c.title}」已處理妥當，可以回去向${c.giverName}回報。`)
+    }
+  }
+  return logs
 }
 
 /**
@@ -763,6 +1146,15 @@ export function resolveAction(state: GameState, judgment: Judgment | null): Repo
     report.changes.money_parts?.splice(partsBefore)
   }
   const notes = judgment ? applyEffects(state, report, judgment.effects) : defaultEffects(state, report, p, degree)
+  if (judgment?.world_ops?.length) {
+    notes.push(...applyWorldOps(state, report, judgment.world_ops))
+  } else if (!judgment) {
+    notes.push(...offlineCommissionFallback(state, p, degree))
+  }
+  const syncedReady = syncCommissionPhysicalProgress(state)
+  if (syncedReady.length) {
+    notes.push(...syncedReady.map((c) => `【臨時委託達成條件】「${c.title}」已滿足條件，可以回去向${c.giverName}交付。`))
+  }
   if (judgment?.notes?.length) notes.push(...judgment.notes)
   if (replaced && aiMoney !== mechanicalMoney) notes.push(`金錢照判定結算為 ${formatMoney(aiMoney)}（規則原本是 ${formatMoney(mechanicalMoney)}）。`)
   if (judgment) addSuggestions(state, judgment.relationship_updates, report.report_id)

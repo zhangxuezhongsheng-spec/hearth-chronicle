@@ -3,6 +3,7 @@
 // 見 docs/NPC_SYSTEM.md 第 7.1 節。
 
 import { landmarkDef, npcActivities, type ActivityPeriod, type ActivityRule } from './data'
+import { getLiveNpcPurpose } from './freeMove'
 import { cellAt, cellName, currentArea, type Area } from './grid'
 import { hashString, npcKind, npcTitle, weightedPick } from './npcs'
 import { isHostile, nearbyPeople, type PresentNpc } from './population'
@@ -68,6 +69,11 @@ export function npcActivity(state: GameState, p: PresentNpc | undefined, area: A
   const slot = Math.floor(hour / Math.max(1, npcActivities.slot_hours))
   const cell = cellAt(area, p.x, p.y)?.kind ?? 'floor'
   const hostile = isHostile(state, rec, area.kind)
+  // 若該 NPC 此刻在當前地圖上正執行具體有目的的 POI 行為（如在攤位前買菜、在酒館木桌旁喝酒、在公告欄前看委託），直接同步真實行為
+  if (!hostile) {
+    const livePurpose = getLiveNpcPurpose(area.key, rec.id)
+    if (livePurpose) return livePurpose
+  }
   const key = [rec.id, state.time.day, slot, area.key, cell, p.staff, hostile, rec.occupation, rec.personality, (rec.tags ?? []).join(',')].join('|')
   const hit = cache.get(key)
   if (hit !== undefined) return hit

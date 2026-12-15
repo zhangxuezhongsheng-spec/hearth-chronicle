@@ -23,8 +23,7 @@ function enslave(id: string) {
   game.requireRoom(1, `收${name}為奴隸`, () => resolve(id, 'enslave'))
 }
 function abduct(id: string) {
-  const name = captives.value.find((c) => c.id === id)?.name ?? ''
-  game.requireRoom(1, `綁走${name}`, () => resolve(id, 'abduct'))
+  void resolve(id, 'abduct')
 }
 const text = ref<Record<string, string>>({})
 const use = ref<Record<string, string>>({})
@@ -96,7 +95,7 @@ async function act(id: string) {
         <button class="small" :disabled="busy || !(text[c.id] ?? '').trim()" title="交給 AI 判定；做完人還在你手上" @click="act(c.id)"><GameIcon name="d20" :size="13" />主動行動</button>
         <span class="spacer" />
         <button class="small" :disabled="busy" :title="`${s.captives?.aggressor === 'npc' ? '對方欠你一份情：親密度上升' : '對方會記恨在心'}；${cost(c.id, 'release')}`" @click="resolve(c.id, 'release')"><GameIcon name="hand" :size="13" />放過</button>
-        <button class="small" :disabled="busy" :title="`五花大綁帶入隊伍隨行（俘虜狀態，戰鬥時不參戰）；${cost(c.id, 'abduct')}`" @click="abduct(c.id)"><GameIcon name="link" :size="13" />綁走</button>
+        <button class="small" :disabled="busy" :title="`五花大綁帶入隊伍隨行（俘虜狀態，不佔戰鬥名額、滿隊亦可抓捕）；${cost(c.id, 'abduct')}`" @click="abduct(c.id)"><GameIcon name="link" :size="13" />綁走</button>
         <button class="small" :disabled="busy || !!enslaveWhy" :title="enslaveWhy || `以奴隸身分加入隊伍（1 HP）；${cost(c.id, 'enslave')}`" @click="enslave(c.id)"><GameIcon name="lock" :size="13" />收為奴隸</button>
         <button class="small danger" :disabled="busy" :title="cost(c.id, 'execute')" @click="resolve(c.id, 'execute')"><GameIcon name="skull" :size="13" />處決</button>
       </div>

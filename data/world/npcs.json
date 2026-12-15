@@ -3309,12 +3309,23 @@
       "hire_cc": 0,
       "no_attack": true,
       "kind": "commoner",
+      "profession": "keeper",
+      "stationed": true,
+      "keeper": "inn",
       "tags": [
         "merchant",
         "good"
       ],
       "occupation": "旅店老闆娘",
-      "landmark": "lm_silverscale_inn",
+      "fixed": {
+        "area": "rivervale/bank_i_in",
+        "x": 5,
+        "y": 1
+      },
+      "lifeSkill": {
+        "id": "stewardship",
+        "level": 195
+      },
       "personality": "豪爽、口風很緊，誰都能在她店裡喝酒，誰都別想從她嘴裡套話。",
       "appearance": "四十多歲的豐滿人類女人，身高約一百六十五公分，體格結實，深棕色頭髮紮成粗粗的一束，額前散著幾縷碎髮，灰綠色眼睛精明又爽朗，臉頰紅潤。穿著樸素的亞麻襯衫與褐色長裙，繫著沾了酒漬的圍裙，袖子捲到手肘，露出粗壯的手臂，腰間掛著一大串鑰匙，走路叮噹作響；笑聲宏亮，嘴卻閉得比地下室的門還緊。",
       "background": "銀鱗旅店的老闆娘，第三代經營者。旅店的秘密地下室曾經接待過魔族使者——那是她父親的決定，她至今仍守著這個秘密。",
@@ -3535,9 +3546,7 @@
       "location": "rivervale",
       "hire_cc": 2040,
       "kind": "adventurer",
-      "tags": [
-        "traveler"
-      ],
+      "tags": [],
       "haunts": [
         {
           "location": "rivervale",
@@ -12854,12 +12863,12 @@
       "name": "老麥",
       "gender": "male",
       "race": "human",
-      "class": "commoner",
-      "level": 1,
+      "class": "",
+      "level": 2,
       "location": "rivervale",
       "kind": "commoner",
-      "occupation": "露天菜市菜農",
-      "unhireable": true,
+      "profession": "farmer",
+      "occupation": "農民",
       "tags": [
         "farmer"
       ],
@@ -12870,26 +12879,26 @@
           "weight": 1
         },
         {
-          "location": "dawnlight",
-          "zone": "town",
+          "location": "rivervale",
+          "zone": "outskirts",
           "weight": 0.6
         }
       ],
-      "personality": "嗓門洪亮、憨厚熱心的中年菜農，天沒亮就推著竹筐進城擺攤，最喜歡看冒險者買了他的新鮮蔬果後做出一頓好飯，總愛順手塞兩根蔥薑。",
-      "appearance": "頭戴一頂寬簷金黃草編斗笠、圓臉笑成兩道彎月的結實中年菜農。穿著粗麻土褐長衫與沾了些許田土的米白圍裙，臂彎裡穩穩挎著塞滿紅番茄、橙胡蘿蔔、翠綠大白菜與青蔥的竹編菜籃。",
-      "background": "世代在河谷鎮與晨光城周邊田壟種菜的老把式，跟各地露天菜市場的攤主都熟絡，負責把最新鮮的蔬菜肉蛋擺上街邊露天攤位。"
+      "personality": "嗓門洪亮、憨厚熱心的河谷鎮老農，天沒亮就在田壟除草澆水，收成時愛順手送街坊兩把鮮蔥。",
+      "appearance": "頭戴一頂寬簷金黃草編斗笠、圓臉笑成兩道彎月的結實中年農民。穿著粗麻土褐長衫與沾了田土的米白圍裙，肩上常扛著一把擦得發亮的農鋤。",
+      "background": "世代在河谷鎮周邊田壟耕種蔬菜穀物的普通老把式，閒暇時會進城去酒館喝碗麥酒，和街坊聊今年的收成。"
     },
     {
       "id": "npc_farmer_qinghe",
       "name": "青禾",
       "gender": "female",
       "race": "human",
-      "class": "commoner",
-      "level": 1,
+      "class": "",
+      "level": 2,
       "location": "dawnlight",
       "kind": "commoner",
-      "occupation": "露天菜市香料與鮮菜攤主",
-      "unhireable": true,
+      "profession": "farmer",
+      "occupation": "農民",
       "tags": [
         "farmer"
       ],
@@ -12900,26 +12909,21 @@
           "weight": 1
         },
         {
-          "location": "soriel",
-          "zone": "town",
-          "weight": 0.5
-        },
-        {
-          "location": "rivervale",
-          "zone": "town",
-          "weight": 0.5
+          "location": "dawnlight",
+          "zone": "outskirts",
+          "weight": 0.6
         }
       ],
-      "personality": "活潑麻利、嘴巴甜又懂搭配火候與調料的農家姑娘，對哪種香料配哪塊肉瞭若指掌，遇到客人誇她菜新鮮會不好意思地臉紅擦汗。",
-      "appearance": "紮著兩條栗色麻花辮、戴著青綠色碎布頭巾的可愛農家少女。身穿橄欖綠粗布裙配乾淨米色圍裙，手裡端著裝滿香草束、紫皮蒜、海鹽罐、紅辣椒與水靈青菜的木編攤盤。",
-      "background": "老麥的同鄉晚輩，憑著對香草與乾濕調料的靈敏嗅覺在各大城鎮的露天菜市支起香料鮮菜攤，專門招呼愛下廚的冒險者與酒館掌勺。"
+      "personality": "活潑麻利、嘴巴甜又懂香草習性的農家姑娘，平日在晨光城近郊侍弄香草菜圃，遇到愛做菜的冒險者總愛熱心分享幾句挑菜心得。",
+      "appearance": "紮著兩條栗色麻花辮、戴著青綠色碎布頭巾的可愛農家少女。身穿橄欖綠粗布裙配沾著草汁的米色圍裙，籃子裡總裝著剛剪下的香草與青菜。",
+      "background": "晨光城周邊田莊的普通農家姑娘，憑著對香草與時令蔬果的靈敏嗅覺照料自家田壟，偶爾進城採買家用品。"
     },
     {
       "id": "npc_butcher_hawk",
       "name": "霍克",
       "gender": "male",
       "race": "human",
-      "class": "commoner",
+      "class": "",
       "level": 2,
       "location": "dawnlight",
       "kind": "commoner",
@@ -12949,7 +12953,7 @@
       "name": "梅莉",
       "gender": "female",
       "race": "human",
-      "class": "commoner",
+      "class": "",
       "level": 1,
       "location": "dawnlight",
       "kind": "commoner",
@@ -12973,6 +12977,38 @@
       "personality": "溫柔愛笑、身上總帶著烤麥香與奶油甜味的烘焙師，只要有人推開麵包房木門，她就會笑眯眯端出剛出爐的熱點心。",
       "appearance": "戴著蓬鬆米白烘焙帽、穿著暖蜜色長裙與沾著少許麵粉的圍裙的親切女子，雙手捧著剛出爐的金黃圓麵包、牛角包與奶油焗派。",
       "background": "晨光城「晨光麵包房」的女主人，熟練掌控磚窯火候，既賣現烤基礎菜餚與甜鹹派點，也順帶出售麵粉、鮮奶、土雞蛋與黃油蜂蜜給愛下廚的熟客。"
+    },
+    {
+      "id": "npc_rivervale_west_guard",
+      "name": "巴倫",
+      "gender": "male",
+      "race": "human",
+      "class": "fighter",
+      "level": 3,
+      "location": "rivervale",
+      "kind": "commoner",
+      "profession": "soldier",
+      "occupation": "河谷鎮西門守衛",
+      "unhireable": true,
+      "tags": [
+        "soldier",
+        "good"
+      ],
+      "haunts": [
+        {
+          "location": "rivervale",
+          "zone": "town",
+          "weight": 1
+        }
+      ],
+      "fixed": {
+        "area": "rivervale/bank",
+        "x": 3,
+        "y": 20
+      },
+      "personality": "嗓音沉穩、待人和氣卻不失警覺的河谷鎮守門士兵，習慣提醒剛進鎮的新手旅人去中立會館和河岸集市逛逛。",
+      "appearance": "身披擦拭得亮堂的鐵鱗胸甲與藍布披肩、頭戴露額鐵盔、右手穩握白蠟木長矛的結實青年士兵，眉眼正氣，站姿筆挺。",
+      "background": "常年駐守在河谷鎮西門驛道口的值勤衛兵，負責盤查往來商旅、驅趕靠近鎮口的野獸，也熟知鎮內東西兩門通往河谷近郊的路線。"
     }
   ]
 }

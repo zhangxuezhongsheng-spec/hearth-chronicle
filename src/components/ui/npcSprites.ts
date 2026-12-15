@@ -66,7 +66,7 @@ export function isChildNpc(rec: Pick<NpcRecord, 'tags' | 'occupation'>): boolean
  * - 大人依序歸類為：特殊人物 > 商人 > 冒險者 > 普通人
  */
 export function classifyNpcSprite(
-  rec: Pick<NpcRecord, 'id' | 'gender' | 'kind' | 'tags' | 'keeper' | 'occupation' | 'unhireable'> & {
+  rec: Pick<NpcRecord, 'id' | 'gender' | 'kind' | 'tags' | 'keeper' | 'occupation' | 'unhireable' | 'profession' | 'stallKind' | 'nobleRank' | 'stationed' | 'facilityStaff' | 'spot'> & {
     class?: string
     character?: { class?: string }
   },
@@ -83,6 +83,12 @@ export function classifyNpcSprite(
     tags: rec.tags,
     keeper: rec.keeper,
     occupation: rec.occupation,
+    profession: rec.profession,
+    stallKind: rec.stallKind,
+    nobleRank: rec.nobleRank,
+    stationed: rec.stationed,
+    facilityStaff: rec.facilityStaff,
+    spot: rec.spot,
     staff: opts.staff,
     hasQuest: opts.hasQuest,
     outfitContext: opts.outfitContext,
@@ -518,14 +524,14 @@ export function npcSpriteUrl(key: AnySpriteKey, pose: HeroPose = 'idle_down'): s
   return url
 }
 
-/** 取得任意 NPC 對應的新版高清像素差分立繪 URL（精確區分 12 職業 × 6 身分 × 男女） */
+/** 取得任意 NPC 對應的新版高清像素差分立繪 URL（精確區分 12 職業 × 6 身分 × 男女 ＋ 23 套職業差分與 work_1/work_2） */
 export function npcCharSpriteUrl(
-  rec: Pick<NpcRecord, 'id' | 'gender' | 'kind' | 'tags' | 'keeper' | 'occupation' | 'unhireable'> & {
+  rec: Pick<NpcRecord, 'id' | 'gender' | 'kind' | 'tags' | 'keeper' | 'occupation' | 'unhireable' | 'profession' | 'stallKind' | 'nobleRank' | 'stationed' | 'facilityStaff' | 'spot'> & {
     class?: string
     character?: { class?: string }
   },
   opts: { staff?: boolean; hasQuest?: boolean; outfitContext?: CharOutfitContext } = {},
-  pose: HeroPose = 'idle_down',
+  pose: HeroPose | string = 'idle_down',
 ): string {
   const info = classifyNpcSprite(rec, opts)
   return charSpriteUrl(info.spriteId, pose)

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  clearLiveNpcPurposes,
+  collectAreaPurposeSpots,
   dirFromVector,
   findSmoothPath,
+  getLiveNpcPurpose,
   hasClearLine,
   isPointWalkable,
   MONSTER_DETECT_RANGE,
@@ -12,6 +15,7 @@ import {
   tickNpcAgents,
   tickWorldEcosystem,
 } from '@/engine/freeMove'
+import { npcActivities } from '@/engine/data'
 import { cellAt, currentArea, engageCellEncounter, isRevealed, placeOutside, position, stepFreeCell, walkable, type Area, type Cell, type CellKind } from '@/engine/grid'
 import { initializeWorldPopulation, peopleHere, syncWorldNpcMovement } from '@/engine/population'
 import { newGame } from '@/engine/state'
@@ -405,5 +409,74 @@ describe('live monster ecosystem & 2-4 adventurer squads', () => {
     // 狹窄走道的店員與孩童也都能透過兜底探路自主走動
     expect(maxShift.get('alley_staff')!).toBeGreaterThan(0.35)
     expect(maxShift.get('roam_child')!).toBeGreaterThan(0.6)
+  })
+
+  it('gives adventurers and civilians purposeful POI behavior at tavern tables/counters and market stalls', () => {
+    clearLiveNpcPurposes()
+    // 1) 構造室內酒館（有木桌 table、吧台 counter、酒館標記 tavern）
+    const tavern = makeTestArea(11, 9, [], 'settlement')
+    tavern.key = 'test/bank_t_in'
+    tavern.name = '河谷鎮・渡橋旅人酒館'
+    tavern.indoor = true
+    tavern.cells[1 * 11 + 5] = { kind: 'tavern' }
+    tavern.cells[2 * 11 + 4] = { kind: 'counter' }
+    tavern.cells[2 * 11 + 5] = { kind: 'counter' }
+    tavern.cells[2 * 11 + 6] = { kind: 'counter' }
+    tavern.cells[5 * 11 + 3] = { kind: 'table' }
+    tavern.cells[5 * 11 + 7] = { kind: 'table' }
+
+    const tavernSpots = collectAreaPurposeSpots(tavern)
+    expect(tavernSpots.some((s) => s.kind === 'table')).toBe(true)
+    expect(tavernSpots.some((s) => s.kind === 'counter')).toBe(true)
+
+    const tavernAgents = syncNpcAgents(new Map(), [
+      { id: 'adv_tavern_1', x: 1, y: 7, role: 'adventurer', isAdventurer: true },
+      { id: 'adv_tavern_2', x: 9, y: 7, role: 'adventurer', isAdventurer: true },
+    ])
+    for (let i = 0; i < 220; i++) {
+      tickNpcAgents(tavern, tavernAgents, 0.05, { x: 0.5, y: 0.5 }, false)
+    }
+    for (const id of ['adv_tavern_1', 'adv_tavern_2']) {
+      const a = tavernAgents.get(id)!
+      expect(['table', 'counter']).toContain(a.purposeKind)
+      expect(a.purposeText).toBeTruthy()
+      expect(getLiveNpcPurpose(tavern.key, id)).toBe(a.purposeText)
+      expect(a.purposeText).not.toContain('靜靜地站著')
+    }
+
+    // 2) 構造室外集市街道（有市集攤位 stall、營業攤主、委託公告欄 board）
+    const market = makeTestArea(13, 10, [], 'settlement')
+    market.key = 'test/market_street'
+    market.name = '河谷鎮・河岸區'
+    market.cells[3 * 13 + 4] = { kind: 'stall' }
+    market.cells[3 * 13 + 8] = { kind: 'board' }
+
+    const marketAgents = syncNpcAgents(new Map(), [
+      { id: 'vendor_1', x: 4, y: 3, role: 'merchant', anchored: true, working: true },
+      { id: 'adv_buyer', x: 4, y: 7, role: 'adventurer', isAdventurer: true },
+    ])
+    for (let i = 0; i < 200; i++) {
+      tickNpcAgents(market, marketAgents, 0.05, { x: 12.2, y: 9.2 }, false)
+    }
+    const buyer = marketAgents.get('adv_buyer')!
+    expect(['stall', 'board']).toContain(buyer.purposeKind)
+    expect(buyer.purposeText).toBeTruthy()
+    expect(getLiveNpcPurpose(market.key, 'adv_buyer')).toBe(buyer.purposeText)
+
+    // 營業攤主會偶爾在自家攤位周邊自然踱步、不會僵死站樁，但始終不離開自己攤位（<= 1.15 格）
+    const vendor = marketAgents.get('vendor_1')!
+    let vendorMaxDist = 0
+    for (let i = 0; i < 240; i++) {
+      tickNpcAgents(market, marketAgents, 0.05, { x: 12.2, y: 9.2 }, false)
+      const d = Math.hypot(vendor.fx - vendor.homeX, vendor.fy - vendor.homeY)
+      if (d > vendorMaxDist) vendorMaxDist = d
+    }
+    expect(vendorMaxDist).toBeGreaterThan(0.25)
+    expect(vendorMaxDist).toBeLessThanOrEqual(1.15)
+
+    // 3) 確認活動表不再包含空洞的「一個人靜靜地站著」
+    const allLines = npcActivities.rules.flatMap((r) => r.list)
+    expect(allLines.some((l) => l.includes('一個人靜靜地站著'))).toBe(false)
+    clearLiveNpcPurposes()
   })
 })

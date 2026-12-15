@@ -11,11 +11,13 @@ import { sceneSpots } from '@/engine/landmarks'
 import { enemies, landmarkDef, townQuestTemplates } from '@/engine/data'
 import { questSpot } from '@/engine/town'
 import { storyMarks } from '@/engine/story'
+import { commissionBadgeForNpc, type CommissionBadge } from '@/engine/commissions'
 import { isHostile, type PresentNpc } from '@/engine/population'
 import { resolveAtmosphere } from '@/engine/atmosphere'
 import {
   cellAt,
   cellName,
+  GATE_TRIGGER_RADIUS,
   linkAreaShortName,
   linkEntryBlock,
   questRunnableHere,
@@ -137,6 +139,10 @@ const people = computed(() =>
       followLeaderId: p.followLeaderId,
       isBard: p.isBard || cls === 'bard',
       hasQuest: marks.value.npcs.has(rec.id),
+      commissionBadge: game.state ? commissionBadgeForNpc(game.state, rec.id) : null,
+      stationed: !!p.stationed,
+      working: !!p.working || (!!rec.fixed && rec.profession === 'soldier'),
+      anchored: (!!rec.fixed && rec.profession === 'soldier') || (!!p.stationed && !p.strollingOutdoors && !!p.working && (rec.profession === 'stall_vendor' || !!rec.stallKind || !!rec.stationAnchor || !!rec.fixed)),
       x: x - 16,
       z: y - 10,
       id: rec.id,
@@ -148,7 +154,7 @@ const people = computed(() =>
 
 const peopleRosterSig = computed(() =>
   people.value
-    .map((p) => `${p.id}:${p.sprite}:${p.squadKey ?? ''}:${p.followMasterId ?? ''}:${p.followLeaderId ?? ''}:${p.hasQuest ? 1 : 0}:${p.hostile ? 1 : 0}`)
+    .map((p) => `${p.id}:${p.sprite}:${p.squadKey ?? ''}:${p.followMasterId ?? ''}:${p.followLeaderId ?? ''}:${p.hasQuest ? 1 : 0}:${p.commissionBadge ?? ''}:${p.stationed ? 1 : 0}:${p.working ? 1 : 0}:${p.hostile ? 1 : 0}`)
     .join('|'),
 )
 
@@ -223,6 +229,7 @@ const sites = computed(() => {
     const isSearchable = SEARCHABLE_PROPS.has(c.kind) && !c.done
     const isStory = c.kind === 'quest' && !!c.storyNode && !c.done
     const include =
+      (river && !a.indoor && (c.kind === 'smithy' || c.kind === 'shop')) ||
       (capital && (!!c.home || c.kind === 'lot')) ||
       (backstage && (c.kind === 'exit' || !!spot(i))) ||
       c.kind === 'link' ||
@@ -245,6 +252,8 @@ const sites = computed(() => {
         : ''
     const label = capital && c.kind === 'link' && c.link && s && !a.indoor && !c.doorKind && !c.bldg
       ? '前往' + linkAreaShortName(s, c.link.area)
+      : river && !a.indoor && c.bldg?.part === 'door' && !c.link
+      ? c.bldg.name
       : backstage
       ? c.kind === 'exit'
         ? '返回河岸舞台'
@@ -259,7 +268,11 @@ const sites = computed(() => {
             ? indoorReturnName
             : c.kind === 'gate'
               ? city
-                ? '城门 · 旅行与近郊'
+                ? river && !a.indoor
+                  ? (i % a.width) > a.width / 2
+                    ? '东门 · 旅行与近郊'
+                    : '西门 · 旅行与近郊'
+                  : '城门 · 旅行与近郊'
                 : '世界地图'
               : c.name || cellName(c.kind)
     return [
@@ -325,7 +338,9 @@ function act(s: any) {
     return
   }
   const p = game.state!.position!
-  if ((p.x !== x || p.y !== y) && !step(x, y)) return
+  const inGateRange = (s.kind === 'gate' || s.kind === 'exit')
+    && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= GATE_TRIGGER_RADIUS
+  if (!inGateRange && (p.x !== x || p.y !== y) && !step(x, y)) return
   if (backstage && s.kind === 'exit') game.leaveSpecial()
   else if (s.kind === 'link') {
     const blocked = game.state ? linkEntryBlock(game.state) : null
@@ -349,6 +364,10 @@ interface StreetOverlayItem {
   name: string
   bubble?: string
   hasQuest?: boolean
+  commissionBadge?: CommissionBadge
+  commX?: number
+  commY?: number
+  stationed?: boolean
   hostile?: boolean
   focused?: boolean
   count?: number
@@ -803,6 +822,10 @@ onMounted(() => {
       },
       resolveHuntQuestGroup,
       onClockTick,
+      onOverviewChange: (isOv: boolean) => {
+        overviewOn.value = isOv
+        if (isOv) focusLabel.value = ''
+      },
     })
     view.populate(people.value)
     view.syncMonsters(monsterMetas.value)
@@ -906,10 +929,11 @@ defineExpose({ reset, toggleOverview })
             <button
               type="button"
               class="so-tag npc"
-              :class="{ quest: item.hasQuest, hostile: item.hostile, focused: item.focused }"
+              :class="{ quest: item.hasQuest, stationed: item.stationed, hostile: item.hostile, focused: item.focused }"
               @pointerdown.stop
               @click.stop="onOverlayClick(item)"
             >
+              <span v-if="item.stationed" class="so-emerald" title="固定駐守 NPC">◆</span>
               <span v-if="item.hasQuest" class="so-star">★</span>
               <span v-if="item.hostile" class="so-danger">⚔</span>
               <span>{{ item.name }}</span>
@@ -928,6 +952,21 @@ defineExpose({ reset, toggleOverview })
           </button>
         </div>
       </div>
+      <!-- 臨時委託專屬標記：懸浮於 NPC 小人右上角的白色感嘆號氣泡（可交付時為暖金問號） -->
+      <template v-for="item in overlays" :key="`comm-${item.id}`">
+        <button
+          v-if="item.kind === 'npc' && (item.commissionBadge === 'offer' || item.commissionBadge === 'ready') && item.commX !== undefined && item.commY !== undefined"
+          type="button"
+          class="so-comm-bubble"
+          :class="item.commissionBadge"
+          :style="{ transform: `translate(${item.commX.toFixed(1)}px, ${item.commY.toFixed(1)}px)`, zIndex: (item.zIndex ?? 10) + 25 }"
+          :title="item.commissionBadge === 'ready' ? `${item.name}：臨時委託可交付` : `${item.name}：有臨時委託（點擊上前詢問）`"
+          @pointerdown.stop
+          @click.stop="onOverlayClick(item)"
+        >
+          <span class="so-comm-glyph">{{ item.commissionBadge === 'ready' ? '?' : '!' }}</span>
+        </button>
+      </template>
     </div>
 
     <!-- 頂部狀態橫幅：世界暫停／正在聚焦／自動尋路 -->
@@ -1410,6 +1449,16 @@ defineExpose({ reset, toggleOverview })
   color: #fff2b2;
   box-shadow: 0 0 8px rgba(255, 210, 74, 0.42);
 }
+.so-tag.npc.stationed {
+  border-color: rgba(74, 222, 128, 0.86);
+  box-shadow: 0 0 8px rgba(34, 211, 107, 0.36);
+}
+.so-emerald {
+  color: #4ade80;
+  text-shadow: 0 0 6px rgba(34, 211, 107, 0.95);
+  margin-right: 2px;
+  font-size: 0.92em;
+}
 .so-tag.npc.hostile {
   border-color: rgba(236, 92, 78, 0.88);
   background: rgba(62, 16, 14, 0.86);
@@ -1437,6 +1486,78 @@ defineExpose({ reset, toggleOverview })
 .so-star {
   color: #ffd854;
   font-size: 10.5px;
+}
+/* 臨時委託右上角白色氣泡（! / ?），定位在小人頭頂右上方，與居中綠寶石清晰分區 */
+.so-comm-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-left: 0px;
+  margin-top: -18px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px 11px 11px 3px;
+  background: #ffffff;
+  border: 2px solid #2b2118;
+  color: #1d140c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: transform;
+  transition: filter 0.14s ease;
+}
+.so-comm-bubble::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  bottom: -6px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 6px 6px 0 0;
+  border-color: #2b2118 transparent transparent transparent;
+}
+.so-comm-bubble::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: -3px;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 4px 4px 0 0;
+  border-color: #ffffff transparent transparent transparent;
+  z-index: 1;
+}
+.so-comm-bubble.ready {
+  background: linear-gradient(180deg, #fff4be 0%, #f5c84b 100%);
+  border-color: #5b3608;
+  color: #3a1f00;
+  box-shadow: 0 0 10px rgba(255, 206, 72, 0.72), 0 3px 8px rgba(0, 0, 0, 0.42);
+}
+.so-comm-bubble.ready::after {
+  border-color: #5b3608 transparent transparent transparent;
+}
+.so-comm-bubble.ready::before {
+  border-color: #f5c84b transparent transparent transparent;
+}
+.so-comm-bubble:hover {
+  filter: brightness(1.08);
+}
+.so-comm-glyph {
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  animation: so-comm-bob 1.9s ease-in-out infinite;
+}
+@keyframes so-comm-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
 }
 .so-danger {
   color: #ff7e6e;

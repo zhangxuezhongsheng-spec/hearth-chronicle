@@ -150,6 +150,16 @@ export interface NpcDef {
   landmark?: string
   /** 擔任所屬地點這種店的店主（shops.json 的店種，流浪商人除外）：取代自動生成的店主 */
   keeper?: string
+  /** 專屬職業 ID（奴隸／10 種平民／駐守商人／貴族五階；同角色嚴格互斥，只能有一個職業） */
+  profession?: string
+  /** 貴族爵位（騎士 < 男爵 < 子爵 < 伯爵 < 公爵；依聚落規模設上限，如河谷鎮最高男爵） */
+  nobleRank?: 'knight' | 'baron' | 'viscount' | 'earl' | 'duke'
+  /** 街邊駐守攤主專屬攤位類型（鮮菜肉蛋／河鮮乾貨／香草調料） */
+  stallKind?: 'produce' | 'fish_dried' | 'spice_herb'
+  /** 是否為固定駐守 NPC（頭頂懸浮翠綠寶石標記；涵蓋所有建築看管者、商人、格蕾塔、街邊攤主） */
+  stationed?: boolean
+  /** 該 NPC 預設精通的生活技能與熟練度（0～300，玩家低於對方時可請教獲取遞減經驗） */
+  lifeSkill?: { id: string; level: number }
   /** 只在劇情旗標符合時出現（特殊任務用，見 story.ts） */
   requires?: StoryCond
   /** 依劇情旗標改變出沒：由上往下第一組條件成立的設定取代上面的所屬地點、活躍地點與固定格子 */

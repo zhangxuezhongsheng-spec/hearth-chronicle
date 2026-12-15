@@ -128,7 +128,30 @@
     "wufu_f",
     "wufu_m",
     "xianshi_f",
-    "xianshi_m"
+    "xianshi_m",
+    "prof_stall_produce",
+    "prof_stall_fish",
+    "prof_stall_spice",
+    "prof_fisher",
+    "prof_hunter",
+    "prof_farmer",
+    "prof_sailor",
+    "prof_soldier",
+    "prof_mercenary",
+    "prof_performer",
+    "prof_maid",
+    "prof_cook",
+    "prof_prostitute",
+    "prof_blacksmith",
+    "prof_carpenter",
+    "prof_leatherworker",
+    "prof_tailor",
+    "prof_jeweler",
+    "prof_alchemist",
+    "prof_madam",
+    "prof_keeper",
+    "prof_noble_baron",
+    "prof_slave"
   ],
   "extras": {
     "hero_barbarian_f": [
@@ -381,6 +404,98 @@
     "npc_valerie": [
       "skill_cast_left",
       "skill_cast_right"
+    ],
+    "prof_stall_produce": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_stall_fish": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_stall_spice": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_fisher": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_hunter": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_farmer": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_sailor": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_soldier": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_mercenary": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_performer": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_maid": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_cook": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_prostitute": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_blacksmith": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_carpenter": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_leatherworker": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_tailor": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_jeweler": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_alchemist": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_madam": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_keeper": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_noble_baron": [
+      "work_1",
+      "work_2"
+    ],
+    "prof_slave": [
+      "work_1",
+      "work_2"
     ]
   }
 }

@@ -2,7 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { affinityStage } from '@/engine/character'
 import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
-import { actionRules, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
+import { actionRules, attrName, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
+import {
+  COMMISSION_CATEGORY_NAME,
+  COMMISSION_RISK_NAME,
+  commissionCurrentObjective,
+  commissionsInvolvingNpc,
+  npcGiverCommission,
+} from '@/engine/commissions'
 import { cellAt, cellName, position, questRunnableHere, type CellKind } from '@/engine/grid'
 import { questSpot } from '@/engine/town'
 import { affinityTable, itemValue, type InteractionKind } from '@/engine/interactions'
@@ -20,6 +27,22 @@ import { canPlayerConfess, isLover } from '@/engine/campEvents'
 import { canMarry, isSpouse } from '@/engine/marriage'
 import { isInCampMap } from '@/engine/campMaps'
 import { npcPerksOf, perksOf } from '@/engine/perks'
+import {
+  buyFromCommonerTrader,
+  canLearnLifeSkillFrom,
+  learnLifeSkillFromNpc,
+  listCommonerTradeGoods,
+  npcProfessionBadge,
+  resolveNpcProfession,
+  STREET_STALL_META,
+  type StreetStallKind,
+} from '@/engine/npcProfessions'
+import {
+  buyFromStallVendor,
+  listSellableToFarmer,
+  listStallGoods,
+  sellToStallVendor,
+} from '@/engine/vegetableMarket'
 import type { NpcRecord } from '@/engine/types'
 import { parseUse, useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
@@ -136,6 +159,80 @@ const spriteUrl = computed(() => (targetNpc.value ? npcCharSpriteUrl(targetNpc.v
 const hostile = computed(() => (targetNpc.value ? isHostile(s.value, targetNpc.value.rec) : false))
 const captive = computed(() => (targetNpc.value ? !!s.value.captives?.npcs.includes(targetNpc.value.rec.id) : false))
 const tags = computed(() => (targetNpc.value?.rec.tags ?? []).map((t) => tagDef(t)).filter((t) => !!t))
+const profBadge = computed(() => (targetNpc.value ? npcProfessionBadge(targetNpc.value.rec) : null))
+const profId = computed(() => (targetNpc.value ? resolveNpcProfession(targetNpc.value.rec) : null))
+
+// ---- 全 NPC 通用請教生活技藝（低於對方熟練度有效，熟練度越高經驗越低） ----
+const learnCheck = computed(() => {
+  void game.stepTick
+  return targetNpc.value ? canLearnLifeSkillFrom(s.value, targetNpc.value.rec) : null
+})
+const profFeedback = ref('')
+
+function learnFromTargetNpc() {
+  if (!targetNpc.value) return
+  const res = learnLifeSkillFromNpc(s.value, targetNpc.value.rec)
+  if (!res.ok) {
+    profFeedback.value = res.error ?? '目前無法請教。'
+    return
+  }
+  game.stepTick += 1
+  profFeedback.value = `📖 ${res.summary ?? '請教完成！'}`
+  floatText(headEl.value, `${res.profile.skillIcon} +${res.gain?.gainedXp ?? 0} EXP`, { color: '#7ef0a6' })
+}
+
+// ---- 平民例外交易（僅漁夫／獵人）＆ 街邊駐守攤主直接交易 ----
+const isCommonerTrader = computed(() => profId.value === 'fisher' || profId.value === 'hunter')
+const isStallVendor = computed(() => profId.value === 'stall_vendor' || !!targetNpc.value?.rec.stallKind)
+const vendorStallKind = computed<StreetStallKind>(() => targetNpc.value?.rec.stallKind ?? 'produce')
+const vendorStallMeta = computed(() => STREET_STALL_META[vendorStallKind.value])
+
+const commonerTradeOpen = ref(false)
+const commonerGoods = computed(() => {
+  void game.stepTick
+  return targetNpc.value && isCommonerTrader.value ? listCommonerTradeGoods(s.value, targetNpc.value.rec) : []
+})
+function doBuyCommoner(itemName: string, qty: number) {
+  if (!targetNpc.value) return
+  const res = buyFromCommonerTrader(s.value, targetNpc.value.rec, itemName, qty)
+  if (!res.ok) {
+    profFeedback.value = res.error ?? '購買失敗。'
+    return
+  }
+  game.stepTick += 1
+  profFeedback.value = `🪙 已向${targetNpc.value.rec.name}買下【${itemName}】×${qty}（${formatMoney(res.totalCost ?? 0)}）。`
+}
+
+const stallTradeOpen = ref(false)
+const stallSubTab = ref<'buy' | 'sell'>('buy')
+const stallGoods = computed(() => {
+  void game.stepTick
+  return isStallVendor.value ? listStallGoods(s.value, vendorStallKind.value) : []
+})
+const stallSellables = computed(() => {
+  void game.stepTick
+  return listSellableToFarmer(s.value)
+})
+function doBuyStall(itemName: string, qty: number) {
+  if (!targetNpc.value) return
+  const res = buyFromStallVendor(s.value, vendorStallKind.value, itemName, qty, targetNpc.value.rec)
+  if (!res.ok) {
+    profFeedback.value = res.error ?? '購買失敗。'
+    return
+  }
+  game.stepTick += 1
+  profFeedback.value = `🧺 已在${vendorStallMeta.value.stallName}買下【${itemName}】×${qty}（${formatMoney(res.totalCost ?? 0)}）。`
+}
+function doSellStall(itemName: string, qty: number) {
+  if (!targetNpc.value) return
+  const res = sellToStallVendor(s.value, vendorStallKind.value, itemName, qty, targetNpc.value.rec)
+  if (!res.ok) {
+    profFeedback.value = res.error ?? '賣出失敗。'
+    return
+  }
+  game.stepTick += 1
+  profFeedback.value = `🪙 已賣給${targetNpc.value.rec.name}【${itemName}】×${qty}，進帳 ${formatMoney(res.totalEarned ?? 0)}。`
+}
 
 const GUARDED = '身邊戒備森嚴，找不到下手的機會'
 const guarded = (p: PresentNpc, kind: 'attack' | 'steal') => isGuarded(p.rec.id, kind)
@@ -243,6 +340,9 @@ watch(() => targetNpc.value?.rec.id, () => {
   confessResult.value = ''
   proposeOpen.value = false
   proposeVow.value = ''
+  profFeedback.value = ''
+  commonerTradeOpen.value = false
+  stallTradeOpen.value = false
 })
 
 function submitPlayerConfess() {
@@ -336,6 +436,47 @@ function closeDialogue() {
   game.closeNpcDialogue(false)
 }
 
+// ---- 臨時委託（公開／兩段式隱秘試探套話／交付／目標關聯） ----
+const giverCommission = computed(() => {
+  void game.stepTick
+  const npc = targetNpc.value
+  return npc ? npcGiverCommission(s.value, npc.rec.id) : undefined
+})
+
+const involvedCommissions = computed(() => {
+  void game.stepTick
+  const npc = targetNpc.value
+  if (!npc) return []
+  return commissionsInvolvingNpc(s.value, npc.rec.id).filter((c) => c.giverId !== npc.rec.id && (c.status === 'accepted' || c.status === 'ready'))
+})
+
+async function probeHiddenCommission() {
+  const npc = targetNpc.value
+  const c = giverCommission.value
+  if (!npc || !c || busy.value) return
+  const custom = (text[npc.rec.id] ?? '').trim()
+  if (custom) text[npc.rec.id] = ''
+  await game.inquireCommission(npc.rec.id, custom || undefined)
+}
+
+function locateNpc(npcId?: string) {
+  if (!npcId) return
+  game.closeNpcDialogue(false)
+  game.panCameraToNpc(npcId)
+}
+
+function abandonGiverCommission(id: string, title: string) {
+  if (confirm(`確定要放棄臨時委託「${title}」嗎？`)) game.abandonCommission(id)
+}
+
+function submitCommissionTurnIn(id: string) {
+  const npc = targetNpc.value
+  if (!npc || busy.value) return
+  const custom = (text[npc.rec.id] ?? '').trim()
+  if (custom) text[npc.rec.id] = ''
+  game.turnInCommission(id, custom || undefined)
+}
+
 function onEsc(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
   if (shopDialog.value) return
@@ -381,8 +522,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
               :title="spriteInfo?.label"
             />
             <NameTag :id="targetNpc.rec.id" class="dlg-name" />
-            <span v-if="spriteInfo" class="head-chip role">{{ spriteInfo.label }}</span>
-            <span class="head-title">{{ npcTitle(targetNpc.rec) }}</span>
+            <span v-if="profBadge?.isStationed" class="head-chip emerald" title="固定駐守類 NPC">◆ 駐守</span>
+            <span v-if="profBadge" class="head-chip role">{{ profBadge.icon }} {{ profBadge.label }}</span>
+            <span v-else-if="spriteInfo" class="head-chip role">{{ spriteInfo.label }}</span>
+            <span v-if="!profBadge || npcTitle(targetNpc.rec) !== profBadge.label" class="head-title">{{ npcTitle(targetNpc.rec) }}</span>
             <span v-if="captive" class="head-chip bad">被制伏</span>
             <span v-else-if="hostile" class="head-chip bad">敵對</span>
             <span
@@ -435,6 +578,137 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
           </p>
 
           <template v-else-if="!hostile">
+            <p v-if="profFeedback" class="prof-feedback-bar">{{ profFeedback }}</p>
+
+            <!-- 臨時委託互動區：隱秘型先試探套話，公開／已揭露型可直接接取，達成條件可一鍵或自由對話交付 -->
+            <div
+              v-if="giverCommission"
+              class="comm-card"
+              :class="[
+                giverCommission.status === 'ready' ? 'ready' : giverCommission.visibility === 'hidden' && giverCommission.status === 'offered' ? 'hidden' : giverCommission.risk,
+              ]"
+            >
+              <!-- 狀態 1：隱秘委託未揭露 —— 只見欲言又止的神態與敷衍，需主動試探過檢定 -->
+              <template v-if="giverCommission.visibility === 'hidden' && giverCommission.status === 'offered'">
+                <div class="comm-head">
+                  <span class="comm-badge mystery">! 隱秘請託（未明言）</span>
+                  <span class="comm-mood">{{ giverCommission.mood }}</span>
+                  <span class="comm-expire">第 {{ giverCommission.expireDay }} 天前</span>
+                </div>
+                <p v-if="giverCommission.revealCheck?.tell" class="comm-tell">{{ giverCommission.revealCheck.tell }}</p>
+                <p class="comm-quote">「{{ giverCommission.revealCheck?.surfaceLine || '沒、沒什麼事，只是隨口念叨罷了……' }}」</p>
+                <div class="comm-foot">
+                  <button
+                    type="button"
+                    class="act-btn primary comm-probe-btn"
+                    :disabled="busy"
+                    :title="`向${targetNpc.rec.name}主動試探套話（參考：${attrName(giverCommission.revealCheck?.attr ?? 'cha')} DC ${giverCommission.revealCheck?.dc ?? 12}）；也可先在下方輸入框寫出你的套話方式`"
+                    @click="probeHiddenCommission"
+                  >
+                    🔍 試探套話（{{ attrName(giverCommission.revealCheck?.attr ?? 'cha') }} DC {{ giverCommission.revealCheck?.dc ?? 12 }}）
+                  </button>
+                  <span class="comm-hint">可先在下方輸入套話內容，再點此擲骰探問</span>
+                </div>
+              </template>
+
+              <!-- 狀態 2：公開型待接取，或隱秘型已套話揭露 -->
+              <template v-else-if="giverCommission.status === 'offered' || giverCommission.status === 'revealed'">
+                <div class="comm-head">
+                  <span class="comm-badge" :class="giverCommission.risk">! 臨時委託・{{ COMMISSION_CATEGORY_NAME[giverCommission.category] }}</span>
+                  <span class="comm-risk" :class="giverCommission.risk">{{ COMMISSION_RISK_NAME[giverCommission.risk] }}</span>
+                  <strong class="comm-title">{{ giverCommission.title }}</strong>
+                  <span class="comm-expire">第 {{ giverCommission.expireDay }} 天前</span>
+                </div>
+                <p class="comm-quote">「{{ giverCommission.pitch }}」</p>
+                <p class="comm-obj-line"><strong>🎯 目標指引：</strong>{{ commissionCurrentObjective(giverCommission) }}</p>
+                <p class="comm-brief">
+                  大致要求：{{ giverCommission.brief }}
+                  <template v-if="giverCommission.targetItem">（需：{{ giverCommission.targetItem }} ×{{ giverCommission.targetQty ?? 1 }}）</template>
+                  <template v-if="giverCommission.targetNpcName">（關聯人物：{{ giverCommission.targetNpcName }}）</template>
+                </p>
+                <div class="comm-foot">
+                  <button
+                    type="button"
+                    class="act-btn primary"
+                    :disabled="busy"
+                    @click="game.acceptCommission(giverCommission.id)"
+                  >
+                    📌 接下臨時委託
+                  </button>
+                  <span class="comm-hint">也可在下方自由對話討價還價、探聽細節，或反手舉報</span>
+                </div>
+              </template>
+
+              <!-- 狀態 3：已接取進行中 -->
+              <template v-else-if="giverCommission.status === 'accepted'">
+                <div class="comm-head">
+                  <span class="comm-badge active">進行中・{{ COMMISSION_CATEGORY_NAME[giverCommission.category] }}</span>
+                  <strong class="comm-title">{{ giverCommission.title }}</strong>
+                  <span class="comm-expire">第 {{ giverCommission.expireDay }} 天前</span>
+                </div>
+                <p class="comm-obj-line"><strong>🎯 當前目標：</strong>{{ commissionCurrentObjective(giverCommission) }}</p>
+                <p class="comm-brief">
+                  最初要求：{{ giverCommission.brief }}
+                  <template v-if="giverCommission.targetItem">（需：{{ giverCommission.targetItem }} ×{{ giverCommission.targetQty ?? 1 }}）</template>
+                  <template v-if="giverCommission.targetNpcName">（當前關聯人物：{{ giverCommission.targetNpcName }}）</template>
+                </p>
+                <ul v-if="giverCommission.progressNotes.length" class="comm-notes">
+                  <li v-for="(n, idx) in giverCommission.progressNotes.slice(-3)" :key="idx">{{ n }}</li>
+                </ul>
+                <div class="comm-foot">
+                  <button
+                    v-if="giverCommission.targetNpcId"
+                    type="button"
+                    class="act-btn"
+                    @click="locateNpc(giverCommission.targetNpcId)"
+                  >
+                    🔎 尋找{{ giverCommission.targetNpcName || '目標' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="act-btn"
+                    :disabled="busy"
+                    @click="abandonGiverCommission(giverCommission.id, giverCommission.title)"
+                  >
+                    放棄委託
+                  </button>
+                  <span class="comm-hint">達成或有變故時，可在下方直接向對方回報交涉</span>
+                </div>
+              </template>
+
+              <!-- 狀態 4：已滿足條件可交付 -->
+              <template v-else-if="giverCommission.status === 'ready'">
+                <div class="comm-head">
+                  <span class="comm-badge ready">? 臨時委託・可交付</span>
+                  <strong class="comm-title">{{ giverCommission.title }}</strong>
+                </div>
+                <p class="comm-obj-line ready"><strong>✓ 交付指引：</strong>{{ commissionCurrentObjective(giverCommission) }}</p>
+                <ul v-if="giverCommission.progressNotes.length" class="comm-notes">
+                  <li v-for="(n, idx) in giverCommission.progressNotes.slice(-2)" :key="idx">{{ n }}</li>
+                </ul>
+                <div class="comm-foot">
+                  <button
+                    type="button"
+                    class="act-btn primary comm-turnin-btn"
+                    :disabled="busy"
+                    title="正式向對方交付領賞，並在冒險日誌生成完整的交付對話正文（可先在下方輸入你想說的話）"
+                    @click="submitCommissionTurnIn(giverCommission.id)"
+                  >
+                    💬 交付並回報（領賞＋對話正文）
+                  </button>
+                  <span class="comm-hint">可先在下方輸入交付台詞再點此按鈕，或直接走主動行動談判加價／矇混</span>
+                </div>
+              </template>
+            </div>
+
+            <!-- 若此 NPC 正好是某項進行中臨時委託的目標人物，給玩家明確提示（不限制解法！） -->
+            <div v-for="ic in involvedCommissions" :key="ic.id" class="comm-target-banner">
+              <span class="comm-target-tag">🎯 臨時委託關聯</span>
+              <span>
+                <strong>「{{ ic.title }}」</strong>（委託人：{{ ic.giverName }}）｜<strong>當前目標：</strong>{{ commissionCurrentObjective(ic) }}
+              </span>
+            </div>
+
             <p v-if="squadOf(targetNpc.rec.id) && squadOf(targetNpc.rec.id)!.leader !== targetNpc.rec.id" class="bio-note">
               是{{ squadOf(targetNpc.rec.id)!.name }}的隊員，不單獨受雇；要找隊長整隊邀請，或請他們帶你同行。
             </p>
@@ -498,7 +772,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   <GameIcon name="store" :size="12" />{{ npcShopType(targetNpc.rec) === 'tavern' ? '買酒食／交易' : '購買／交易' }}
                 </button>
                 <button
-                  v-if="facilityService"
+                  v-if="isStallVendor"
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  :title="`在${vendorStallMeta.stallName}向${targetNpc.rec.name}購買食材或賣出農產鮮魚`"
+                  @click="stallSubTab = 'buy'; stallTradeOpen = true"
+                >
+                  {{ vendorStallMeta.icon }} {{ vendorStallMeta.stallName }}交易
+                </button>
+                <button
+                  v-else-if="isCommonerTrader"
+                  type="button"
+                  class="act-btn primary"
+                  :disabled="busy"
+                  :title="`向${profId === 'fisher' ? '漁夫' : '獵人'}${targetNpc.rec.name}直接購買新鮮收穫`"
+                  @click="commonerTradeOpen = true"
+                >
+                  {{ profId === 'fisher' ? '🐟 購買鮮魚漁獲' : '🏹 購買野味獸皮' }}
+                </button>
+                <button
+                  v-if="learnCheck"
+                  type="button"
+                  class="act-btn teach"
+                  :disabled="busy || !learnCheck.ok"
+                  :title="learnCheck.ok
+                    ? `${learnCheck.profile.lessonVerb}（對方 Lv.${learnCheck.profile.level}｜你 Lv.${learnCheck.pcLevel}｜耗時 1 小時，預估 +${learnCheck.estimatedXp} EXP）`
+                    : (learnCheck.reason ?? '目前無法請教')"
+                  @click="learnFromTargetNpc"
+                >
+                  📖 請教{{ learnCheck.profile.skillName }}<template v-if="learnCheck.ok">（+{{ learnCheck.estimatedXp }} EXP）</template><template v-else-if="learnCheck.pcLevel >= learnCheck.profile.level">（已超越）</template><template v-else>（今日已學）</template>
+                </button>
+                <button
+                  v-if="facilityService && !isStallVendor"
                   type="button"
                   class="act-btn primary"
                   :disabled="busy"
@@ -747,6 +1053,82 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
           :type="shopDialog.type"
           :loading="shopLoading"
         />
+      </AppDialog>
+
+      <!-- 平民漁夫／獵人直購視窗 -->
+      <AppDialog
+        :open="commonerTradeOpen"
+        :title="`${targetNpc?.rec.name ?? ''}・${profId === 'fisher' ? '鮮魚漁獲直購' : '野味獸皮直購'}`"
+        icon="store"
+        width="640px"
+        @close="commonerTradeOpen = false"
+      >
+        <div class="mini-trade-modal">
+          <div class="mini-trade-head">
+            <span>💰 錢袋：<b>{{ formatMoney(s.money_cc) }}</b></span>
+            <span v-if="profFeedback" class="mini-trade-msg">{{ profFeedback }}</span>
+          </div>
+          <div class="mini-trade-list">
+            <div v-for="g in commonerGoods" :key="g.name" class="mini-trade-row">
+              <div class="mini-trade-info">
+                <strong>{{ g.name }} <small v-if="g.owned > 0">（持有 {{ g.owned }}）</small></strong>
+                <div class="mini-trade-desc">{{ g.desc }}</div>
+              </div>
+              <div class="mini-trade-act">
+                <span class="mini-trade-price">{{ formatMoney(g.priceCc) }}</span>
+                <button type="button" class="act-btn primary" :disabled="s.money_cc < g.priceCc" @click="doBuyCommoner(g.name, 1)">買 ×1</button>
+                <button type="button" class="act-btn" :disabled="s.money_cc < g.priceCc * 5" @click="doBuyCommoner(g.name, 5)">×5</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </AppDialog>
+
+      <!-- 街邊駐守攤主專屬攤位視窗 -->
+      <AppDialog
+        :open="stallTradeOpen"
+        :title="`${vendorStallMeta.icon} ${vendorStallMeta.stallName}・${targetNpc?.rec.name ?? ''}`"
+        icon="store"
+        width="680px"
+        @close="stallTradeOpen = false"
+      >
+        <div class="mini-trade-modal">
+          <div class="mini-trade-head">
+            <div class="mini-trade-tabs">
+              <button type="button" class="act-btn" :class="{ primary: stallSubTab === 'buy' }" @click="stallSubTab = 'buy'">🧺 購買攤位貨品（{{ stallGoods.length }}）</button>
+              <button type="button" class="act-btn" :class="{ primary: stallSubTab === 'sell' }" @click="stallSubTab = 'sell'">🐟 賣出鮮魚／農產（{{ stallSellables.length }}）</button>
+            </div>
+            <span>💰 <b>{{ formatMoney(s.money_cc) }}</b></span>
+          </div>
+          <p v-if="profFeedback" class="mini-trade-msg">{{ profFeedback }}</p>
+          <div v-if="stallSubTab === 'buy'" class="mini-trade-list">
+            <div v-for="g in stallGoods" :key="g.name" class="mini-trade-row">
+              <div class="mini-trade-info">
+                <strong>{{ g.name }} <small v-if="g.owned > 0">（持有 {{ g.owned }}）</small></strong>
+                <div class="mini-trade-desc">{{ g.desc }}</div>
+              </div>
+              <div class="mini-trade-act">
+                <span class="mini-trade-price">{{ formatMoney(g.priceCc) }}</span>
+                <button type="button" class="act-btn primary" :disabled="s.money_cc < g.priceCc" @click="doBuyStall(g.name, 1)">買 ×1</button>
+                <button type="button" class="act-btn" :disabled="s.money_cc < g.priceCc * 5" @click="doBuyStall(g.name, 5)">×5</button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="mini-trade-list">
+            <p v-if="!stallSellables.length" class="mini-trade-desc">行囊裡目前沒有可賣出的鮮魚、蔬果或食材。</p>
+            <div v-for="it in stallSellables" :key="it.name" class="mini-trade-row">
+              <div class="mini-trade-info">
+                <strong>{{ it.name }} <small>（持有 ×{{ it.qty }}）</small></strong>
+                <div class="mini-trade-desc">{{ it.desc }}</div>
+              </div>
+              <div class="mini-trade-act">
+                <span class="mini-trade-price">+{{ formatMoney(it.unitPrice) }}</span>
+                <button type="button" class="act-btn primary" @click="doSellStall(it.name, 1)">賣 ×1</button>
+                <button v-if="it.qty > 1" type="button" class="act-btn" @click="doSellStall(it.name, it.qty)">全賣</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </AppDialog>
     </section>
   </Transition>
@@ -1246,6 +1628,260 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
 }
 .muted {
   color: #6d5031;
+}
+.head-chip.emerald {
+  background: linear-gradient(180deg, rgba(22, 163, 74, 0.92), rgba(11, 95, 45, 0.96));
+  color: #d7ffe6;
+  border: 1px solid #4ade80;
+  box-shadow: 0 0 8px rgba(34, 211, 107, 0.45);
+}
+.act-btn.teach {
+  border-color: #2f855a;
+  background: linear-gradient(180deg, #e7faee 0%, #c6ebd3 100%);
+  color: #14492d;
+}
+.act-btn.teach:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+.prof-feedback-bar {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: rgba(34, 168, 92, 0.14);
+  border: 1px solid rgba(34, 168, 92, 0.45);
+  color: #1c4e31;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.mini-trade-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mini-trade-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(168, 130, 72, 0.35);
+}
+.mini-trade-tabs {
+  display: flex;
+  gap: 6px;
+}
+.mini-trade-msg {
+  color: #1b653c;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin: 0;
+}
+.mini-trade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 56vh;
+  overflow-y: auto;
+}
+.mini-trade-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(255, 250, 238, 0.78);
+  border: 1px solid rgba(168, 130, 72, 0.32);
+}
+.mini-trade-info {
+  min-width: 0;
+}
+.mini-trade-desc {
+  font-size: 0.75rem;
+  color: #6d5031;
+  margin-top: 2px;
+}
+.mini-trade-act {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.mini-trade-price {
+  font-weight: 700;
+  color: #7c4d12;
+  font-size: 0.82rem;
+}
+
+/* 臨時委託互動卡片（羊皮紙內嵌樣式，區分日常／隱秘試探／危險暗殺／可交付） */
+.comm-card {
+  margin: 4px 0 8px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: rgba(255, 250, 236, 0.88);
+  border: 1.5px solid rgba(176, 128, 52, 0.58);
+  box-shadow: 0 2px 8px rgba(48, 28, 10, 0.12);
+  display: grid;
+  gap: 5px;
+}
+.comm-card.hidden {
+  background: rgba(246, 241, 252, 0.86);
+  border-color: rgba(122, 86, 168, 0.56);
+}
+.comm-card.shady,
+.comm-card.deadly {
+  background: rgba(255, 243, 240, 0.9);
+  border-color: rgba(178, 58, 48, 0.58);
+}
+.comm-card.ready {
+  background: linear-gradient(180deg, rgba(255, 251, 224, 0.96), rgba(250, 237, 186, 0.92));
+  border-color: rgba(196, 134, 24, 0.82);
+  box-shadow: 0 0 0 1px rgba(245, 200, 75, 0.35), 0 3px 10px rgba(84, 52, 8, 0.18);
+}
+.comm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.comm-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  background: #ffffff;
+  border: 1.5px solid #2b2118;
+  color: #1f160d;
+}
+.comm-badge.mystery {
+  background: #f5ecff;
+  border-color: #5b3b8c;
+  color: #3f216b;
+}
+.comm-badge.deadly,
+.comm-badge.shady {
+  background: #fff0ee;
+  border-color: #9e2a22;
+  color: #841d17;
+}
+.comm-badge.active {
+  background: #e9f3ff;
+  border-color: #2e5c8a;
+  color: #1d4268;
+}
+.comm-badge.ready {
+  background: #f5c84b;
+  border-color: #6b4106;
+  color: #3a1f00;
+}
+.comm-risk {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(120, 92, 52, 0.14);
+  color: #5c401c;
+}
+.comm-risk.shady,
+.comm-risk.deadly {
+  background: rgba(180, 44, 34, 0.14);
+  color: #8f1d16;
+}
+.comm-title {
+  font-size: 0.86rem;
+  color: #2c1a0a;
+}
+.comm-mood {
+  font-size: 0.74rem;
+  color: #634d7a;
+}
+.comm-expire {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: #7c5c34;
+}
+.comm-tell {
+  margin: 0;
+  font-size: 0.76rem;
+  font-style: italic;
+  color: #563e70;
+  line-height: 1.45;
+}
+.comm-quote {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #2c1d10;
+  line-height: 1.5;
+  padding-left: 8px;
+  border-left: 2.5px solid rgba(164, 118, 48, 0.55);
+}
+.comm-card.hidden .comm-quote {
+  border-left-color: rgba(116, 78, 162, 0.55);
+}
+.comm-brief {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #5b4124;
+  line-height: 1.45;
+}
+.comm-obj-line {
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(196, 134, 24, 0.14);
+  border-left: 3px solid #9e6514;
+  font-size: 0.78rem;
+  color: #2c1a08;
+  line-height: 1.45;
+}
+.comm-obj-line.ready {
+  background: rgba(245, 200, 75, 0.28);
+  border-left-color: #b2720c;
+}
+.comm-notes {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.73rem;
+  color: #4b3822;
+  display: grid;
+  gap: 2px;
+}
+.comm-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.comm-hint {
+  font-size: 0.7rem;
+  color: #7a5c38;
+}
+.comm-target-banner {
+  margin: 2px 0 7px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(255, 245, 218, 0.88);
+  border: 1px dashed rgba(176, 112, 34, 0.65);
+  font-size: 0.75rem;
+  color: #4f3212;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.45;
+}
+.comm-target-tag {
+  font-weight: 800;
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(196, 126, 28, 0.18);
+  color: #7c4208;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -583,7 +583,34 @@ export function assertClasses(state: Pick<GameState, 'party' | 'npcs'>) {
 
 export function migrate(state: GameState): GameState {
   assertSchema(state)
+  // 歷史資料曾將老麥／青禾／霍克／梅莉的普通人身分誤填為 class: "commoner"（classes.json 並無此職業），
+  // 會導致舊存檔在 assertClasses 時直接報錯無法讀檔；先自動清洗再校驗，讓受影響的舊存檔無痛恢復可讀。
+  for (const m of state.party ?? []) {
+    if (m.class === 'commoner') m.class = 'noncombatant'
+  }
+  for (const r of Object.values(state.npcs ?? {})) {
+    if (r.class === 'commoner') {
+      r.class = ''
+      r.kind ??= 'commoner'
+    }
+    if (r.character?.class === 'commoner') {
+      r.character.class = 'noncombatant'
+    }
+  }
   assertClasses(state)
+  // River workshops now occupy street bays. Preserve the original staff and loot.
+  const retired = (area?: string) => area === 'rivervale/bank_f_in' || area === 'rivervale/bank_s_in'
+  if (state.position && retired(state.position.area)) {
+    const forge = state.position.area === 'rivervale/bank_f_in'
+    state.position = { area: 'rivervale/bank', x: forge ? 16 : 48, y: forge ? 33 : 15 }
+  }
+  for (const rec of Object.values(state.npcs ?? {})) {
+    if (retired(rec.homeArea)) rec.homeArea = 'rivervale/bank'
+  }
+  for (const [id, move] of Object.entries(state.npcMovement ?? {})) {
+    if (retired(move.position.area) || retired(move.target.area)) delete state.npcMovement![id]
+  }
+  if (state.flags?.['opened:rivervale/bank_s_in:7,5']) state.flags['opened:rivervale/bank:49,15'] = true
   // 成人向任務的開頭 NPC 以前可能擲成有經驗、或在私生活裡失去第一次：改回處子（只做一次；sexRecord.ts）
   rescueStoryVirgins(state)
   // 「本地」聲望以前會直接存成 local（以前記在 KNOWN_ISSUES 的 W5）：沒有人讀，拿掉

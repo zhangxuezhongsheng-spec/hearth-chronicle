@@ -25,6 +25,7 @@ import { formatMoney } from '@/engine/money'
 import { homeById, ownHomeOfArea } from '@/engine/homes'
 import { furnitureFootprint, furnitureVisualScale, resolveFurnitureAnchor } from '@/engine/furnitureFootprint'
 import { isHostile, skirmishHoursLeft, TALK_RANGE, type PresentNpc } from '@/engine/population'
+import { commissionBadgeForNpc, type CommissionBadge } from '@/engine/commissions'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import { usePartyControl } from '@/stores/partyControl'
@@ -42,7 +43,8 @@ import { currentLight, isDark } from '@/engine/light'
 import { resolveAtmosphere } from '@/engine/atmosphere'
 import MapWeatherOverlay from './fx/MapWeatherOverlay.vue'
 import { sceneSpots } from '@/engine/landmarks'
-import { storyMarks } from '@/engine/story'
+import { activeNodes, storyMarks } from '@/engine/story'
+import { openEvents } from '@/components/events/eventQueue'
 import { freshKeys, stateKey } from '@/fx/seen'
 import GameIcon from './ui/GameIcon.vue'
 import {
@@ -136,10 +138,11 @@ import {
 import { alignSpriteToDoor } from './ui/dawnlightDoorAlignment'
 import { classifyNpcSprite, npcCharSpriteUrl, npcSpriteUrl, SPRITE_LEGEND, type NpcSpriteInfo } from './ui/npcSprites'
 import { heroMapPose, preloadHeroSprites, type HeroDirection } from './ui/heroSprites'
-import { charSpriteUrl, preloadCharSpriteSet, resolveCharSpriteId } from './ui/charSprites'
+import { charSpriteUrl, hasCharExtraPose, preloadCharSpriteSet, resolveCharSpriteId } from './ui/charSprites'
 import {
   dirFromVector,
   findSmoothPath,
+  clearLiveNpcPurposes,
   hasClearLine,
   isPointWalkable,
   slideMove,
@@ -1681,7 +1684,7 @@ function baseLabel(cell: Cell): string {
     return `家具：${activeCell.furniture}${dirNote}`
   }
   if (cell.kind === 'bldg' && cell.bldg) return `${cell.bldg.name}${cell.bldg.hasDoor ? '（建築主體，請從正門進入）' : '（城中民宅建築）'}`
-  if (cell.kind === 'stall') return '街邊露天菜市場攤位（老麥鮮菜肉蛋・青禾香草調料）'
+  if (cell.kind === 'stall') return '街邊露天集市小攤（請與攤位前的綠寶石駐守攤主對話交易）'
   if (cell.kind === 'stable') return '城市馬廄（城市機能框架）'
   if (cell.kind === 'well') return '街角石砌水井（走近或點擊可翻找）'
   if (cell.kind === 'cart') return '裝滿貨袋的木貨車（走近或點擊可翻找）'
@@ -2353,7 +2356,7 @@ let beaconSeq = 0
 let beaconTimer: ReturnType<typeof setTimeout> | undefined
 let distAccum = 0
 let freeSyncing = false
-const PC_SPEED = 3.85 // 格／秒，手感流暢自然
+const PC_SPEED = 5.2 // 格／秒，手感輕快流暢
 
 interface LiveNpcView {
   id: string
@@ -2367,6 +2370,9 @@ interface LiveNpcView {
   fleeing: boolean
   inSquad: boolean
   quest: boolean
+  commissionBadge: CommissionBadge
+  stationed: boolean
+  working: boolean
   hostile: boolean
   focused: boolean
   talking: boolean
@@ -2668,8 +2674,8 @@ function stepAuthGoalWalks(dt: number, nowMs: number) {
     // 動態跟速：實時時鐘每 0.5s 推進 0.6 格（≈1.2 格/秒），以 totalDist / 0.52 勻速收斂，
     // 剛好在下一拍新座標到達瞬間無縫接軌，絕不提前衝線刹停！
     const speed = isScheduleMoving
-      ? Math.max(1.02, Math.min(1.7, totalDist / 0.52))
-      : Math.max(agent.speed, Math.min(agent.speed * 1.2, 1.55))
+      ? Math.max(0.72, Math.min(1.18, totalDist / 0.72))
+      : Math.max(agent.speed, Math.min(agent.speed * 1.15, 1.05))
     let remaining = speed * dt
     while (remaining > 1e-4 && goal.path.length) {
       const wp = goal.path[0]!
@@ -2744,16 +2750,30 @@ function rebuildLiveNpcViews(force = false) {
     const talking = a.id === game.dialogueNpcId
     if (!focused && !talking && !isRevealed(area.value, gx, gy)) continue
     // 高頻浮點座標與景深已由 60fps applyLiveEntityDom() 直寫 GPU 合成層，
-    // Vue 視圖簽章僅在進出視野／朝向／步態／狀態／氣泡／選中態變動時才觸發重繪，杜絕 18fps 抖動與陣列重建開銷
-    sig += `${a.id}:${a.dir},${a.walking ? 1 : 0},${a.state},${focused ? 1 : 0},${talking ? 1 : 0},${a.bubble ?? ''}|`
-    const pose = heroMapPose(a.dir, a.walking)
+    // Vue 視圖簽章僅在進出視野／朝向／步態／工作幀／狀態／氣泡／選中態變動時才觸發重繪，杜絕 18fps 抖動與陣列重建開銷
+    const spriteId = resolveCharSpriteId({
+      ...entry.p.rec,
+      role: 'npc',
+      classId: entry.p.rec.character?.class,
+      kind: entry.p.kind,
+      staff: entry.p.staff,
+    })
+    const canWorkPose = !a.walking && a.state === 'work' && a.workAnimTimer > 0 && hasCharExtraPose(spriteId, 'work_1')
+    const workPhase = canWorkPose ? a.workAnimFrame : -1
+    const pose = canWorkPose
+      ? (workPhase === 1 && hasCharExtraPose(spriteId, 'work_2') ? 'work_2' : 'work_1')
+      : heroMapPose(a.dir, a.walking)
+    const commBadge = commissionBadgeForNpc(game.state, a.id)
+    sig += `${a.id}:${a.dir},${a.walking ? 1 : 0},${workPhase},${a.state},${focused ? 1 : 0},${talking ? 1 : 0},${entry.p.stationed ? 1 : 0},${commBadge ?? ''},${a.bubble ?? ''}|`
     const inSquad = !!(entry.p.squadSize && entry.p.squadSize >= 2)
     const squadTip = inSquad ? `・${entry.p.squadSize}人冒險者小隊` : ''
     const actTip = entry.p.scheduleActivity ? `・${entry.p.scheduleActivity}` : ''
+    const stationedTip = entry.p.stationed ? '・固定駐守' : ''
+    const commTip = commBadge === 'ready' ? '・臨時委託可交付' : commBadge === 'offer' ? '・有臨時委託' : ''
     out.push({
       id: a.id,
       name: entry.p.rec.name,
-      label: `${entry.p.rec.name}（${entry.info.label}${squadTip}${actTip}${entry.quest ? '・有任務' : ''}）`,
+      label: `${entry.p.rec.name}（${entry.info.label}${stationedTip}${squadTip}${actTip}${entry.quest ? '・有任務' : ''}${commTip}）`,
       fx: a.fx - 0.5,
       fy: a.fy - 0.5,
       url: npcCharSpriteUrl(entry.p.rec, { staff: entry.p.staff, hasQuest: entry.quest, outfitContext: { state: game.state, area: area.value } }, pose),
@@ -2762,6 +2782,9 @@ function rebuildLiveNpcViews(force = false) {
       fleeing: a.state === 'flee',
       inSquad,
       quest: entry.quest,
+      commissionBadge: commBadge,
+      stationed: !!entry.p.stationed,
+      working: !!entry.p.working,
       hostile: entry.hostile,
       focused,
       talking,
@@ -2906,6 +2929,7 @@ watch(
   ([rev, areaKey], prev) => {
     const areaChanged = !prev || rev !== prev[0] || areaKey !== prev[1]
     if (areaChanged) {
+      clearLiveNpcPurposes()
       npcAgents = new Map()
       lastAuthPos = new Map()
       authGoals = new Map()
@@ -2931,6 +2955,8 @@ watch(
         followMasterId: p.followMasterId,
         followLeaderId: p.followLeaderId,
         isBard: p.isBard || cls === 'bard',
+        working: !!p.working || (!!p.rec.fixed && p.rec.profession === 'soldier'),
+        anchored: (!!p.rec.fixed && p.rec.profession === 'soldier') || (!!p.stationed && !p.strollingOutdoors && !!p.working && (p.rec.profession === 'stall_vendor' || !!p.rec.stallKind || !!p.rec.stationAnchor || !!p.rec.fixed)),
       })
     }
     npcAgents = syncNpcAgents(npcAgents, seeds)
@@ -3362,7 +3388,21 @@ function handleNearbyCellInteraction(x: number, y: number): boolean {
   if (adjOne && cell?.storyNode && !cell.done && !game.state?.combat) {
     pcPath.value = []
     walking.value = false
-    game.playStoryNode(cell.storyNode)
+    const ref = cell.storyNode
+    if ((pos.value.x !== x || pos.value.y !== y) && walkable(cell)) {
+      pcPos.value = { x: x + 0.5, y: y + 0.5 }
+      freeSyncing = true
+      game.syncFreeCell(x, y, 0.25)
+      freeSyncing = false
+    }
+    const stillActive = game.state ? activeNodes(game.state).find((n) => n.ref === ref) : undefined
+    if (stillActive && !game.state?.combat && !game.state?.pendingCutscene) {
+      if (stillActive.node.kind === 'story' || stillActive.node.kind === 'combat') {
+        game.playStoryNode(ref)
+      } else {
+        openEvents()
+      }
+    }
     return true
   }
   if (
@@ -3767,19 +3807,24 @@ function handleFreeCellPoint(e: MouseEvent, cx: number, cy: number) {
   if (handleNearbyCellInteraction(gx, gy)) return
 
   // 2. 若點中地圖上正在漫遊／守位的活體怪物立繪卡牌（含精靈向上延伸的身軀與委託水晶區，或直接點到該怪物所在格）：走向該怪物並開戰
+  // 若玩家明確點中特殊任務目標格（如序章洞窟出口任務點），優先走向任務點不被附近怪物大碰撞盒攔截
+  const clickedStoryCell = cellAt(area.value, gx, gy)
+  const clickedDirectStoryNode = !!clickedStoryCell?.storyNode && !clickedStoryCell.done
   let hitMonster: MonsterSimAgent | undefined
   let bestMonD = Infinity
-  for (const m of monsterAgents.values()) {
-    if (!isRevealed(area.value, Math.floor(m.fx), Math.floor(m.fy))) continue
-    const sameCell = m.cellX === gx && m.cellY === gy
-    const dx = Math.abs(m.fx - wx)
-    const inBodyBox = dx <= 0.78 && wy >= m.fy - 1.35 && wy <= m.fy + 0.55
-    const d = Math.hypot(m.fx - wx, m.fy - wy)
-    if (sameCell || inBodyBox || d < 0.78) {
-      const score = sameCell ? d * 0.5 : d
-      if (score < bestMonD) {
-        bestMonD = score
-        hitMonster = m
+  if (!clickedDirectStoryNode) {
+    for (const m of monsterAgents.values()) {
+      if (!isRevealed(area.value, Math.floor(m.fx), Math.floor(m.fy))) continue
+      const sameCell = m.cellX === gx && m.cellY === gy
+      const dx = Math.abs(m.fx - wx)
+      const inBodyBox = dx <= 0.78 && wy >= m.fy - 1.35 && wy <= m.fy + 0.55
+      const d = Math.hypot(m.fx - wx, m.fy - wy)
+      if (sameCell || inBodyBox || d < 0.78) {
+        const score = sameCell ? d * 0.5 : d
+        if (score < bestMonD) {
+          bestMonD = score
+          hitMonster = m
+        }
       }
     }
   }
@@ -4849,7 +4894,7 @@ onBeforeUnmount(() => {
               <span class="npc-nameplate">{{ npc.name }}</span>
             </span>
             <span v-else-if="npc.bubble" class="npc-bubble">{{ npc.bubble }}</span>
-            <span v-if="npc.quest" class="sims-plumbob npc-plumbob" title="委託／任務目標" aria-label="委託目標">
+            <span v-if="npc.quest" class="sims-plumbob npc-plumbob" :class="{ 'with-emerald': npc.stationed }" title="委託／任務目標" aria-label="委託目標">
               <svg class="sims-plumbob-svg" viewBox="0 0 24 34" aria-hidden="true">
                 <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
                 <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
@@ -4859,6 +4904,23 @@ onBeforeUnmount(() => {
                 <polygon points="12,5 16,17 12,28 8,17" fill="rgba(255,255,235,0.45)" />
               </svg>
             </span>
+            <span v-if="npc.stationed" class="sims-plumbob npc-plumbob emerald" :class="{ 'with-quest': npc.quest }" title="固定駐守 NPC" aria-label="固定駐守 NPC">
+              <svg class="sims-plumbob-svg" viewBox="0 0 24 34" aria-hidden="true">
+                <polygon points="12,1 22,17 12,33 2,17" fill="#22d36b" stroke="#0b4f2a" stroke-width="1.6" stroke-linejoin="round" />
+                <polygon points="12,1 22,17 12,17" fill="#a7f3c8" />
+                <polygon points="12,1 12,17 2,17" fill="#4ade80" />
+                <polygon points="12,17 22,17 12,33" fill="#0f9f52" />
+                <polygon points="12,17 2,17 12,33" fill="#16b863" />
+                <polygon points="12,5 16,17 12,28 8,17" fill="rgba(235,255,244,0.48)" />
+              </svg>
+            </span>
+            <span
+              v-if="npc.commissionBadge === 'offer' || npc.commissionBadge === 'ready'"
+              class="npc-comm-bubble"
+              :class="npc.commissionBadge"
+              :title="npc.commissionBadge === 'ready' ? '臨時委託可交付' : '有臨時委託'"
+              :aria-label="npc.commissionBadge === 'ready' ? '臨時委託可交付' : '有臨時委託'"
+            >{{ npc.commissionBadge === 'ready' ? '?' : '!' }}</span>
             <i v-if="npc.inSquad" class="squad-pip" title="冒險者小隊成員" aria-hidden="true" />
             <img class="npc-sprite" :src="npc.url" :alt="npc.name" />
           </span>
@@ -5004,8 +5066,16 @@ onBeforeUnmount(() => {
             </template>
             <!-- 未探索迷霧中的特殊任務目標點：透顯星標信標，讓玩家能直觀定位方向與位置 -->
             <GameIcon v-if="c.storyBeacon" class="glyph story-fog-beacon" name="star" />
-            <!-- 委託／任務目標格頭頂明黃色模擬人生菱形水晶 -->
-            <span v-if="c.questPlumbob || c.pointerCell" class="sims-plumbob cell-plumbob" :class="{ mini: overview }" title="委託目標地點" aria-hidden="true">
+            <!-- 委託／任務目標格頭頂明黃色模擬人生菱形水晶（點擊菱形本身亦可直接命中下方任務點） -->
+            <span
+              v-if="c.questPlumbob || c.pointerCell"
+              class="sims-plumbob cell-plumbob"
+              :class="{ mini: overview, 'clickable-plumbob': !!c.cell.storyNode && !c.cell.done }"
+              title="委託目標地點"
+              :aria-hidden="!(c.cell.storyNode && !c.cell.done)"
+              @pointerdown.stop="c.cell.storyNode && !c.cell.done ? onCellPointerDown($event, c.x, c.y) : undefined"
+              @click.stop="c.cell.storyNode && !c.cell.done ? onCellClick($event, c.x, c.y) : undefined"
+            >
               <svg class="sims-plumbob-svg" viewBox="0 0 24 34">
                 <polygon points="12,1 22,17 12,33 2,17" fill="#ffd92e" stroke="#6b3e00" stroke-width="1.6" stroke-linejoin="round" />
                 <polygon points="12,1 22,17 12,17" fill="#fff7a8" />
@@ -6413,14 +6483,52 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   filter: drop-shadow(0 0 8px rgba(255, 218, 46, 1)) drop-shadow(0 0 14px rgba(255, 180, 0, 0.72)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.92));
   transition: top 0.18s ease;
 }
+.sims-plumbob.npc-plumbob.emerald {
+  filter: drop-shadow(0 0 8px rgba(46, 232, 126, 0.98)) drop-shadow(0 0 14px rgba(16, 185, 95, 0.72)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.92));
+}
+.sims-plumbob.npc-plumbob.with-emerald {
+  left: calc(50% - 10px);
+}
+.sims-plumbob.npc-plumbob.emerald.with-quest {
+  left: calc(50% + 10px);
+}
 .live-npc.focused .sims-plumbob.npc-plumbob {
   top: -66px;
+}
+.npc-comm-bubble {
+  position: absolute;
+  top: -12px;
+  right: -8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px 9px 9px 2px;
+  background: #ffffff;
+  border: 1.5px solid #2b2118;
+  color: #1a120a;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  z-index: 16;
+  pointer-events: none;
+}
+.npc-comm-bubble.ready {
+  background: linear-gradient(180deg, #fff4be 0%, #f5c84b 100%);
+  border-color: #5b3608;
+  color: #3a1f00;
+  box-shadow: 0 0 8px rgba(255, 206, 72, 0.72), 0 2px 6px rgba(0, 0, 0, 0.42);
 }
 .sims-plumbob.cell-plumbob {
   top: -14px;
   width: 17px;
   height: 24px;
   z-index: 12;
+}
+.sims-plumbob.cell-plumbob.clickable-plumbob {
+  pointer-events: auto;
+  cursor: pointer;
 }
 .sims-plumbob.cell-plumbob.mini {
   top: 50%;

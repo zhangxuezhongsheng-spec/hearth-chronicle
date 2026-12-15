@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, toRaw, watch } from 'vue'
 import { searchBuildings, type BuildingCategory, type BuildingLocatorEntry } from '@/engine/buildingLocator'
 import { searchNpcLocations, type NpcLocatorEntry, type NpcLocatorScope } from '@/engine/npcLocator'
+import { commissionBadgeForNpc } from '@/engine/commissions'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
 import GameIcon from '@/components/ui/GameIcon.vue'
@@ -251,6 +252,12 @@ function onInputKeydown(e: KeyboardEvent) {
               <strong class="item-name" :title="`${item.name}（${item.id}）`">
                 <span v-if="item.named" class="named-star" title="具名角色">★</span>{{ item.name }}
               </strong>
+              <span
+                v-if="game.state && (commissionBadgeForNpc(game.state, item.id) === 'offer' || commissionBadgeForNpc(game.state, item.id) === 'ready')"
+                class="loc-comm-pill"
+                :class="commissionBadgeForNpc(game.state, item.id)"
+                :title="commissionBadgeForNpc(game.state, item.id) === 'ready' ? '臨時委託可交付' : '有臨時委託'"
+              >{{ commissionBadgeForNpc(game.state, item.id) === 'ready' ? '?' : '!' }}</span>
               <span class="item-title">{{ item.title }}</span>
               <span class="item-badge" :class="`badge-${item.status}`">{{ item.statusLabel }}</span>
             </div>
@@ -708,6 +715,27 @@ function onInputKeydown(e: KeyboardEvent) {
 .badge-journey { background: rgba(54, 134, 170, 0.32); color: #9de2ff; }
 .badge-sleeping { background: rgba(88, 80, 152, 0.36); color: #c7c0ff; }
 .badge-dead { background: rgba(130, 44, 44, 0.35); color: #e89c9c; }
+.loc-comm-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px 8px 8px 2px;
+  background: #ffffff;
+  border: 1.5px solid #2b2118;
+  color: #1a120a;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+}
+.loc-comm-pill.ready {
+  background: #f5c84b;
+  border-color: #5b3608;
+  color: #3a1f00;
+}
 
 .item-where {
   display: flex;

@@ -20,6 +20,7 @@
 //    - 其餘所有身分（神官、主教、各類工匠、學者、藝人、衛兵／更夫、孩童、獵人／農夫／漁夫／水手、盜賊／走私客、旅人、普通市民）皆有各自鮮活的日夜作息！
 
 import { hashString, npcKind } from './npcs'
+import { isStationedNpc, PROFESSION_DEFS, resolveNpcProfession, STREET_STALL_META } from './npcProfessions'
 import type { CellKind } from './grid'
 import type { GameTime, NpcRecord } from './types'
 
@@ -65,6 +66,10 @@ export interface NpcScheduleSlot {
   activity: string
   /** 若進入室內或城鎮區塊，優先站位偏向的地格種類 */
   preferredCells: readonly CellKind[]
+  /** 此時段是否正在執行該職業專屬工作（驅動 work_1 / work_2 像素小人差分動畫） */
+  isWorking?: boolean
+  /** 若為 true（如漁夫垂釣時段），在室外優先站立於臨水可走格 */
+  preferWaterEdge?: boolean
 }
 
 /** 將時間轉為當日總分鐘數 [0, 1440) */
@@ -544,61 +549,325 @@ export function npcScheduleBoundariesBetween(
 }
 
 export interface ShopkeeperPhase {
-  mode: 'in_shop' | 'city_stroll'
+  mode: 'in_shop' | 'city_stroll' | 'off_duty_tavern' | 'sleep'
   activity: string
   strollIndex: number
+  isWorking: boolean
 }
 
 /**
- * 店主／功能建築駐守商人專屬 24 小時作息：
- * - 大多數時間（全天約 89.6%、日間營業時段約 80%）穩守在自己的店面建築內，絕不擅離；
- * - 少部分時間（每日 12:30–19:30 之間錯峰安排 1 段 150 分鐘的空閒時段）在所屬城市內的街道逛街透氣；
- * - 絕對不會離開自己的城市（絕不赴郊外、地下城或跨城）。
+ * 店主／街邊攤主／功能建築駐守商人 24 小時作息（日出而作、日落而息）：
+ * - 銀鱗旅店格蕾塔、旅店（inn）全天候照看；酒館（tavern）營業至深夜；娼館（brothel）午後至凌晨營業；
+ * - 所有街邊攤主、穀倉麥行／西棧／布行／果行、鐵匠、裁縫、麵包房、肉鋪、雜貨等日間商戶：
+ *   * ~06:00–18:30（每人錯峰 ±25 分鐘）：穩守各自店面／攤位正面迎客（in_shop）；
+ *   * ~18:30–21:30：日落收攤下班！有的去酒館吃飯喝酒，有的在城內街頭閒逛，有的提早回家；
+ *   * ~21:30–06:00：回家熄燈睡覺（sleep），隔天日出再開攤！
  */
 export function resolveShopkeeperPhase(
   npcId: string,
   day: number,
   time: Pick<GameTime, 'hour' | 'minute'>,
+  workActivity?: string,
+  spot?: string,
 ): ShopkeeperPhase {
   const nowMin = minuteOfDay(time)
-  // 逛街窗口起點錯峰分佈於 12:30 (750) ～ 17:00 (1020)，持續 150 分鐘（2.5 小時）
-  const strollStart = 12 * 60 + 30 + Math.floor(detUnit(`${npcId}@${day}:shopkeeper_stroll_start`) * 270)
-  const strollEnd = strollStart + 150
   const strollIndex = hashString(`${npcId}@${day}:shopkeeper_stroll_block`)
-  if (nowMin >= strollStart && nowMin < strollEnd) {
-    const act = detUnit(`${npcId}@${day}:shopkeeper_stroll_act`) < 0.55
-      ? '趁閒暇在城內商街逛街透氣'
-      : '在同城街道散步採買日用品'
-    return { mode: 'city_stroll', activity: act, strollIndex }
+
+  // 格蕾塔・銀鱗與旅店掌櫃：旅店全天候值守迎客
+  if (npcId === 'npc_greta_silverscale' || spot === 'inn') {
+    const act = nowMin < 7 * 60 || nowMin >= 22 * 60
+      ? '在旅店櫃台擦拭酒杯、留守看店'
+      : '在旅店招呼往來住客與老主顧'
+    return { mode: 'in_shop', activity: act, strollIndex: 0, isWorking: true }
   }
-  const shopAct = nowMin < 8 * 60
-    ? '在店內開門備貨理帳'
-    : nowMin < 18 * 60
-      ? '守在店內照看生意迎客'
-      : '在店內盤點帳本與貨物'
-  return { mode: 'in_shop', activity: shopAct, strollIndex }
+
+  // 酒館掌櫃：早上 07:00 開門一路營業到深夜 23:45，凌晨打烊歇息
+  if (spot === 'tavern') {
+    if (nowMin >= 15 && nowMin < 6 * 60 + 45) {
+      return { mode: 'sleep', activity: '酒館打烊後回後院歇息', strollIndex, isWorking: false }
+    }
+    return { mode: 'in_shop', activity: workActivity || '在酒館吧台打酒招呼客人', strollIndex, isWorking: true }
+  }
+
+  // 娼館老鴇：午後開門迎客至凌晨 02:00，清晨補覺
+  if (spot === 'brothel') {
+    if (nowMin >= 2 * 60 && nowMin < 11 * 60) {
+      return { mode: 'sleep', activity: '晨間在閣內補覺歇息', strollIndex, isWorking: false }
+    }
+    return { mode: 'in_shop', activity: workActivity || '執扇迎客與核對名冊帳簿', strollIndex, isWorking: true }
+  }
+
+  // 日間商戶、穀倉商行與街邊攤主：日出而作（~06:00）、日落而息（~18:30 下班收攤）
+  const openMin = 6 * 60 + staggerMinutes(npcId, day, 'shopOpen', 25)     // ~05:35 - 06:25
+  const closeMin = 18 * 60 + 30 + staggerMinutes(npcId, day, 'shopClose', 25) // ~18:05 - 18:55
+  const sleepMin = 21 * 60 + 30 + staggerMinutes(npcId, day, 'shopSleep', 25) // ~21:05 - 21:55
+
+  if (nowMin < openMin || nowMin >= sleepMin) {
+    return { mode: 'sleep', activity: '收攤打烊，已回家熄燈歇息', strollIndex, isWorking: false }
+  }
+
+  if (nowMin >= closeMin) {
+    const eveRoll = detUnit(`${npcId}@${day}:shopOffDuty`)
+    if (eveRoll < 0.52) {
+      return { mode: 'off_duty_tavern', activity: '日落收工，到酒館喝杯麥酒吃晚飯', strollIndex, isWorking: false }
+    }
+    if (eveRoll < 0.86) {
+      return { mode: 'city_stroll', activity: '收攤下班，在晚風街頭閒逛散心', strollIndex, isWorking: false }
+    }
+    return { mode: 'sleep', activity: '收工早早回家歇息', strollIndex, isWorking: false }
+  }
+
+  const shopAct = workActivity
+    ? workActivity
+    : nowMin < 8 * 60
+      ? '趁晨光開門擺貨理帳'
+      : '守在店面／攤位前招呼往來客人'
+  return { mode: 'in_shop', activity: shopAct, strollIndex, isWorking: true }
+}
+
+/**
+ * 通用人類日常規則（適用於所有非駐守居民的傍晚與夜間空閒時段）：
+ * 每個人在結束工作後都有可能去酒館喝酒吃飯、在城內街道閒逛吹風，或早早回家睡覺。
+ */
+function resolveUniversalEveningAndSleep(
+  npcId: string,
+  day: number,
+  h: number,
+  archetype: ScheduleArchetype,
+  opts?: { wakeHour?: number; sleepHour?: number; tavernBias?: number; allowStreetNight?: boolean },
+): NpcScheduleSlot | undefined {
+  const wakeHour = opts?.wakeHour ?? 6.5
+  const sleepHour = opts?.sleepHour ?? 21.5
+  const tavernBias = opts?.tavernBias ?? 0.45
+
+  if (h < wakeHour || h >= sleepHour) {
+    return { archetype, venue: 'sleep', activity: '各自回家熄燈安歇', preferredCells: STREET_CELLS, isWorking: false }
+  }
+  // 18:00 ～ sleepHour：通用晚間休閒（去酒館喝酒 / 外面閒逛 / 提早回家睡覺）
+  if (h >= 18) {
+    const rEve = detUnit(`${npcId}@${day}:uniEve`)
+    if (h >= sleepHour - 1 && rEve >= tavernBias) {
+      return { archetype, venue: 'sleep', activity: '早早回家歇息', preferredCells: STREET_CELLS, isWorking: false }
+    }
+    if (rEve < tavernBias) {
+      return { archetype, venue: 'tavern', activity: '收工後在酒館喝酒吃飯聊天', preferredCells: TAVERN_CELLS, isWorking: false }
+    }
+    if (opts?.allowStreetNight !== false && rEve < 0.85) {
+      return { archetype, venue: 'street', activity: '晚飯前後在街頭閒逛吹風', preferredCells: STREET_CELLS, isWorking: false }
+    }
+    return { archetype, venue: 'sleep', activity: '提前回家休息', preferredCells: STREET_CELLS, isWorking: false }
+  }
+  return undefined
+}
+
+/** 專屬職業雙層作息解析（特定職業工作時段 + 通用酒館／閒逛／睡覺規則） */
+function resolveProfessionSchedule(
+  rec: Pick<NpcRecord, 'id' | 'kind' | 'class' | 'profession' | 'tags' | 'occupation' | 'keeper' | 'facilityStaff' | 'stationed' | 'spot' | 'stallKind' | 'nobleRank'>,
+  day: number,
+  nowMin: number,
+  archetype: ScheduleArchetype,
+): NpcScheduleSlot | undefined {
+  const prof = resolveNpcProfession(rec)
+  if (prof === 'adventurer') return undefined
+
+  const shift = staggerMinutes(rec.id, day, 'civShift', 30)
+  const t = ((nowMin + shift) % 1440 + 1440) % 1440
+  const h = t / 60
+  const r1 = detUnit(`${rec.id}@${day}:profA`)
+  const r2 = detUnit(`${rec.id}@${day}:profB`)
+
+  const make = (
+    venue: ScheduleVenue,
+    activity: string,
+    extra?: { isWorking?: boolean; preferredCells?: readonly CellKind[]; preferWaterEdge?: boolean },
+  ): NpcScheduleSlot => ({
+    archetype,
+    venue,
+    activity,
+    preferredCells: extra?.preferredCells ?? preferredCellsForVenue(venue),
+    ...(extra?.isWorking ? { isWorking: true } : {}),
+    ...(extra?.preferWaterEdge ? { preferWaterEdge: true } : {}),
+  })
+
+  switch (prof) {
+    case 'slave':
+      return make('follow_master', '搬運隨行物件並貼身侍奉主人', { isWorking: true })
+
+    case 'fisher': {
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 5.5, sleepHour: 20.5, tavernBias: 0.52 })
+      if (uni) return uni
+      // 清晨與午後在河岸甩竿垂釣（特定邏輯）
+      if (h < 11.5) return make('street', '趁晨光在河岸靜心甩竿垂釣', { isWorking: true, preferredCells: ['bridge', 'plaza', 'floor'], preferWaterEdge: true })
+      if (h < 14) {
+        return r1 < 0.45
+          ? make('tavern', '中午在酒館吃口熱飯歇歇腳')
+          : make('street', '在集市街邊整理鮮魚漁獲', { isWorking: true, preferredCells: ['stall', 'plaza', 'bridge'] })
+      }
+      if (h < 17.5) {
+        return r2 < 0.72
+          ? make('street', '午後在河岸架起魚竿垂釣', { isWorking: true, preferredCells: ['bridge', 'plaza', 'floor'], preferWaterEdge: true })
+          : make('street', '在河街閒逛修補漁網')
+      }
+      return make('street', '提著漁簍收竿回城', { preferredCells: ['bridge', 'stall', 'plaza'] })
+    }
+
+    case 'hunter': {
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 5.5, sleepHour: 21, tavernBias: 0.55 })
+      if (uni) return uni
+      if (h < 13) return make('outskirts', '在近郊林野尋蹤辨跡、張弓打獵', { isWorking: true })
+      if (h < 17.5) {
+        return r1 < 0.7
+          ? make('street', '在街市叫賣剛打到的野味與獸皮', { isWorking: true, preferredCells: ['stall', 'butcher', 'plaza', 'shop'] })
+          : make('shop', '到商鋪打磨箭矢與採買乾糧')
+      }
+      return make('street', '背著獵弓在街頭閒逛')
+    }
+
+    case 'farmer': {
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 5.5, sleepHour: 20.5, tavernBias: 0.44 })
+      if (uni) return uni
+      if (h < 12) return make('outskirts', '趁涼在城郊田壟揮鋤耕作', { isWorking: true })
+      if (h < 14) return r1 < 0.4 ? make('tavern', '在酒館吃頓晌午便飯') : make('street', '在街坊陰涼處歇晌聊天')
+      if (h < 17.5) {
+        return r2 < 0.55
+          ? make('outskirts', '午後回田裡澆水拔草', { isWorking: true })
+          : make('street', '進城在菜市與街頭閒逛採買', { preferredCells: ['stall', 'plaza', 'shop'] })
+      }
+      return make('street', '扛著農鋤漫步返家')
+    }
+
+    case 'sailor': {
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 6.5, sleepHour: 22, tavernBias: 0.65 })
+      if (uni) return uni
+      if (h < 12) return make('street', '在河岸碼頭拉纜搬運貨箱', { isWorking: true, preferredCells: ['bridge', 'crate', 'cart', 'plaza'], preferWaterEdge: true })
+      if (h < 14) return r1 < 0.6 ? make('tavern', '在酒館大口吃肉喝麥酒') : make('street', '靠在河岸欄杆上吹風閒聊', { preferWaterEdge: true })
+      if (h < 17.5) return make('street', '在岸邊整理船帆繩索與貨運', { isWorking: true, preferredCells: ['bridge', 'crate', 'plaza'], preferWaterEdge: true })
+      return make('street', '收工在河岸大街閒逛')
+    }
+
+    case 'soldier': {
+      // 少數值夜班，多數白班巡防
+      const nightShift = r1 < 0.25
+      if (nightShift) {
+        if (h >= 7 && h < 16) return make('sleep', '白日輪休回營房補覺')
+        if (h >= 16 && h < 19) return r2 < 0.5 ? make('tavern', '上哨前在酒館填飽肚子') : make('street', '在街上整裝備哨')
+        return make('street', '執戟在城門與石橋夜巡警戒', { isWorking: true, preferredCells: ['gate', 'bridge', 'plaza', 'fountain'] })
+      }
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 6.5, sleepHour: 21.5, tavernBias: 0.5 })
+      if (uni) return uni
+      if (h < 17.5) return make('street', '執戟在城門、橋頭與廣場巡防值守', { isWorking: true, preferredCells: ['gate', 'bridge', 'plaza', 'fountain'] })
+      return make('street', '交接班後在街頭散步')
+    }
+
+    case 'mercenary': {
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 7, sleepHour: 22.5, tavernBias: 0.68 })
+      if (uni) return uni
+      if (h < 11.5) return r1 < 0.55 ? make('guild', '在公會打聽護衛差事', { isWorking: true }) : make('street', '在廣場旁用磨刀石保養佩劍', { isWorking: true, preferredCells: ['plaza', 'smithy', 'gate'] })
+      if (h < 13.5) return make('tavern', '在酒館吃午飯吹牛')
+      if (h < 17.5) return r2 < 0.45 ? make('outskirts', '在城外護商巡邏練劍', { isWorking: true }) : make('street', '在城內街頭演練劍勢與閒逛', { isWorking: true })
+      return make('tavern', '傍晚先去酒館點一壺烈酒')
+    }
+
+    case 'performer': {
+      if (h < 8.5 || h >= 23) return make('sleep', '回房安睡養嗓')
+      if (h < 11) return r1 < 0.5 ? make('street', '晨起在街頭漫步調弦') : make('tavern', '在酒館吃早飯聊趣聞')
+      if (h < 17.5) return make('street', '在廣場與橋頭撥弦彈唱賣藝', { isWorking: true, preferredCells: ['plaza', 'fountain', 'bridge', 'stall'] })
+      if (h < 22) return r2 < 0.78 ? make('tavern', '晚場在酒館彈琴說唱助興', { isWorking: true }) : make('street', '在夜市燈火下彈唱小調', { isWorking: true })
+      return make('street', '收起魯特琴慢慢走回家')
+    }
+
+    case 'maid': {
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 6, sleepHour: 21, tavernBias: 0.35 })
+      if (uni) return uni
+      if (h < 12) return r1 < 0.55 ? make('inn', '在旅店灑掃庭除與整理客房', { isWorking: true }) : make('tavern', '在酒館擦桌端茶送水', { isWorking: true })
+      if (h < 14) return make('street', '趁午休去菜市和街坊採買跑腿', { preferredCells: ['stall', 'bakery', 'shop', 'plaza'] })
+      if (h < 17.5) return r2 < 0.65 ? make('inn', '午後在旅店與屋舍忙著端茶打掃', { isWorking: true }) : make('street', '在街上閒逛透口氣')
+      return make('street', '忙完一天家務在街頭散步')
+    }
+
+    case 'cook': {
+      const uni = resolveUniversalEveningAndSleep(rec.id, day, h, archetype, { wakeHour: 5.5, sleepHour: 21.5, tavernBias: 0.48 })
+      if (uni) return uni
+      if (h < 9) return make('tavern', '清晨在後廚升火備早膳', { isWorking: true })
+      if (h < 11) return make('street', '趁早市在街邊菜攤挑選新鮮食材', { preferredCells: ['stall', 'butcher', 'bakery', 'plaza'] })
+      if (h < 14) return make('tavern', '午市高峰在後廚顛鍋爆炒', { isWorking: true })
+      if (h < 16.5) return r1 < 0.6 ? make('street', '午後在街頭喝茶閒逛歇口氣') : make('shop', '去商鋪添置香料與鍋具')
+      return make('tavern', '晚飯時段在後廚掌勺熬湯', { isWorking: true })
+    }
+
+    case 'prostitute': {
+      if (h >= 2 && h < 11.5) return make('sleep', '白天在閨房裡補覺歇息')
+      if (h < 15.5) return r1 < 0.6 ? make('street', '午後上街置辦胭脂衣裙與閒逛', { preferredCells: ['tailor', 'jeweler', 'plaza', 'fountain'] }) : make('brothel', '在房裡梳妝理鬢')
+      if (h < 18) return r2 < 0.45 ? make('tavern', '傍晚到酒館露面招徠熟客') : make('brothel', '在暗香閣輕搖團扇準備迎客', { isWorking: true })
+      return make('brothel', '在暗香閣款待賓客、衣香鬢影', { isWorking: true })
+    }
+
+    case 'noble': {
+      if (h < 8 || h >= 22.5) return make('sleep', '回宅邸歇息')
+      if (h < 12) return r1 < 0.55 ? make('noble', '在議事區與廣場審閱文書巡視', { isWorking: true }) : make('shop', '在裁縫與珠寶鋪挑選華服飾品')
+      if (h < 14.5) return make('inn', '在旅店雅座舉杯品酒用午膳', { isWorking: true })
+      if (h < 17.5) return r2 < 0.5 ? make('street', '拄杖在城內廣場與街巷閒逛') : make('brothel', '去暗香閣雅間消遣')
+      if (h < 21.5) return r1 < 0.6 ? make('tavern', '晚間在酒館雅座小酌會友', { isWorking: true }) : make('inn', '在旅店主持晚宴')
+      return make('street', '在晚風中緩步回府')
+    }
+
+    default:
+      return undefined
+  }
 }
 
 /** 計算指定 NPC 在當前遊戲時間的完整行動日程 */
 export function resolveNpcSchedule(
-  rec: Pick<NpcRecord, 'id' | 'kind' | 'class' | 'tags' | 'occupation' | 'group' | 'keeper' | 'facilityStaff'>,
+  rec: Pick<NpcRecord, 'id' | 'kind' | 'class' | 'profession' | 'tags' | 'occupation' | 'group' | 'keeper' | 'facilityStaff' | 'stationed' | 'spot' | 'stallKind' | 'nobleRank'>,
   time: Pick<GameTime, 'day' | 'hour' | 'minute'>,
 ): NpcScheduleSlot {
-  if (rec.keeper || rec.facilityStaff || /^(keeper|clerk|staff)_/.test(rec.id)) {
-    const phase = resolveShopkeeperPhase(rec.id, time.day, time)
-    const venue: ScheduleVenue = phase.mode === 'city_stroll' ? 'street' : 'shop'
+  // 固定駐守類 NPC（所有功能建築看管者、商人、格蕾塔、街邊攤主）
+  if (isStationedNpc(rec)) {
+    const prof = resolveNpcProfession(rec)
+    let workAct: string | undefined
+    if (prof === 'stall_vendor') {
+      const sk = rec.stallKind ?? 'produce'
+      workAct = `在${STREET_STALL_META[sk].stallName}理貨吆喝迎客`
+    } else if (prof !== 'adventurer') {
+      workAct = PROFESSION_DEFS[prof].workLabel
+    }
+    const phase = resolveShopkeeperPhase(rec.id, time.day, time, workAct, rec.spot ?? rec.keeper)
+    const venue: ScheduleVenue = phase.mode === 'sleep'
+      ? 'sleep'
+      : phase.mode === 'off_duty_tavern'
+        ? 'tavern'
+        : phase.mode === 'city_stroll'
+          ? 'street'
+          : 'shop'
     return {
       archetype: 'merchant',
       venue,
       activity: phase.activity,
       preferredCells: preferredCellsForVenue(venue),
+      isWorking: phase.isWorking,
     }
   }
+
+  // 河谷鎮世界書特殊 NPC：傑洛（「在河谷鎮的酒館混了十年的冒險者」）白天與傍晚高頻常駐酒館，夜裡照常歸寢
+  if (rec.id === 'npc_gero') {
+    const day = time.day
+    const nowMin = minuteOfDay(time)
+    const base = resolveAdventurerSchedule(rec.id, day, nowMin, false)
+    if (base.venue === 'sleep' || base.venue === 'inn') return base
+    const r = detUnit(`npc_gero@${day}:${Math.floor(nowMin / 120)}`)
+    if (nowMin >= 11 * 60 && nowMin < 22 * 60 && r < 0.72) {
+      return { archetype: 'adventurer', venue: 'tavern', activity: '靠在酒館牆邊打哈欠喝悶酒', preferredCells: TAVERN_CELLS, isWorking: false }
+    }
+    return base
+  }
+
   const archetype = classifyScheduleArchetype(rec)
   const day = time.day
   const nowMin = minuteOfDay(time)
   if (archetype === 'adventurer' || archetype === 'bard') {
     return resolveAdventurerSchedule(rec.group ?? rec.id, day, nowMin, archetype === 'bard')
   }
+  const profSlot = resolveProfessionSchedule(rec, day, nowMin, archetype)
+  if (profSlot) return profSlot
   return resolveCivilianSchedule(rec.id, day, nowMin, archetype)
 }

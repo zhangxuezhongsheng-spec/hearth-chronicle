@@ -88,6 +88,7 @@ import * as slavery from '@/engine/slavery'
 import * as defeat from '@/engine/defeat'
 import * as social from '@/engine/social'
 import * as story from '@/engine/story'
+import * as commissions from '@/engine/commissions'
 import * as storyRomance from '@/engine/storyRomance'
 import * as npcLife from '@/engine/npcLife'
 import * as sexRecord from '@/engine/sexRecord'
@@ -239,22 +240,19 @@ function afterMove(s: GameState, r: grid.StepResult): grid.StepResult {
     // 略過尚未建立的區域
   }
   if (r.combat || r.report) return r
-  // 敵對的冒險者優先；被主人帶著時可能有主人的突發事件（等待回應，顯示在主動行動面板）
+  // 地下城故事模式中不觸發任何待決隨機事件（奴隸／城鎮／寄生物／懷孕／敵對遭遇）
+  if (s.dungeonStory && s.dungeonStory.id === s.location && !s.road && !s.side && !s.special) return r
+  // 敵對的冒險者對峙（保留）
   const report = encounters.checkHostiles(s)
   if (report) return { report }
-  // 戰敗時逃開的同伴：回到聚落或安全房時歸隊
+  // 戰敗時逃開的同伴：回到聚落或安全房時歸隊（保留）
   const back = companions.rejoinAway(s)
   if (back) return { report: back }
-  // 旅途上主人的事件出發時就放在格子上了
+  // 僅取消城鎮日常路人突跳隨機臨時事件（townEvents.maybeTownEvent，改由長休刷新「臨時委託」讓玩家主動觸發）；
+  // 主角自身特殊狀態事件（懷孕／孕吐／產期、寄生物／苗床、奴隸與主人契約）以及大世界跨城旅途事件全部完整保留！
   if (!s.road || s.side) slavery.maybeMasterEvent(s, slaveryRules.master_events.step_chance)
-  // 帶著自己的奴隸：奴隸可能主動來找你（旅途上的出發時就放在格子上了）
   if (!s.road || s.side) slaveEvents.maybeSlaveEvent(s, slaveryRules.slave_events.step_chance)
-  // 城鎮事件（事件導演）：走上設施時可能遇到一件事
-  const town = townEvents.maybeTownEvent(s)
-  if (town.report) return { report: town.report }
-  // 寄生物的發作：旅途上一格一天，其他地方一步
   parasiteEvents.maybeParasiteEvent(s, s.road && !s.side ? 'travel' : 'step')
-  // 懷孕的事件（察覺、孕期）：旅途上每天（一格），其他地方一步
   pregnancyEvents.maybePregnancyEvent(s, s.road && !s.side ? 'travel' : 'step')
   return r
 }
@@ -1094,6 +1092,10 @@ export const useGame = defineStore('game', () => {
       if (!lightWalkStep) {
         if (!state.value.combat) story.startAutoStories(state.value)
         deadlines.expireDeadlines(state.value)
+        const newlyReadyCommissions = commissions.syncCommissionPhysicalProgress(state.value)
+        if (newlyReadyCommissions.length) {
+          flash(`📌 臨時委託「${newlyReadyCommissions[0]!.title}」已滿足條件，可以回去向${newlyReadyCommissions[0]!.giverName}交付！`, 4200)
+        }
         lived = npcLife.tickNpcLife(state.value)
         story.forgetStoryWaits(state.value)
         archiveOldReports(state.value, useSettings().logKeepLimit(), narrations.value, usage.value)
@@ -1137,7 +1139,8 @@ export const useGame = defineStore('game', () => {
       // 旅途中遭遇的事件、戰鬥、分步趕路與探索先全部收進旅途紀事懸浮框，暫不逐一呼叫 AI 阻塞行進，待旅行結束抵達（state.road 已清除）時統一彙整交給 AI 寫正文
       const isInteractiveDefeat = report?.narration?.mode === 'defeat_cliffhanger' || report?.narration?.mode === 'defeat_event'
       const deferForJourneyEnd = !!state.value.road && !isInteractiveDefeat
-      if (opts.narrate !== false && report && !deferForJourneyEnd && settings.autoNarrates(report) && settings.ready(settings.narrationFeature(report))) {
+      const inDungeonStory = !!state.value.dungeonStory && state.value.dungeonStory.id === state.value.location && !state.value.road && !state.value.side && !state.value.special
+      if (opts.narrate !== false && report && !deferForJourneyEnd && !inDungeonStory && settings.autoNarrates(report) && settings.ready(settings.narrationFeature(report))) {
         void narrate(report)
       } else if (opts.narrate !== false && report) {
         // 不寫經過的親密場景：照報告記下性經歷（寫經過的，寫完之後才記）
@@ -2185,6 +2188,12 @@ export const useGame = defineStore('game', () => {
     population.syncWorldNpcMovement(state.value)
     if (profile.slave) slavery.startAsSlave(state.value, profile.slave)
     if (profile.origin === 'deprived') initDeprivedPrologue(state.value)
+    else {
+      // 開新檔在城鎮起步時先產出首日臨時委託，讓玩家踏進河谷鎮即可見到 NPC 右上角的白色「！」氣泡
+      const initLoc = state.value.location
+      commissions.refreshCityCommissions(state.value, initLoc)
+      void flavorCityCommissions(initLoc)
+    }
     narrations.value = {}
     usage.value = {}
     error.value = null
@@ -2796,6 +2805,42 @@ export const useGame = defineStore('game', () => {
   const rosterFailedKeys = new Set<string>()
   const autoFlavoredLocations = new Set<string>()
 
+  const flavoringCommissions = new Set<string>()
+  /** 臨時委託後台批次 AI 出題（單次輕量請求覆蓋本城新刷出的規則草稿，靜默失敗保留規則版） */
+  async function flavorCityCommissions(locId?: string) {
+    const s = state.value
+    const settings = useSettings()
+    if (!s || !settings.judgesWithAi()) return
+    const targetLoc = locId || grid.currentArea(s).location || s.location
+    if (!targetLoc) return
+    const key = `${targetLoc}:${s.time.day}`
+    if (flavoringCommissions.has(key)) return
+    const drafts = (s.commissions ?? []).filter(
+      (c) => c.location === targetLoc && c.status === 'offered' && !c.aiGenerated && c.createdDay === s.time.day,
+    )
+    if (!drafts.length) return
+    const prompt = commissions.buildCommissionBatchPrompt(s, targetLoc, drafts)
+    if (!prompt) return
+    flavoringCommissions.add(key)
+    const epoch = gameEpoch
+    try {
+      const { completeText } = await import('@/narrator/providers')
+      const src = settings.sourceFor('judge')
+      const text = await completeText(src.provider, src.config, prompt, undefined, (u) => addUsage(OTHER_USAGE, u, originOf('judge', src)))
+      if (epoch !== gameEpoch || !state.value) return
+      const applied = commissions.applyCommissionBatchAi(state.value, targetLoc, text)
+      if (applied > 0) {
+        stepTick.value++
+        hereTick.value++
+        save()
+      }
+    } catch {
+      // 靜默保留規則產出的臨時委託，不打斷玩家體驗
+    } finally {
+      flavoringCommissions.delete(key)
+    }
+  }
+
   /** 商店：AI 開啟時請 AI 生成今天的交易清單（每間店每天一次，失敗時保留規則清單） */
   async function flavorShop(type: ShopType) {
     const s = state.value
@@ -3013,6 +3058,10 @@ export const useGame = defineStore('game', () => {
       // 有互動時，長休本身不另外寫敘事：和互動合成一段（互動的報告會帶上長休的經過）
       // 野外紮營可能被襲擊（回傳戰鬥）：被襲擊時不做長休時的互動
       const report = run((s) => (place === 'camp' ? rest.campRest(s) : rest.longRest(s, place)), { narrate: !withTalk })
+      if (report && 'report_id' in report && state.value) {
+        const locId = grid.currentArea(state.value).location || state.value.location
+        void flavorCityCommissions(locId)
+      }
       if (report && 'report_id' in report && withTalk) await perform({ kind: 'rest_talk', text: talk!.text, ...(talk!.target ? { target: talk!.target } : {}) })
       return report
     },
@@ -3541,6 +3590,8 @@ export const useGame = defineStore('game', () => {
         await new Promise((r) => window.setTimeout(r, 1250))
         campTheatre.value = null
         if (sleepSucceeded && state.value) {
+          const locId = grid.currentArea(state.value).location || state.value.location
+          void flavorCityCommissions(locId)
           const buffNote = appliedBuffs.length ? ` 昨夜營地整備生效：${appliedBuffs.join('、')}！` : ''
           flash(`第 ${state.value.time.day} 天黎明——全隊已完成長休，生命、體力與法術環已全面恢復！${buffNote}`, 5200)
         }
@@ -4131,14 +4182,94 @@ export const useGame = defineStore('game', () => {
       if (!s) return undefined
       try {
         const res = fishing.castFishingLine(s, opts)
+        const readyAfterFish = commissions.syncCommissionPhysicalProgress(s)
         stepTick.value++
         save()
-        flash(res.caughtName ? `🎣 釣起【${res.caughtName}】${res.coinsGained ? `（+${res.coinsGained} 白鸛）` : `×${res.caughtQty}`}` : '🎣 這回沒咬鉤，再接再厲！', 3200)
+        const extra = readyAfterFish.length ? `（📌 臨時委託「${readyAfterFish[0]!.title}」已達成條件！）` : ''
+        flash((res.caughtName ? `🎣 釣起【${res.caughtName}】${res.coinsGained ? `（+${res.coinsGained} 白鸛）` : `×${res.caughtQty}`}` : '🎣 這回沒咬鉤，再接再厲！') + extra, 3400)
         return res
       } catch (e) {
         flash(e instanceof Error ? e.message : String(e), 2800)
         return undefined
       }
+    },
+    /** 接下某位 NPC 的臨時委託（公開型或已套話揭露型） */
+    acceptCommission: (commissionId: string) => {
+      const s = state.value
+      if (!s) return { ok: false as const, reason: '尚未開始遊戲' }
+      const res = commissions.acceptCommission(s, commissionId)
+      if (res.ok) {
+        commissions.syncCommissionPhysicalProgress(s)
+        stepTick.value++
+        hereTick.value++
+        save()
+        flash(`📌 已接下臨時委託「${res.commission.title}」（委託人：${res.commission.giverName}）`, 3600)
+      } else {
+        flash(res.error, 2800)
+      }
+      return res
+    },
+    /** 放棄進行中的臨時委託 */
+    abandonCommission: (commissionId: string) => {
+      const s = state.value
+      if (!s) return false
+      const c = commissions.failCommission(s, commissionId, '你主動放棄了這份臨時委託', false)
+      if (c) {
+        stepTick.value++
+        hereTick.value++
+        save()
+        flash(`已放棄臨時委託「${c.title}」`, 2600)
+        return true
+      }
+      return false
+    },
+    /** 向委託人正式交付已滿足條件的臨時委託，結算報酬並寫入冒險日誌觸發 AI 交付對話正文 */
+    turnInCommission: (commissionId: string, playerSay?: string) => {
+      const s = state.value
+      if (!s) return { ok: false as const, error: '尚未開始遊戲' }
+      let outcome: ReturnType<typeof commissions.turnInCommissionWithReport> | undefined
+      run((st) => {
+        outcome = commissions.turnInCommissionWithReport(st, commissionId, playerSay)
+        return outcome.ok ? outcome.report : undefined
+      }, { narrate: true })
+      const res = outcome ?? { ok: false as const, error: '交付失敗' }
+      if (res.ok) {
+        const parts: string[] = []
+        if (res.money > 0) parts.push(`+${res.money} 白鸛`)
+        if (res.xp > 0) parts.push(`經驗 +${res.xp}`)
+        if (res.affinity > 0) parts.push(`好感 +${res.affinity}`)
+        flash(`🎉 已向${res.commission.giverName}交付「${res.commission.title}」！${parts.length ? `（${parts.join('、')}）` : ''}`, 4200)
+      } else {
+        flash(res.error, 2800)
+      }
+      return res
+    },
+    /** 對持有「隱秘型」臨時委託的 NPC 主動發起試探套話檢定（透過主動行動與開放世界指令總線判定揭露） */
+    inquireCommission: async (npcId: string, customText?: string) => {
+      const s = state.value
+      if (!s) return
+      const c = commissions.npcGiverCommission(s, npcId)
+      if (!c || c.visibility !== 'hidden' || c.status !== 'offered') return
+      const probeText = (customText ?? '').trim() || `你壓低聲音靠近${c.giverName}，點破對方方才欲言又止的神態，試探他究竟想暗中託付什麼事。`
+      await perform({
+        kind: 'free',
+        target: npcId,
+        text: probeText,
+        overrideAttr: c.revealCheck?.attr ?? 'cha',
+        overrideDc: c.revealCheck?.dc ?? 12,
+      })
+    },
+    /** 手動刷新指定城鎮臨時委託（並觸發 AI 批次潤色） */
+    refreshCommissionsNow: (locId?: string) => {
+      const s = state.value
+      if (!s) return
+      const targetLoc = locId || grid.currentArea(s).location || s.location
+      if (!targetLoc) return
+      commissions.refreshCityCommissions(s, targetLoc, { force: true })
+      stepTick.value++
+      hereTick.value++
+      save()
+      void flavorCityCommissions(targetLoc)
     },
   }
 })

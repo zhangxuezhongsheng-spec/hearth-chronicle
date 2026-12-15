@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { newGame } from '@/engine/state'
+import { migrate, newGame } from '@/engine/state'
+import { classes } from '@/engine/data'
 import {
   checkCookingVenue,
   cookingDiceAbilities,
@@ -270,5 +271,23 @@ describe('平底鐵鍋三輪九骰（取前三多配對）、乾糧排除與肉�
     const eatB = eatMealItem(s, resB.dishName, pc.id)
     expect(eatB.ok).toBe(true)
     expect(lewdOf(pc).endurance).toBeGreaterThan(beforeEnd)
+  })
+
+  it('npcs.json 全部 NPC 不得含非法職業 commoner，且 migrate() 能自動自癒受污染舊存檔並正常讀檔', () => {
+    const invalid = npcs.filter((n) => n.class && !classes[n.class])
+    expect(invalid.map((n) => `${n.id}:${n.class}`)).toEqual([])
+
+    // 模擬舊存檔內殘留老麥／青禾／霍克／梅莉 class: 'commoner' 的壞檔
+    const legacy = newGame({ name: '老存檔', race: 'human', classId: 'fighter', seed: 99 })
+    legacy.npcs = {
+      npc_farmer_mai: { id: 'npc_farmer_mai', name: '老麥', race: 'human', gender: 'male', class: 'commoner', kind: 'commoner', level: 1, location: 'rivervale', hire_cc: 0, personality: '' },
+      npc_farmer_qinghe: { id: 'npc_farmer_qinghe', name: '青禾', race: 'human', gender: 'female', class: 'commoner', kind: 'commoner', level: 1, location: 'dawnlight', hire_cc: 0, personality: '' },
+      npc_butcher_hawk: { id: 'npc_butcher_hawk', name: '霍克', race: 'human', gender: 'male', class: 'commoner', kind: 'commoner', level: 2, location: 'dawnlight', hire_cc: 0, personality: '' },
+      npc_bakery_meli: { id: 'npc_bakery_meli', name: '梅莉', race: 'human', gender: 'female', class: 'commoner', kind: 'commoner', level: 1, location: 'dawnlight', hire_cc: 0, personality: '' },
+    }
+    expect(() => migrate(legacy)).not.toThrow()
+    for (const id of ['npc_farmer_mai', 'npc_farmer_qinghe', 'npc_butcher_hawk', 'npc_bakery_meli']) {
+      expect(legacy.npcs[id]!.class).toBe('')
+    }
   })
 })

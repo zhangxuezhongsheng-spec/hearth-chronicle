@@ -1,23 +1,30 @@
 <script setup lang="ts">
 import { TabletopAttackDice3D } from './tabletopAttackDice3D'
 import { OrthographicCamera } from 'three'
-import type { StoryRoll } from '@/engine/dungeonStory'
+import type { StoryCaptiveCandidate, StoryRoll } from '@/engine/dungeonStory'
 import { nextTick, computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useGame } from '@/stores/game'
+import { usePrompts } from '@/stores/prompts'
 import { useSettings } from '@/stores/settings'
-import { battlePrompt, writeBattle, chapterName, commitTurn, decide, enterStory, foeNames, planTurn, storyPrompt } from '@/engine/dungeonStory'
+import { MAX_EVENT_TURNS, battlePrompt, writeBattle, chapterName, commitTurn, decide, enterStory, foeNames, planTurn, skipStoryTask, storyPrompt } from '@/engine/dungeonStory'
 import { beginStoryFight, exitStory } from '@/engine/storyBattle'
-import { activeEvents, openEvents } from '@/components/events/eventQueue'
-import { locationById } from '@/engine/data'
+import { captureStoryFoeAsCaptive, resolveCaptive } from '@/engine/captives'
+import { armorDef, locationById, weaponDef } from '@/engine/data'
 
 defineProps<{surface?:HTMLElement}>()
-const emit=defineEmits<{leave:[];settings:[]}>()
-const game=useGame(), config=useSettings()
+const emit=defineEmits<{leave:[];settings:[];openParty:[];openInventory:[];openCharacter:[memberId:string]}>()
+const game=useGame(), config=useSettings(), prompts=usePrompts()
 const state=computed(()=>game.state!)
 const book=computed(()=>state.value.dungeonStory!)
-const events=computed(()=>activeEvents(game.state))
-const blocked=computed(()=>events.value.some(e=>e.blocking))
-const ready=computed(()=>!blocked.value&&config.ready('judge')&&config.ready('narration'))
+const blocked=computed(()=>false)
+const ready=computed(()=>config.ready('judge')&&config.ready('narration'))
+const activeTask=computed(()=>book.value?.activeTaskId?book.value.tasks?.find(t=>t.id===book.value.activeTaskId):undefined)
+const canSkipTask=computed(()=>{
+  const p=book.value?.phase
+  return last.value&&!busy.value&&(p==='play'||p==='ready')
+})
+const captiveCandidates=computed(()=>book.value?.postBattleCaptives??[])
+const partyMembers=computed(()=>state.value?.party??[])
 const input=ref(''), busy=ref(''), error=ref(''), index=ref(-1)
 const showMobileToc=ref(false)
 const current=computed(()=>book.value.pages[index.value])
@@ -78,6 +85,37 @@ function fight(){
   game.runAction(beginStoryFight,{narrate:false})
   if(game.error)error.value=game.error
 }
+function skipTask(){
+  controller?.abort()
+  error.value=''
+  const ok=game.runAction(st=>{skipStoryTask(st);return true},{narrate:false})
+  if(!ok){error.value=game.error||'無法跳過任務';return}
+  index.value=Math.max(0,book.value.pages.length-1)
+  if(ready.value&&book.value.phase==='opening')void play()
+}
+function captureFoe(c:StoryCaptiveCandidate){
+  if(c.handled)return
+  const ok=game.runAction(st=>{
+    captureStoryFoeAsCaptive(st,{npcId:c.npcId,name:c.name,level:c.level})
+    const target=st.dungeonStory?.postBattleCaptives?.find(x=>x.id===c.id)
+    if(target)target.handled='captured'
+    return true
+  },{narrate:false})
+  if(ok)game.flash(`⛓️ 已將「${c.name}」抓為隨隊俘虜（不佔戰鬥名額）`,3000)
+  else if(game.error)error.value=game.error
+}
+function disposeNpcCaptive(c:StoryCaptiveCandidate,choice:'release'|'execute'){
+  if(c.handled||!c.npcId)return
+  const ok=game.runAction(st=>{
+    if(st.captives?.npcs.includes(c.npcId!)){
+      resolveCaptive(st,c.npcId!,choice)
+    }
+    const target=st.dungeonStory?.postBattleCaptives?.find(x=>x.id===c.id)
+    if(target)target.handled=choice==='release'?'released':'executed'
+    return true
+  },{narrate:false})
+  if(!ok&&game.error)error.value=game.error
+}
 const visitor=computed(()=>book.value?.scene?.npcId?state.value.npcs?.[book.value.scene.npcId]:undefined)
 const canWrite=computed(()=>config.ready('narration'))
 async function describeBattle(useLog=false){
@@ -89,7 +127,7 @@ async function describeBattle(useLog=false){
   busy.value='正在將戰鬥寫入紀行…'
   const timer=setTimeout(()=>c.abort(),150000)
   try{
-    const raw=useLog?undefined:await game.storyRequest('narration',battlePrompt(s,q),c.signal)
+    const raw=useLog?undefined:await game.storyRequest('narration',battlePrompt(s,q,prompts.config),c.signal)
     if(c.signal.aborted||game.state!==s||s.dungeonStory!==q)return
     if(!game.runAction(st=>{writeBattle(st,q,id,raw);return true},{narrate:false}))throw Error()
   }catch{
@@ -102,7 +140,7 @@ async function describeBattle(useLog=false){
 async function play(attack=false){
   attack=attack===true
   const q=book.value,s=state.value
-  const action=attack&&visitor.value?'攻擊'+visitor.value.name:q.phase==='opening'?(q.pages.length?'戰後，繼續探索':'踏入這一層'):input.value.trim()
+  const action=attack&&visitor.value?'攻擊'+visitor.value.name:q.phase==='opening'?(q.pages.length?'繼續推進下一個任務':'踏入這一層'):input.value.trim()
   if(!ready.value||!action||busy.value||!['opening','play'].includes(q.phase))return
   const c=new AbortController()
   controller=c
@@ -112,7 +150,7 @@ async function play(attack=false){
   error.value=''
   try{
     busy.value='主持人正在裁定行動…'
-    const raw=await game.storyRequest('judge',storyPrompt(s,q,action),c.signal)
+    const raw=await game.storyRequest('judge',storyPrompt(s,q,action,undefined,prompts.config),c.signal)
     if(!valid())return
     const decision=decide(raw)
     if(attack)decision.intent='attack'
@@ -132,7 +170,7 @@ async function play(attack=false){
       rolling.value=false
     }
     busy.value='正在書寫下一頁…'
-    const prose=await game.storyRequest('narration',storyPrompt(s,q,action,plan),c.signal)
+    const prose=await game.storyRequest('narration',storyPrompt(s,q,action,plan,prompts.config),c.signal)
     if(!valid())return
     const saved=game.runAction(st=>{commitTurn(st,q,action,plan,prose);return true},{narrate:false})
     if(!saved)throw Error(game.error||'未能記錄這次行動')
@@ -179,14 +217,22 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
           </div>
           <div class="m-acts">
             <button v-if="book.events.length" type="button" :class="{ marked: showMobileToc }" @click="showMobileToc = !showMobileToc">目錄({{book.events.length}})</button>
-            <button v-if="events.length" type="button" class="m-warn" @click="openEvents()">待決 {{events.length}}</button>
+            <button type="button" @click="emit('openParty')">隊伍・裝備</button>
             <button type="button" @click="game.quickSave()">快存</button>
             <button type="button" @click="emit('settings')">設定</button>
-            <button type="button" :disabled="blocked" @click="leave">離開</button>
+            <button type="button" @click="leave">離開</button>
           </div>
         </div>
         <h1>{{ locationById(book.id).name }}</h1>
         <h2>──　{{chapterName(book)}}　──</h2>
+        <div v-if="book.tasks?.length" class="task-chain">
+          <div class="task-chain-head">📜 地下城任務鏈（{{book.tasks.filter(t=>t.status==='done').length}}/{{book.tasks.length}}）</div>
+          <div v-for="t in book.tasks" :key="t.id" class="task-item" :class="t.status">
+            <span class="task-tag">{{t.category==='battle'?'⚔️戰鬥':'📜事件'}}</span>
+            <span class="task-name">{{t.title}}</span>
+            <span class="task-state">{{t.status==='done'?'✓ 完成':t.status==='skipped'?'已跳過':t.status==='active'?'進行中':'待進行'}}</span>
+          </div>
+        </div>
         <div class="chronicle" :class="{ 'm-open': showMobileToc }">
           <button v-for="(event,i) in book.events" :key="i" :class="{marked:current?.event===i+1}"
             @click="index=book.pages.findIndex(p=>p.event===i+1); showMobileToc=false">
@@ -194,6 +240,20 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
           </button>
           <p v-if="!book.events.length">墨跡未乾，旅人已來到門前。</p>
         </div>
+        <section v-if="partyMembers.length" class="party-strip">
+          <button
+            v-for="m in partyMembers"
+            :key="m.id"
+            type="button"
+            class="party-chip"
+            :class="{ captive: m.bond === 'captive' }"
+            :title="`${m.name} Lv.${m.level}｜HP ${m.hp}/${m.maxHp}｜${weaponDef(m.weapon).name}・${armorDef(m.armor).name}（點擊查看詳情與裝備）`"
+            @click="emit('openCharacter', m.id)"
+          >
+            <strong>{{m.name}}<em v-if="m.bond==='captive'" class="cap-tag">俘虜</em></strong>
+            <span>Lv.{{m.level}} · ❤{{m.hp}}/{{m.maxHp}}</span>
+          </button>
+        </section>
         <section v-if="check" class="testmark" aria-live="polite">
           <div><strong>{{check.stat}}檢定</strong>　DC {{check.dc}}</div>
           <div class="formula">
@@ -208,23 +268,43 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
         <small v-if="book.clue">線索在手 · 下次檢定 +2</small>
         <small>已擊敗層主　{{state.storyClears?.[book.id]??0}} / 4　 ·　{{game.pc?.hp}} / {{game.pc?.maxHp}} 生命</small>
         <footer>
-          <button v-if="events.length" @click="openEvents()">待處理 {{events.length}}</button>
+          <button @click="emit('openParty')">隊伍</button>
+          <button @click="emit('openInventory')">裝備・行囊</button>
           <button @click="game.quickSave()">快存</button>
           <button @click="emit('settings')">設定</button>
-          <button :disabled="blocked" @click="leave">離開地牢</button>
+          <button @click="leave">離開地牢</button>
         </footer>
       </div>
       <div class="leaf right">
-        <header>✦　{{current ? book.events[current.event-1] : '序章'}}　✦</header>
+        <header>
+          ✦　{{current ? book.events[current.event-1] : '序章'}}　✦
+          <span v-if="last&&book.phase==='play'" class="turn-pill">事件回合 {{Math.min(MAX_EVENT_TURNS,(book.eventTurns??0)+1)}}/{{MAX_EVENT_TURNS}}</span>
+          <span v-else-if="last&&book.phase==='ready'" class="turn-pill battle">⚔️ 戰鬥 1 回合</span>
+        </header>
         <article :key="index" aria-live="polite">
           <template v-if="current">
             <strong>「{{current.action}}」</strong>
+            <div v-if="current.completedTask" class="task-done-stamp">✓ 任務完成：{{current.completedTask}}</div>
             <p v-if="note" class="result">{{note}}</p>
             <div v-if="last&&book.aftermath" class="folio-prose">{{busy?'墨跡漸顯，戰鬥的經過正在落筆。':current.text}}</div>
             <div v-else class="folio-prose">{{current.text}}</div>
           </template>
+          <section v-if="last&&captiveCandidates.length&&!busy" class="captive-box">
+            <div class="captive-head">⛓️ 戰後處置・抓捕俘虜（滿隊亦可隨行）</div>
+            <div v-for="c in captiveCandidates" :key="c.id" class="captive-row">
+              <span><strong>{{c.name}}</strong> <small>Lv.{{c.level}}</small></span>
+              <span v-if="c.handled" class="captive-done">
+                {{c.handled==='captured'?'✓ 已抓為俘虜':c.handled==='released'?'已放過':'已處決'}}
+              </span>
+              <span v-else class="captive-btns">
+                <button type="button" class="cap-btn primary" @click="captureFoe(c)">⛓️ 抓為俘虜</button>
+                <button v-if="c.isNpc&&c.npcId" type="button" class="cap-btn" @click="disposeNpcCaptive(c,'release')">放過</button>
+                <button v-if="c.isNpc&&c.npcId" type="button" class="cap-btn danger" @click="disposeNpcCaptive(c,'execute')">處決</button>
+              </span>
+            </div>
+          </section>
           <p v-if="last&&book.phase==='won'">本層已通關。現在離開，下次抵達時將從下一章開始。</p>
-          <p v-if="last&&book.phase==='complete'">四位層主皆已擊敗。這段旅程至此完結，往後將以自由探索模式進入。</p>
+          <p v-if="last&&book.phase==='complete'">{{book.questRunOnly?'所有接入的地下城委託與任務已全數完成！現在可以合卷離開地牢回公會交付。':'四位層主皆已擊敗。這段旅程至此完結，往後將以自由探索模式進入。'}}</p>
           <p v-if="last&&book.phase==='failed'">這次探索已結束。已通關的章節仍會保留。</p>
         </article>
         <nav v-if="book.pages.length">
@@ -239,14 +319,16 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
         <div aria-live="polite" class="status">{{busy||error||game.error}}</div>
         <footer>
           <button v-if="busy" @click="controller?.abort()">中止</button>
-          <button v-else-if="blocked" class="seal" @click="openEvents()">處理待決事件</button>
           <button v-else-if="!last" @click="index=book.pages.length-1">回到最新一頁</button>
           <template v-else-if="book.aftermath">
             <button @click="describeBattle(true)">閱讀原始日誌</button>
             <button v-if="canWrite" class="seal" @click="describeBattle()">重寫戰鬥正文</button>
             <button v-else @click="emit('settings')">設定敘事模型</button>
           </template>
-          <button v-else-if="book.phase==='ready'"  class="seal" @click="fight">開始戰鬥 · {{book.opponent?visitor?.name:foeNames(book.foes)}}</button>
+          <template v-else-if="book.phase==='ready'">
+            <button v-if="canSkipTask" class="skip-btn" title="略過當前任務，強制進入下一個任務" @click="skipTask">跳過此任務 ›</button>
+            <button class="seal" @click="fight">開始戰鬥 · {{activeTask?activeTask.title:(book.opponent?visitor?.name:foeNames(book.foes))}}</button>
+          </template>
           <template v-else-if="book.phase==='won'">
             <button @click="leave">離開地牢</button>
             <button class="seal" @click="next">繼續探索 ›</button>
@@ -254,8 +336,9 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
           <button v-else-if="book.phase==='failed'" class="seal" @click="next">重試本章</button>
           <button v-else-if="book.phase==='complete'" class="seal" @click="leave">合卷 · 離開地牢</button>
           <button v-else-if="!ready" class="seal" @click="emit('settings')">請設定判定與敘事模型</button>
-          <button v-else-if="book.phase==='opening'" class="seal" @click="play()">{{book.readBattle?'繼續探索 ›':'重新請求主持'}}</button>
+          <button v-else-if="book.phase==='opening'" class="seal" @click="play()">{{book.readBattle?'繼續下一個任務 ›':'重新請求主持'}}</button>
           <template v-else>
+            <button v-if="canSkipTask" class="skip-btn" title="略過當前任務，強制進入下一個任務" @click="skipTask">跳過此任務</button>
             <textarea aria-label="自由行動" v-model="input" maxlength="1600" placeholder="你想怎麼做？" @keydown.enter.exact.prevent="!$event.isComposing&&play()" />
             <button class="seal" :disabled="!input.trim()" @click="play()">{{error?'重試':'落筆'}}</button>
           </template>
@@ -320,6 +403,31 @@ textarea{font:inherit;color:inherit;flex:1;min-width:0;background:#fff8dd61;resi
 .formula .pass{color:#285d46}
 .testmark small{color:#735333;font-size:.8em}
 .tray{position:fixed;inset:0;pointer-events:none;z-index:2147483600}
+.task-chain{border:1px solid #96663877;background:#af87421c;border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:4px;font-size:.74em;max-height:140px;overflow:auto}
+.task-chain-head{font-weight:700;color:#6c3b19;border-bottom:1px dashed #96663866;padding-bottom:3px}
+.task-item{display:flex;align-items:center;gap:6px;color:#4e341c}
+.task-item.done{color:#285d46;opacity:.82}
+.task-item.skipped{color:#7a6652;text-decoration:line-through;opacity:.68}
+.task-item.active{color:#842413;font-weight:700}
+.task-tag{flex:none;font-size:.86em}
+.task-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.task-state{flex:none;font-size:.85em;padding:1px 6px;border-radius:999px;background:#8b4a1618}
+.party-strip{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0;border-top:1px dashed #96663866}
+.storyfolio .party-chip{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;padding:4px 9px;border:1px solid #96663888;border-radius:6px;background:#fff8dd70;font-size:.66em;line-height:1.25;color:#4a2d15}
+.storyfolio .party-chip.captive{border-color:#9e3c28;background:#fbe4dc88}
+.party-chip .cap-tag{margin-left:4px;font-style:normal;font-size:.85em;color:#8e2414;font-weight:700}
+.turn-pill{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:.72em;background:#8b4a1622;color:#6e3a18;border:1px solid #96663866;vertical-align:middle}
+.turn-pill.battle{background:#8e241422;color:#842413;border-color:#8e241466}
+.task-done-stamp{margin:8px 0;padding:6px 12px;border:2px double #285d46;border-radius:6px;background:#285d4618;color:#1f513b;font-weight:700;font-size:.88em;text-align:center}
+.captive-box{margin-top:12px;padding:10px 12px;border:1.5px solid #8e241488;border-radius:8px;background:#fff4e2a8;display:flex;flex-direction:column;gap:6px;font-size:.78em}
+.captive-head{font-weight:700;color:#842413}
+.captive-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed #96663855}
+.captive-btns{display:flex;gap:6px;flex-wrap:wrap}
+.storyfolio .cap-btn{padding:3px 10px;border:1px solid #96663899;border-radius:6px;background:#fff8e4;font-size:.9em;color:#5a3216}
+.storyfolio .cap-btn.primary{background:linear-gradient(#8e3522,#5f1f14);color:#fff0cb;border-color:#c99a52}
+.storyfolio .cap-btn.danger{border-color:#9e2a1e;color:#8c1d12}
+.captive-done{color:#285d46;font-weight:700}
+.storyfolio .skip-btn{border:1px solid #96663899;border-radius:6px;background:#fff5da99;color:#73421c;font-size:.82em;padding:7px 12px;white-space:nowrap}
 
 /* ===== 手機豎屏掌上古書模式（全屏無穿幫黑邊、可切換目錄抽屜、檢定不吞標題） ===== */
 @media (max-width: 768px) {
@@ -348,7 +456,9 @@ textarea{font:inherit;color:inherit;flex:1;min-width:0;background:#fff8dd61;resi
   .flat .left h1,
   .flat .left h2,
   .flat .left > small,
-  .flat .left > footer { display: none; }
+  .flat .left > footer,
+  .flat .left > .party-strip { display: none; }
+  .flat .left > .task-chain { max-height: 70px; padding: 5px 8px; font-size: 0.78em; }
   .flat .m-bar {
     display: flex;
     flex-direction: column;
