@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version name (e.g. 0.6.6)'
+        description: 'Release version name (e.g. 0.6.9)'
         required: false
-        default: '0.6.6'
+        default: '0.6.9'
       variant:
         description: 'Which APK(s) to build'
         type: choice
@@ -82,18 +82,15 @@ jobs:
 
           KEYSTORE="/tmp/cap-android-lite/hearthfire-release.keystore"
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE"
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 -d > "$KEYSTORE"
             STORE_PASS="${{ secrets.ANDROID_STORE_PASSWORD }}"
             KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
             KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
+            echo "Using persistent release signing keystore:"
+            keytool -list -v -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" | grep -E "Alias|SHA256" || true
           else
-            STORE_PASS="hearthfire2026"
-            KEY_ALIAS="hearthfire"
-            KEY_PASS="hearthfire2026"
-            keytool -genkeypair -v -keystore "$KEYSTORE" \
-              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
-              -dname "CN=Hearthfire Legends Lite, OU=Game, O=Elondia, L=Dawnlight, S=Elondia, C=CN"
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 secret! Refusing to generate a random keystore that would break in-place APK upgrades."
+            exit 1
           fi
 
           node "$GITHUB_WORKSPACE/android-assets/patch-android.mjs" \
@@ -227,18 +224,15 @@ jobs:
 
           KEYSTORE="/tmp/cap-android/hearthfire-release.keystore"
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE"
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | tr -d '\r\n ' | base64 -d > "$KEYSTORE"
             STORE_PASS="${{ secrets.ANDROID_STORE_PASSWORD }}"
             KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
             KEY_PASS="${{ secrets.ANDROID_KEY_PASSWORD }}"
+            echo "Using persistent release signing keystore:"
+            keytool -list -v -keystore "$KEYSTORE" -storepass "$STORE_PASS" -alias "$KEY_ALIAS" | grep -E "Alias|SHA256" || true
           else
-            STORE_PASS="hearthfire2026"
-            KEY_ALIAS="hearthfire"
-            KEY_PASS="hearthfire2026"
-            keytool -genkeypair -v -keystore "$KEYSTORE" \
-              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
-              -dname "CN=Hearthfire Legends, OU=Game, O=Elondia, L=Dawnlight, S=Elondia, C=CN"
+            echo "::error::Missing ANDROID_KEYSTORE_BASE64 secret! Refusing to generate a random keystore that would break in-place APK upgrades."
+            exit 1
           fi
 
           node "$GITHUB_WORKSPACE/android-assets/patch-android.mjs" \

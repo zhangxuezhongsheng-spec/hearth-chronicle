@@ -2,6 +2,7 @@ import {royalCourt} from './royalCourt.js'
 import {furnishRoom} from './roomFurnishings.js'
 import {buildSoriel} from './sorielQuarter.js'
 import {buildRiver,bridgeHeight} from './riverQuarter.js'
+import {riverWorkshops} from './riverWorkshops.js'
 import {dressingRoom} from './starlightStage.js'
 import {cottages,heightAt,district,paved} from './lanePlan.js'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -102,6 +103,7 @@ const rhine=!inside&&area.key.startsWith("rhineburg/")
 const soriel=rhine||dawn||!inside&&area.key.startsWith('soriel/')
 const city=soriel||!inside&&area.key.startsWith('rivervale/'),bank=area.key==='rivervale/bank'
 let quarterData
+const nvLamps=[]
 function terrace(z,x=0){return inside?0:soriel?quarterData.floor(z):city?(bank?(quarterData?.stageFloor?.(x,z)||bridgeHeight(x,z)):0):heightAt(z,x)}
 if(palace){
  scene.background=new T.Color(0x33202a)
@@ -253,13 +255,57 @@ for(const a of [-1,1])for(let i=0;i<9;i++){
  B(a*2.52,terrace(z)+.22,z,.32,.46,.23,stone)
  B(a*2.52,terrace(z)+.49,z,.38,.08,.24,cream)
 }
+const nvWorkshops=riverWorkshops({B,boxes,roofs,label,lamps:nvLamps,wood,oak,cream,ink,stone,brass,teal,red,tub})
 for(const [i,x,z,w,h,c] of [[0,-12,-5,4.3,3.05,red],[1,-6,-9,4.6,4.06,blue],[2,0,-9,5.1,4.55,teal],[3,6,-9,4.1,3.36,0x913354],[4,12,-5,4.3,3.38,teal]]){
  lift=terrace(z)
+ if(i===0){
+  solid(x,z-.55,4.6,1.8)
+  nvWorkshops.shed(x,z,'桥头铁匠铺','smithy')
+  continue
+ }
  house(x,z,w,h,c,...north[i])
 }
 lift=0
 for(let a of [-1,1]){
- house(a*6,6,a<0?5.05:4.9,a<0?3.82:3.22,a>0?0xc97e33:0x953c39,a>0?'河岸商队杂货':'渡桥旅人酒馆')
+ if(a>0){
+  // 新手村「河岸商队杂货」：與河谷鎮統一風格的雙層開放式騎樓商鋪（底層完全敞開陳列貨櫃與貨架）
+  const sx=6,sz=6,sw=4.6,sh=3.85,sf=sz+1.45,start=boxes.length
+  solid(sx,sz-.55,sw,1.75)
+  B(sx,1.12,sz-1.36,sw,2.24,.16,wood)
+  for(const ly of [.56,1.18,1.78])B(sx,ly,sz-.95,sw-.42,.1,.58,oak)
+  for(let j=-6;j<=6;j++)for(let lv=0;lv<2;lv++)B(sx+j*.31,.79+lv*.62,sz-.82,.22,.3,.3,[oak,cream,teal,red][(j+6+lv)%4])
+  nvWorkshops.goods(sx,sz+.06,'store')
+  B(sx,sh*.5+1.12,sz+.12,sw,sh-2.24,3.12,cream)
+  for(const side of [-1,1]){
+   B(sx+side*(sw*.5-.12),1.12,sf+.02,.18,2.24,.18,wood)
+   B(sx+side*(sw*.5-.12),.26,sf+.02,.28,.52,.28,stone)
+   B(sx+side*(sw*.5-.12),(sh+2.24)*.5,sf+.24,.16,sh-2.24,.14,wood)
+   const u=sx+side*1.2
+   B(u,3.04,sf+.27,.82,1.02,.1,wood)
+   for(const s of [-1,1])B(u+s*.17,3.04,sf+.33,.28,.78,.05,0xffbf62)
+   flowers(u,sf+.41,.92)
+  }
+  B(sx,2.24,sf+.24,sw+.12,.16,.2,wood)
+  B(sx,sh-.04,sf+.24,sw+.12,.16,.2,wood)
+  for(let j=-9;j<=9;j++){
+   const col=j%2?0xd8842e:0xffe7b3
+   for(let n=0;n<5;n++)B(sx+j*.22,2.26-n*.045,sf+.32+n*.11,.21,.07,.14,col)
+   B(sx+j*.22,1.96,sf+.85,.21,.15,.06,col)
+  }
+  for(const s of [-1,1]){
+   for(let n=0;n<9;n++)for(let m=0;m<12;m++){
+    const u=(n+.5)*.28
+    B(sx+s*u,sh+1.18-u*.48,sz-1.56+m*.29,.31,.11,.29,[0xc05b36,0xba5029,0x9d422f][(n+m)%3],-s*.44)
+   }
+  }
+  B(sx,sh+1.22,sz+.1,.2,.16,3.6,0xc96839)
+  const sb=label(sx,2.56,sf+.68,'河岸商队杂货')
+  sb.scale.setScalar(.9)
+  nvLamps.push([sx-1.6,sf+.25,1.88],[sx+1.6,sf+.25,1.88])
+  roofs.push({start,end:boxes.length,x:sx,z:sz,w:sw,h:sh+1.3,f:sz+.55,name:'河岸商队杂货',board:sb,arcade:true})
+ }else{
+  house(a*6,6,5.05,3.82,0x953c39,'渡桥旅人酒馆')
+ }
  house(a<0?-13:24,a<0?4:6,a<0?3.87:4,a<0?3.14:3.91,a<0?blue:0x43336a,a<0?'风信情报屋':'星尘魔法铺')
  house(a<0?-9:12,a<0?13:19,a<0?5.1:5.3,a<0?3.4:4.25,a<0?0x892141:blue,a<0?'河畔暗香阁':'银鳞旅店')
  for(let z of [1.81])for(let x of [2.8,7.62,12.8]){fence(a*x,z,2.52);flowers(a*x,z+.22,1.35)}
@@ -321,7 +367,22 @@ for(let a of [-1,1]){
 }
 for(const [x,z,n] of [[-3,10,'草药摊'],[3,10,'驿站'],[3,13,'房产所']]){
  solid(x,z-.51,1.2,.48)
- B(x,.44,z-.51,1.18,.87,.49,wood);B(x,.91,z-.51,1.3,.11,.58,oak);label(x,1.35,z-.5,n)
+ B(x,.44,z-.51,1.18,.87,.49,wood);B(x,.91,z-.51,1.3,.11,.58,oak)
+ if(n==='草药摊'||n==='驿站'){
+  const roofCol=n==='草药摊'?0x366f5e:0x9c5534
+  for(const s of [-1,1])B(x+s*.66,1.02,z-.52,.09,2.04,.09,wood)
+  for(let k=-4;k<=4;k++){
+   const u=x+k*.17
+   B(u,2.08,z-.52,.17,.09,.96,k%2?roofCol:cream)
+   B(u,1.92,z-.06,.17,.16,.07,k%2?roofCol:cream)
+  }
+  if(n==='草药摊'){
+   for(let j=-2;j<=2;j++)B(x+j*.22,1.09,z-.5,.13,.24,.13,[0x346563,0x996032,0x734566,0x828945][(j+2)%4])
+  }else{
+   B(x-.32,1.08,z-.52,.42,.26,.34,0xd8a144);B(x+.34,1.07,z-.52,.32,.24,.28,oak)
+  }
+  label(x,2.35,z-.04,n).scale.setScalar(.72)
+ }else label(x,1.35,z-.5,n)
 }
 district({B,wood,oak,cream,stone,ink,brass,red,teal,pick,tub,flowers})
 for(const [x,z,w,h,cap] of cottages){
@@ -354,6 +415,7 @@ for(const {x,z} of sites.filter(s=>s.kind==='board')){
 const light=atmosphere(scene,r,inside,night(),quarterData?.trees)
 if(palace)for(const [x,y,z] of quarterData.lamps)light.lamp(x,y,z,3)
 if(city)for(const [x,z,y] of quarterData.lamps)light.lamp(x,y,z,3.4)
+if(!inside&&!city)for(const [x,z,y] of nvLamps)light.lamp(x,y,z,3.4)
 if(!inside&&!city)for(const [x,z] of [[1,18],[8,22],[15,11],[23,8],[26,17],[6,14],[17,3],[28,3],[-5,26]])light.lamp(x,2.16,z+.2,3)
 if(!inside&&!city)for(const a of [-1,1])for(const x of [2.7,7.3]){
  light.lamp(a*x,3.28,-5.68,2.4)

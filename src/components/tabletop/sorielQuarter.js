@@ -1,5 +1,6 @@
 import {rhineFloor,imperialWorks} from './rhineQuarter.js'
 import {dawnArchitecture} from './dawnlightQuarter.js'
+import {cityWorkshops} from './cityWorkshops.js'
 import * as T from 'three'
 
 // Each flight ends before the recessed door cell. Use one continuous surface
@@ -296,11 +297,13 @@ export function buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tu
  }
  const imperial=rhine?imperialWorks({id,axis,south,w,B,quad,tri,arc,roof,drum,opening,rose,floor,finish,boxes,roofs,label,lamps,tub}):null
  const dawn=!rhine&&id==='gate'?dawnArchitecture({B,arc,drum,tri,quad,opening,roof,finish,illuminate,boxes,roofs,label,floor,axis,lamps}):null
+ const workshops=cityWorkshops({theme:rhine?'rhine':dawn?'dawn':'soriel',B,arc,drum,tri,quad,opening,roof,finish,illuminate,boxes,roofs,label,floor,lamps,tub,standard:imperial?.standard})
  function house(lot,index){
   const {x0,x1,z0,z1,door,name,kind,key}=lot
   const x=(x0+x1)/2,y=floor(z1),W=x1-x0+.93,f=dawn&&z1===z0?z1+.29:z1-.39-rand()*.11,D=Math.max(.76,f-z0+.43),z=f-D*.5
   if(imperial?.building(lot,x,y,f,W,D))return
   if(dawn?.building(lot,x,y,f,W,D))return
+  if(workshops.building(lot,x,y,W))return
   const major=rhine&&/salon|krause|massage|wing_|chancery|guard_|barracks/.test(key)||kind==='stable'||key==='b_pilgrim_bath'||key==='b_maid_cafe'||kind==='link'||kind==='lot'||kind==='manor'||key.endsWith('cloister')
   if(key==='b_sanctum_c')return basilica(x,y,f)
   if(key==='b_sanctum_res_10'||key==='b_sanctum_res_11')return
@@ -310,18 +313,6 @@ export function buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tu
   const H=bell?3.85:major?3.3+rand()*.65:low?2.05+rand()*.18:2.18+rand()*1.52
   const c=pick(slates),wall=pick(stone),start=boxes.length
   const dx=door??x,edge=H>3?2.03:1.94
-  if(kind==='stable'){
-   B(x,y+1,z-D*.45,W,2,.13,wood)
-   for(const a of [-1,1]){
-    B(x+a*(W/2-.12),y+1,f,.14,2,.14,bronze)
-    for(let j=0;j<3;j++)B(x+a*W*.34,y+.18+j*.212,f,W*.31,.153,.085,wood)
-    B(x+a*W*.34,y+.39,f-.28,W*.28,.57,.51,0xc3903a)
-   }
-   roof(x,y+2,z,W,D,.76,0x9a4431,true)
-   const board=label(dx,y+1.91,f+.18,name)
-   roofs.push({start,end:boxes.length,x,z,w:W,f,h:2.76,name,board,arcade:true,cap:finish()})
-   return
-  }
   if(dawn&&['b_bakery','b_tavern','b_smithy','b_butcher'].includes(key)){
    const u=x-W*.31
    B(u,y+H+.69,z,.34,2,.4,0x884d3e)

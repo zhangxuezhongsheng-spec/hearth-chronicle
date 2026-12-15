@@ -46,9 +46,10 @@ export function createDawnlightSandboxSave(): GameState {
   const city = getArea(state, 'dawnlight/gate')
   placeAt(state, city, 16, 20)
 
-  // 初始化晨光城擴容居民名單與所有室內店主
+  // 初始化晨光城擴容居民名單、室外開放式工坊與所有室內店主
   ensureRoster(state, 'dawnlight')
-  for (const id of ['tavern_in', 'tavern_2f', 'inn_in', 'guild_in', 'shop_in', 'smithy_in', 'tailor_in', 'jeweler_in', 'magic_in', 'temple_in', 'brothel_in', 'informant_in', 'tattoo_in', 'carver_in']) {
+  ensureAreaKeepers(state, city)
+  for (const id of ['tavern_in', 'tavern_2f', 'inn_in', 'guild_in', 'tailor_in', 'jeweler_in', 'magic_in', 'temple_in', 'brothel_in', 'informant_in', 'tattoo_in', 'carver_in']) {
     try {
       ensureAreaKeepers(state, getArea(state, `dawnlight/${id}`))
     } catch {

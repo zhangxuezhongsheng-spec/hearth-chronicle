@@ -117,14 +117,12 @@ describe('Dawnlight Kuttenberg-style 32x32 dense city & 2-floor tavern', () => {
     expect(position(state)).toMatchObject({ x: 17, y: 20 })
   })
 
-  it('supports entering and exiting all 19 Dawnlight building interiors including brothel, informant, tattoo, carver, bank, and craft shops', () => {
+  it('supports entering and exiting all 13 Dawnlight building interiors and serving 6 outdoor craft workshops directly on street', () => {
     const state = createDawnlightSandboxSave()
     const doors: Array<{ x: number; y: number; interior: string; shop?: boolean; coreKind?: string }> = [
       { x: 17, y: 20, interior: 'dawnlight/tavern_in', shop: true },
       { x: 14, y: 20, interior: 'dawnlight/inn_in' },
       { x: 22, y: 10, interior: 'dawnlight/guild_in' },
-      { x: 11, y: 28, interior: 'dawnlight/shop_in', shop: true },
-      { x: 4, y: 26, interior: 'dawnlight/smithy_in', shop: true },
       { x: 22, y: 25, interior: 'dawnlight/tailor_in', shop: true },
       { x: 27, y: 12, interior: 'dawnlight/jeweler_in', shop: true },
       { x: 4, y: 12, interior: 'dawnlight/magic_in', shop: true },
@@ -134,14 +132,22 @@ describe('Dawnlight Kuttenberg-style 32x32 dense city & 2-floor tavern', () => {
       { x: 10, y: 25, interior: 'dawnlight/tattoo_in', coreKind: 'tattoo' },
       { x: 4, y: 17, interior: 'dawnlight/carver_in', coreKind: 'carver' },
       { x: 10, y: 10, interior: 'dawnlight/bank_in', coreKind: 'bank' },
-      { x: 21, y: 19, interior: 'dawnlight/apothecary_in', coreKind: 'apothecary' },
-      { x: 17, y: 22, interior: 'dawnlight/bakery_in', coreKind: 'bakery' },
-      { x: 14, y: 22, interior: 'dawnlight/butcher_in', coreKind: 'butcher' },
-      { x: 17, y: 25, interior: 'dawnlight/cobbler_in', coreKind: 'cobbler' },
       { x: 14, y: 25, interior: 'dawnlight/bathhouse_in', coreKind: 'bathhouse' },
+    ]
+    const outdoorBays: Array<{ x: number; y: number; kind: string }> = [
+      { x: 11, y: 28, kind: 'shop' },
+      { x: 4, y: 26, kind: 'smithy' },
+      { x: 21, y: 19, kind: 'apothecary' },
+      { x: 17, y: 22, kind: 'bakery' },
+      { x: 14, y: 22, kind: 'butcher' },
+      { x: 17, y: 25, kind: 'cobbler' },
     ]
 
     const city = getArea(state, 'dawnlight/gate')
+    for (const bay of outdoorBays) {
+      expect(cellAt(city, bay.x, bay.y)?.kind).toBe(bay.kind)
+      expect(cellAt(city, bay.x, bay.y)?.link).toBeUndefined()
+    }
     for (const d of doors) {
       placeAt(state, city, d.x, d.y)
       expect(cellAt(city, d.x, d.y)?.kind).toBe('link')
@@ -258,20 +264,20 @@ describe('Dawnlight Kuttenberg-style 32x32 dense city & 2-floor tavern', () => {
     expect(currentArea(state).key).toBe('coast_ferry/ferry')
   })
 
-  it('allows talking to smithy keeper across a 1-tile counter (distance 2) and provides a guild clerk + independent quest notice board', () => {
+  it('allows talking to jeweler keeper across a 1-tile counter (distance 2) and provides a guild clerk + independent quest notice board', () => {
     const state = createDawnlightSandboxSave()
-    // 1. 進晨光城鐵匠鋪（雙壁爐＋長吧台格局）：老闆站在 y=1，實木吧台在 y=2，主角站在吧台前 y=3（距離 2 格），應可直接互動！
+    // 1. 進晨光城珠寶工坊：老闆站在 y=1，實木吧台在 y=2，主角站在吧台前 y=3（距離 2 格），應可直接互動！
     state.location = 'dawnlight'
-    const smithy = getArea(state, 'dawnlight/smithy_in')
-    ensureAreaKeepers(state, smithy)
-    const keeperCellIdx = smithy.cells.findIndex((c) => c.kind === 'smithy')
-    const kx = keeperCellIdx % smithy.width
-    const ky = Math.floor(keeperCellIdx / smithy.width)
-    placeAt(state, smithy, kx, ky + 2)
-    expect(cellAt(smithy, kx, ky + 1)?.kind).toBe('counter')
-    const nearSmith = nearbyPeople(state).find((p) => shopTypeOfNpc(p.rec) === 'smithy')
-    expect(nearSmith).toBeDefined()
-    expect(nearSmith!.dist).toBe(2)
+    const jeweler = getArea(state, 'dawnlight/jeweler_in')
+    ensureAreaKeepers(state, jeweler)
+    const keeperCellIdx = jeweler.cells.findIndex((c) => c.kind === 'jeweler')
+    const kx = keeperCellIdx % jeweler.width
+    const ky = Math.floor(keeperCellIdx / jeweler.width)
+    placeAt(state, jeweler, kx, ky + 2)
+    expect(cellAt(jeweler, kx, ky + 1)?.kind).toBe('counter')
+    const nearJeweler = nearbyPeople(state).find((p) => shopTypeOfNpc(p.rec) === 'jeweler')
+    expect(nearJeweler).toBeDefined()
+    expect(nearJeweler!.dist).toBe(2)
 
     // 2. 進晨光城冒險者公會大廳：櫃檯後方固定站著冒險者公會接待員（距離 2 格內可互動），大廳內另設有獨立的委託公告欄 (board)
     state.location = 'dawnlight'

@@ -598,19 +598,54 @@ export function migrate(state: GameState): GameState {
     }
   }
   assertClasses(state)
-  // River workshops now occupy street bays. Preserve the original staff and loot.
-  const retired = (area?: string) => area === 'rivervale/bank_f_in' || area === 'rivervale/bank_s_in'
-  if (state.position && retired(state.position.area)) {
-    const forge = state.position.area === 'rivervale/bank_f_in'
-    state.position = { area: 'rivervale/bank', x: forge ? 16 : 48, y: forge ? 33 : 15 }
+  // 2.5D city workshops (Rivervale, Dawnlight, Soriel, Rhineburg, Novice Village) now occupy open street bays.
+  // Relocate legacy indoor positions, staff anchors, npcMovement and opened chest flags seamlessly.
+  const RETIRED_WORKSHOP_DEST: Record<string, { area: string; x: number; y: number }> = {
+    'rivervale/bank_f_in': { area: 'rivervale/bank', x: 16, y: 33 },
+    'rivervale/bank_s_in': { area: 'rivervale/bank', x: 48, y: 15 },
+    'dawnlight/smithy_in': { area: 'dawnlight/gate', x: 4, y: 26 },
+    'dawnlight/shop_in': { area: 'dawnlight/gate', x: 11, y: 28 },
+    'dawnlight/apothecary_in': { area: 'dawnlight/gate', x: 21, y: 19 },
+    'dawnlight/bakery_in': { area: 'dawnlight/gate', x: 17, y: 22 },
+    'dawnlight/butcher_in': { area: 'dawnlight/gate', x: 14, y: 22 },
+    'dawnlight/cobbler_in': { area: 'dawnlight/gate', x: 17, y: 25 },
+    'soriel/pilgrim_s_in': { area: 'soriel/pilgrim', x: 23, y: 8 },
+    'soriel/market_f_in': { area: 'soriel/market', x: 6, y: 14 },
+    'soriel/harbor_s_in': { area: 'soriel/harbor', x: 12, y: 20 },
+    'rhineburg/gate_f_in': { area: 'rhineburg/gate', x: 6, y: 15 },
+    'rhineburg/gate_s_in': { area: 'rhineburg/gate', x: 24, y: 21 },
+    'novice_village/bank_f_in': { area: 'novice_village/square', x: 4, y: 7 },
+    'novice_village/bank_s_in': { area: 'novice_village/square', x: 22, y: 18 },
+  }
+  const retiredDest = (area?: string) => (area ? RETIRED_WORKSHOP_DEST[area] : undefined)
+  if (state.position) {
+    const dest = retiredDest(state.position.area)
+    if (dest) state.position = { ...dest }
   }
   for (const rec of Object.values(state.npcs ?? {})) {
-    if (retired(rec.homeArea)) rec.homeArea = 'rivervale/bank'
+    const hDest = retiredDest(rec.homeArea)
+    if (hDest) rec.homeArea = hDest.area
+    const fDest = retiredDest(rec.fixed?.area)
+    if (fDest) rec.fixed = { ...fDest }
+    const sDest = retiredDest(rec.stationAnchor?.area)
+    if (sDest) rec.stationAnchor = { ...sDest }
+    const aDest = retiredDest(rec.at?.area)
+    if (aDest && rec.at) rec.at = { ...rec.at, ...aDest }
   }
   for (const [id, move] of Object.entries(state.npcMovement ?? {})) {
-    if (retired(move.position.area) || retired(move.target.area)) delete state.npcMovement![id]
+    if (retiredDest(move.position.area) || retiredDest(move.target.area)) delete state.npcMovement![id]
   }
-  if (state.flags?.['opened:rivervale/bank_s_in:7,5']) state.flags['opened:rivervale/bank:49,15'] = true
+  const RETIRED_CHEST_FLAGS: Array<[string, string]> = [
+    ['opened:rivervale/bank_s_in:7,5', 'opened:rivervale/bank:49,15'],
+    ['opened:dawnlight/smithy_in:7,5', 'opened:dawnlight/gate:6,25'],
+    ['opened:dawnlight/shop_in:7,5', 'opened:dawnlight/gate:9,28'],
+    ['opened:dawnlight/apothecary_in:7,5', 'opened:dawnlight/gate:23,18'],
+    ['opened:soriel/harbor_s_in:7,5', 'opened:soriel/harbor:14,19'],
+    ['opened:rhineburg/gate_s_in:7,1', 'opened:rhineburg/gate:27,20'],
+  ]
+  for (const [oldFlag, newFlag] of RETIRED_CHEST_FLAGS) {
+    if (state.flags?.[oldFlag]) state.flags[newFlag] = true
+  }
   // 成人向任務的開頭 NPC 以前可能擲成有經驗、或在私生活裡失去第一次：改回處子（只做一次；sexRecord.ts）
   rescueStoryVirgins(state)
   // 「本地」聲望以前會直接存成 local（以前記在 KNOWN_ISSUES 的 W5）：沒有人讀，拿掉

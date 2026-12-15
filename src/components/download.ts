@@ -163,6 +163,22 @@ export async function shareFile(name: string, text: string | Uint8Array, type = 
   return download(name, text, type)
 }
 
+/** 透過系統分享傳送純文本（特別適合壓縮存檔碼直傳微信「檔案傳輸助手」／QQ／手機備忘錄） */
+export async function shareText(title: string, text: string): Promise<DownloadResult> {
+  try {
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> }
+    if (typeof nav.share === 'function') {
+      await nav.share({ title, text })
+      return { ok: true, method: 'web-share', location: title }
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, method: 'web-share', error: '已取消分享' }
+    }
+  }
+  return { ok: false, method: 'webview-fallback', needsManualFallback: true }
+}
+
 /** 跨平台複製純文本至剪貼簿（同時兼容現代 Clipboard API 與舊版 Android WebView） */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {

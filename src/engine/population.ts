@@ -371,17 +371,21 @@ function ensureStationedStaffForSettlement(state: GameState, loc: Location, batc
     }
   }
 
-  const outdoorFirstBlock = new Map<string, string>()
+  const outdoorBlocksByKind = new Map<string, string[]>()
   for (const b of blocks) {
     if (b.indoor) continue
     for (const k of b.kinds) {
-      if (isFuncKind(k) && !outdoorFirstBlock.has(k)) outdoorFirstBlock.set(k, b.key)
+      if (!isFuncKind(k)) continue
+      const list = outdoorBlocksByKind.get(k) ?? []
+      if (!list.includes(b.key)) list.push(b.key)
+      outdoorBlocksByKind.set(k, list)
     }
   }
-  for (const [kind, blockKey] of [...outdoorFirstBlock.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [kind, blockKeys] of [...outdoorBlocksByKind.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (coveredByIndoor.has(kind)) continue
     if (kind === 'brothel') continue
     if (kind === 'stall') {
+      const blockKey = blockKeys[0]!
       const area = settlementArea(blockKey)
       // 1) 所有獨立露天街邊小攤（!c.bldg）：與 3D 小攤建模 1:1 對齊，配專屬駐守攤主（日出而作、日落而息）
       const stallCoords = area ? freestandingStallCells(area) : []
@@ -429,9 +433,22 @@ function ensureStationedStaffForSettlement(state: GameState, loc: Location, batc
       continue
     }
     const shopType = POP_CELL_SHOP[kind] ?? (shopRules.types[kind as ShopType] ? (kind as ShopType) : undefined)
-    if (hasNamedFixed(kind, shopType, blockKey)) continue
-    const id = kind === 'guild' ? `clerk_${loc.id}_guild` : `mch_${loc.id}_out_${kind}`
-    spawnStaff(id, kind, blockKey, shopType)
+    for (let bi = 0; bi < blockKeys.length; bi++) {
+      const blockKey = blockKeys[bi]!
+      if (hasNamedFixed(kind, shopType, blockKey)) continue
+      const safeBlock = blockKey.replace(/[^a-z0-9]/gi, '_')
+      const id =
+        bi === 0
+          ? (kind === 'guild' ? `clerk_${loc.id}_guild` : `mch_${loc.id}_out_${kind}`)
+          : (kind === 'guild' ? `clerk_${loc.id}_${safeBlock}_guild` : `mch_${loc.id}_${safeBlock}_out_${kind}`)
+      spawnStaff(id, kind, blockKey, shopType)
+      const spawned = npcRecord(state, id)
+      const area = settlementArea(blockKey)
+      const anchor = area ? findKind(area, kind as CellKind) : null
+      if (spawned && anchor) {
+        spawned.stationAnchor = { area: blockKey, x: anchor.x, y: anchor.y }
+      }
+    }
   }
 }
 

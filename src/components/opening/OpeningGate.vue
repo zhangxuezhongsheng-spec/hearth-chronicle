@@ -4,7 +4,9 @@ import { locationById } from '@/engine/data'
 import { useContent } from '@/stores/content'
 import { useGame } from '@/stores/game'
 import { usePrompts } from '@/stores/prompts'
+import { APP_VERSION, hasSeenCurrentRelease, markCurrentReleaseSeen } from '@/data/releaseNotes'
 import CreditsDialog from '../home/CreditsDialog.vue'
+import ReleaseNotesDialog from '../home/ReleaseNotesDialog.vue'
 import GameIcon from '../ui/GameIcon.vue'
 
 // 寫實厚重中世紀石砌拱門開場舞台：
@@ -23,7 +25,13 @@ const prompts = usePrompts()
 type Stage = 'closed' | 'unlocking' | 'opening' | 'reveal' | 'blackout'
 const stage = ref<Stage>('closed')
 const showCredits = ref(false)
+const showReleaseNotes = ref(false)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+
+function closeReleaseNotes() {
+  showReleaseNotes.value = false
+  markCurrentReleaseSeen()
+}
 
 const BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'
 const frameUrl = `${BASE}opening/gate-frame.webp`
@@ -247,7 +255,7 @@ function skipToCreate() {
 }
 
 function onKeyDown(e: KeyboardEvent) {
-  if (showCredits.value) return
+  if (showCredits.value || showReleaseNotes.value) return
   if (e.key === 'Enter' || e.key === ' ') {
     if (stage.value === 'closed') {
       e.preventDefault()
@@ -361,6 +369,9 @@ function startEmbers() {
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   startEmbers()
+  if (!hasSeenCurrentRelease()) {
+    showReleaseNotes.value = true
+  }
 })
 
 onBeforeUnmount(() => {
@@ -481,8 +492,20 @@ onBeforeUnmount(() => {
               <span>致謝</span>
             </button>
           </div>
-          <div class="dock-age" title="本遊戲含成人向內容，僅供年滿 18 歲的玩家遊玩。可在「設定」中調整內容篩選。">
-            <span class="age-pill">18+</span>
+          <div class="dock-right">
+            <button
+              type="button"
+              class="dock-btn version-pill"
+              title="查看當前版本與更新說明"
+              @click="showReleaseNotes = true"
+            >
+              <span class="ver-dot" aria-hidden="true" />
+              <span class="ver-num">{{ APP_VERSION }}</span>
+              <span class="ver-label">更新說明</span>
+            </button>
+            <div class="dock-age" title="本遊戲含成人向內容，僅供年滿 18 歲的玩家遊玩。可在「設定」中調整內容篩選。">
+              <span class="age-pill">18+</span>
+            </div>
           </div>
         </footer>
       </div>
@@ -508,6 +531,7 @@ onBeforeUnmount(() => {
     <div class="blackout-veil" aria-hidden="true" />
 
     <CreditsDialog :open="showCredits" @close="showCredits = false" />
+    <ReleaseNotesDialog :open="showReleaseNotes" @close="closeReleaseNotes" />
   </section>
 </template>
 
@@ -1014,6 +1038,34 @@ onBeforeUnmount(() => {
   background: rgba(88, 48, 16, 0.82);
   color: #ffebc0;
   font-weight: 700;
+}
+
+.dock-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.version-pill {
+  border-color: rgba(232, 186, 98, 0.56);
+  background: rgba(34, 21, 11, 0.86);
+  color: #f6dc9f;
+  font-weight: 700;
+  gap: 6px;
+}
+.ver-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5b942;
+  box-shadow: 0 0 8px rgba(245, 185, 66, 0.85);
+}
+.ver-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+.ver-label {
+  font-weight: 500;
+  opacity: 0.86;
 }
 
 .age-pill {

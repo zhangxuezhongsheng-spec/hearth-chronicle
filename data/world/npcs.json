@@ -12928,6 +12928,7 @@
       "location": "dawnlight",
       "kind": "commoner",
       "occupation": "城南肉鋪掌櫃",
+      "keeper": "butcher",
       "unhireable": true,
       "tags": [
         "merchant"
@@ -12940,9 +12941,9 @@
         }
       ],
       "fixed": {
-        "area": "dawnlight/butcher_in",
-        "x": 4,
-        "y": 1
+        "area": "dawnlight/gate",
+        "x": 14,
+        "y": 22
       },
       "personality": "嗓門洪亮、刀法俐落豪爽的肉鋪老闆，對哪塊肉適合猛火爆炒、哪塊適合小火慢燉如數家珍，案板永遠擦得雪亮。",
       "appearance": "留著濃密棕色短髮與翹八字鬍的壯實中年漢子，繫著厚實皮帶帆布圍裙，手裡總端著擺滿煙燻香腸與帶油花鮮肉排的木托盤，笑起來露出一口白牙。",
@@ -12958,6 +12959,7 @@
       "location": "dawnlight",
       "kind": "commoner",
       "occupation": "晨光麵包房店主",
+      "keeper": "bakery",
       "unhireable": true,
       "tags": [
         "merchant"
@@ -12970,9 +12972,9 @@
         }
       ],
       "fixed": {
-        "area": "dawnlight/bakery_in",
-        "x": 4,
-        "y": 1
+        "area": "dawnlight/gate",
+        "x": 17,
+        "y": 22
       },
       "personality": "溫柔愛笑、身上總帶著烤麥香與奶油甜味的烘焙師，只要有人推開麵包房木門，她就會笑眯眯端出剛出爐的熱點心。",
       "appearance": "戴著蓬鬆米白烘焙帽、穿著暖蜜色長裙與沾著少許麵粉的圍裙的親切女子，雙手捧著剛出爐的金黃圓麵包、牛角包與奶油焗派。",

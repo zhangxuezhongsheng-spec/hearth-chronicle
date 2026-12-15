@@ -58,7 +58,7 @@ describe('settlement building interiors: regional Stardew themes, bespoke props,
     const guild = getArea(state, 'dawnlight/guild_in')
     const temple = getArea(state, 'dawnlight/temple_in')
     const eastTemple = getArea(state, 'longan/yujie_c_in')
-    const smithy = getArea(state, 'dawnlight/smithy_in')
+    const smithy = getArea(state, 'ironforge/forge_f_in')
     const tailor = getArea(state, 'dawnlight/tailor_in')
     const jeweler = getArea(state, 'dawnlight/jeweler_in')
     const magic = getArea(state, 'dawnlight/magic_in')

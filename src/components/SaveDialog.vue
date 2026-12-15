@@ -6,7 +6,8 @@ import { slotTitle, type SlotMeta } from '@/stores/saves'
 import { useSettings } from '@/stores/settings'
 import { useGame, type ImportPreview } from '@/stores/game'
 import NameTag from './NameTag.vue'
-import { copyTextToClipboard, download, hasAndroidNativeShare, shareFile } from './download'
+import { copyTextToClipboard, download, hasAndroidNativeShare, shareFile, shareText } from './download'
+import { collectSaveParts, decodeCompactSave, encodeCompactSave } from '@/engine/saveCodec'
 import GameIcon from './ui/GameIcon.vue'
 import Hint from './ui/Hint.vue'
 
@@ -74,22 +75,47 @@ async function saveRename(id: string) {
 // 匯出的選項：自訂內容（預設附上，通常很小）、這一局的形象圖（圖片很大，預設不附）
 const withContent = ref(true)
 const withPortraitsOut = ref(false)
-/** 手動純文本匯出兜底框（當舊版安卓 WebView 無法下載檔案，或玩家主動複製文本時使用） */
-const manualExport = ref<{ name: string; text: string; note: string } | null>(null)
-/** 貼上純文本匯入面板 */
+/** 手動壓縮備份碼／分片匯出兜底框（自動壓縮 ~84% 並依 160 KB 安全分片，徹底避開安卓 1 MB 剪貼簿上限） */
+interface ManualExportState {
+  name: string
+  code: string
+  chunks: string[]
+  rawKB: number
+  compactKB: number
+  compressed: boolean
+  copiedIdx: number[]
+  note: string
+  showRawBox: boolean
+  rawBoxIdx: number
+}
+const manualExport = ref<ManualExportState | null>(null)
+/** 貼上純文本／壓縮碼匯入面板（支援分片逐段累加收集） */
 const pasteImportOpen = ref(false)
 const pasteImportText = ref('')
+const pastePartState = ref<{ tag?: string; total?: number; received: number[]; missing: number[]; parts: Map<number, string> } | null>(null)
 
 const canNativeShare = computed(() => {
   if (hasAndroidNativeShare()) return true
   return typeof navigator !== 'undefined' && typeof (navigator as Navigator & { share?: unknown }).share === 'function'
 })
 
-function compactSaveJson(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text))
-  } catch {
-    return text
+const canWebShareText = computed(() =>
+  typeof navigator !== 'undefined' && typeof (navigator as Navigator & { share?: unknown }).share === 'function',
+)
+
+async function openManualExportBox(fileName: string, rawJson: string, note: string) {
+  const encoded = await encodeCompactSave(rawJson)
+  manualExport.value = {
+    name: fileName,
+    code: encoded.code,
+    chunks: encoded.chunks,
+    rawKB: Math.max(1, Math.round(encoded.rawBytes / 1024)),
+    compactKB: Math.max(1, Math.round(encoded.compactBytes / 1024)),
+    compressed: encoded.compressed,
+    copiedIdx: [],
+    note,
+    showRawBox: false,
+    rawBoxIdx: 0,
   }
 }
 
@@ -105,14 +131,14 @@ async function exportSlot(id?: string) {
       manualExport.value = null
       game.flash(`📤 已開啟系統分享以儲存存檔：${file.name}`, 3600)
     } else if (res.needsManualFallback) {
-      manualExport.value = {
-        name: file.name,
-        text: compactSaveJson(file.text),
-        note: res.error
-          ? `裝置未能直接寫入檔案（${res.error}），請改點下方「一鍵複製存檔文本」保存到備忘錄或聊天視窗，或更新新版 APK。`
-          : '目前手機外殼不支援直接下載檔案，請點下方「一鍵複製存檔文本」備份（或更新至支援原生匯出的新版 APK）。',
-      }
-      game.flash('⚠️ 請使用下方純文本複製框備份存檔', 3600)
+      await openManualExportBox(
+        file.name,
+        file.text,
+        res.error
+          ? `裝置未能直接寫入檔案（${res.error}），已自動壓縮為短備份碼，請點下方按鈕複製到備忘錄或微信「檔案傳輸助手」。`
+          : '目前手機外殼不支援直接下載檔案，已自動壓縮並依安卓剪貼簿安全上限分片，請點下方按鈕依序複製備份。',
+      )
+      game.flash('✅ 已壓縮備妥存檔備份碼，請點下方按鈕複製', 3800)
     } else if (res.ok) {
       manualExport.value = null
       game.flash(`💾 已開始下載存檔：${file.name}`, 3200)
@@ -132,11 +158,7 @@ async function shareSlot(id?: string) {
     if (res.ok) {
       game.flash(`📤 已分享存檔：${file.name}`, 3200)
     } else if (res.needsManualFallback) {
-      manualExport.value = {
-        name: file.name,
-        text: compactSaveJson(file.text),
-        note: '系統分享未就緒，請改用下方「一鍵複製存檔文本」備份。',
-      }
+      await openManualExportBox(file.name, file.text, '系統檔案分享未就緒，已壓縮為緊湊備份碼，請點下方按鈕複製或分享純文本。')
     }
   } catch (e) {
     game.error = `分享失敗：${e instanceof Error ? e.message : String(e)}`
@@ -147,47 +169,124 @@ async function copySlotText(id?: string) {
   try {
     const file = await game.exportFile(id, { content: withContent.value, portraits: withPortraitsOut.value })
     if (!file) return
-    const compact = compactSaveJson(file.text)
-    const copied = await copyTextToClipboard(compact)
-    if (copied) {
-      game.flash(`📋 已複製存檔文本（${file.name}，共 ${(compact.length / 1024).toFixed(0)} KB），可貼到備忘錄或「貼上文本匯入」`, 4000)
-    } else {
-      manualExport.value = {
-        name: file.name,
-        text: compact,
-        note: '剪貼簿權限受限，請點下方按鈕重試複製。',
+    const encoded = await encodeCompactSave(file.text)
+    const rawKB = Math.max(1, Math.round(encoded.rawBytes / 1024))
+    const compactKB = Math.max(1, Math.round(encoded.compactBytes / 1024))
+    if (encoded.chunks.length === 1) {
+      const copied = await copyTextToClipboard(encoded.chunks[0]!)
+      if (copied) {
+        manualExport.value = null
+        game.flash(
+          encoded.compressed
+            ? `📋 已複製壓縮存檔碼（原 ${rawKB} KB → ${compactKB} KB），可貼到備忘錄或「貼上文本匯入」`
+            : `📋 已複製存檔文本（${compactKB} KB），可貼到備忘錄或「貼上文本匯入」`,
+          4200,
+        )
+        return
       }
+    }
+    manualExport.value = {
+      name: file.name,
+      code: encoded.code,
+      chunks: encoded.chunks,
+      rawKB,
+      compactKB,
+      compressed: encoded.compressed,
+      copiedIdx: [],
+      note: encoded.chunks.length > 1
+        ? `為避免超過安卓手機剪貼簿上限，已壓縮並安全切分為 ${encoded.chunks.length} 段（每段 ≤ 160 KB）。請依序點下方按鈕逐段複製並貼到備忘錄／檔案傳輸助手。`
+        : '剪貼簿權限受限，請點下方按鈕重試複製，或展開文本框手動全選複製。',
+      showRawBox: false,
+      rawBoxIdx: 0,
     }
   } catch (e) {
     game.error = `複製失敗：${e instanceof Error ? e.message : String(e)}`
   }
 }
 
-async function copyManualBox() {
-  if (!manualExport.value) return
-  const ok = await copyTextToClipboard(manualExport.value.text)
-  if (ok) game.flash('✅ 已複製整份存檔文本！', 3000)
-  else game.flash('請手動長按文本框全選複製', 3000)
+async function copyManualChunk(idx: number) {
+  const m = manualExport.value
+  if (!m || !m.chunks[idx]) return
+  const chunk = m.chunks[idx]!
+  const ok = await copyTextToClipboard(chunk)
+  if (ok) {
+    if (!m.copiedIdx.includes(idx)) m.copiedIdx = [...m.copiedIdx, idx]
+    if (m.chunks.length === 1) {
+      game.flash(`✅ 已複製壓縮存檔碼（${m.compactKB} KB）！可直接貼到備忘錄或檔案傳輸助手`, 3600)
+    } else {
+      const next = idx + 2
+      game.flash(
+        next <= m.chunks.length
+          ? `✅ 已複製第 ${idx + 1}/${m.chunks.length} 段，貼到備忘錄後再回來複製第 ${next} 段！`
+          : `✅ 最後一段（第 ${idx + 1}/${m.chunks.length} 段）已複製完成！`,
+        3800,
+      )
+    }
+  } else {
+    m.showRawBox = true
+    m.rawBoxIdx = idx
+    game.flash('裝置剪貼簿受限，已展開下方文本框，請長按全選複製', 3800)
+  }
+}
+
+async function shareManualCode() {
+  const m = manualExport.value
+  if (!m) return
+  const res = await shareText(m.name, m.code)
+  if (res.ok) game.flash('📤 已開啟系統分享傳送壓縮存檔碼！', 3200)
+  else if (res.error !== '已取消分享') game.flash('目前外殼不支援純文本系統分享，請直接用上方「複製」按鈕', 3400)
+}
+
+function clearPasteParts() {
+  pastePartState.value = null
+  pasteImportText.value = ''
 }
 
 async function importFromPastedText() {
   const raw = pasteImportText.value.trim()
   if (!raw) {
-    game.error = '請先貼上存檔 JSON 文本'
+    game.error = '請先貼上壓縮存檔碼、分片或 JSON 文本'
     return
   }
   const pseudoName = `貼上匯入-${new Date().toISOString().slice(0, 10)}.json`
   try {
-    const preview = game.previewImport(raw, pseudoName)
+    let payloadToDecode = raw
+    if (raw.includes('<<<ELONDIA1-PART') || pastePartState.value) {
+      const bucket = pastePartState.value
+        ? { tag: pastePartState.value.tag, total: pastePartState.value.total, parts: new Map(pastePartState.value.parts) }
+        : { parts: new Map<number, string>() }
+      const status = collectSaveParts(raw, bucket)
+      if (status.kind === 'partial') {
+        pastePartState.value = {
+          tag: status.tag,
+          total: status.total,
+          received: status.received ?? [],
+          missing: status.missing ?? [],
+          parts: bucket.parts,
+        }
+        pasteImportText.value = ''
+        game.flash(
+          `📦 已收錄第 ${status.received?.join('、')} 段（共 ${status.total} 段），請繼續貼上第 ${status.missing?.join('、')} 段！`,
+          4200,
+        )
+        return
+      }
+      if (status.kind === 'complete' && status.assembled) {
+        payloadToDecode = status.assembled
+      }
+    }
+    const decodedJson = await decodeCompactSave(payloadToDecode)
+    const preview = game.previewImport(decodedJson, pseudoName)
     if (preview.blocked) {
       game.error = `匯入失敗：${preview.blocked}`
       return
     }
     if (preview.newWorld || preview.portraits) {
-      queue.value.push({ text: raw, name: pseudoName, preview })
+      queue.value.push({ text: decodedJson, name: pseudoName, preview })
     } else {
-      await game.importFile(raw, pseudoName)
+      await game.importFile(decodedJson, pseudoName)
     }
+    pastePartState.value = null
     pasteImportText.value = ''
     pasteImportOpen.value = false
   } catch (err) {
@@ -208,8 +307,9 @@ function resetChoices() {
 async function onFile(e: Event) {
   const input = e.target as HTMLInputElement
   for (const f of Array.from(input.files ?? [])) {
-    const text = await f.text()
+    const raw = await f.text()
     try {
+      const text = await decodeCompactSave(raw)
       const preview = game.previewImport(text, f.name)
       if (preview.blocked) game.error = `匯入失敗：${preview.blocked}`
       else if (preview.newWorld || preview.portraits) queue.value.push({ text, name: f.name, preview })
@@ -253,7 +353,7 @@ function skipImport() {
     <div class="row tools">
       <button class="small" @click="fileInput?.click()"><GameIcon name="download" :size="13" /> 匯入存檔檔案</button>
       <button class="small" @click="pasteImportOpen = !pasteImportOpen"><GameIcon name="book" :size="13" /> {{ pasteImportOpen ? '收起文本匯入' : '貼上文本匯入' }}</button>
-      <input ref="fileInput" type="file" accept=".json,application/json" multiple hidden @change="onFile" />
+      <input ref="fileInput" type="file" accept=".json,.txt,application/json,text/plain" multiple hidden @change="onFile" />
       <Hint text="匯入的存檔會加到列表，不會直接讀取。遊戲中只能匯入同一個世界的存檔，其他世界的請回首頁匯入。" />
     </div>
     <div class="row tools small">
@@ -263,29 +363,71 @@ function skipImport() {
     </div>
 
     <section v-if="pasteImportOpen" class="panel importing">
-      <h3 class="head"><GameIcon name="download" :size="16" />貼上存檔文本匯入</h3>
-      <p class="small muted">將先前透過「複製文本」備份的 JSON 存檔貼在下方即可匯入（適合手機與電腦跨裝置轉移）。</p>
+      <h3 class="head"><GameIcon name="download" :size="16" />貼上存檔碼／文本匯入</h3>
+      <p class="small muted">支援新版緊湊壓縮碼（<code>ELONDIA1:...</code>）、安全分片（可逐段貼入或一次全貼）以及舊版明文 JSON。</p>
+      <p v-if="pastePartState" class="small part-progress">
+        📦 已收錄第 <strong>{{ pastePartState.received.join('、') }}</strong> 段（共 {{ pastePartState.total }} 段），請繼續貼上第 <strong>{{ pastePartState.missing.join('、') }}</strong> 段後點「解析並匯入」。
+        <button type="button" class="small" @click="clearPasteParts">重設分片</button>
+      </p>
       <textarea
         v-model="pasteImportText"
         class="save-text-box"
         rows="4"
-        placeholder="請貼上完整的存檔 JSON 內容…"
+        :placeholder="pastePartState ? `請貼上第 ${pastePartState.missing[0]}／${pastePartState.total} 段備份碼…` : '請貼上壓縮存檔碼（ELONDIA1:...）、分片備份碼或完整 JSON…'"
       />
       <div class="row">
         <button class="primary small" @click="importFromPastedText"><GameIcon name="download" :size="14" /> 解析並匯入</button>
-        <button class="small" @click="pasteImportOpen = false; pasteImportText = ''">取消</button>
+        <button class="small" @click="pasteImportOpen = false; clearPasteParts()">取消</button>
       </div>
     </section>
 
     <section v-if="manualExport" class="panel importing">
-      <h3 class="head"><GameIcon name="upload" :size="16" />存檔純文本備份（{{ manualExport.name }}）</h3>
+      <h3 class="head"><GameIcon name="upload" :size="16" />壓縮存檔備份碼（{{ manualExport.name }}）</h3>
       <p class="small">{{ manualExport.note }}</p>
       <p class="small muted">
-        已備妥精簡純文本（約 {{ Math.max(1, Math.round(manualExport.text.length / 1024)) }} KB）：<code>{{ manualExport.text.slice(0, 96) }}…</code>
+        <template v-if="manualExport.compressed">
+          已壓縮：原 <strong>{{ manualExport.rawKB }} KB</strong> → <strong>{{ manualExport.compactKB }} KB</strong>（減少 {{ Math.max(1, Math.round((1 - manualExport.compactKB / Math.max(1, manualExport.rawKB)) * 100)) }}%<template v-if="manualExport.chunks.length > 1">，已安全拆為 <strong>{{ manualExport.chunks.length }} 段</strong>每段 ≤ 160 KB</template>）
+        </template>
+        <template v-else>
+          已備妥純文本（約 {{ manualExport.compactKB }} KB<template v-if="manualExport.chunks.length > 1">，已拆為 {{ manualExport.chunks.length }} 段</template>）
+        </template>
       </p>
-      <div class="row">
-        <button class="primary small" @click="copyManualBox">📋 一鍵複製存檔文本</button>
+      <div class="row chunk-btns">
+        <button
+          v-for="(chunk, idx) in manualExport.chunks"
+          :key="idx"
+          :class="[manualExport.copiedIdx.includes(idx) ? 'done-chunk' : 'primary', 'small']"
+          @click="copyManualChunk(idx)"
+        >
+          <template v-if="manualExport.chunks.length === 1">
+            {{ manualExport.copiedIdx.includes(idx) ? '✅ 已複製壓縮存檔碼' : `📋 一鍵複製壓縮存檔碼（${Math.max(1, Math.round(chunk.length / 1024))} KB）` }}
+          </template>
+          <template v-else>
+            {{ manualExport.copiedIdx.includes(idx) ? `✅ 已複製第 ${idx + 1}/${manualExport.chunks.length} 段` : `📋 複製第 ${idx + 1}/${manualExport.chunks.length} 段（${Math.max(1, Math.round(chunk.length / 1024))} KB）` }}
+          </template>
+        </button>
+        <button v-if="canWebShareText" class="small" @click="shareManualCode">📤 系統分享存檔碼</button>
+        <button class="small" @click="manualExport.showRawBox = !manualExport.showRawBox">{{ manualExport.showRawBox ? '收起文本框' : '手動展開複製' }}</button>
         <button class="small" @click="manualExport = null">關閉</button>
+      </div>
+      <div v-if="manualExport.showRawBox" class="raw-fallback">
+        <div v-if="manualExport.chunks.length > 1" class="row small">
+          <span class="muted">選擇要手動全選複製的段落：</span>
+          <button
+            v-for="(_, idx) in manualExport.chunks"
+            :key="idx"
+            class="small"
+            :class="{ primary: manualExport.rawBoxIdx === idx }"
+            @click="manualExport.rawBoxIdx = idx"
+          >第 {{ idx + 1 }} 段</button>
+        </div>
+        <textarea
+          :value="manualExport.chunks[manualExport.rawBoxIdx] ?? ''"
+          readonly
+          rows="4"
+          class="save-text-box"
+          @focus="($event.target as HTMLTextAreaElement)?.select?.()"
+        />
       </div>
     </section>
 
@@ -359,6 +501,19 @@ h3 { margin: 6px 0 2px; }
 .importing h3 { margin: 0; }
 .importing p { margin: 0; }
 .warn-text { color: var(--danger); }
+.chunk-btns { flex-wrap: wrap; gap: 6px; }
+.done-chunk { border-color: #4f8c54; color: #2f6b35; background: rgba(79, 140, 84, 0.14); }
+.part-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(180, 134, 62, 0.14);
+  border: 1px solid rgba(180, 134, 62, 0.45);
+}
+.raw-fallback { display: grid; gap: 6px; margin-top: 4px; }
 .save-text-box {
   width: 100%;
   box-sizing: border-box;
