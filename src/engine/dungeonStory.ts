@@ -75,7 +75,9 @@ export interface DungeonStory {
   lastCompletedTask?:string
   /** 本地下城 4 章已全通，僅為解委託／特殊任務開啟的故事模式 */
   questRunOnly?:boolean
-  /** 戰勝後可供直接抓捕為俘虜的敵人清單（滿隊亦可抓捕） */
+  /** 本章層主已在先前的任務／戰鬥中被討伐（避免重複再打一次同層層主） */
+  chapterBossDefeated?:boolean
+  /** 戰勝後可供直接抓捕為俘虜的敵對 NPC 清單（滿隊亦可抓捕，不含怪物與層主） */
   postBattleCaptives?:StoryCaptiveCandidate[]
 }
 export function isInDungeonStory(s:GameState|null|undefined):boolean{
@@ -86,33 +88,67 @@ export function eligible(id:string){
   return !!table && BOSS_LAYER_IDS.every(k=>table.bosses?.[k]?.length && table[k]?.length)
 }
 
+/** 取得指定地下城指定章節的層主本體怪物 ID（bosses[layer][0][0]，不含層主護衛小怪） */
+export function chapterBossIds(dungeonId:string, chapter:number):string[]{
+  const layer=BOSS_LAYER_IDS[chapter]
+  if(!layer)return []
+  const bossId=dungeonEncounters[dungeonId]?.bosses?.[layer]?.[0]?.[0]
+  return bossId ? [bossId] : []
+}
+
+/** 判斷一組怪物／任務／戰報是否討伐了當前章節的層主 */
+function matchedChapterBoss(
+  q:DungeonStory,
+  opts:{ foes?:EncounterGroup; activeTask?:StoryTask; report?:Report },
+):boolean{
+  if(q.kind==='boss')return true
+  const bossIds=new Set(chapterBossIds(q.id,q.chapter))
+  if(!bossIds.size)return false
+  const bossNames=new Set<string>()
+  for(const id of bossIds){
+    const def=enemies[id]
+    if(def?.name)bossNames.add(def.name)
+    if(def?.girl?.name)bossNames.add(def.girl.name)
+  }
+  if(opts.foes?.some(([id])=>bossIds.has(id)))return true
+  if(opts.activeTask?.monster && bossIds.has(opts.activeTask.monster))return true
+  if(opts.activeTask?.enemies?.some(([id])=>bossIds.has(id)))return true
+  if(opts.report?.others?.some(o=>!o.status?.includes('同行的友方') && o.hp[1]<=0 && ((o.monster && bossIds.has(o.monster)) || bossNames.has(o.name)))){
+    return true
+  }
+  return false
+}
+
 /** 收集目前在此地下城可執行的所有公會委託與地下城特殊任務節點 */
 export function collectDungeonTasks(s:GameState, dungeonId:string):StoryTask[]{
-  const out:StoryTask[]=[]
+  const guildNormal:StoryTask[]=[]
+  const guildBoss:StoryTask[]=[]
+  const storyTasks:StoryTask[]=[]
   for(const q of s.quests ?? []){
     if(q.status!=='accepted'||q.target!==dungeonId||q.area!=='dungeon')continue
     if(q.kind==='clear_dungeon'){
-      out.push({
+      guildNormal.push({
         id:`guild:${q.id}`, source:'guild', category:'battle',
         title:q.title, desc:`公會清剿委託：擊敗${locationById(dungeonId).name}${q.layer?`（${DUNGEON_LAYER_NAME[q.layer]??q.layer}）`:''}的魔物。`,
         questId:q.id, questKind:q.kind, layer:q.layer, status:'pending',
       })
     }else if(q.kind==='boss_hunt'){
-      out.push({
+      guildBoss.push({
         id:`guild:${q.id}`, source:'guild', category:'battle',
         title:q.title, desc:`公會討伐委託：討伐層主${q.monster?(enemies[q.monster]?.name??q.monster):'強敵'}。`,
         questId:q.id, questKind:q.kind, layer:q.layer, monster:q.monster, status:'pending',
       })
     }else if(q.kind==='drop_dungeon'||q.kind==='drop_boss'){
       const need=Math.max(1, q.goal-questHave(s,q))
-      out.push({
+      const bucket=q.kind==='drop_boss'?guildBoss:guildNormal
+      bucket.push({
         id:`guild:${q.id}`, source:'guild', category:'battle',
         title:q.title, desc:`公會收集委託：擊敗${q.monster?(enemies[q.monster]?.name??q.monster):'目標魔物'}並取得【${q.item??'材料'}】×${need}。`,
         questId:q.id, questKind:q.kind, layer:q.layer, monster:q.monster, item:q.item, needQty:need, status:'pending',
       })
     }else if(q.kind==='gather_dungeon'){
       const need=Math.max(1, q.goal-questHave(s,q))
-      out.push({
+      guildNormal.push({
         id:`guild:${q.id}`, source:'guild', category:'event',
         title:q.title, desc:`公會採集委託：在地下城中搜尋並採集【${q.item??'材料'}】×${need}。`,
         questId:q.id, questKind:q.kind, layer:q.layer, item:q.item, needQty:need, status:'pending',
@@ -122,7 +158,7 @@ export function collectDungeonTasks(s:GameState, dungeonId:string):StoryTask[]{
   for(const n of activeNodes(s)){
     if(n.node.at.where!=='dungeon'||n.node.at.location!==dungeonId)continue
     const isCombat=n.node.kind==='combat'
-    out.push({
+    storyTasks.push({
       id:`story:${n.ref}`, source:'story', category:isCombat?'battle':'event',
       title:`${n.def.title}：${n.node.title}`,
       desc:n.node.text||n.def.summary||n.node.title,
@@ -133,7 +169,8 @@ export function collectDungeonTasks(s:GameState, dungeonId:string):StoryTask[]{
       status:'pending',
     })
   }
-  return out
+  // 先清小怪／採集類公會委託，再壓軸討伐層主委託，最後銜接特殊劇情任務
+  return [...guildNormal, ...guildBoss, ...storyTasks]
 }
 
 /** 同步故事模式任務鏈（保留已完成／已跳過的任務，並自動追加同一地下城剛解鎖的新節點） */
@@ -331,6 +368,7 @@ export function settleStory(s:GameState,result:string,summary:string,report?:Rep
   if(!q||q.phase!=='battle')return
   const victory=result==='victory'
   const activeTask=q.activeTaskId?q.tasks?.find(t=>t.id===q.activeTaskId):undefined
+  const killedChapterBoss=victory&&matchedChapterBoss(q,{foes:q.foes,activeTask,report})
   let completedTitle:string|undefined
   let extraNote=''
   if(victory&&activeTask){
@@ -365,9 +403,17 @@ export function settleStory(s:GameState,result:string,summary:string,report?:Rep
     delete q.activeTaskId
     syncDungeonTasks(s,q)
   }
+  // 只要戰勝並討伐了本層層主（無論是章節層主戰還是公會／劇情任務觸發打層主），都立刻同步本層層主討伐進度！
+  if(killedChapterBoss){
+    const prevClears=s.storyClears?.[q.id] ?? 0
+    ;(s.storyClears??={})[q.id]=Math.max(prevClears, q.chapter+1)
+    q.chapterBossDefeated=true
+    ;(s.storyMemory??={})[q.id]=(q.memory+'；已擊敗'+(q.events.at(-1)||'本層層主')+'。'+summary).slice(-900)
+    extraNote+=`（本層層主已討伐 · ${s.storyClears[q.id]}/4）`
+  }
   const pageTitle=activeTask?activeTask.title:(q.opponent?s.npcs?.[q.opponent]?.name:foeNames(q.foes))
   const resLabel=victory
-    ? (completedTitle?`勝利　任務完成：${completedTitle}${extraNote}`:`勝利　任務完成：${q.events.at(-1)||'戰鬥遭遇'}`)
+    ? (completedTitle?`勝利　任務完成：${completedTitle}${extraNote}`:`勝利　任務完成：${q.events.at(-1)||'戰鬥遭遇'}${extraNote}`)
     : result==='fled'?'撤退':'戰敗'
   q.pages.push({
     action:'戰鬥 · '+pageTitle,
@@ -388,7 +434,7 @@ export function settleStory(s:GameState,result:string,summary:string,report?:Rep
       participants:actors.map(a=>[a.name,...(a.status??[])].join(' ')),
       loot:JSON.stringify({獲得:changes.items_gained,失去:changes.items_lost,錢幣變化:changes.money_cc})}
   }
-  // 戰勝後整理可抓為俘虜的擊敗敵人（含具名／隨機 NPC 與地下城擊敗的敵人，滿隊亦可抓捕）
+  // 戰勝後僅整理真正被制伏的 NPC 角色（一切地下城怪物、魔物與層主一律不得抓為俘虜或奴隸）
   if(victory){
     const candidates:StoryCaptiveCandidate[]=[]
     const seen=new Set<string>()
@@ -402,18 +448,19 @@ export function settleStory(s:GameState,result:string,summary:string,report?:Rep
     for(const other of report?.others ?? []){
       if(other.status?.includes('同行的友方'))continue
       if(other.hp[1]>0)continue
+      if(other.monster)continue
       if(seen.has(other.id)||seen.has(other.name))continue
-      const npcRec=s.npcs?.[other.id]
-      if(npcRec&&s.party.some(m=>m.id===npcRec.id))continue
+      const npcRec=npcRecord(s,other.id)
+      if(!npcRec||npcRec.dead||s.party.some(m=>m.id===npcRec.id))continue
       candidates.push({
-        id:other.id,
-        ...(npcRec?{npcId:npcRec.id}:{}),
-        name:other.name,
-        level:other.level,
-        ...(other.monster?{monster:other.monster}:{}),
-        isNpc:!!npcRec,
+        id:npcRec.id,
+        npcId:npcRec.id,
+        name:npcRec.name,
+        level:npcRec.level,
+        isNpc:true,
       })
-      seen.add(other.id)
+      seen.add(npcRec.id)
+      seen.add(npcRec.name)
     }
     q.postBattleCaptives=candidates.length?candidates:undefined
   }else{
@@ -424,18 +471,22 @@ export function settleStory(s:GameState,result:string,summary:string,report?:Rep
   delete q.scene
   q.eventTurns=0
   if(!victory){q.phase='failed';return}
-  if(q.kind!=='boss'){
-    const hasPendingTasks=(q.tasks??[]).some(t=>t.status==='pending')
-    if(q.questRunOnly&&!hasPendingTasks){
-      q.phase='complete'
-      return
-    }
-    q.phase='opening'
+  const hasPendingTasks=(q.tasks??[]).some(t=>t.status==='pending')
+  const chapterAlreadyCleared=killedChapterBoss||!!q.chapterBossDefeated||(s.storyClears?.[q.id]??0)>q.chapter
+  if(q.questRunOnly){
+    q.phase=hasPendingTasks?'opening':'complete'
     return
   }
-  ;(s.storyClears??={})[q.id]=q.chapter+1
-  ;(s.storyMemory??={})[q.id]=(q.memory+'；已擊敗'+q.events.at(-1)+'。'+summary).slice(-900)
-  q.phase=q.chapter===3?'complete':'won'
+  if(chapterAlreadyCleared){
+    // 本層層主已經討伐：若還有剩餘委託／劇情任務就繼續清完，否則立刻通關本章！
+    if(hasPendingTasks){
+      q.phase='opening'
+      return
+    }
+    q.phase=q.chapter===3?'complete':'won'
+    return
+  }
+  q.phase='opening'
 }
 
 export function battlePrompt(s:GameState,q:DungeonStory,promptConfig?:PromptConfig){
@@ -749,6 +800,7 @@ export function planTurn(s:GameState,q:DungeonStory,d:Decision,faces?:number[]){
   let nextActiveTaskId:string|undefined=q.activeTaskId
   let nextTaskIsBattle=false
   let questRunDone=false
+  let chapterClearedDone=false
   if(effect==='fight'){
     if(!active&&q.kind==='stranger'){
       const old=q.pages.filter(page=>page.event===q.events.length).map(page=>page.text).join(' ')
@@ -768,20 +820,25 @@ export function planTurn(s:GameState,q:DungeonStory,d:Decision,faces?:number[]){
     scene=undefined
     nextActiveTaskId=undefined
     const nextTask=(q.tasks??[]).find(t=>t.status==='pending'&&t.id!==finishedTaskId)
+    const chapterAlreadyCleared=!!q.chapterBossDefeated||(s.storyClears?.[q.id]??0)>q.chapter
     if(nextTask){
       nextActiveTaskId=nextTask.id
       events.push(nextTask.title)
       if(nextTask.category==='battle'){
-        kind='battle'
-        nextTaskIsBattle=true
         const tf=taskFoesFor(q,nextTask,rng)
         foes=tf.foes
         opponent=tf.opponent
+        const bossSet=new Set(chapterBossIds(q.id,q.chapter))
+        const hitsChapterBoss=!!foes?.some(([id])=>bossSet.has(id))||(!!nextTask.monster&&bossSet.has(nextTask.monster))
+        kind=hitsChapterBoss?'boss':'battle'
+        nextTaskIsBattle=true
       }else{
         kind='mystery'
       }
     }else if(q.questRunOnly){
       questRunDone=true
+    }else if(chapterAlreadyCleared){
+      chapterClearedDone=true
     }else if(events.length+1>=q.limit||events.length>=9){
       kind='boss'
       foes=table.bosses![layer]!
@@ -799,7 +856,7 @@ export function planTurn(s:GameState,q:DungeonStory,d:Decision,faces?:number[]){
     }
   }
   const nextEventTurns=effect==='fight'||end?0:nextTurn
-  return {scene,npc,opponent,curse,price,roll,beforeSeed:q.seed,beforePage:q.pages.length,seed:rng.state,events,kind,foes,item,coins,hp,clue,result:messages.join('　'),end,passed,completedTask,finishedTaskId,nextActiveTaskId,nextTaskIsBattle,questRunDone,nextEventTurns}
+  return {scene,npc,opponent,curse,price,roll,beforeSeed:q.seed,beforePage:q.pages.length,seed:rng.state,events,kind,foes,item,coins,hp,clue,result:messages.join('　'),end,passed,completedTask,finishedTaskId,nextActiveTaskId,nextTaskIsBattle,questRunDone,chapterClearedDone,nextEventTurns}
 }
 type Plan=ReturnType<typeof planTurn>
 export function commitTurn(s:GameState,q:DungeonStory,action:string,plan:Plan,raw:string){
@@ -861,10 +918,12 @@ export function commitTurn(s:GameState,q:DungeonStory,action:string,plan:Plan,ra
   })
   delete q.readBattle
   delete q.postBattleCaptives
-  const hasNewPendingAfterSync=plan.questRunDone&&(q.tasks??[]).some(t=>t.status==='pending')
+  const hasNewPendingAfterSync=(plan.questRunDone||plan.chapterClearedDone)&&(q.tasks??[]).some(t=>t.status==='pending')
   const nextPhase=plan.questRunDone&&!hasNewPendingAfterSync
     ? 'complete'
-    : (plan.foes||opponent||plan.nextTaskIsBattle?'ready':(hasNewPendingAfterSync?'opening':'play'))
+    : plan.chapterClearedDone&&!hasNewPendingAfterSync
+      ? (q.chapter>=3?'complete':'won')
+      : (plan.foes||opponent||plan.nextTaskIsBattle?'ready':(hasNewPendingAfterSync?'opening':'play'))
   Object.assign(q,{
     scene,opponent,curse:plan.curse,seed:plan.seed,kind:plan.kind,events:plan.events,foes:plan.foes,clue:plan.clue,
     activeTaskId:plan.nextActiveTaskId,
@@ -900,12 +959,13 @@ export function skipStoryTask(s:GameState){
     result:`已跳過「${label}」· 強制進入下一個任務`,
     event:q.events.length,
   })
-  if(wasBoss&&!hasPending){
+  const hadActiveTask=!!activeTask
+  if(wasBoss&&!hadActiveTask&&!hasPending){
     q.phase=q.chapter>=3?'complete':'won'
     return
   }
-  if(q.questRunOnly&&!hasPending){
-    q.phase='complete'
+  if((q.questRunOnly||q.chapterBossDefeated||(s.storyClears?.[q.id]??0)>q.chapter)&&!hasPending){
+    q.phase=q.questRunOnly||q.chapter>=3?'complete':'won'
     return
   }
   q.phase='opening'

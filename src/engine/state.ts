@@ -656,6 +656,22 @@ export function migrate(state: GameState): GameState {
     delete rec.haunts
     if (state.npcMovement?.[fk.id]) delete state.npcMovement[fk.id]
   }
+  // 舊存檔中的河谷鎮銀鱗旅店老闆娘格蕾塔自癒校準：補齊標準旅店掌櫃欄位，確保與所有旅店 NPC 擁有完整一致功能
+  const gretaRec = state.npcs?.npc_greta_silverscale
+  if (gretaRec) {
+    gretaRec.spot = 'inn'
+    gretaRec.keeper = 'inn'
+    gretaRec.stationed = true
+    gretaRec.facilityStaff = true
+    gretaRec.homeArea = 'rivervale/bank_i_in'
+    gretaRec.fixed = { area: 'rivervale/bank_i_in', x: 5, y: 1 }
+    gretaRec.unhireable = true
+    if (!gretaRec.tags?.includes('merchant')) {
+      gretaRec.tags = [...(gretaRec.tags ?? []), 'merchant']
+    }
+    delete gretaRec.haunts
+    if (state.npcMovement?.npc_greta_silverscale) delete state.npcMovement.npc_greta_silverscale
+  }
   const RETIRED_CHEST_FLAGS: Array<[string, string]> = [
     ['opened:rivervale/bank_s_in:7,5', 'opened:rivervale/bank:49,15'],
     ['opened:dawnlight/smithy_in:7,5', 'opened:dawnlight/gate:6,25'],

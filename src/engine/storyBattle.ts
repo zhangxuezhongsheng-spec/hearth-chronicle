@@ -4,7 +4,7 @@ import { findKind, generateLayer, storeArea, layerKey, placeAt, getArea } from '
 import { DUNGEON_LAYER_IDS, locationById } from './data'
 import { withRng } from './state'
 import { inDarkness } from './light'
-import { chapterName } from './dungeonStory'
+import { chapterBossIds, chapterName } from './dungeonStory'
 
 export function beginStoryFight(s:GameState){
   const q=s.dungeonStory
@@ -18,11 +18,6 @@ export function beginStoryFight(s:GameState){
   const key=layerKey(q.id,layer)
   const area=s.areas?.[key]??withRng(s,r=>generateLayer(s,loc,layer,r))
   storeArea(s,area)
-  const boss=q.kind==='boss'
-  const tile=boss
-    ? findKind(area,'boss')
-    : (findKind(area,'encounter') ?? findKind(area,'floor') ?? { x: 1, y: 1 })
-  if(boss&&!tile)throw Error('本層缺少層主，請檢查遭遇表')
   const taskNpcs=task?.npcs?.filter(id=>{
     const rec=s.npcs?.[id]
     return !rec||(!rec.dead&&!s.party.some(m=>m.id===id))
@@ -32,6 +27,13 @@ export function beginStoryFight(s:GameState){
   const storyOpt=storySplit&&storySplit.length>=2?{id:storySplit[0]!,node:storySplit.slice(1).join(':')}:undefined
   const foes=target?[]:(q.foes??task?.enemies??[])
   if(!foes.length&&!npcs?.length)throw Error('目前沒有待開始的戰鬥')
+  const bossIds=new Set(chapterBossIds(q.id,q.chapter))
+  const boss=q.kind==='boss'||task?.questKind==='boss_hunt'||task?.questKind==='drop_boss'||foes.some(([id])=>bossIds.has(id))
+  const bossTile=findKind(area,'boss')
+  const tile=boss
+    ? (bossTile ?? findKind(area,'encounter') ?? findKind(area,'floor') ?? { x: 1, y: 1 })
+    : (findKind(area,'encounter') ?? findKind(area,'floor') ?? { x: 1, y: 1 })
+  if(q.kind==='boss'&&!task&&!bossTile)throw Error('本層缺少層主，請檢查遭遇表')
   startCombat(s,foes,{
     ...(npcs?{npcs}:{}),
     ...(storyOpt?{story:storyOpt,subdueFoes:true}:{}),

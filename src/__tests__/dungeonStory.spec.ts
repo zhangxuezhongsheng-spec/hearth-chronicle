@@ -410,8 +410,10 @@ describe('story mode quest chain, pacing, memory, captives, and cave exit fixes'
     expect(s.party.some((m) => m.id === capNpc.id && m.bond === 'captive' && m.nonCombatant)).toBe(true)
     expect(partyRoom(s)).toBe(0)
 
-    captureStoryFoeAsCaptive(s, { name: '修道院異端信徒', level: 3 })
-    expect(s.party.some((m) => m.name === '修道院異端信徒' && m.bond === 'captive' && m.nonCombatant)).toBe(true)
+    const capNpc2 = generateNpc(s, rng, { name: '修道院異端信徒', level: 3 }, 'foe')
+    registerNpc(s, capNpc2)
+    captureStoryFoeAsCaptive(s, { npcId: capNpc2.id, name: capNpc2.name, level: capNpc2.level })
+    expect(s.party.some((m) => m.id === capNpc2.id && m.bond === 'captive' && m.nonCombatant)).toBe(true)
     expect(s.party.length).toBe(partyMax(s) + 2)
   })
 
@@ -469,5 +471,157 @@ describe('story mode quest chain, pacing, memory, captives, and cave exit fixes'
       success: { end: true, effect: 'clue' },
       failure: { end: false, effect: 'none' },
     })
+  })
+
+  it('blocks capturing all dungeon monsters (bosses, beasts, and humanoid monsters) in Story Mode, allowing only defeated NPCs', () => {
+    const s = setup()
+    const q = s.dungeonStory!
+    const bossId = dungeonEncounters.mist_abbey!.bosses!.shallow![0]![0]!
+    const bossDef = enemies[bossId]!
+    const beastDef = Object.values(enemies).find((e) => e.kind === 'beast')!
+    const humanoidDef = Object.values(enemies).find(
+      (e) => e.kind === 'humanoid' && !Object.values(dungeonEncounters).some((d) => d.boss?.[0]?.[0] === e.id || Object.values(d.bosses ?? {}).some((g) => g?.[0]?.[0] === e.id)),
+    )!
+
+    // 1) 層主 BOSS 戰勝利後，postBattleCaptives 不得包含 BOSS
+    q.phase = 'battle'
+    q.kind = 'boss'
+    q.foes = [[bossId, 1]]
+    settleStory(s, 'victory', '擊敗了層主', {
+      schema_version: '0.1',
+      report_id: 'r_boss_test',
+      kind: 'combat',
+      time: { start: s.time, end: s.time },
+      location: { at: s.location, region: 'west', scene: '層主祭壇' },
+      party: [],
+      others: [{ id: 'foe_1', name: bossDef.name, level: bossDef.level, hp: [0, 0], monster: bossId }],
+      outcome: { result: 'success', summary: '勝利', tags: [] },
+      changes: {},
+    })
+    expect(q.postBattleCaptives).toBeUndefined()
+
+    // 2) 直接呼叫 captureStoryFoeAsCaptive 試圖抓 BOSS 或任何一般怪物（含人形怪）必須全部攔截報錯
+    expect(() =>
+      captureStoryFoeAsCaptive(s, { name: bossDef.name, level: bossDef.level, monster: bossId }),
+    ).toThrow(/BOSS/)
+    expect(() =>
+      captureStoryFoeAsCaptive(s, { name: bossDef.name, level: bossDef.level }),
+    ).toThrow(/BOSS/)
+    expect(() =>
+      captureStoryFoeAsCaptive(s, { name: beastDef.name, level: beastDef.level, monster: beastDef.id }),
+    ).toThrow(/怪物/)
+    expect(() =>
+      captureStoryFoeAsCaptive(s, { name: humanoidDef.name, level: humanoidDef.level, monster: humanoidDef.id }),
+    ).toThrow(/怪物/)
+
+    // 3) 一般遭遇戰：無論野獸還是人形怪（如墮落的見習修士）都不會進入可抓名單；只有真正的敵對 NPC 才可抓為俘虜
+    const rng = new Rng(99)
+    const hostileNpc = generateNpc(s, rng, { name: '黑袍掠奪者', level: 3 }, 'foe')
+    registerNpc(s, hostileNpc)
+    q.phase = 'battle'
+    q.kind = 'fight'
+    q.foes = [[beastDef.id, 1], [humanoidDef.id, 1]]
+    settleStory(s, 'victory', '擊敗了伏兵', {
+      schema_version: '0.1',
+      report_id: 'r_mix_test',
+      kind: 'combat',
+      time: { start: s.time, end: s.time },
+      location: { at: s.location, region: 'west', scene: '修道院走廊' },
+      party: [],
+      others: [
+        { id: 'foe_beast', name: beastDef.name, level: beastDef.level, hp: [0, 0], monster: beastDef.id },
+        { id: 'foe_human', name: humanoidDef.name, level: humanoidDef.level, hp: [0, 0], monster: humanoidDef.id },
+        { id: hostileNpc.id, name: hostileNpc.name, level: hostileNpc.level, hp: [0, 0] },
+      ],
+      outcome: { result: 'success', summary: '勝利', tags: [] },
+      changes: {},
+    })
+    expect(q.postBattleCaptives?.map((c) => c.npcId)).toEqual([hostileNpc.id])
+    captureStoryFoeAsCaptive(s, { npcId: hostileNpc.id, name: hostileNpc.name, level: hostileNpc.level })
+    expect(s.party.some((m) => m.id === hostileNpc.id && m.bond === 'captive')).toBe(true)
+  })
+
+  it('marks the current layer boss as defeated when defeated via a guild boss_hunt quest (e.g. Mad Bellringer)', () => {
+    // 情境 A：開局只接了「晉升考核：討伐晨霧修道院遺址的瘋狂的敲鐘人」
+    const s1 = newGame({ name: '勇者', race: 'human', classId: 'fighter', birthplace: 'soriel', seed: 3030 })
+    s1.quests.push({
+      id: 'q-promo-bell',
+      title: '晉升考核（E 級）：討伐晨霧修道院遺址的瘋狂的敲鐘人',
+      rank: 'E',
+      kind: 'boss_hunt',
+      area: 'dungeon',
+      layer: 'shallow',
+      giver: 'dawnlight',
+      target: 'mist_abbey',
+      monster: 'mad_bellringer',
+      goal: 1,
+      progress: 0,
+      reward_cc: 200,
+      status: 'accepted',
+    })
+    s1.location = 'mist_abbey'
+    arrive(s1)
+    const q1 = s1.dungeonStory!
+    expect(s1.storyClears?.mist_abbey ?? 0).toBe(0)
+
+    const p1 = planTurn(s1, q1, d)
+    commitTurn(s1, q1, '踏入修道院', p1, prose)
+    expect(q1.phase).toBe('ready')
+    expect(q1.kind).toBe('boss')
+    expect(q1.activeTaskId).toBe('guild:q-promo-bell')
+
+    beginStoryFight(s1)
+    for (const c of s1.combat!.combatants) if (c.side === 'enemy') c.hp = 0
+    s1.combat!.status = 'victory'
+    const r1 = finishCombat(s1)
+    settleStory(s1, r1.outcome.result, r1.outcome.summary!, r1)
+
+    // 打完敲鐘人：委託達成、層主立刻記為已討伐（1/4），且直接通關本層（won）！
+    expect(s1.quests.find((x) => x.id === 'q-promo-bell')!.status).toBe('ready')
+    expect(s1.storyClears?.mist_abbey).toBe(1)
+    expect(q1.chapterBossDefeated).toBe(true)
+    expect(q1.phase).toBe('won')
+    expect(q1.pages.at(-1)?.result).toContain('本層層主已討伐')
+    expect(q1.postBattleCaptives).toBeUndefined()
+
+    // 情境 B：同時接了「討伐敲鐘人」+「收集墮落的見習修士材料」，自動先排小怪任務、再打敲鐘人；打完後兩者皆完成且層主 1/4 通關
+    const s2 = newGame({ name: '勇者', race: 'human', classId: 'fighter', birthplace: 'soriel', seed: 3031 })
+    s2.quests.push(
+      {
+        id: 'q-promo-bell-2',
+        title: '晉升考核（E 級）：討伐晨霧修道院遺址的瘋狂的敲鐘人',
+        rank: 'E',
+        kind: 'boss_hunt',
+        area: 'dungeon',
+        layer: 'shallow',
+        giver: 'dawnlight',
+        target: 'mist_abbey',
+        monster: 'mad_bellringer',
+        goal: 1,
+        progress: 0,
+        reward_cc: 200,
+        status: 'accepted',
+      },
+      {
+        id: 'q-drop-monk',
+        title: '收集晨霧修道院遺址淺層墮落的見習修士的破舊念珠',
+        rank: 'F',
+        kind: 'drop_dungeon',
+        area: 'dungeon',
+        layer: 'shallow',
+        giver: 'dawnlight',
+        target: 'mist_abbey',
+        monster: 'fallen_novice',
+        item: '破舊念珠',
+        goal: 1,
+        progress: 0,
+        reward_cc: 80,
+        status: 'accepted',
+      },
+    )
+    s2.location = 'mist_abbey'
+    arrive(s2)
+    const q2 = s2.dungeonStory!
+    expect(q2.tasks?.map((t) => t.id)).toEqual(['guild:q-drop-monk', 'guild:q-promo-bell-2'])
   })
 })

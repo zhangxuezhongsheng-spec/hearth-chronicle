@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { geography, locationById } from '@/engine/data'
-import { effectiveKind } from '@/engine/grid'
 import { charmLevel, charmName } from '@/engine/charm'
 import { promotionStatus } from '@/engine/guild'
 import { formatMoney } from '@/engine/money'
@@ -14,6 +13,7 @@ import {
   hitDie,
   innCost,
   isDungeonCampfire,
+  isAtInn,
   isBarracksBed,
   longRestBlocked,
   longRestWait,
@@ -136,7 +136,7 @@ const shortTitle = computed(() => {
 
 const atDungeonFire = computed(() => isDungeonCampfire(s.value))
 const restPlace = computed<RestPlace | null>(() => (
-  isBarracksBed(s.value) ? 'barracks' : effectiveKind(cell.value) === 'inn' || cell.value.kind === 'bed'
+  isBarracksBed(s.value) ? 'barracks' : isAtInn(s.value)
     ? 'inn'
     : cell.value.kind === 'safe' && !atDungeonFire.value
       ? 'safe'

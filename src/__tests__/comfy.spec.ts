@@ -485,4 +485,51 @@ describe('preset storage', () => {
     image.preprocess.comfyui = 'danbooru'
     expect(image.preprocessorFor('comfyui')?.id).toBe('moss')
   })
+
+  it('never overwrites %prompt% with empty string or negative prompt in single-prompt / ConditioningZeroOut / API-node workflows (e.g. MiniMax H3 / Flux)', () => {
+    // 1. 現代單正面工作流程（CLIPTextEncode -> ConditioningZeroOut -> KSampler.negative）：只手寫 %prompt%，沒有 %negative%
+    const zeroOutWf = JSON.stringify({
+      1: { class_type: 'UNETLoader', inputs: { unet_name: 'minimax_h3.safetensors', weight_dtype: 'default' } },
+      2: { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen.safetensors', type: 'flux' } },
+      3: { class_type: 'CLIPTextEncode', inputs: { text: '%prompt%', clip: ['2', 0] }, _meta: { title: 'CLIP Text Encode (Prompt)' } },
+      4: { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['3', 0] } },
+      5: { class_type: 'EmptyLatentImage', inputs: { width: 1024, height: 1024, batch_size: 1 } },
+      6: {
+        class_type: 'KSampler',
+        inputs: {
+          seed: 1, steps: 20, cfg: 4, sampler_name: 'euler', scheduler: 'simple', denoise: 1,
+          model: ['1', 0], positive: ['3', 0], negative: ['4', 0], latent_image: ['5', 0],
+        },
+      },
+    })
+
+    // 1a. 玩家清空負面提示詞時，%prompt% 不得被負面自動綁定覆寫成空字串 ""！
+    const presetEmptyNeg: ComfyPreset = { ...newPreset('m1', 'MiniMax 無負面', 'custom'), negative: '', workflow: zeroOutWf }
+    const wfEmptyNeg = buildWorkflow(presetEmptyNeg, { prompt: '1girl, elf archer, silver hair', seed: 101 })
+    expect(wfEmptyNeg['3']!.inputs.text).toBe('1girl, elf archer, silver hair')
+
+    // 1b. 玩家填了負面提示詞時，%prompt% 不得被覆寫成 negative prompt（不再畫出一堆手指頭）！
+    const presetWithNeg: ComfyPreset = { ...newPreset('m2', 'MiniMax 有負面', 'custom'), negative: 'bad hands, extra fingers', workflow: zeroOutWf }
+    const wfWithNeg = buildWorkflow(presetWithNeg, { prompt: '1girl, elf archer, silver hair', seed: 102 })
+    expect(wfWithNeg['3']!.inputs.text).toBe('1girl, elf archer, silver hair')
+
+    // 2. 無 KSampler 的純 API / 單節點工作流程（只有一個 CLIPTextEncode 或自訂生圖節點）
+    const singleNodeWf = JSON.stringify({
+      1: { class_type: 'CLIPTextEncode', inputs: { text: '%PROMPT%', clip: ['9', 0] }, _meta: { title: 'CLIP Text Encode' } },
+      2: { class_type: 'SaveImage', inputs: { filename_prefix: 'out', images: ['1', 0] } },
+    })
+    const presetSingle: ComfyPreset = { ...newPreset('m3', '單節點', 'custom'), negative: 'bad hands, extra fingers', workflow: singleNodeWf }
+    const wfSingle = buildWorkflow(presetSingle, { prompt: 'golden dragon over mountain', seed: 103 })
+    expect(wfSingle['1']!.inputs.text).toBe('golden dragon over mountain')
+
+    // 3. ImpactWildcardProcessor 只寫了 wildcard_text: "%prompt%" 時同步 populated_text，避免 fixed 模式讀空
+    const wildcardWf = JSON.stringify({
+      1: { class_type: 'ImpactWildcardProcessor', inputs: { wildcard_text: '% prompt %', populated_text: '', mode: 'fixed' } },
+      2: { class_type: 'CLIPTextEncode', inputs: { text: ['1', 0], clip: ['9', 0] } },
+    })
+    const presetWild: ComfyPreset = { ...newPreset('m4', 'Wildcard', 'custom'), negative: 'bad hands', workflow: wildcardWf }
+    const wfWild = buildWorkflow(presetWild, { prompt: '1girl, mage robe', seed: 104 })
+    expect(wfWild['1']!.inputs.wildcard_text).toBe('1girl, mage robe')
+    expect(wfWild['1']!.inputs.populated_text).toBe('1girl, mage robe')
+  })
 })

@@ -21,7 +21,8 @@ import { npcActivity } from '@/engine/activities'
 import { inActiveSquad } from '@/engine/squads'
 import { jobName, staffInviteDc, staffInviteRefusal } from '@/engine/staff'
 import { cohabitDc, cohabitRefusal } from '@/engine/cohabit'
-import { facilityKindOfNpc, isGuildClerk, shopPlace, shopTypeOfNpc } from '@/engine/trade'
+import { facilityKindOfNpc, isGuildClerk, isInnKeeper, shopPlace, shopTypeOfNpc } from '@/engine/trade'
+import { innCost, longRestBlocked } from '@/engine/rest'
 import { shopTitle } from '@/engine/shopNames'
 import { isBound, partyRoom } from '@/engine/party'
 import { canPlayerConfess, isLover } from '@/engine/campEvents'
@@ -73,8 +74,8 @@ const settings = useSettings()
 const s = computed(() => game.state!)
 
 /** 依駐守建築類型提供一鍵建築互動按鈕設定（涵蓋非純商店類與複合服務建築） */
-const FACILITY_BUTTONS: Partial<Record<CellKind, { label: string; title: string; icon: 'bed' | 'inn' | 'sparkle' | 'heart' | 'coins' | 'map' | 'compass' | 'store'; action: 'rest' | 'travel' | 'facility' }>> = {
-  inn: { label: '投宿／休息', title: '辦理入住、長休或戰外休整', icon: 'bed', action: 'rest' },
+const FACILITY_BUTTONS: Partial<Record<CellKind, { label: string; title: string; icon: 'bed' | 'inn' | 'sparkle' | 'heart' | 'coins' | 'map' | 'compass' | 'store'; action: 'inn_rest' | 'rest' | 'travel' | 'facility' }>> = {
+  inn: { label: '住店', title: '辦理入住旅店，直接進入長休', icon: 'bed', action: 'inn_rest' },
   tavern: { label: '酒館服務／招人', title: '打聽情報、查看酒館招募與場所互動', icon: 'inn', action: 'facility' },
   temple: { label: '神殿祈福／治療', title: '向神官請求治療、祈福、淨化或儀式服務', icon: 'sparkle', action: 'facility' },
   brothel: { label: '進入娼館', title: '查看娼館服務、受訓與相關互動', icon: 'heart', action: 'facility' },
@@ -87,6 +88,14 @@ const FACILITY_BUTTONS: Partial<Record<CellKind, { label: string; title: string;
   adult_shop: { label: '情趣工坊服務', title: '查看店內特殊設施與服務', icon: 'store', action: 'facility' },
 }
 
+const innRestBlocked = computed(() => {
+  if (!game.state || !targetNpc.value || !isInnKeeper(targetNpc.value.rec)) return null
+  const blocked = longRestBlocked(s.value, 'inn', { fromInnNpc: true })
+  if (blocked) return blocked
+  if (s.value.money_cc < innCost(s.value)) return `旅費不足（需 ${formatMoney(innCost(s.value))}）`
+  return null
+})
+
 const facilityService = computed(() => {
   const npc = targetNpc.value
   if (!npc) return null
@@ -94,13 +103,25 @@ const facilityService = computed(() => {
   if (!kind || kind === 'guild') return null
   const meta = FACILITY_BUTTONS[kind]
   if (!meta) return null
+  if (kind === 'inn') {
+    const costText = formatMoney(innCost(s.value))
+    return {
+      kind,
+      ...meta,
+      label: `住店（${costText}）`,
+      title: innRestBlocked.value ?? `向${npc.rec.name}辦理入住（${costText}），點擊直接進入長休`,
+    }
+  }
   return { kind, ...meta }
 })
 
-function triggerFacilityService() {
+async function triggerFacilityService() {
   const svc = facilityService.value
   if (!svc) return
-  if (svc.action === 'rest') {
+  if (svc.action === 'inn_rest') {
+    const started = await game.startCampLongRest('inn', { fromInnNpc: true })
+    if (started) game.closeNpcDialogue(false)
+  } else if (svc.action === 'rest') {
     emit('openRest')
   } else if (svc.action === 'travel') {
     emit('openTravel')
@@ -350,7 +371,9 @@ async function openNpcShop(p: PresentNpc) {
     ? '草藥藥劑鋪'
     : p.rec.spot === 'cobbler'
       ? '鞋匠鋪'
-      : shopTitle(shopPlace(s.value).id, type).name
+      : isInnKeeper(p.rec)
+        ? shopTitle(shopPlace(s.value).id, 'inn').name
+        : shopTitle(shopPlace(s.value).id, type).name
   shopDialog.value = { type, title: `${title}・${p.rec.name}` }
   shopLoading.value = settings.designs('shop')
   await game.flavorShop(type)
@@ -886,7 +909,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   v-if="facilityService && !isStallVendor && !specialtyFoodKind"
                   type="button"
                   class="act-btn primary"
-                  :disabled="busy"
+                  :disabled="busy || (facilityService.action === 'inn_rest' && !!innRestBlocked)"
                   :title="facilityService.title"
                   @click="triggerFacilityService"
                 >

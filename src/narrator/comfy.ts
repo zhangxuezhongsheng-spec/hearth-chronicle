@@ -369,11 +369,18 @@ export function fillWorkflow(workflow: string, vars: Record<string, string | num
   } catch {
     throw new Error('ComfyUI 的工作流程不是正確的 JSON')
   }
+  const lowerVars = Object.fromEntries(Object.entries(vars).map(([k, val]) => [k.toLowerCase(), val]))
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') {
-      const whole = /^%(\w+)%$/.exec(v)
-      if (whole && whole[1]! in vars) return vars[whole[1]!]
-      return v.replace(/%(\w+)%/g, (m, k: string) => (k in vars ? String(vars[k]) : m))
+      const whole = /^%\s*(\w+)\s*%$/.exec(v)
+      if (whole) {
+        const lk = whole[1]!.toLowerCase()
+        if (lk in lowerVars) return lowerVars[lk]
+      }
+      return v.replace(/%\s*(\w+)\s*%/g, (m, k: string) => {
+        const lk = k.toLowerCase()
+        return lk in lowerVars ? String(lowerVars[lk]) : m
+      })
     }
     if (Array.isArray(v)) return v.map(walk)
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
@@ -419,6 +426,43 @@ export function autoBindCustomWorkflow(wf: ComfyWorkflow, vars: AutoBindVars, ra
   const nodes = Object.entries(wf).filter(([, n]) => n && typeof n === 'object' && typeof n.class_type === 'string' && n.inputs && typeof n.inputs === 'object')
   if (!nodes.length) return
 
+  const PROMPT_PLACEHOLDER_RE = /%\s*prompt\s*%/i
+  const NEGATIVE_PLACEHOLDER_RE = /%\s*negative\s*%/i
+  const SEED_PLACEHOLDER_RE = /%\s*seed\s*%/i
+  const WIDTH_PLACEHOLDER_RE = /%\s*width\s*%/i
+  const HEIGHT_PLACEHOLDER_RE = /%\s*height\s*%/i
+
+  // 解析原始範本，記錄玩家已手寫 %prompt% / %negative% 的節點，絕對禁止後續自動綁定把正面節點覆寫成負面提示詞（或空字串）！
+  const explicitPromptNodes = new Set<string>()
+  const explicitNegativeNodes = new Set<string>()
+  if (rawTemplate) {
+    try {
+      const rawObj = JSON.parse(rawTemplate) as Record<string, { inputs?: Record<string, unknown> }>
+      if (rawObj && typeof rawObj === 'object' && !Array.isArray(rawObj)) {
+        for (const [id, n] of Object.entries(rawObj)) {
+          const inp = n?.inputs
+          if (!inp || typeof inp !== 'object') continue
+          for (const val of Object.values(inp)) {
+            if (typeof val !== 'string') continue
+            if (PROMPT_PLACEHOLDER_RE.test(val)) explicitPromptNodes.add(id)
+            if (NEGATIVE_PLACEHOLDER_RE.test(val)) explicitNegativeNodes.add(id)
+          }
+        }
+      }
+    } catch {
+      // ignore invalid rawTemplate
+    }
+  }
+
+  // ImpactWildcardProcessor / Encode：若玩家只手寫了 wildcard_text: "%prompt%" 而 populated_text 仍空白，同步填入避免 fixed 模式讀空
+  for (const [id, n] of nodes) {
+    if (explicitPromptNodes.has(id) && /Wildcard/i.test(n.class_type)) {
+      if (typeof n.inputs.wildcard_text === 'string' && n.inputs.wildcard_text && typeof n.inputs.populated_text === 'string' && !n.inputs.populated_text.trim()) {
+        n.inputs.populated_text = n.inputs.wildcard_text
+      }
+    }
+  }
+
   // 1. 無頭 API 呼叫保護：避免網頁互動選圖節點（如 AaaliceImagePicker）在背景卡死佇列 300 秒或超時取消
   for (const [, n] of nodes) {
     if (n.class_type === 'AaaliceImagePicker') {
@@ -457,6 +501,9 @@ export function autoBindCustomWorkflow(wf: ComfyWorkflow, vars: AutoBindVars, ra
       const c = node.class_type
       const title = node._meta?.title ?? ''
       const inp = node.inputs
+
+      // ConditioningZeroOut 是把上游（往往正是正面 CLIPTextEncode）條件清零作為空負面：絕對不可繼續往上游追成負面提示詞！
+      if (c === 'ConditioningZeroOut') return
 
       // 開關節點：若正向鏈路遇到整合包的「是否替換OC」開關，自動切到 false 保留遊戲角色描述
       if (c === 'ComfySwitchNode') {
@@ -563,53 +610,81 @@ export function autoBindCustomWorkflow(wf: ComfyWorkflow, vars: AutoBindVars, ra
     }
   }
 
-  const applyRoleText = (role: 'positive' | 'negative', starts: unknown[], value: string) => {
+  const positiveBoundNodes = new Set<string>(explicitPromptNodes)
+  const negativeBoundNodes = new Set<string>(explicitNegativeNodes)
+
+  const applyRoleText = (role: 'positive' | 'negative', starts: unknown[], value: string, forbiddenNodes: ReadonlySet<string>) => {
     const candidates: PromptTargetCandidate[] = []
     for (const st of starts) candidates.push(...findPromptCandidates(st, role))
-    if (candidates.length) {
-      candidates.sort((a, b) => b.score - a.score)
-      const best = candidates[0]!
+    const allowed = candidates.filter((c) => !forbiddenNodes.has(c.nodeId))
+    if (allowed.length) {
+      allowed.sort((a, b) => b.score - a.score)
+      const best = allowed[0]!
+      // 明確被判定為對立角色（負分）時不強行覆寫
+      if (best.score < 0) return
       // 若工作流程有多個平行的正向編碼節點（例如主取樣＋獨立編碼的高清修復，分數相同且非負分），一併更新同分最佳節點
       const topScore = best.score
       const applied = new Set<string>()
-      for (const c of candidates) {
+      for (const c of allowed) {
         if (c.nodeId !== best.nodeId && (c.score < topScore || c.score < 20)) continue
         if (applied.has(c.nodeId)) continue
         applied.add(c.nodeId)
         const target = wf[c.nodeId]
         if (!target) continue
         for (const k of c.keys) target.inputs[k] = value
+        if (role === 'positive') positiveBoundNodes.add(c.nodeId)
+        else negativeBoundNodes.add(c.nodeId)
       }
       return
     }
     // 兜底：沒有標準取樣器連線時，依節點標題與 CLIPTextEncode 匹配
+    // 注意：負面提示詞兜底必須明確命中負面標題／negative 欄位，絕不可把單一正面 CLIPTextEncode 或 API 單提示詞節點誤覆寫成負面提示詞（或空字串）！
+    if (role === 'negative' && !value.trim()) return
     const fallback = nodes
       .map(([id, n]) => {
+        if (forbiddenNodes.has(id)) return null
         const title = n._meta?.title ?? ''
-        const key = ([role, 'text', 'value', 'prompt', 'string'] as const).find((k) => typeof n.inputs[k] === 'string')
+        const key = ([role, `text_${role}`, 'text', 'value', 'prompt', 'string'] as const).find((k) => typeof n.inputs[k] === 'string')
         if (!key) return null
         const isClip = /^CLIPTextEncode/.test(n.class_type)
-        const titleMatch = role === 'positive'
-          ? (POS_TITLE_RE.test(title) && !NEG_TITLE_RE.test(title) && !AUX_PREFIX_TITLE_RE.test(title) && !OC_REPLACE_TITLE_RE.test(title))
-          : NEG_TITLE_RE.test(title)
-        if (!isClip && !titleMatch) return null
-        const score = (titleMatch ? 100 : 0) + (isClip ? 30 : 0) - (role === 'positive' && NEG_TITLE_RE.test(title) ? 200 : 0)
+        const explicitRoleKey = key === role || key === `text_${role}`
+        if (role === 'negative') {
+          const titleMatch = NEG_TITLE_RE.test(title)
+          if (!titleMatch && !explicitRoleKey) return null
+          if (!titleMatch && POS_TITLE_RE.test(title)) return null
+          const score = (titleMatch ? 100 : 0) + (explicitRoleKey ? 60 : 0) + (isClip ? 20 : 0)
+          return score > 0 ? { id, key, score } : null
+        }
+        const titleMatch = POS_TITLE_RE.test(title) && !NEG_TITLE_RE.test(title) && !AUX_PREFIX_TITLE_RE.test(title) && !OC_REPLACE_TITLE_RE.test(title)
+        if (!isClip && !titleMatch && !explicitRoleKey) return null
+        const score = (titleMatch ? 100 : 0) + (explicitRoleKey ? 60 : 0) + (isClip ? 30 : 0) - (NEG_TITLE_RE.test(title) ? 200 : 0)
         return score > 0 ? { id, key, score } : null
       })
-      .filter((x): x is { id: string; key: 'positive' | 'negative' | 'text' | 'value' | 'prompt' | 'string'; score: number } => !!x)
+      .filter((x): x is { id: string; key: 'positive' | 'negative' | 'text_positive' | 'text_negative' | 'text' | 'value' | 'prompt' | 'string'; score: number } => !!x)
       .sort((a, b) => b.score - a.score)
-    if (fallback[0]) wf[fallback[0].id]!.inputs[fallback[0].key] = value
+    if (fallback[0]) {
+      wf[fallback[0].id]!.inputs[fallback[0].key] = value
+      if (role === 'positive') positiveBoundNodes.add(fallback[0].id)
+      else negativeBoundNodes.add(fallback[0].id)
+    }
   }
 
-  if (!rawTemplate.includes('%prompt%')) {
-    applyRoleText('positive', positiveStarts, vars.prompt)
+  if (!PROMPT_PLACEHOLDER_RE.test(rawTemplate)) {
+    applyRoleText('positive', positiveStarts, vars.prompt, negativeBoundNodes)
+  } else {
+    // 玩家已手寫 %prompt%：仍然標記正面鏈路上的編碼節點，避免後續負面自動綁定誤覆寫正面節點
+    for (const st of positiveStarts) {
+      for (const c of findPromptCandidates(st, 'positive')) {
+        if (c.score >= 0) positiveBoundNodes.add(c.nodeId)
+      }
+    }
   }
-  if (!rawTemplate.includes('%negative%') && vars.negative !== undefined) {
-    applyRoleText('negative', negativeStarts, vars.negative)
+  if (!NEGATIVE_PLACEHOLDER_RE.test(rawTemplate) && vars.negative !== undefined) {
+    applyRoleText('negative', negativeStarts, vars.negative, positiveBoundNodes)
   }
 
   // 隨機種子：未寫 %seed% 時自動替換取樣器與 RandomNoise 的固定 seed
-  if (!rawTemplate.includes('%seed%')) {
+  if (!SEED_PLACEHOLDER_RE.test(rawTemplate)) {
     for (const [, n] of nodes) {
       if (typeof n.inputs.seed === 'number') n.inputs.seed = vars.seed
       if (typeof n.inputs.noise_seed === 'number') n.inputs.noise_seed = vars.seed
@@ -617,7 +692,7 @@ export function autoBindCustomWorkflow(wf: ComfyWorkflow, vars: AutoBindVars, ra
   }
 
   // 尺寸：明確傳入 width / height（例如場景橫圖）且未手寫 %width% / %height% 時，同步更新空白 Latent 或 ResolutionPreset
-  if (!rawTemplate.includes('%width%') && !rawTemplate.includes('%height%') && vars.width && vars.height) {
+  if (!WIDTH_PLACEHOLDER_RE.test(rawTemplate) && !HEIGHT_PLACEHOLDER_RE.test(rawTemplate) && vars.width && vars.height) {
     for (const [, n] of nodes) {
       if (!/^Empty.*Latent/i.test(n.class_type)) continue
       if (typeof n.inputs.width === 'number') n.inputs.width = vars.width

@@ -17,11 +17,13 @@ import { roll } from './rng'
 import { attrParts, rollBreakdown, sumParts } from './rollParts'
 import { snapshot } from './character'
 import { formatMoney } from './money'
-import { locationById, npcTags, regionById, slaveryRules } from './data'
+import { bossMechanicsRules } from './bossMechanics'
+import { enemies, isLayerBoss, locationById, npcTags, regionById, slaveryRules } from './data'
+import { isWorldBossEnemy } from './worldBoss'
 import { makeContract } from './slavery'
 import { setContract } from './tattoos'
 import { currentArea, getArea } from './grid'
-import { clearNpcMotion, generateNpc, npcRecord, registerNpc } from './npcs'
+import { clearNpcMotion, npcRecord, registerNpc } from './npcs'
 import { addAffinity, isEnslaved, joinParty, partyRoom, pcOf } from './party'
 import { alertLevel, consequences, isWanted, securityRules } from './security'
 import { ensureRelationship } from './social'
@@ -452,45 +454,60 @@ export function resolveCaptive(state: GameState, id: string, choice: CaptiveChoi
   return committed
 }
 
+/** 判斷某個怪物 ID 是否屬於層主／世界／神話 BOSS（禁止被抓捕為俘虜或奴隸） */
+export function isBossMonsterId(monsterId?: string): boolean {
+  if (!monsterId) return false
+  return isLayerBoss(monsterId) || isWorldBossEnemy(monsterId) || !!bossMechanicsRules.mythic_bosses[monsterId]
+}
+
+/** 判斷某個故事模式戰敗的怪物是否允許被抓捕為隨隊俘虜（一切怪物圖鑑魔物與 BOSS 皆禁止抓捕，僅真正的 NPC 角色可抓） */
+export function isCapturableStoryMonster(_monsterId?: string): boolean {
+  return false
+}
+
+/** 依名稱反查是否為層主／世界／神話 BOSS（兜底攔截舊存檔未帶 monster ID 的戰後條目） */
+export function isBossEnemyName(name?: string): boolean {
+  const clean = name?.trim()
+  if (!clean) return false
+  for (const def of Object.values(enemies)) {
+    if (!isBossMonsterId(def.id)) continue
+    if (def.name === clean || def.girl?.name === clean) return true
+  }
+  return false
+}
+
 /**
- * 故事模式戰勝後抓捕擊敗的敵人為隨隊俘虜（滿隊亦可抓捕，不佔戰鬥名額）：
- * - 若對象本身是具名／隨機 NPC 且仍在 state.captives 中，直接走 resolveCaptive(abduct)
- * - 若是故事模式擊敗的一般人形／智能敵人（尚未建檔為 NPC），即時依名稱與等級建檔後以俘虜身分隨隊
+ * 故事模式戰勝後抓捕擊敗的敵對 NPC 為隨隊俘虜（滿隊亦可抓捕，不佔戰鬥名額）：
+ * - 嚴格僅限真正的 NPC 角色（必須對應有效的 npcId，例如戰敗的敵對冒險者、劇情敵人 NPC）
+ * - 若對象仍在 state.captives 中，直接走 resolveCaptive(abduct)
+ * - 嚴格禁止抓捕一切地下城普通怪物、魔物、層主、世界／神話 BOSS
  */
 export function captureStoryFoeAsCaptive(
   state: GameState,
-  foe: { npcId?: string; name: string; level: number; race?: string },
+  foe: { npcId?: string; name: string; level: number; race?: string; monster?: string },
 ): Report {
   if (state.combat) throw new Error('戰鬥中')
-  if (foe.npcId && state.captives?.npcs.includes(foe.npcId)) {
+  if (isBossMonsterId(foe.monster) || isBossEnemyName(foe.name)) {
+    throw new Error('層主與 BOSS 無法被抓為俘虜或奴隸')
+  }
+  if (!foe.npcId || foe.monster) {
+    throw new Error('地下城怪物無法被抓為俘虜或奴隸，僅可抓捕戰敗的 NPC 角色')
+  }
+  if (state.captives?.npcs.includes(foe.npcId)) {
     return resolveCaptive(state, foe.npcId, 'abduct', '在地下城故事模式中制伏並綁走為俘虜')
   }
-  if (foe.npcId && state.party.some((m) => m.id === foe.npcId)) {
+  if (state.party.some((m) => m.id === foe.npcId)) {
     throw new Error(`${foe.name}已經在隊伍裡了`)
   }
   const pc = pcOf(state)
-  let rec: NpcRecord
-  if (foe.npcId && state.npcs?.[foe.npcId]) {
-    rec = state.npcs[foe.npcId]!
-    delete rec.dead
-    delete rec.hostile
-    delete rec.at
-  } else {
-    rec = withRng(state, (rng) =>
-      generateNpc(
-        state,
-        rng,
-        {
-          name: foe.name,
-          level: Math.max(1, Math.round(foe.level || pc.level)),
-        },
-        'story_captive',
-      ),
-    )
-    delete rec.hostile
-    delete rec.at
-    registerNpc(state, rec)
+  const existing = state.npcs?.[foe.npcId] ?? npcRecord(state, foe.npcId)
+  if (!existing || existing.dead) {
+    throw new Error('找不到可抓捕的 NPC 對象')
   }
+  const rec: NpcRecord = state.npcs?.[existing.id] ?? registerNpc(state, { ...existing })
+  delete rec.dead
+  delete rec.hostile
+  delete rec.at
   const r = report(state, rec, ['俘虜'])
   const member = joinParty(state, rec, 'captive', r, {
     reason: '地下城戰後抓捕隨行',

@@ -23,7 +23,9 @@ const canSkipTask=computed(()=>{
   const p=book.value?.phase
   return last.value&&!busy.value&&(p==='play'||p==='ready')
 })
-const captiveCandidates=computed(()=>book.value?.postBattleCaptives??[])
+const captiveCandidates=computed(()=>
+  (book.value?.postBattleCaptives??[]).filter(c=>c.isNpc && !!c.npcId),
+)
 const partyMembers=computed(()=>state.value?.party??[])
 const input=ref(''), busy=ref(''), error=ref(''), index=ref(-1)
 const showMobileToc=ref(false)
@@ -96,7 +98,7 @@ function skipTask(){
 function captureFoe(c:StoryCaptiveCandidate){
   if(c.handled)return
   const ok=game.runAction(st=>{
-    captureStoryFoeAsCaptive(st,{npcId:c.npcId,name:c.name,level:c.level})
+    captureStoryFoeAsCaptive(st,{npcId:c.npcId,name:c.name,level:c.level,monster:c.monster})
     const target=st.dungeonStory?.postBattleCaptives?.find(x=>x.id===c.id)
     if(target)target.handled='captured'
     return true

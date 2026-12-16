@@ -3150,18 +3150,17 @@ export const useGame = defineStore('game', () => {
     inCampMap,
     campLogEntries,
     /** 啟動非阻塞長休全流程：立刻秒進該地點專屬營地地圖讓玩家自由整備互動，同時在後台靜默醞釀 AI 夜話，就緒後彈出輕提醒隨時進入 Galgame 動畫 */
-    startCampLongRest: async (preferredPlace?: rest.RestPlace) => {
+    startCampLongRest: async (preferredPlace?: rest.RestPlace, opts?: { fromInnNpc?: boolean }): Promise<boolean> => {
       const s = state.value
-      if (!s || s.combat) return
+      if (!s || s.combat) return false
       if (campMaps.isInCampMap(s)) {
-        return
+        return false
       }
       // 推斷本次長休地點（旅店／安全房／自家／紮營；在聚落內即使未剛好踩在旅店格也允許就近回旅店長休）
       const c = grid.currentCell(s)
       const a = grid.currentArea(s)
-      const k = grid.effectiveKind(c)
       const place: rest.RestPlace = preferredPlace
-        ?? (k === 'inn' || c.kind === 'bed'
+        ?? (rest.isAtInn(s)
           ? 'inn'
           : c.kind === 'safe'
             ? 'safe'
@@ -3172,18 +3171,21 @@ export const useGame = defineStore('game', () => {
                 : a.kind === 'settlement'
                   ? 'inn'
                   : 'camp')
-      const blocked = rest.longRestBlocked(s, place)
+      const blocked = rest.longRestBlocked(s, place, opts)
       if (blocked) {
         error.value = blocked
-        return
+        flash(blocked, 3500)
+        return false
       }
       if (place === 'inn' && s.money_cc < rest.innCost(s)) {
         error.value = `旅費不足（需要 ${rest.innCost(s)} 銅幣）`
-        return
+        flash(error.value, 3500)
+        return false
       }
       if ((place === 'safe' || place === 'camp') && (s.inventory.find((i) => i.name === '乾糧')?.qty ?? 0) < s.party.length) {
         error.value = `乾糧不足（需要 ${s.party.length} 份）`
-        return
+        flash(error.value, 3500)
+        return false
       }
 
       campEvents.syncCampLogMilestones(s)
@@ -3201,6 +3203,7 @@ export const useGame = defineStore('game', () => {
         flash('已進入長休營地——可自由與隊友交流或進行營地整備；今夜夜話正在後台醞釀，就緒後會提醒你！', 5000)
         launchCampDramaBackground(s, place, plan)
       }
+      return true
     },
     /** 玩家在長休／對話慢回應彈窗點「繼續等待」或「知道了」：暫時關閉彈窗，若仍在等待中則延後 30 秒再檢視 */
     dismissCampApiAlert: () => {
@@ -4303,11 +4306,11 @@ export const useGame = defineStore('game', () => {
     settleSmithingMinigame: (
       target: smithingMinigame.SmithingWorkpieceTarget,
       sim: smithingMinigame.SmithingSimState,
-      preRolledDice?: smithingMinigame.SmithingDiceRollOutcome,
+      enchantState?: smithingMinigame.EnchantState,
     ): smithingMinigame.SmithingFinalResult => {
       const s = state.value
       if (!s) throw new Error('尚未開始遊戲')
-      const res = smithingMinigame.settleSmithingSession(s, target, sim, preRolledDice)
+      const res = smithingMinigame.settleSmithingSession(s, target, sim, enchantState)
       stepTick.value++
       save()
       return res

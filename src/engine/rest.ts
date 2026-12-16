@@ -159,8 +159,20 @@ export function isDungeonCampfire(state: GameState): boolean {
   return false
 }
 
+/** 判斷角色目前是否身處旅店（站在旅店格／客房床鋪上，或身處任何旅店室內大廳／客房） */
+export function isAtInn(state: GameState): boolean {
+  const area = currentArea(state)
+  if (area.key === 'sm/sm_deprived_barracks') return false
+  const cell = currentCell(state)
+  if (effectiveKind(cell) === 'inn' || cell.kind === 'bed') return true
+  if (area.indoor && area.kind === 'settlement' && area.cells.some((c) => c.kind === 'inn' || c.kind === 'bed')) {
+    return true
+  }
+  return false
+}
+
 /** 不能長休的原因；可以時回傳 null。fromCampSession 為 true 表示玩家已在長休專屬營地中結算睡醒，略過進營地前已驗證過的站位與冷卻重檢 */
-export function longRestBlocked(state: GameState, place: RestPlace, opts?: { fromCampSession?: boolean }): string | null {
+export function longRestBlocked(state: GameState, place: RestPlace, opts?: { fromCampSession?: boolean; fromInnNpc?: boolean }): string | null {
   if (state.combat) return '戰鬥中'
   if (opts?.fromCampSession) {
     if (place === 'barracks' && (!hasFlag(state, 'deprived_tutorial_camp_started') || hasFlag(state, 'deprived_tutorial_sleep_done'))) {
@@ -182,7 +194,7 @@ export function longRestBlocked(state: GameState, place: RestPlace, opts?: { fro
     if (!home.master && !hasBed(home)) return '家裡還沒有床'
   }
   if (place === 'barracks' && (!isBarracksBed(state) || !hasFlag(state, 'deprived_tutorial_camp_started') || hasFlag(state, 'deprived_tutorial_sleep_done'))) return '要在奴隸營房的床邊休息'
-  if ((place === 'inn' || place === 'slave_room') && (currentArea(state).key === 'sm/sm_deprived_barracks' || (effectiveKind(cell) !== 'inn' && cell.kind !== 'bed'))) return '要在旅店或客房的床鋪才能長休'
+  if ((place === 'inn' || place === 'slave_room') && !opts?.fromInnNpc && !isAtInn(state)) return '要在旅店或客房的床鋪才能長休'
   if (place === 'slave_room' && !slaveRoomOpen(state)) return '這裡的旅店沒有奴房'
   if (place === 'safe' && cell.kind !== 'safe') return '要在安全房才能長休'
   if (place === 'safe' && isDungeonCampfire(state)) return '地下城的篝火只能短休（安全不會被襲擊），長休請返回城鎮旅店、自家或在城外紮營'

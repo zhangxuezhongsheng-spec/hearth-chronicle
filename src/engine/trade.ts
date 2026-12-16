@@ -190,6 +190,7 @@ export function normalizeFacilityMerchant(
 
 /** 判斷角色是否為某座功能性建築的駐守 NPC，回傳其駐守設施格型 */
 export function facilityKindOfNpc(rec: NpcRecord): CellKind | undefined {
+  if (rec.id === 'npc_greta_silverscale') return 'inn'
   const isDedicated = !!(
     isStationedNpc(rec)
     || rec.facilityStaff
@@ -207,6 +208,12 @@ export function facilityKindOfNpc(rec: NpcRecord): CellKind | undefined {
     return spot as CellKind
   }
   return undefined
+}
+
+/** 判斷一位 NPC 是否為旅店掌櫃／旅店駐守 NPC（涵蓋所有城鎮旅店與河谷鎮銀鱗旅店格蕾塔） */
+export function isInnKeeper(rec: NpcRecord | undefined | null): boolean {
+  if (!rec) return false
+  return facilityKindOfNpc(rec) === 'inn' || rec.keeper === 'inn' || rec.spot === 'inn' || rec.id === 'npc_greta_silverscale'
 }
 
 /** 僅供新遊戲初始化：從既有居民分配全大陸每座獨立功能性建築的駐守商人，不造人、不改位置、不推進主遊戲亂數。 */
@@ -479,6 +486,8 @@ export function shopTypeOfNpc(rec: { id: string; keeper?: string; spot?: string 
   if (rec.keeper && shopRules.types[rec.keeper as ShopType]) return rec.keeper as ShopType
   const m = /^keeper_.+?_(shop_[a-z0-9]+|[a-z_]+)$/.exec(rec.id)
   if (m && shopRules.types[m[1] as ShopType]) return m[1] as ShopType
+  // 旅店掌櫃（含河谷鎮銀鱗旅店格蕾塔）同步提供酒食／乾糧交易
+  if (rec.keeper === 'inn' || rec.spot === 'inn' || rec.id === 'npc_greta_silverscale') return 'tavern'
   // 室外草藥藥劑鋪與鞋匠鋪駐守掌櫃直接綁定本人交易（分別對應藥劑魔導與服飾鞋履貨架）
   if (rec.spot === 'apothecary') return 'magic'
   if (rec.spot === 'cobbler') return 'tailor'

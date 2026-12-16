@@ -4,11 +4,10 @@ import { classEmoji, companionRules, raceEmoji } from '@/engine/data'
 import { formatMoney } from '@/engine/money'
 import { leaderOf } from '@/engine/party'
 import { gameRule } from '@/engine/gameRules'
-import { ambushChance, autoHitDice, canCampHere, isBarracksBed, isDungeonCampfire, shortRestPreview, hitDiceLeft, hitDie, innCost, longRestBlocked, longRestGapHours, longRestWait, slaveRoomCost, slaveRoomOpen, waitText, type RestPlace } from '@/engine/rest'
+import { ambushChance, autoHitDice, canCampHere, isAtInn, isBarracksBed, isDungeonCampfire, shortRestPreview, hitDiceLeft, hitDie, innCost, longRestBlocked, longRestGapHours, longRestWait, slaveRoomCost, slaveRoomOpen, waitText, type RestPlace } from '@/engine/rest'
 import { bestTool } from '@/engine/tools'
 import { fieldAbilities, fieldCastBlock, fieldTargets, fieldUsesLeft } from '@/engine/fieldCast'
 import { slotsLeft } from '@/engine/character'
-import { effectiveKind } from '@/engine/grid'
 import { useGame } from '@/stores/game'
 import GameIcon from './ui/GameIcon.vue'
 import Hint from './ui/Hint.vue'
@@ -27,7 +26,7 @@ const shortNote = computed(() => [`${shortHours.value} 小時`, shortRestPreview
 const longHours = computed(() => gameRule(game.state, 'longRestHours'))
 // 地下城篝火（safe）只能短休（安全不會被襲擊）；野外與旅途上有【星夜露宿】可紮營長休
 const atDungeonFire = computed(() => isDungeonCampfire(s.value))
-const place = computed<RestPlace | null>(() => (isBarracksBed(s.value) ? 'barracks' : effectiveKind(cell.value) === 'inn' || cell.value.kind === 'bed' ? 'inn' : cell.value.kind === 'safe' && !atDungeonFire.value ? 'safe' : area.value.kind === 'home' ? 'home' : canCampHere(s.value) ? 'camp' : null))
+const place = computed<RestPlace | null>(() => (isBarracksBed(s.value) ? 'barracks' : isAtInn(s.value) ? 'inn' : cell.value.kind === 'safe' && !atDungeonFire.value ? 'safe' : area.value.kind === 'home' ? 'home' : canCampHere(s.value) ? 'camp' : null))
 const blocked = computed(() => (place.value ? longRestBlocked(s.value, place.value) : null))
 // 長休倒數（跟著遊戲時間更新）
 const wait = computed(() => longRestWait(s.value))

@@ -24,7 +24,6 @@ import {
   TEMP_MAX,
   TEMP_OVERHEAT,
   type HammerHitQuality,
-  type SmithingSide,
   type SmithingWorkpieceShape,
 } from '@/engine/smithingMinigame'
 import {
@@ -38,7 +37,8 @@ export type SmithingStageCameraMode = 'heating' | 'hammering' | 'quench' | 'dice
 
 export interface SmithingForge3DCallbacks {
   onSegmentHover?: (seg: number) => void
-  onSegmentStrike?: (seg: number) => void
+  onChargeStart?: (seg: number) => void
+  onChargeRelease?: () => void
   onForgeDragOffset?: (offset: number) => void
   onBellowsClick?: () => void
 }
@@ -50,18 +50,18 @@ export interface SmithingForge3DController {
   setWorkpieceShape: (shape: SmithingWorkpieceShape) => void
   syncWorkpieceState: (opts: {
     temps: readonly number[]
-    frontForge: readonly number[]
-    backForge: readonly number[]
-    activeSide: SmithingSide
+    segForge: readonly number[]
     forgeOffset: number
     bellowsPower: number
     targetSeg: number
-    beatPhase: number
+    chargePower: number
+    isCharging: boolean
     inFurnace: boolean
+    broken?: boolean
   }) => void
   triggerBellowsPulse: () => void
   playHammerStrike: (seg: number, quality: HammerHitQuality, sparkCount: number) => void
-  playFlipWorkpiece: (nextSide: SmithingSide) => void
+  playBreakOrExplodeFx: (kind: 'broken' | 'exploded') => void
   playQuench: () => Promise<void>
   rollOutcomeDice: (naturals: readonly number[], skinId: DiceSkinId, chosenIndex: number) => Promise<void>
   clearDice: () => void
@@ -119,7 +119,7 @@ export function playAnvilStrikeSfx(quality: HammerHitQuality) {
   if (!ctx) return
   try {
     const now = ctx.currentTime
-    // 品質越高，金屬高頻泛音越清越洪亮；冷錘／偏軟則發悶
+    // 品質越高，金屬高頻泛音越清越洪亮；冷錘／過打／偏軟則發悶或刺耳
     const spec =
       quality === 'perfect'
         ? { freqs: [880, 1345, 2110, 3190], dur: 0.72, gain: 0.12, type: 'triangle' as OscillatorType }
@@ -127,7 +127,9 @@ export function playAnvilStrikeSfx(quality: HammerHitQuality) {
           ? { freqs: [660, 1020, 1620], dur: 0.46, gain: 0.1, type: 'triangle' as OscillatorType }
           : quality === 'weak'
             ? { freqs: [310, 490], dur: 0.24, gain: 0.09, type: 'sine' as OscillatorType }
-            : { freqs: [190, 285], dur: 0.18, gain: 0.11, type: 'sawtooth' as OscillatorType }
+            : quality === 'overstrike' || quality === 'broken'
+              ? { freqs: [145, 215, 390], dur: 0.34, gain: 0.14, type: 'sawtooth' as OscillatorType }
+              : { freqs: [190, 285], dur: 0.18, gain: 0.11, type: 'sawtooth' as OscillatorType }
 
     for (let i = 0; i < spec.freqs.length; i++) {
       const osc = ctx.createOscillator()
@@ -716,10 +718,12 @@ export function createSmithingForge3D(
         ? [0xfffbe0, 0xffe46b, 0xffae2e, 0xff7b1c]
         : quality === 'good'
           ? [0xffd86b, 0xff8d24, 0xff5a18]
-          : [0xd94518, 0x8f220e]
+          : quality === 'overstrike' || quality === 'broken'
+            ? [0xff4b3a, 0xd62418, 0xff9a44]
+            : [0xd94518, 0x8f220e]
 
-    const speedBoost = quality === 'perfect' ? 1.45 : quality === 'good' ? 1.0 : 0.58
-    const sizeScale = quality === 'perfect' ? 1.35 : quality === 'good' ? 0.95 : 0.62
+    const speedBoost = quality === 'perfect' ? 1.45 : quality === 'broken' ? 1.75 : quality === 'good' ? 1.0 : 0.62
+    const sizeScale = quality === 'perfect' ? 1.35 : quality === 'broken' ? 1.55 : quality === 'good' ? 0.95 : 0.65
 
     for (let i = 0; i < count; i++) {
       const col = colorPool[i % colorPool.length]!
@@ -921,14 +925,17 @@ export function createSmithingForge3D(
   let quenchAnim = 0 // 0=不在淬火, >0 正在浸入水桶
   let inFurnaceLive = true
   let forgeOffsetLive = 0
-  let beatPhaseLive = 0
+  let chargePowerLive = 0
+  let isChargingLive = false
+  let lastSwingFromAngle = -0.35
   let emberTimer = 0
   let overheatSparkRate = 0
 
-  // 滑鼠射線檢測（打鐵選段＆點擊敲擊、燒鐵拖曳位置、點風箱鼓風）
+  // 滑鼠射線檢測（打鐵選段＆長按起錘蓄力／鬆開落錘、燒鐵拖曳位置、點風箱鼓風）
   const raycaster = new THREE.Raycaster()
   const pointer = new THREE.Vector2()
   let draggingForge = false
+  let chargingPointer = false
   let dragStartX = 0
   let dragStartOffset = 0
 
@@ -970,20 +977,25 @@ export function createSmithingForge3D(
       dragStartX = ev.clientX
       dragStartOffset = forgeOffsetLive
     } else if (camMode === 'hammering') {
+      chargingPointer = true
       const hits = raycaster.intersectObjects(segHitTargets, false)
       if (hits.length > 0) {
         const seg = hits[0]!.object.userData.segmentIndex as number
         callbacks.onSegmentHover?.(seg)
-        callbacks.onSegmentStrike?.(seg)
+        callbacks.onChargeStart?.(seg)
       } else {
-        // 點在鐵砧周邊也可直接對當前選中段揮錘，防止手感空點
-        callbacks.onSegmentStrike?.(-1)
+        // 點在鐵砧周邊也可直接對當前選中段開始長按起錘蓄力
+        callbacks.onChargeStart?.(-1)
       }
     }
   }
 
   function onPointerUp() {
     draggingForge = false
+    if (chargingPointer) {
+      chargingPointer = false
+      callbacks.onChargeRelease?.()
+    }
   }
 
   renderer.domElement.addEventListener('pointermove', onPointerMove)
@@ -1075,34 +1087,53 @@ export function createSmithingForge3D(
     const targetTiltZ = quenchAnim > 0 ? -0.62 : 0
     workpieceRoot.rotation.z += (targetTiltZ - workpieceRoot.rotation.z) * (1 - Math.exp(-dt * 8))
 
-    // 5. 打鐵瞄準與節拍收縮金環
+    // 5. 打鐵瞄準與長按起錘蓄力光環
     reticleGroup.visible = !inFurnaceLive && camMode === 'hammering'
     if (reticleGroup.visible) {
       reticleGroup.position.x += (hammerTargetX - reticleGroup.position.x) * (1 - Math.exp(-dt * 18))
-      // beatPhase ∈ [0, 1)：0 與 1 之間接近 0 或 1 時為黃金擊打點！
-      const distToBeat = Math.min(beatPhaseLive, 1 - beatPhaseLive)
-      const ringScale = 1.0 + distToBeat * 2.55
-      pulseRing.scale.setScalar(ringScale)
-      const inSweet = distToBeat < 0.17
-      pulseRingMat.color.setHex(inSweet ? 0xfff07a : 0xff8c2b)
-      pulseRingMat.opacity = inSweet ? 0.98 : 0.65
-      innerRingMat.color.setHex(inSweet ? 0xffffff : 0xffe082)
+      if (isChargingLive) {
+        // 長按起錘時，外環隨蓄力穩穩收束聚焦並由暗紅轉金亮！
+        const ringScale = 2.15 - chargePowerLive * 1.15
+        pulseRing.scale.setScalar(ringScale)
+        const isFull = chargePowerLive >= 0.82
+        const isMid = chargePowerLive >= 0.45
+        pulseRingMat.color.setHex(isFull ? 0xfff27d : isMid ? 0xffa638 : 0xe0523c)
+        pulseRingMat.opacity = isFull ? 0.98 : 0.78
+        innerRingMat.color.setHex(isFull ? 0xffffff : 0xffe082)
+      } else {
+        const breathe = 1.18 + Math.sin(elapsed * 3.4) * 0.08
+        pulseRing.scale.setScalar(breathe)
+        pulseRingMat.color.setHex(0xd99b43)
+        pulseRingMat.opacity = 0.42
+        innerRingMat.color.setHex(0xffe082)
+      }
     }
 
-    // 6. 鍛造鐵錘動態揮擊與待機呼吸
+    // 6. 鍛造鐵錘《天國拯救 2》式長按高舉蓄力 → 鬆手重砸落下
     hammerPivot.visible = camMode === 'hammering'
     if (hammerPivot.visible) {
       hammerPivot.position.x += (hammerTargetX - hammerPivot.position.x) * (1 - Math.exp(-dt * 18))
       if (hammerSwing > 0) {
-        hammerSwing = Math.max(0, hammerSwing - dt * 5.2)
-        // 快速砸下再回彈
+        hammerSwing = Math.max(0, hammerSwing - dt * 5.0)
+        // 從剛才起錘的高點狠狠砸向鐵砧（+0.64）再回彈至待機位（-0.18）
         const t = 1 - hammerSwing
-        const rot = t < 0.35 ? -0.35 + (t / 0.35) * 0.98 : 0.63 - ((t - 0.35) / 0.65) * 0.98
+        const startAng = lastSwingFromAngle
+        const rot = t < 0.32
+          ? startAng + (t / 0.32) * (0.64 - startAng)
+          : 0.64 - ((t - 0.32) / 0.68) * (0.64 - (-0.18))
         hammerPivot.rotation.x = rot
+      } else if (isChargingLive) {
+        // 隨長按蓄力平滑高高舉起鐵錘（-0.18 -> -1.08），蓄滿時微震蓄勢！
+        const targetLift = -0.18 - chargePowerLive * 0.9
+        const tremor = chargePowerLive >= 0.82 ? Math.sin(elapsed * 42) * 0.018 : 0
+        hammerPivot.rotation.x += (targetLift + tremor - hammerPivot.rotation.x) * (1 - Math.exp(-dt * 16))
+        lastSwingFromAngle = hammerPivot.rotation.x
       } else {
-        // 待機隨節拍輕輕微抬蓄力
-        const idleBob = Math.sin(beatPhaseLive * Math.PI * 2) * 0.08
-        hammerPivot.rotation.x = -0.38 + idleBob
+        // 待機沉穩呼吸
+        const idleBob = Math.sin(elapsed * 2.4) * 0.035
+        const targetIdle = -0.18 + idleBob
+        hammerPivot.rotation.x += (targetIdle - hammerPivot.rotation.x) * (1 - Math.exp(-dt * 10))
+        lastSwingFromAngle = hammerPivot.rotation.x
       }
     }
 
@@ -1225,17 +1256,28 @@ export function createSmithingForge3D(
       inFurnaceLive = opts.inFurnace
       forgeOffsetLive = opts.forgeOffset
       bellowsPowerLive = opts.bellowsPower
-      beatPhaseLive = opts.beatPhase
+      chargePowerLive = opts.chargePower
+      isChargingLive = opts.isCharging
       hammerTargetX = (opts.targetSeg - 2) * SEG_SPACING
       let overCnt = 0
       for (let i = 0; i < SMITHING_SEGMENTS; i++) {
         const temp = opts.temps[i] ?? TEMP_AMBIENT
         if (temp > TEMP_OVERHEAT) overCnt++
-        const fAvg = ((opts.frontForge[i] ?? 0) + (opts.backForge[i] ?? 0)) * 0.5
+        const fAvg = opts.segForge[i] ?? 0
         applyTempToMaterial(segMats[i]!, temp, fAvg)
+        // 斷刃時讓左右兩半視覺上裂開歪斜，強化斷掉反饋
+        const m = segMeshes[i]!
+        if (opts.broken) {
+          const splitDir = i < 2 ? -1 : 1
+          m.position.set((i - 2) * SEG_SPACING + splitDir * 0.14, splitDir * 0.03, splitDir * 0.08)
+          m.rotation.z = splitDir * 0.18
+        } else {
+          m.position.set((i - 2) * SEG_SPACING, 0, 0)
+          m.rotation.z = 0
+        }
       }
       overheatSparkRate = overCnt / SMITHING_SEGMENTS
-      applyShapeProfile(curShape, opts.frontForge, opts.backForge)
+      applyShapeProfile(curShape, opts.segForge, opts.segForge)
     },
     triggerBellowsPulse: () => {
       bellowsAnim = 1
@@ -1246,18 +1288,28 @@ export function createSmithingForge3D(
       const clampedSeg = Math.max(0, Math.min(SMITHING_SEGMENTS - 1, seg))
       hammerTargetX = (clampedSeg - 2) * SEG_SPACING
       hammerSwing = 1
-      shakeAmp = quality === 'perfect' ? 0.18 : quality === 'good' ? 0.09 : 0.04
+      shakeAmp = quality === 'broken' ? 0.42 : quality === 'perfect' ? 0.18 : quality === 'overstrike' ? 0.22 : quality === 'good' ? 0.09 : 0.04
       sparkFlashLight.position.set(hammerTargetX, 1.85, 0.22)
-      sparkFlashLight.color.setHex(quality === 'perfect' ? 0xfff099 : quality === 'good' ? 0xff9b38 : 0xb83812)
-      sparkFlashLight.intensity = quality === 'perfect' ? 11 : quality === 'good' ? 5.5 : 1.8
+      sparkFlashLight.color.setHex(
+        quality === 'perfect' ? 0xfff099
+          : quality === 'good' ? 0xff9b38
+            : quality === 'overstrike' || quality === 'broken' ? 0xff3b28
+              : 0xb83812,
+      )
+      sparkFlashLight.intensity = quality === 'broken' ? 14 : quality === 'perfect' ? 11 : quality === 'good' ? 5.5 : 2.5
       const origin = new THREE.Vector3(hammerTargetX, 1.72, 0.15)
       spawnHammerSparks(origin, sparkCount, quality)
       playAnvilStrikeSfx(quality)
     },
-    playFlipWorkpiece: (nextSide) => {
-      flipTargetAngle = nextSide === 'front' ? 0 : Math.PI
-      flipLift = 0.42
-      playAnvilStrikeSfx('weak')
+    playBreakOrExplodeFx: (kind) => {
+      shakeAmp = kind === 'exploded' ? 0.55 : 0.42
+      const origin = kind === 'exploded' ? new THREE.Vector3(4.95, 0.9, 0.98) : new THREE.Vector3(0, 1.72, 0.15)
+      sparkFlashLight.position.copy(origin)
+      sparkFlashLight.color.setHex(0xff381e)
+      sparkFlashLight.intensity = 16
+      spawnHammerSparks(origin, kind === 'exploded' ? 58 : 34, 'broken')
+      if (kind === 'exploded') spawnSteamCloud()
+      playAnvilStrikeSfx('broken')
     },
     playQuench: () => {
       quenchAnim = 0.01

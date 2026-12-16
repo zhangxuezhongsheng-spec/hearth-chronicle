@@ -43,7 +43,7 @@ import CampActivityOverlay from '@/components/camp/CampActivityOverlay.vue'
 import CampRestTheatre from '@/components/camp/CampRestTheatre.vue'
 import CampRosterDialog from '@/components/camp/CampRosterDialog.vue'
 import { CAMP_EVENT_LABEL } from '@/engine/campEvents'
-import { canCampHere, innCost, isBarracksBed, isDungeonCampfire, longRestBlocked, type RestPlace } from '@/engine/rest'
+import { canCampHere, innCost, isAtInn, isBarracksBed, isDungeonCampfire, longRestBlocked, type RestPlace } from '@/engine/rest'
 import { formatMoney } from '@/engine/money'
 import WorldMapHud from '@/components/worldmap/WorldMapHud.vue'
 import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonModels'
@@ -450,9 +450,8 @@ const campLogList = computed(() => game.campLogEntries)
 const campPlace = computed<RestPlace | null>(() => {
   const c = game.cell
   const a = game.area
-  const k = effectiveKind(c)
   if (isBarracksBed(s.value)) return 'barracks'
-  if (k === 'inn' || c.kind === 'bed') return 'inn'
+  if (isAtInn(s.value)) return 'inn'
   if (c.kind === 'safe' && !isDungeonCampfire(s.value)) return 'safe'
   if (a.kind === 'home') return 'home'
   if (canCampHere(s.value)) return 'camp'

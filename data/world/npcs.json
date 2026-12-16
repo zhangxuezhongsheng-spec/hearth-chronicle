@@ -3310,8 +3310,12 @@
       "no_attack": true,
       "kind": "commoner",
       "profession": "keeper",
+      "spot": "inn",
       "stationed": true,
+      "facilityStaff": true,
       "keeper": "inn",
+      "homeArea": "rivervale/bank_i_in",
+      "unhireable": true,
       "tags": [
         "merchant",
         "good"

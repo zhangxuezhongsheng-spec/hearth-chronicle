@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { newGame } from '@/engine/state'
+import { migrate, newGame } from '@/engine/state'
 import { initializeWorldPopulation, peopleHere } from '@/engine/population'
-import { prebuildTradeStaff } from '@/engine/trade'
+import { facilityKindOfNpc, isInnKeeper, prebuildTradeStaff, shopTypeOfNpc } from '@/engine/trade'
+import { isAtInn, longRestBlocked } from '@/engine/rest'
 import { canTravelHere, currentArea, enterLocation, getArea, goOutskirts, placeAt, position, returnToTown } from '@/engine/grid'
 import { npcRecord } from '@/engine/npcs'
 import { lifeSkillLevel } from '@/engine/lifeSkills'
@@ -67,8 +68,36 @@ describe('Rivervale NPC overhaul (radiates to all settlements)', () => {
     const state = makeRivervaleGame(11)
     const greta = npcRecord(state, 'npc_greta_silverscale')!
     expect(greta.keeper).toBe('inn')
+    expect(greta.spot).toBe('inn')
+    expect(greta.facilityStaff).toBe(true)
+    expect(greta.homeArea).toBe('rivervale/bank_i_in')
     expect(isStationedNpc(greta)).toBe(true)
+    expect(isInnKeeper(greta)).toBe(true)
+    expect(facilityKindOfNpc(greta)).toBe('inn')
+    expect(shopTypeOfNpc(greta)).toBe('tavern')
     expect(greta.fixed?.area).toBe('rivervale/bank_i_in')
+
+    // 站在銀鱗旅店櫃檯前的地板格 (5, 3) 與格蕾塔對話時，也必須識別為身處旅店且可直接辦理住店長休
+    const innArea = getArea(state, 'rivervale/bank_i_in')
+    placeAt(state, innArea, 5, 3)
+    expect(isAtInn(state)).toBe(true)
+    expect(longRestBlocked(state, 'inn')).toBeNull()
+    expect(longRestBlocked(state, 'inn', { fromInnNpc: true })).toBeNull()
+
+    // 模擬舊存檔缺少旅店掌櫃欄位時，migrate 讀檔遷移能自動自癒補齊格蕾塔的完整旅店 NPC 功能
+    state.npcs ??= {}
+    state.npcs.npc_greta_silverscale = { ...greta }
+    delete state.npcs.npc_greta_silverscale.spot
+    delete state.npcs.npc_greta_silverscale.keeper
+    delete state.npcs.npc_greta_silverscale.facilityStaff
+    delete state.npcs.npc_greta_silverscale.homeArea
+    migrate(state)
+    expect(state.npcs.npc_greta_silverscale.spot).toBe('inn')
+    expect(state.npcs.npc_greta_silverscale.keeper).toBe('inn')
+    expect(state.npcs.npc_greta_silverscale.facilityStaff).toBe(true)
+    expect(state.npcs.npc_greta_silverscale.homeArea).toBe('rivervale/bank_i_in')
+    expect(isInnKeeper(state.npcs.npc_greta_silverscale)).toBe(true)
+    expect(shopTypeOfNpc(state.npcs.npc_greta_silverscale)).toBe('tavern')
 
     // 整個河谷鎮不應再出現第二個銀鱗旅店駐守掌櫃
     const otherInnKeepers = Object.values(state.npcs ?? {}).filter(

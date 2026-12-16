@@ -21,7 +21,8 @@ import { inActiveSquad } from '@/engine/squads'
 import { jobName, staffInviteDc, staffInviteRefusal } from '@/engine/staff'
 import { cohabitDc, cohabitRefusal } from '@/engine/cohabit'
 import { STAFF_JOBS, type ShopType, type StaffJob } from '@/engine/data'
-import { isGuildClerk, shopPlace, shopTypeOfNpc } from '@/engine/trade'
+import { isGuildClerk, isInnKeeper, shopPlace, shopTypeOfNpc } from '@/engine/trade'
+import { innCost, longRestBlocked } from '@/engine/rest'
 import { shopTitle } from '@/engine/shopNames'
 import type { NpcRecord } from '@/engine/types'
 import { parseUse, useGame } from '@/stores/game'
@@ -93,11 +94,21 @@ async function openNpcShop(p: PresentNpc) {
   const type = npcShopType(p.rec)
   if (!type) return
   game.shopState(type)
-  const title = shopTitle(shopPlace(s.value).id, type).name
+  const title = isInnKeeper(p.rec) ? shopTitle(shopPlace(s.value).id, 'inn').name : shopTitle(shopPlace(s.value).id, type).name
   shopDialog.value = { type, title: `${title}・${p.rec.name}` }
   shopLoading.value = settings.designs('shop')
   await game.flavorShop(type)
   shopLoading.value = false
+}
+function innStayBlocked(): string | null {
+  const blocked = longRestBlocked(s.value, 'inn', { fromInnNpc: true })
+  if (blocked) return blocked
+  if (s.value.money_cc < innCost(s.value)) return `旅費不足（需 ${formatMoney(innCost(s.value))}）`
+  return null
+}
+async function stayAtInnFromNpc() {
+  const started = await game.startCampLongRest('inn', { fromInnNpc: true })
+  if (started) open.value = null
 }
 watch(people, (list) => {
   if (open.value && !list.some((p) => p.rec.id === open.value)) open.value = null
@@ -324,6 +335,7 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
               <div class="row acts">
                 <button v-if="isGuildClerk(p.rec)" class="small primary" :disabled="busy" title="辦理冒險者階級查詢、晉升考核與公會業務" @click="game.guildDialog = 'desk'"><GameIcon name="trophy" :size="13" />公會櫃檯（晉升／職能）</button>
                 <button v-if="isGuildClerk(p.rec)" class="small" :disabled="busy" title="查看與接取冒險者公會委託板上的任務" @click="game.guildDialog = 'board'"><GameIcon name="scroll" :size="13" />委託板</button>
+                <button v-if="isInnKeeper(p.rec)" class="small primary" :disabled="busy || !!innStayBlocked()" :title="innStayBlocked() ?? `向${p.rec.name}辦理住店（${formatMoney(innCost(s))}），點擊直接進入長休`" @click="stayAtInnFromNpc"><GameIcon name="bed" :size="13" />住店（{{ formatMoney(innCost(s)) }}）</button>
                 <button v-if="npcShopType(p.rec)" class="small primary" :disabled="busy" :title="`直接向${p.rec.name}購買物品或賣出貨物`" @click="openNpcShop(p)"><GameIcon name="store" :size="13" />{{ npcShopType(p.rec) === 'tavern' ? '買酒食／交易' : '購買／交易' }}</button>
                 <button class="small" :disabled="busy" title="魅力檢定：聊得好會拉近關係，也可能聽到消息" @click="interact('chat', p)"><GameIcon name="message" :size="13" />聊天</button>
                 <button class="small" :disabled="busy" title="把這個人加進主動行動的對象（第一位是主要對象），自由描述要做的事" @click="toAction(p)"><GameIcon name="d20" :size="13" />主動行動</button>
