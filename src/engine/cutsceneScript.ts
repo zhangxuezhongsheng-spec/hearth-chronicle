@@ -129,6 +129,7 @@ export function buildCutscenePolishPrompt(opts: {
     ...opts.beats.map((b, i) => `${i + 1}|${b.name}：${b.text}`),
     '',
     `請輸出 ${total} 行改寫結果：`,
+    ...(opts.contextBundle?.userEndAddendum ? ['', opts.contextBundle.userEndAddendum] : []),
   ].join('\n')
 
   return { system, user }

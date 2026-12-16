@@ -30,7 +30,7 @@ import { applyPendingMove, leaveSide, roadMove } from './road'
 import { ensureIntelPoints, finishIntel, intelById } from './intel'
 import { leadById, stumbleOnLead } from './leads'
 import { formatMoney } from './money'
-import { ensureAreaSkirmishes, ensureRandomAdventurerSquads, expireAllSkirmishes, nearbyJointAllies, spawnVisitors, spawnWorldBossAdventurers, syncWorldNpcMovement } from './population'
+import { ensureAreaSkirmishes, ensureRandomAdventurerSquads, evaluateSkirmishDisparity, expireAllSkirmishes, filterSameSquadAllies, nearbyJointAllies, spawnVisitors, spawnWorldBossAdventurers, syncWorldNpcMovement } from './population'
 import { isWorldBossDefeated, worldBossAt, worldBossByMap } from './worldBoss'
 import { gateCheck, persuadePalaceGuard as persuadeGuard, zoneEntryBlock } from './security'
 import { assertMasterAllows } from './slavery'
@@ -47,7 +47,7 @@ import { bestTool } from './tools'
 import { restrainPc } from './forcedGear'
 import { pcOf, removeCondition } from './party'
 import { addHours, advanceTime, commitReport, newReportId, player, withRng } from './state'
-import type { Character, GameState, GameTime, InventoryItem, Quest, Report } from './types'
+import type { Character, GameState, GameTime, GearSpec, InventoryItem, Quest, Report } from './types'
 import { gameRule, rewardMoney } from './gameRules'
 import { attrParts, checkParts, rollBreakdown, sumParts } from './rollParts'
 
@@ -1524,7 +1524,9 @@ export function questRunnableHere(
 /** 冒險區域的一層：從入口隨機挖出通道，最遠處放下行階梯（深層放層主），入口旁是安全房。 */
 /** 強敵：這一層最強的一組，再多一隻 */
 function strongestPlusOne(table: EncounterGroup[]): EncounterGroup {
-  const strongest = [...table].sort((a, b) => b.reduce((s, [, n]) => s + n, 0) - a.reduce((s, [, n]) => s + n, 0))[0] ?? []
+  const groupMaxLv = (g: EncounterGroup) => Math.max(1, ...g.map(([id]) => enemies[id]?.level ?? 1))
+  const groupWeight = (g: EncounterGroup) => g.reduce((s, [id, n]) => s + n * (enemies[id]?.level ?? 1), 0)
+  const strongest = [...table].sort((a, b) => groupMaxLv(b) - groupMaxLv(a) || groupWeight(b) - groupWeight(a))[0] ?? []
   return strongest.map(([id, n], idx) => [id, idx === 0 ? n + 1 : n] as [string, number])
 }
 
@@ -1666,7 +1668,9 @@ export function generateSide(state: GameState, key: string, template: string, de
   }
   cells[start] = { kind: 'exit' }
   const used = new Set([start])
-  const strongest = [...table].sort((a, b) => b.reduce((s, [, n]) => s + n, 0) - a.reduce((s, [, n]) => s + n, 0))[0] ?? []
+  const groupMaxLv = (g: EncounterGroup) => Math.max(1, ...g.map(([id]) => enemies[id]?.level ?? 1))
+  const groupWeight = (g: EncounterGroup) => g.reduce((s, [id, n]) => s + n * (enemies[id]?.level ?? 1), 0)
+  const strongest = [...table].sort((a, b) => groupMaxLv(b) - groupMaxLv(a) || groupWeight(b) - groupWeight(a))[0] ?? []
   for (const i of randomCells(rng, area, between(rng, def.encounters ?? [1, 2]), used)) {
     cells[i] = { kind: 'encounter', group: rng.pick(table) }
     used.add(i)
@@ -1731,7 +1735,9 @@ export function generateSpecial(state: GameState, def: SpecialMapDef, rng: Rng):
   const layer = Math.max(0, DUNGEON_LAYERS.findIndex((l) => l.id === (def.layer ?? 'shallow')))
   const spec = DUNGEON_LAYERS[layer]!
   const table = specialTable(def)
-  const strongest = [...table].sort((a, b) => b.reduce((s, [, n]) => s + n, 0) - a.reduce((s, [, n]) => s + n, 0))[0] ?? []
+  const groupMaxLv = (g: EncounterGroup) => Math.max(1, ...g.map(([id]) => enemies[id]?.level ?? 1))
+  const groupWeight = (g: EncounterGroup) => g.reduce((s, [id, n]) => s + n * (enemies[id]?.level ?? 1), 0)
+  const strongest = [...table].sort((a, b) => groupMaxLv(b) - groupMaxLv(a) || groupWeight(b) - groupWeight(a))[0] ?? []
   const level = Math.max(1, ...table.flat().map(([id]) => (typeof id === 'string' ? enemies[id]?.level ?? 1 : 1)))
   const items = def.resource_items?.length ? def.resource_items : maps.generation.dungeon.resource_items
   const elite = (): Cell => (strongest.length ? { kind: 'elite', group: strongest.map(([id, n], i) => [id, i === 0 ? n + 1 : n] as [string, number]) } : { kind: 'floor' })
@@ -1866,7 +1872,7 @@ function farthest(area: Area, from: number): number {
 
 // ---- 移動 ----
 
-export type StepResult = { report?: Report; combat?: CombatState }
+export type StepResult = { report?: Report; combat?: CombatState; blocked?: string }
 
 /** 走一格花的時間（分鐘）分三種地方：城鎮（含房子）、近郊、冒險區域（含特殊地圖）。 */
 export type StepPlace = keyof typeof maps.generation.step_minutes
@@ -2127,14 +2133,33 @@ export function engageCellEncounter(
     const rec = state.npcs?.[id]
     return !!rec && !rec.dead && !state.party.some((m) => m.id === id)
   })
-  const isSupport = !!opts?.support || dynamicAllies.length > 0 || !!cell.skirmish?.allies.length || extraSkirmishAllies.length > 0
-  const isTownQuestCombat = isQuestCombat && activeQuest?.area === 'town'
-  const nearbyAllies = (area.kind === 'settlement' || isTownQuestCombat)
-    ? []
-    : wb
-      ? nearbyJointAllies(state, area, x, y, 3, 4)
-      : nearbyJointAllies(state, area, x, y)
-  const jointAllies = [...new Set([...dynamicAllies, ...(cell.skirmish?.allies ?? []), ...extraSkirmishAllies, ...nearbyAllies])]
+  const rawEngaged = [...dynamicAllies, ...(cell.skirmish?.allies ?? []), ...extraSkirmishAllies]
+  const engagedAllies = filterSameSquadAllies(state, rawEngaged)
+  let isSupport = false
+  let jointAllies: string[] = []
+  if (engagedAllies.length > 0) {
+    // 助戰苛刻規則：NPC 正在與魔物交戰時，僅在雙方實力懸殊巨大時才允許玩家助戰；常規勢均力敵交戰禁止介入
+    const disparity = evaluateSkirmishDisparity(state, engagedAllies, combinedGroup, {
+      isElite: cell.kind === 'elite',
+      isBoss: cell.kind === 'boss',
+    })
+    if (!disparity.overwhelming) {
+      const allyNames = engagedAllies.map((id) => state.npcs?.[id]?.name ?? '冒險者').join('、')
+      const leadEnemyName = enemies[combinedGroup[0]?.[0] ?? '']?.name ?? '魔物'
+      return {
+        blocked: `${allyNames}（Lv.${disparity.allyMaxLevel}）正與 ${leadEnemyName}（Lv.${disparity.enemyMaxLevel}）勢均力敵交戰中，常規交戰不可助戰（僅實力懸殊巨大時開放支援）`,
+      }
+    }
+    isSupport = true
+    // 僅攜同正在交戰的該 NPC 及其同小隊成員，絕不拉入路過無關 NPC
+    jointAllies = engagedAllies
+  } else {
+    const isTownQuestCombat = isQuestCombat && activeQuest?.area === 'town'
+    // 常規開戰不拉路過無關 NPC；僅世界 Boss 本體討伐點允許周邊討伐冒險者合戰
+    jointAllies = (area.kind === 'settlement' || isTownQuestCombat || !wb)
+      ? []
+      : nearbyJointAllies(state, area, x, y, 3, 4, { allowStrangers: true })
+  }
   const scene = isQuestCombat && activeQuest
     ? (questTpl?.scene
       ? questTpl.scene
@@ -2147,7 +2172,7 @@ export function engageCellEncounter(
       : opts?.mode === 'ambush'
         ? `${area.name}・突襲單組敵軍`
         : isSupport
-          ? `${area.name}・支援冒險者激戰`
+          ? `${area.name}・危急助戰（實力懸殊）`
           : wb
             ? `${area.name}・世界 Boss・${wb.name}`
             : cell.kind === 'elite'
@@ -2547,15 +2572,30 @@ function enterCell(state: GameState, area: Area, x: number, y: number, cell: Cel
         return {}
       }
       cell.group = group
-      // 特殊地圖的 BOSS 格：場景帶上 BOSS 的名字；世界 Boss 戰擴大周邊冒險者合戰半徑（3 格內最多 4 名友軍聯手討伐！）
+      // 特殊地圖的 BOSS 格：場景帶上 BOSS 的名字；僅世界 Boss 本體討伐格允許周邊冒險者合戰，常規交戰絕不拉路人
       const wb = cell.kind === 'boss' ? worldBossAt(area.key, x, y) : undefined
-      const isSupport = !!cell.skirmish?.allies.length
-      const nearbyAllies = wb
-        ? nearbyJointAllies(state, area, x, y, 3, 4)
-        : nearbyJointAllies(state, area, x, y)
-      const jointAllies = [...new Set([...(cell.skirmish?.allies ?? []), ...nearbyAllies])]
+      const engagedAllies = filterSameSquadAllies(state, cell.skirmish?.allies ?? [])
+      let isSupport = false
+      let jointAllies: string[] = []
+      if (engagedAllies.length > 0) {
+        const disparity = evaluateSkirmishDisparity(state, engagedAllies, group, {
+          isElite: cell.kind === 'elite',
+          isBoss: cell.kind === 'boss',
+        })
+        if (!disparity.overwhelming) {
+          const allyNames = engagedAllies.map((id) => state.npcs?.[id]?.name ?? '冒險者').join('、')
+          const leadEnemyName = enemies[group[0]?.[0] ?? '']?.name ?? '魔物'
+          return {
+            blocked: `${allyNames}（Lv.${disparity.allyMaxLevel}）正與 ${leadEnemyName}（Lv.${disparity.enemyMaxLevel}）勢均力敵交戰中，常規交戰不可助戰（僅實力懸殊巨大時開放支援）`,
+          }
+        }
+        isSupport = true
+        jointAllies = engagedAllies
+      } else if (wb) {
+        jointAllies = nearbyJointAllies(state, area, x, y, 3, 4, { allowStrangers: true })
+      }
       const scene = isSupport
-        ? `${area.name}・支援冒險者激戰`
+        ? `${area.name}・危急助戰（實力懸殊）`
         : wb
           ? `${area.name}・世界 Boss・${wb.name}`
           : cell.kind === 'boss' && cell.name
@@ -2597,14 +2637,16 @@ function enterCell(state: GameState, area: Area, x: number, y: number, cell: Cel
       }
       // 上鎖的寶箱：站在上面選開鎖的方式（靈巧、力量或智力）
       if (cell.lock) return {}
-      cell.done = true
       if (cell.specialLoot === DEPRIVED_CAVE_BOSS_CHEST_LOOT) {
+        cell.done = true
         return { report: openCaveBossChest(state, area) }
       }
-      if (area.kind === 'settlement') {
+      if (area.kind === 'settlement' && !cell.intel) {
         ;(state.flags ??= {})[openedChestFlag(area.key, x, y)] = true
-        return { report: openChest(state, area, Math.max(cell.level ?? 1, pcOf(state).level), false, true) }
+        area.cells[y * area.width + x] = { kind: 'floor' }
+        return { report: openSettlementChest(state, area) }
       }
+      cell.done = true
       // 情報的藏寶處：結束這則情報
       if (cell.intel) finishIntel(state, cell.intel)
       // 寶箱的地下城事件：成人向的（擬態寶箱）取代寶箱，裡面的東西看回應；普通的在寶箱照常打開之後發生
@@ -2770,7 +2812,10 @@ function pickLockAt(state: GameState, area: Area, cell: Cell, method: LockMethod
     report.lore_keys!.push(loc.name)
     return commitReport(state, report)
   }
-  const opened = openChest(state, area, cell.level ?? 1, isRelic(state, cell.intel))
+  const opened =
+    area.kind === 'settlement' && !cell.intel
+      ? openSettlementChest(state, area)
+      : openChest(state, area, cell.level ?? 1, isRelic(state, cell.intel))
   opened.timeline = [entry, ...(opened.timeline ?? [])]
   opened.outcome.summary = `${picker.name}${how.success}。${opened.outcome.summary ?? ''}`
   opened.outcome.tags = [...(opened.outcome.tags ?? []), '上鎖']
@@ -2912,23 +2957,72 @@ const PROP_EMPTY_FLAVOR: Partial<Record<CellKind, string[]>> = {
   table: ['你彎腰看了看木桌底下與凳縫，只看到幾片麵包屑，沒有遺失物。', '桌上桌下都檢查過了，空空如也。'],
 }
 
+/** 城內翻找小物件／城內普通箱子的固定極罕見出好貨機率（完全不與主角等級掛鉤，固定 1%） */
+export const TOWN_PROP_JACKPOT_CHANCE = 0.01
+export const TOWN_CHEST_JACKPOT_CHANCE = 0.01
+const TOWN_JACKPOT_EQUIV_LEVEL = 7
+
+function rollTownJackpotGear(rng: Rng): GearSpec | undefined {
+  // 固定等效品質抽一件無詛咒好貨（與主角等級完全無關：1 級和 30 級機率與品質完全一致）
+  for (let i = 0; i < 6; i++) {
+    const g = randomGear(rng, TOWN_JACKPOT_EQUIV_LEVEL)
+    if (!g.curse) return g
+  }
+  return undefined
+}
+
 function rummagePoolFor(kind: CellKind): string[] {
   const candidates = itemRules.items.filter((it) => {
     if (it.adult || it.gear?.curse || it.furniture || it.black_market || it.intel || it.seed || it.aging) return false
-    if (it.price_cc <= 0 || it.price_cc > 85) return false
-    return it.category === 'food' || it.category === 'material' || it.category === 'scroll' || it.category === 'equipment'
+    // 城鎮日常翻找只會出尋常低價雜物／乾糧／基礎耗材（絕不出高價極品）
+    if (it.price_cc <= 0 || it.price_cc > 55) return false
+    return it.category === 'food' || it.category === 'material' || it.category === 'scroll'
   })
   const preferred = candidates.filter((it) => {
     if (kind === 'barrel' || kind === 'table') return it.category === 'food'
-    if (kind === 'shelf' || kind === 'nightstand') return it.category === 'food' || it.category === 'scroll' || it.category === 'equipment'
-    if (kind === 'crate' || kind === 'cart') return it.category === 'material' || it.category === 'food' || it.category === 'equipment'
+    if (kind === 'shelf' || kind === 'nightstand') return it.category === 'food' || it.category === 'scroll'
+    if (kind === 'crate' || kind === 'cart') return it.category === 'material' || it.category === 'food'
     return true
   })
   const list = (preferred.length ? preferred : candidates).map((i) => i.name)
   return list.length ? list : ['乾糧', '小型治療藥水']
 }
 
-/** 翻找身邊的小物件（酒桶、木貨箱、貨架、床頭櫃、貨車、水井、木桌）：可能翻到銅幣、消耗品／材料／裝備，也可能空手而歸 */
+/** 城鎮內普通箱子開啟（固定爆率，完全不跟主角等級掛鉤：平時僅出零星銅幣與尋常物，僅固定 1% 機率摸出罕見好貨） */
+function openSettlementChest(state: GameState, area: Area): Report {
+  const report = eventReport(state, area, 5)
+  report.kind = 'event'
+  const items: { name: string; qty: number; owner: 'pc' }[] = []
+  let jackpotName: string | undefined
+  const money = withRng(state, (rng) => {
+    const coins = rng.int(12, 45)
+    // 固定 1% 極罕見好貨（不看等級）
+    if (rng.chance(TOWN_CHEST_JACKPOT_CHANCE)) {
+      const g = rollTownJackpotGear(rng)
+      if (g) {
+        jackpotName = registerGear(state, g)
+        items.push({ name: jackpotName, qty: 1, owner: 'pc' })
+      }
+    } else if (rng.chance(0.45)) {
+      // 平時 45% 附帶一件尋常廉價雜物／乾糧／基礎材料
+      items.push({ name: rng.pick(rummagePoolFor('crate')), qty: 1, owner: 'pc' })
+    }
+    return coins
+  })
+  report.changes.money_cc = rewardMoney(state, money)
+  if (items.length) report.changes.items_gained = items
+  const parts = [formatMoney(money), ...items.map((i) => i.name)]
+  report.outcome = {
+    result: 'success',
+    summary: jackpotName
+      ? `在${area.name}打開一個箱子，竟在夾層暗格裡意外摸出塵封已久的好貨——${parts.join('、')}！`
+      : `在${area.name}打開一個箱子，裡面收著些尋常物事：${parts.join('、')}。`,
+    tags: jackpotName ? ['寶箱', '稀世驚喜'] : ['寶箱'],
+  }
+  return commitReport(state, report)
+}
+
+/** 翻找身邊的小物件（酒桶、木貨箱、貨架、床頭櫃、貨車、水井、木桌）：固定爆率、不與主角等級掛鉤，僅 1% 機率出好貨 */
 export function searchProp(state: GameState, x: number, y: number): Report {
   assertNoStandoff(state)
   const area = currentArea(state)
@@ -2943,25 +3037,22 @@ export function searchProp(state: GameState, x: number, y: number): Report {
   const propName = cellName(cell.kind)
   const rollOutcome = withRng(state, (rng) => {
     const r = rng.next()
-    if (r < 0.38) {
+    // 固定 1% 極罕見好貨（不與主角等級掛鉤）
+    if (r < TOWN_PROP_JACKPOT_CHANCE) {
+      const g = rollTownJackpotGear(rng)
+      if (g) return { kind: 'jackpot' as const, item: registerGear(state, g) }
+      return { kind: 'item' as const, item: rng.pick(rummagePoolFor(cell.kind)) }
+    }
+    if (r < 0.45) {
       const lines = PROP_EMPTY_FLAVOR[cell.kind] ?? [`你仔細翻找了${propName}，但什麼也沒找到。`]
       return { kind: 'empty' as const, line: rng.pick(lines) }
     }
-    if (r < 0.70) {
-      const coins = cell.kind === 'well' ? rng.int(5, 22) : rng.int(8, 38)
+    if (r < 0.77) {
+      const coins = cell.kind === 'well' ? rng.int(3, 16) : rng.int(5, 28)
       return { kind: 'money' as const, coins }
     }
-    if (r < 0.92) {
-      const pool = rummagePoolFor(cell.kind)
-      return { kind: 'item' as const, item: rng.pick(pool) }
-    }
-    // 8% 驚喜翻出基礎無詛咒裝備
-    const lv = Math.max(1, pcOf(state).level)
-    const g = randomGear(rng, lv)
-    if (g.curse) {
-      return { kind: 'item' as const, item: rng.pick(rummagePoolFor(cell.kind)) }
-    }
-    return { kind: 'gear' as const, item: registerGear(state, g) }
+    const pool = rummagePoolFor(cell.kind)
+    return { kind: 'item' as const, item: rng.pick(pool) }
   })
   if (rollOutcome.kind === 'empty') {
     report.outcome = { result: 'success', summary: rollOutcome.line, tags: ['翻找', propName] }
@@ -2972,11 +3063,18 @@ export function searchProp(state: GameState, x: number, y: number): Report {
       summary: `你仔細翻找了${propName}，在角落摸出別人遺落的 ${formatMoney(rollOutcome.coins)}！`,
       tags: ['翻找', propName],
     }
+  } else if (rollOutcome.kind === 'jackpot') {
+    report.changes.items_gained = [{ name: rollOutcome.item, qty: 1, owner: 'pc' }]
+    report.outcome = {
+      result: 'success',
+      summary: `你仔細翻找了${propName}，竟在暗層角落意外摸出一件難得的好貨：${rollOutcome.item}！`,
+      tags: ['翻找', propName, '稀世驚喜'],
+    }
   } else {
     report.changes.items_gained = [{ name: rollOutcome.item, qty: 1, owner: 'pc' }]
     report.outcome = {
       result: 'success',
-      summary: `你仔細翻找了${propName}，意外翻出一件 ${rollOutcome.item}！`,
+      summary: `你仔細翻找了${propName}，翻出了一份尋常的 ${rollOutcome.item}。`,
       tags: ['翻找', propName],
     }
   }
@@ -2996,12 +3094,17 @@ export function openNearbyChest(state: GameState, x: number, y: number): Report 
   const flag = openedChestFlag(area.key, x, y)
   if (state.flags?.[flag]) throw new Error('這個寶箱已經打開過了')
   ;(state.flags ??= {})[flag] = true
-  cell.done = true
   if (cell.specialLoot === DEPRIVED_CAVE_BOSS_CHEST_LOOT) {
+    cell.done = true
     return openCaveBossChest(state, area)
   }
-  const level = Math.max(cell.level ?? 1, pcOf(state).level)
-  return openChest(state, area, level, false, area.kind === 'settlement')
+  if (area.kind === 'settlement' && !cell.intel) {
+    area.cells[y * area.width + x] = { kind: 'floor' }
+    return openSettlementChest(state, area)
+  }
+  cell.done = true
+  const level = Math.max(1, cell.level ?? 1)
+  return openChest(state, area, level, false, false)
 }
 
 // ---- 格子上的動作 ----

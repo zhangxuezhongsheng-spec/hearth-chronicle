@@ -48,6 +48,7 @@ import * as trade from '@/engine/trade'
 import * as lifeSkills from '@/engine/lifeSkills'
 import * as freeCooking from '@/engine/freeCooking'
 import * as cookingDice from '@/engine/cookingDice'
+import * as smithingMinigame from '@/engine/smithingMinigame'
 import * as fishing from '@/engine/fishing'
 import { salvageGear } from '@/engine/craft'
 import { learnCraft } from '@/engine/craftLessons'
@@ -110,6 +111,8 @@ import * as teleport from '@/engine/teleport'
 import * as cohabit from '@/engine/cohabit'
 import * as staff from '@/engine/staff'
 import * as aging from '@/engine/aging'
+import { syncWorldAges } from '@/engine/age'
+import { normalizeYearLength, type YearLengthDays } from '@/engine/calendar'
 import * as homeExpand from '@/engine/homeExpand'
 import * as rooms from '@/engine/rooms'
 import * as invention from '@/engine/invention'
@@ -348,6 +351,7 @@ export const useGame = defineStore('game', () => {
     place: rest.RestPlace
     plan?: campEvents.CampNightPlan
     drama?: campNightAi.CampNightDrama
+    lastTurn?: { mode: 'reply' | 'chat'; playerText: string; prevBeatCount: number }
     outcomeBanner?: string
     outcomeDetail?: string
     sleepDay?: number
@@ -552,12 +556,16 @@ export const useGame = defineStore('game', () => {
     campHistoryLimit?: number
     includeLifeSkills?: boolean
     compactContinuity?: boolean
+    includeRelationshipUpdates?: boolean
+    includeIntimateFlag?: boolean
     jsonMode?: boolean
     adult?: boolean
   }): GalgameContextBundle {
     const settings = useSettings()
     const promptCfg = usePrompts().config
     const allowIntimate = settings.sexRecords && (settings.sexRecordAi || settings.ready('sexlog'))
+    // 只要玩家未關閉成人內容篩選（或已開啟記錄性經歷），Galgame 即完整注入已勾選的通用＋成人向破甲條目
+    const adultEnabled = opts.adult ?? (settings.sexRecords || !!settings.contentFilters?.adult)
     return buildGalgameContext({
       state: state.value ? toRaw(state.value) : null,
       participants: opts.participants,
@@ -569,10 +577,10 @@ export const useGame = defineStore('game', () => {
       campHistoryLimit: opts.campHistoryLimit ?? 5,
       includeLifeSkills: opts.includeLifeSkills ?? true,
       compactContinuity: opts.compactContinuity ?? false,
-      includeRelationshipUpdates: true,
-      includeIntimateFlag: allowIntimate,
+      includeRelationshipUpdates: opts.includeRelationshipUpdates ?? true,
+      includeIntimateFlag: opts.includeIntimateFlag ?? allowIntimate,
       jsonMode: opts.jsonMode ?? false,
-      adult: opts.adult ?? settings.sexRecords,
+      adult: adultEnabled,
     })
   }
 
@@ -734,7 +742,6 @@ export const useGame = defineStore('game', () => {
       campHistoryLimit: 3,
       includeLifeSkills: false,
       jsonMode: true,
-      adult: settings.sexRecords,
     })
 
     void campNightAi.generateCampNightDrama({
@@ -1585,7 +1592,11 @@ export const useGame = defineStore('game', () => {
     const s = state.value
     if (!s || mustStop(s)) return false
     const r = run(
-      (st) => afterMove(st, grid.engageCellEncounter(st, cellX, cellY, { allies, support, ...opts })),
+      (st) => {
+        const res = grid.engageCellEncounter(st, cellX, cellY, { allies, support, ...opts })
+        if (res.blocked) blockedOnMap(res.blocked)
+        return afterMove(st, res)
+      },
       { onMap: true },
     )
     return !!r?.combat
@@ -1626,6 +1637,17 @@ export const useGame = defineStore('game', () => {
   const campRosterDialogOpen = ref(false)
   const lifeSkillsDialogTab = ref<'skills' | 'cooking' | 'fishing'>('skills')
   const cookingMinigameOpen = ref(false)
+  const smithingMinigameOpen = ref(false)
+  const smithingMinigamePreset = ref<{
+    mode?: 'real' | 'practice'
+    crafterId?: string
+    base?: string
+    material?: string
+    aux?: { name: string; qty: number }[]
+    opts?: craft.CraftOptions
+    wish?: string
+    autoStart?: boolean
+  } | null>(null)
   // 讀檔、換城或切換區塊時自動為聚落所有功能性建築補齊駐守商人並校準職業與禁離城狀態（相容舊存檔，絕不新造人）
   const reconciledTradeStates = new WeakSet<GameState>()
   watch(
@@ -1754,7 +1776,23 @@ export const useGame = defineStore('game', () => {
     }
   })
 
-  /** 即時世界時鐘推進（每秒自動推進 2 分鐘，採輕量模式與長節流保存避免卡頓；開啟 NPC 對話面板時暫停推進，選中／走近中凍結該角色及其隊長避免眼皮底下蒸發） */
+  /** 即時時間流速倍率（1×＝每秒推進 1 分鐘；支援點擊加速至 2×／4×／8×） */
+  const TIME_SPEEDS = [1, 2, 4, 8] as const
+  type TimeSpeed = (typeof TIME_SPEEDS)[number]
+  const timeSpeed = ref<TimeSpeed>(1)
+  function setTimeSpeed(speed: TimeSpeed) {
+    timeSpeed.value = speed
+    if (worldPaused.value && speed > 1) setWorldPaused(false)
+  }
+  function cycleTimeSpeed(): TimeSpeed {
+    const idx = TIME_SPEEDS.indexOf(timeSpeed.value)
+    const next = TIME_SPEEDS[(idx + 1) % TIME_SPEEDS.length]!
+    timeSpeed.value = next
+    if (worldPaused.value) setWorldPaused(false)
+    return next
+  }
+
+  /** 即時世界時鐘推進（基礎 1 秒跳一次、推進 1 分鐘；加速倍率由呼叫端傳入 minutes = timeSpeed） */
   function tickRealtimeClock(minutes = 1): boolean {
     const s = state.value
     if (!s || worldPaused.value || dialogueNpcId.value || s.combat || s.road || !freeMoveAllowed.value) return false
@@ -2915,7 +2953,12 @@ export const useGame = defineStore('game', () => {
     reportBug,
     /** 在動作的保護下改狀態：出錯時還原、顯示訊息（測試與少數元件用） */
     runAction: run,
-    async storyRequest(feature: 'judge'|'narration', prompt: {system:string;user:string}, signal:AbortSignal){
+    async storyRequest(
+      feature: 'judge'|'narration',
+      prompt: {system:string;user:string},
+      signal:AbortSignal,
+      hooks?: { onChunk?: (chunk: string) => void; onThinking?: (chunk: string) => void },
+    ){
       const settings=useSettings()
       if(!settings.ready(feature)) throw Error('請先設定判定及敘事模型來源')
       const src=settings.sourceFor(feature)
@@ -2925,9 +2968,23 @@ export const useGame = defineStore('game', () => {
         import('@/narrator/providerInfo'),
       ])
       const cfg = compactReasoningConfig(src.config, feature === 'judge' ? 'judge' : 'prose')
-      return completeText(src.provider, cfg, prompt, signal, u=>{
+      const onUsage = (u: import('@/narrator/providerInfo').TokenUsage) => {
         if(session===sessionRev.value)addUsage(OTHER_USAGE,u,originOf(feature,src))
-      })
+      }
+      try {
+        return await completeText(src.provider, cfg, prompt, signal, onUsage, hooks?.onThinking, hooks?.onChunk)
+      } catch (e) {
+        // 若精簡思考參數觸發特定中轉站／模型 400 不相容或思考耗盡額度，回退以玩家原始來源配置（且去掉思考開關覆寫）再重試一次
+        const msg = e instanceof Error ? e.message : String(e)
+        const shouldRetryRaw = !signal.aborted && (
+          /思考耗盡|thinking|reasoning|budget|400|invalid|unsupported|unknown.*param/i.test(msg)
+        )
+        if (shouldRetryRaw && (cfg.reasoning !== src.config.reasoning || cfg.maxTokens !== src.config.maxTokens)) {
+          const fallbackCfg = { ...src.config, showThinking: false }
+          return completeText(src.provider, fallbackCfg, prompt, signal, onUsage, hooks?.onThinking, hooks?.onChunk)
+        }
+        throw e
+      }
     },
     undoReports, redoInput, undo, redo, dismissRedo: () => (redoInput.value = null),
     state, sessionRev, narrations, error, saveWarning, flushed, pc, here, hereBase, area, cell, resumeMeta, hasProgress, continueGame, toHome, judging, intent, actionTargets, usage, totalUsage, usageBySource, slots, notice, flash, bump, bumpText, makeRoom, requireRoom,
@@ -3316,7 +3373,6 @@ export const useGame = defineStore('game', () => {
         includeCampHistory: false,
         includeLifeSkills: false,
         jsonMode: true,
-        adult: settings.sexRecords,
       })
       let evalRes: campNightAi.CampReplyEvaluation
       try {
@@ -3382,7 +3438,9 @@ export const useGame = defineStore('game', () => {
       }
 
       // 把玩家回應後的交替收尾幀（旁白與對話輪流推進）追加至 Galgame 演出並落盤保存
+      const prevBeatCount = cur.drama.beats.length
       const appended = evalRes.replyBeats?.length ? evalRes.replyBeats : [evalRes.replyBeat]
+      cur.lastTurn = { mode: 'reply', playerText, prevBeatCount }
       cur.drama = {
         ...cur.drama,
         beats: [...cur.drama.beats, ...appended],
@@ -3431,7 +3489,6 @@ export const useGame = defineStore('game', () => {
         includeCampHistory: false,
         includeLifeSkills: false,
         jsonMode: true,
-        adult: settings.sexRecords,
       })
       let res: {
         beats: campNightAi.CampBeat[]
@@ -3481,6 +3538,8 @@ export const useGame = defineStore('game', () => {
       // 玩家主動展開後續自由互動時，收起先前結算橫幅讓畫面更清爽
       cur.outcomeBanner = undefined
       cur.outcomeDetail = undefined
+      const prevBeatCount = cur.drama.beats.length
+      cur.lastTurn = { mode: 'chat', playerText, prevBeatCount }
       cur.drama = {
         ...cur.drama,
         beats: [...cur.drama.beats, ...res.beats],
@@ -3498,6 +3557,94 @@ export const useGame = defineStore('game', () => {
         intimate: res.intimateScene,
       })
       save()
+    },
+    /** 原地撤回長休 Galgame 剛生成的上一輪回覆，並帶入最新完整破甲與提示詞重新生成（若尚未自由回覆則重新生成整場今夜夜話） */
+    regenerateCampLastTurn: async () => {
+      const s = state.value
+      const cur = campTheatre.value
+      if (!s || !cur?.drama) return
+      const last = cur.lastTurn
+      if (!last) {
+        const place = cur.place ?? campDramaBg.value?.place ?? s.campSession?.place ?? 'inn'
+        const plan = cur.plan ?? campDramaBg.value?.plan ?? campEvents.planCampNight(s)
+        campApiAlert.value = null
+        launchCampDramaBackground(s, place, plan, { autoOpenTheatre: true })
+        flash('正在帶入最新破甲提示詞重新生成今夜夜話…', 3200)
+        return
+      }
+      // 先把劇情幀數回退至本輪發送前，再以最新提示詞與完整前／後段破甲重跑本輪自由續聊（不重複扣關係轉折）
+      const trimmedBeats = cur.drama.beats.slice(0, Math.max(1, last.prevBeatCount))
+      cur.drama = { ...cur.drama, beats: trimmedBeats }
+      cur.lastTurn = undefined
+      campApiAlert.value = null
+      const settings = useSettings()
+      const chatFeature = settings.ready('cutscene') ? 'cutscene' : 'judge'
+      const proseSrc = settings.sourceFor(chatFeature)
+      const chatReady = settings.campNightAi && settings.ready(chatFeature)
+      campChatAbortCtrl?.abort()
+      campChatAbortCtrl = new AbortController()
+      const myCtrl = campChatAbortCtrl
+      const watch = chatReady
+        ? startCampApiWatch('chat', 18_000, {
+            stageLabel: '重新生成本輪夜話回覆',
+            provider: proseSrc.provider,
+            model: proseSrc.config.model || '未指定模型',
+          })
+        : null
+      const chatParticipants = ['pc', ...s.party.filter((m) => !m.isPlayer).map((m) => m.id)]
+      const chatCtx = buildGalgameContextFor({
+        participants: chatParticipants,
+        includeContinuity: false,
+        includeCampHistory: false,
+        includeLifeSkills: false,
+        jsonMode: true,
+      })
+      let res: {
+        beats: campNightAi.CampBeat[]
+        source: 'ai' | 'rules'
+        aiErrors?: string[]
+        relationshipUpdates?: { id: string; to_player: string }[]
+        intimateScene?: string
+      }
+      try {
+        res = await campNightAi.continueCampFreeChat({
+          state: toRaw(s),
+          drama: cur.drama,
+          playerText: last.playerText,
+          language: settings.language,
+          contextBundle: chatCtx,
+          signal: myCtrl.signal,
+          monitor: watch ? { stageTimeoutMs: 65_000, onProgress: watch.onProgress } : undefined,
+          proseAi: {
+            ready: chatReady,
+            provider: proseSrc.provider,
+            config: proseSrc.config,
+            onUsage: (u) => addUsage(OTHER_USAGE, u, originOf(chatFeature, proseSrc)),
+          },
+        })
+      } finally {
+        stopCampApiWatch(true)
+      }
+      if (myCtrl.signal.aborted) return
+      cur.lastTurn = { mode: last.mode, playerText: last.playerText, prevBeatCount: trimmedBeats.length }
+      cur.drama = {
+        ...cur.drama,
+        beats: [...trimmedBeats, ...res.beats],
+      }
+      const chatLogText = formatCampBeatsToText(res.beats, last.playerText)
+      commitGalgameNarrative({
+        sceneKey: `camp_night_${s.time.day}_${cur.place}`,
+        sceneTitle: `長休夜話・${cur.drama.title}`,
+        summary: `${cur.drama.title}（重新生成回覆）`,
+        text: chatLogText,
+        kind: 'rest',
+        tags: ['長休夜話', '營地劇情'],
+        participants: s.party.filter((m) => !m.isPlayer).map((m) => ({ id: m.id, name: m.name })),
+        updates: res.relationshipUpdates,
+        intimate: res.intimateScene,
+      })
+      save()
+      flash('已帶入最新提示詞重新生成本輪回覆！', 2600)
     },
     /** 結束長休 Galgame 正文演繹，返回長休營地地圖繼續自由整備或直接入睡 */
     enterCampAfterDrama: () => {
@@ -3855,6 +4002,7 @@ export const useGame = defineStore('game', () => {
     },
     walkTo, stopWalk, walkTarget, resetVillagePosition, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove, blockedOnMap,
     worldPaused, setWorldPaused, toggleWorldPause, acquireWorldPause, releaseWorldPause, tickRealtimeClock,
+    timeSpeed, setTimeSpeed, cycleTimeSpeed,
     focusedNpcId, dialogueNpcId, npcMapCommand, panCameraToNpc, walkSmoothToNpc, placeMapCommand, activeAutoRoute, panCameraToSpot, walkSmoothToBuilding, cancelAutoRoute, focusNpc, openNpcDialogue, closeNpcDialogue, pinNpcPosition,
     // NPC 自己的日子：關注、手動請 AI 寫近況
     setFollowed: (id: string, on: boolean) => run((s) => npcLife.setFollowed(s, id, on)),
@@ -4034,6 +4182,25 @@ export const useGame = defineStore('game', () => {
       state.value.options = { ...rest, ...(on ? { naturalCrit: true } : {}) }
       save()
     },
+    /** 切換這個存檔的曆法一年天數（120 / 240 / 360 天；月份與季節天數自動按量調整並重算年齡） */
+    setYearLengthDays: (days: YearLengthDays) => {
+      if (!state.value) return
+      const val = normalizeYearLength(days)
+      const { yearLengthDays: _, ...rest } = state.value.options ?? { defeatLoot: 'half' }
+      state.value.options = { ...rest, ...(val === 120 ? {} : { yearLengthDays: val }) }
+      syncWorldAges(state.value)
+      stepTick.value++
+      save()
+    },
+    /** 切換這個存檔的「人物隨時間增長年齡」總開關（關閉時全員年齡保持不變） */
+    setCharacterAging: (on: boolean) => {
+      if (!state.value) return
+      const { characterAging: _, ...rest } = state.value.options ?? { defeatLoot: 'half' }
+      state.value.options = { ...rest, ...(on ? {} : { characterAging: false }) }
+      syncWorldAges(state.value)
+      stepTick.value++
+      save()
+    },
     /** 更換主角的身分標籤（存檔規則要允許，見 pcTags.ts） */
     setPcTags: (tags: string[]) => run((s) => setPcTags(s, tags)),
     descend: () => run((s) => (grid.descend(s), encounters.checkHostiles(s)), { onMap: true }),
@@ -4109,11 +4276,42 @@ export const useGame = defineStore('game', () => {
     closeCampRosterDialog: () => { campRosterDialogOpen.value = false },
     lifeSkillsDialogTab,
     cookingMinigameOpen,
+    smithingMinigameOpen,
+    smithingMinigamePreset,
     openLifeSkillsDialog: (tab: 'skills' | 'cooking' | 'fishing' = 'skills') => {
       lifeSkillsDialogTab.value = tab
       lifeSkillsDialogOpen.value = true
     },
     closeLifeSkillsDialog: () => { lifeSkillsDialogOpen.value = false },
+    openSmithingMinigame: (preset?: {
+      mode?: 'real' | 'practice'
+      crafterId?: string
+      base?: string
+      material?: string
+      aux?: { name: string; qty: number }[]
+      opts?: craft.CraftOptions
+      wish?: string
+      autoStart?: boolean
+    }) => {
+      if (!state.value) return false
+      lifeSkillsDialogOpen.value = false
+      smithingMinigamePreset.value = preset ?? null
+      smithingMinigameOpen.value = true
+      return true
+    },
+    closeSmithingMinigame: () => { smithingMinigameOpen.value = false },
+    settleSmithingMinigame: (
+      target: smithingMinigame.SmithingWorkpieceTarget,
+      sim: smithingMinigame.SmithingSimState,
+      preRolledDice?: smithingMinigame.SmithingDiceRollOutcome,
+    ): smithingMinigame.SmithingFinalResult => {
+      const s = state.value
+      if (!s) throw new Error('尚未開始遊戲')
+      const res = smithingMinigame.settleSmithingSession(s, target, sim, preRolledDice)
+      stepTick.value++
+      save()
+      return res
+    },
     openCookingMinigame: () => {
       const s = state.value
       if (!s) return false

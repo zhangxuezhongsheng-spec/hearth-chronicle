@@ -7,14 +7,14 @@ import {
   turnTrackItems, validCastTiles, validTargets, weaponRangeOf,
 } from '@/engine/combat'
 import { computeCombatSummary } from '@/engine/combatStats'
-import { currentArea, enterLocation } from '@/engine/grid'
+import { currentArea, enterLocation, getArea } from '@/engine/grid'
 import { ensureAreaSkirmishes, generateResident, nearbyJointAllies } from '@/engine/population'
 import { Rng } from '@/engine/rng'
 import { locationById } from '@/engine/data'
 import { abilities, abilityDef, equipment } from '@/engine/data'
 import { hasCover, hasLineOfSight, posKey } from '@/engine/combatGrid'
 import { previewMoveOutcome, previewTargetOutcome, whyTargetBlocked } from '@/engine/combatPreview'
-import { createCombatShowcaseSave, SHOWCASE_ABILITIES } from '@/engine/demoSave'
+import { createCombatShowcaseSave, createWorldBossDemoSave, SHOWCASE_ABILITIES } from '@/engine/demoSave'
 
 function makeTestState(cls: string = 'fighter', seed = 42) {
   return newGame({ name: '測試勇者', race: 'human', classId: cls, seed })
@@ -549,26 +549,38 @@ describe('Tactical 7x12 grid combat system', () => {
     expect(state.relationships?.[adv.id]?.affinity ?? 0).toBeGreaterThan(0)
   })
 
-  it('spawns adventurer skirmish points in wild areas and detects nearby adventurers for joint battle', () => {
+  it('enforces strict disparity on skirmish generation and excludes strangers from regular joint battle', () => {
     const state = makeTestState('fighter', 404)
     enterLocation(state)
     const loc = locationById(state.location)
     const area = currentArea(state)
-    // 在野外地圖驗證 skirmish 生成與 1 格鄰近冒險者偵測
-    const wildArea = {
+    // 1) 郊外低級哥布林（Lv1）與同級冒險者勢均力敵：不應產生危急助戰點，且常規格不拉無關路人
+    const lowWildArea = {
       ...area,
-      key: `${loc.id}/wild_test`,
+      key: `${loc.id}/wild_test_low`,
       kind: 'wild' as const,
       width: 5,
       height: 5,
       cells: Array.from({ length: 25 }, (_, i) => (i === 12 ? { kind: 'encounter' as const, group: [['goblin', 2] as [string, number]] } : { kind: 'grass' as const })),
       revealed: Array.from({ length: 25 }, () => true),
     }
-    state.areas[wildArea.key] = wildArea
-    ensureAreaSkirmishes(state, wildArea)
-    const skmCell = wildArea.cells[12]!
-    expect(skmCell.skirmish?.allies.length).toBeGreaterThan(0)
-    const found = nearbyJointAllies(state, wildArea, 2, 2)
-    expect(found.length).toBeGreaterThan(0)
+    state.areas[lowWildArea.key] = lowWildArea
+    ensureAreaSkirmishes(state, lowWildArea)
+    expect(lowWildArea.cells[12]!.skirmish).toBeUndefined()
+    expect(nearbyJointAllies(state, lowWildArea, 2, 2)).toEqual([])
+
+    // 2) 在真實世界 Boss 地圖（晨光森林 Lv6-11 高階怪）中，低級冒險者實力懸殊時會產生危急助戰點且僅同小隊參戰
+    const wbState = createWorldBossDemoSave()
+    const wbArea = getArea(wbState, 'sm/sm_dawnlight_forest')
+    ensureAreaSkirmishes(wbState, wbArea)
+    const skmCell = wbArea.cells.find((c) => !c.done && c.skirmish?.allies.length)
+    expect(skmCell).toBeDefined()
+    expect(skmCell!.skirmish!.allies.length).toBeGreaterThan(0)
+    // 所有參與該助戰點的友軍必須屬於同一小隊（或單人）
+    const leadRec = wbState.npcs?.[skmCell!.skirmish!.allies[0]!]
+    expect(leadRec).toBeDefined()
+    for (const aid of skmCell!.skirmish!.allies) {
+      expect(wbState.npcs?.[aid]?.group ?? '').toBe(leadRec?.group ?? '')
+    }
   })
 })

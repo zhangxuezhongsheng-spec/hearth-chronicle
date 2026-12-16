@@ -455,6 +455,12 @@ export interface Character {
   name: string
   race: string
   class: string
+  /** 初始年齡（每滿 120 天長 1 歲；未填時由 age.ts 穩定推導） */
+  baseAge?: number
+  /** 當前動態年齡（由 syncWorldAges 同步） */
+  age?: number
+  /** 開始隨遊戲天數長歲的起始日（一般角色與主角為 1，特殊角色於解鎖條件達標當日寫入） */
+  ageStartDay?: number
   /** 已解鎖的副職業 id 清單（骨架 A：可透過導師／任務解鎖多個副職，不可與主職業重複） */
   unlockedSubClasses?: string[]
   /** 當前裝備生效的唯一副職業 id（非戰鬥可隨時切換；激活該副職的核心機制被動） */
@@ -697,6 +703,14 @@ export interface MarkTerms {
 /** 遊戲中登場的 NPC（含程式生成的）；不在隊伍時保存角色資料，再次入隊時沿用 */
 export interface NpcRecord extends NpcDef {
   generated?: boolean
+  /** 初始年齡（推導後固定，不因日曆推移重算） */
+  baseAge?: number
+  /** 當前動態年齡 */
+  age?: number
+  /** 開始隨遊戲天數長歲的起始日（特殊角色在結識主角並完成專屬特殊任務後才寫入） */
+  ageStartDay?: number
+  /** 初次與主角接觸／結識的遊戲天數 */
+  metPlayerDay?: number
   /** 歡愉的惡作劇改過性別（genderSwap.ts）：原本的性別與哪一天；交給 AI 時附上說明 */
   genderSwap?: { from: string; day: number }
   /** 程式生成的文字已經請 AI 潤飾過（名單的潤飾，每個人一次） */
@@ -1288,6 +1302,10 @@ export interface GameOptions {
   deadlineMult?: number
   shortRestHours?: number
   longRestHours?: number
+  /** 曆法一年天數（120 天＝4 月／240 天＝8 月／360 天＝12 月，預設 120） */
+  yearLengthDays?: 120 | 240 | 360
+  /** 人物是否隨遊戲時間增長年齡（未填或 true＝開啟；false＝關閉，主角與所有 NPC 年齡保持不變） */
+  characterAging?: boolean
   alertDecayDays?: number
   /** 賣給商店時拿到基本價的幾 %（材料照舊全價；trade.ts 的 sellRatio） */
   sellRatio?: number

@@ -509,6 +509,17 @@ const degreeLabel: Record<string, string> = {
               </div>
             </div>
 
+            <!-- 鍛造專屬：天國拯救 2 風格 3D 爐火打鐵小遊戲入口（保留原鍛造系統並存） -->
+            <div v-if="selectedSkillId === 'forging'" class="venue-banner ok">
+              <div class="vb-text">
+                <b>🔥 爐火打鐵工坊（兩階段實操＋表現擲骰）</b>
+                <span>先在熔爐拉風箱均勻燒紅鐵胚 → 夾上鐵砧踩拍翻面揮錘（火花越大越佳）→ 依表現解鎖雙骰優勢／精工錘紋！</span>
+              </div>
+              <button type="button" class="btn-gold small" @click="game.openSmithingMinigame()">
+                🔨 拉開 3D 鍛造爐打鐵！
+              </button>
+            </div>
+
             <!-- 0 → 300 水平進度尺 + 6 檔 Perk 柱 -->
             <div class="track-box">
               <div class="track-hd">

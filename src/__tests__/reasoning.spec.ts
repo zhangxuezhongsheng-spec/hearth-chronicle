@@ -44,6 +44,8 @@ describe('reasoning parameters', () => {
   it('asks Gemini for thought summaries and a budget or level', () => {
     expect(geminiThinking(cfg({ model: 'gemini-flash-latest' }))).toEqual({ includeThoughts: true })
     expect(geminiThinking(cfg({ model: 'gemini-2.5-flash', reasoning: 'off' }))).toEqual({ thinkingBudget: 0 })
+    // Gemini 2.5 Pro 不支援 thinkingBudget: 0，off 時改用最低合法值 128 避免 400
+    expect(geminiThinking(cfg({ model: 'gemini-2.5-pro', reasoning: 'off', showThinking: false }))).toEqual({ thinkingBudget: 128 })
     expect(geminiThinking(cfg({ model: 'gemini-3-pro', reasoning: 'high', showThinking: false }))).toEqual({ thinkingLevel: 'high' })
     expect(geminiThinking(cfg({ model: 'gemini-4-pro', reasoning: 'medium', showThinking: true }))).toEqual({ includeThoughts: true, thinkingLevel: 'medium' })
     expect(geminiThinking(cfg({ model: 'gemini4', reasoning: 'medium', showThinking: true }))).toEqual({ includeThoughts: true, thinkingLevel: 'medium' })
@@ -80,47 +82,58 @@ describe('prompt cache marks', () => {
 })
 
 describe('compactReasoningConfig', () => {
-  it('turns off thinking for judge and outline on normal models and caps maxTokens', () => {
+  it('turns off thinking for judge and outline on explicitly configured models and keeps safe token headroom', () => {
     const base = cfg({ model: 'gpt-5', reasoning: 'high', showThinking: true, maxTokens: 16000 })
     const judge = compactReasoningConfig(base, 'judge')
     expect(judge.reasoning).toBe('off')
     expect(judge.showThinking).toBe(false)
-    expect(judge.maxTokens).toBe(900)
+    expect(judge.maxTokens).toBe(1600)
 
     const outline = compactReasoningConfig(base, 'outline')
     expect(outline.reasoning).toBe('off')
     expect(outline.showThinking).toBe(false)
-    expect(outline.maxTokens).toBe(1600)
+    expect(outline.maxTokens).toBe(2400)
 
     const prose = compactReasoningConfig(base, 'prose')
     expect(prose.reasoning).toBe('low')
     expect(prose.showThinking).toBe(false)
-    expect(prose.maxTokens).toBe(4800)
+    expect(prose.maxTokens).toBe(6400)
 
     const shortProse = compactReasoningConfig(base, 'short_prose')
     expect(shortProse.reasoning).toBe('low')
-    expect(shortProse.maxTokens).toBe(3200)
+    expect(shortProse.maxTokens).toBe(4096)
   })
 
-  it('respects user off setting, defaults binary-thinking vendors to off when unset, and guards always-thinking models', () => {
+  it('respects user off setting, avoids injecting reasoning_effort on unknown proxies, and guards always-thinking models', () => {
     const offBase = cfg({ model: 'gpt-5', reasoning: 'off', maxTokens: 2000 })
     const offProse = compactReasoningConfig(offBase, 'prose')
     expect(offProse.reasoning).toBe('off')
     expect(offProse.maxTokens).toBe(2000)
 
+    // 未知中轉站且玩家未指定 reasoning 時，不硬塞 reasoning_effort，防止 400
+    const relay = cfg({ model: 'deepseek-chat', baseURL: 'https://relay.example.com/v1' })
+    expect(compactReasoningConfig(relay, 'judge').reasoning).toBeUndefined()
+    expect(compactReasoningConfig(relay, 'prose').reasoning).toBeUndefined()
+    expect(openAIReasoningBody('openai_compatible', compactReasoningConfig(relay, 'prose'))).toEqual({})
+
     const glm = cfg({ model: 'glm-4.6', baseURL: 'https://open.bigmodel.cn/api/paas/v4' })
     const glmProse = compactReasoningConfig(glm, 'prose')
     expect(glmProse.reasoning).toBe('off')
-    expect(glmProse.maxTokens).toBe(3200)
+    expect(glmProse.maxTokens).toBe(4096)
 
     const opusAlways = cfg({ model: 'claude-opus-5-5', reasoning: 'high', maxTokens: 16000 })
     const opusJudge = compactReasoningConfig(opusAlways, 'judge')
     expect(opusJudge.reasoning).toBe('low')
-    expect(opusJudge.maxTokens).toBe(2048)
+    expect(opusJudge.maxTokens).toBe(4096)
+
+    const gem25Pro = cfg({ model: 'gemini-2.5-pro', reasoning: 'high' })
+    const gemJudge = compactReasoningConfig(gem25Pro, 'judge')
+    expect(gemJudge.reasoning).toBe('low')
+    expect(gemJudge.maxTokens).toBe(4096)
 
     const r1 = cfg({ model: 'deepseek-reasoner', reasoning: 'high' })
     const r1Outline = compactReasoningConfig(r1, 'outline')
     expect(r1Outline.reasoning).toBe('low')
-    expect(r1Outline.maxTokens).toBe(3072)
+    expect(r1Outline.maxTokens).toBe(4096)
   })
 })

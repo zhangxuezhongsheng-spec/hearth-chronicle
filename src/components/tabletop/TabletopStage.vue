@@ -11,6 +11,7 @@ import { questSpot } from '@/engine/town'
 import { sceneSpots } from '@/engine/landmarks'
 import { formatTime } from '@/engine/state'
 import { DAY_PHASE_LABEL, resolveDayPhase } from '@/engine/atmosphere'
+import { stateCalendar } from '@/engine/calendar'
 import { TALK_RANGE } from '@/engine/population'
 import { tavernAudio, type TavernAudioState } from '@/engine/tavernAudio'
 import { useGame } from '@/stores/game'
@@ -87,7 +88,13 @@ const game = useGame()
 const villageFlat = ref(false)
 const streetKey = computed(() => {
   if (game.area.key.startsWith('camp/')) return `${game.area.key}-${game.state?.campSession?.layoutSeed ?? 0}`
-  return game.area.key === 'rivervale/bank' && game.area.cells.some(c => String(c.kind) === 'lm_idol_backstage') ? game.area.key + '-backstage' : game.area.key
+  const seasonSuffix = !game.area.indoor && game.area.key.startsWith('rivervale/')
+    ? `-${stateCalendar(game.state).season}`
+    : ''
+  const base = game.area.key === 'rivervale/bank' && game.area.cells.some(c => String(c.kind) === 'lm_idol_backstage')
+    ? game.area.key + '-backstage'
+    : game.area.key
+  return `${base}${seasonSuffix}`
 })
 const villageArea = computed(()=>game.area.key.startsWith('camp/') || game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
 const streetOpacity=ref(1)

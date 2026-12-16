@@ -271,11 +271,84 @@ describe('live monster ecosystem & 2-4 adventurer squads', () => {
     expect(r2.combat).toBeUndefined()
     expect(state.combat).toBeUndefined()
 
-    // 透過活體怪物卡牌／支援標籤主動開戰（engageCellEncounter）則正常進入戰鬥
-    const engaged = engageCellEncounter(state, 5, 4, { support: true })
+    // 透過活體怪物卡牌主動開戰（engageCellEncounter，無交戰 NPC 時直接開戰）
+    const engaged = engageCellEncounter(state, 5, 4)
     expect(engaged.combat).toBeDefined()
     expect(state.combat).toBeDefined()
-    expect(state.combat?.scene).toContain('支援')
+    expect(state.combat?.scene).toContain('精英強敵')
+  })
+
+  it('enforces strict assist rules: non-squad NPCs never join ongoing fights, normal fights block player assist, overwhelming disparity allows assist, and outskirts vs Boss maps have clear level tiers', () => {
+    const state = newGame({ name: '林恩', race: 'human', classId: 'fighter', seed: 88, birthplace: 'dawnlight' })
+    const wild = makeTestArea(13, 13, [], 'wild')
+    // 放一隻郊外低級怪（Lv1 哥布林）與一隻高階強敵（Lv7 荊棘巨人）
+    wild.cells[6 * 13 + 4] = { kind: 'encounter', group: [['goblin', 2]] }
+    wild.cells[6 * 13 + 9] = { kind: 'encounter', group: [['thorn_colossus', 1], ['corrupted_treant', 1]] }
+    state.areas = { ...(state.areas ?? {}), [wild.key]: wild }
+    state.position = { area: wild.key, x: 2, y: 6 }
+
+    // 註冊 3 名冒險者：sqA 隊（ally1 + ally2，Lv2）與路人獨行俠 stranger（Lv2，不同隊）
+    state.npcs = {
+      ...(state.npcs ?? {}),
+      ally_a1: { id: 'ally_a1', name: '阿爾文', gender: 'male', race: 'human', class: 'fighter', level: 2, group: 'sq_alpha', generated: true } as never,
+      ally_a2: { id: 'ally_a2', name: '貝拉', gender: 'female', race: 'human', class: 'ranger', level: 2, group: 'sq_alpha', generated: true } as never,
+      stranger_b: { id: 'stranger_b', name: '路過傭兵', gender: 'male', race: 'human', class: 'fighter', level: 2, generated: true } as never,
+    }
+
+    const monsters = syncMonsterAgents(wild, new Map())
+    const lowMon = monsters.get(`${wild.key}:4,6`)!
+    const highMon = monsters.get(`${wild.key}:9,6`)!
+    expect(lowMon.maxLevel).toBe(1)
+    expect(highMon.maxLevel).toBe(7)
+
+    // 規則 1：ally_a1 與低級哥布林開打時，同隊 ally_a2 會協同參戰，但緊貼 0.6 格內的非同隊路人 stranger_b 絕不加入！
+    const npcs = syncNpcAgents(new Map(), [
+      { id: 'ally_a1', x: 4, y: 6, role: 'adventurer', isAdventurer: true, squadKey: 'sq_alpha', level: 2 },
+      { id: 'ally_a2', x: 4, y: 5, role: 'adventurer', isAdventurer: true, squadKey: 'sq_alpha', level: 2 },
+      { id: 'stranger_b', x: 5, y: 6, role: 'adventurer', isAdventurer: true, level: 2 },
+    ])
+    npcs.get('ally_a1')!.fx = 4.5
+    npcs.get('ally_a1')!.fy = 6.5
+    npcs.get('ally_a2')!.fx = 4.6
+    npcs.get('ally_a2')!.fy = 5.8
+    npcs.get('stranger_b')!.fx = 5.1
+    npcs.get('stranger_b')!.fy = 6.5
+    for (let i = 0; i < 30; i++) {
+      tickWorldEcosystem(wild, npcs, monsters, 0.05, { x: 1, y: 1 }, false)
+    }
+    expect(lowMon.state).toBe('fight')
+    expect(lowMon.engagedAllyIds).toContain('ally_a1')
+    expect(lowMon.engagedAllyIds).toContain('ally_a2')
+    expect(lowMon.engagedAllyIds).not.toContain('stranger_b')
+
+    // 規則 2：低級哥布林（Lv1）vs Lv2 冒險者勢均力敵 → canAssist=false，玩家試圖助戰會被攔截
+    expect(lowMon.canAssist).toBe(false)
+    const blockedRes = engageCellEncounter(state, 4, 6, { allies: lowMon.engagedAllyIds, support: true })
+    expect(blockedRes.combat).toBeUndefined()
+    expect(blockedRes.blocked).toContain('常規交戰不可助戰')
+
+    // 規則 3：高階強敵（Lv7 荊棘巨人＋Lv6 腐化樹人）vs Lv2 路人獨行俠 → 實力懸殊巨大，canAssist=true，允許玩家助戰且不拉入無關路人
+    const npcsHigh = syncNpcAgents(new Map(), [
+      { id: 'stranger_b', x: 9, y: 6, role: 'adventurer', isAdventurer: true, level: 2 },
+      { id: 'ally_a1', x: 10, y: 6, role: 'adventurer', isAdventurer: true, squadKey: 'sq_alpha', level: 2 },
+    ])
+    npcsHigh.get('stranger_b')!.fx = 9.5
+    npcsHigh.get('stranger_b')!.fy = 6.5
+    npcsHigh.get('ally_a1')!.fx = 10.2
+    npcsHigh.get('ally_a1')!.fy = 6.5
+    for (let i = 0; i < 30; i++) {
+      tickWorldEcosystem(wild, npcsHigh, monsters, 0.05, { x: 1, y: 1 }, false)
+    }
+    expect(highMon.state).toBe('fight')
+    expect(highMon.engagedAllyIds).toEqual(['stranger_b'])
+    expect(highMon.canAssist).toBe(true)
+
+    const assistRes = engageCellEncounter(state, 9, 6, { allies: ['stranger_b', 'ally_a1'], support: true })
+    expect(assistRes.combat).toBeDefined()
+    expect(assistRes.combat?.scene).toContain('危急助戰')
+    // 即使傳入非同隊路人 ally_a1，也會被 filterSameSquadAllies 濾掉，只保留交戰者 stranger_b
+    const alliedIds = assistRes.combat!.combatants.filter((c) => c.side === 'party' && c.npcId).map((c) => c.npcId)
+    expect(alliedIds).toEqual(['stranger_b'])
   })
 
   it('enforces 2-tile detection: normal monster & adventurer chase and fight; monsters never chase player', () => {

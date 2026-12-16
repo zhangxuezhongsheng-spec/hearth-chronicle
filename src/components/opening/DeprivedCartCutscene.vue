@@ -77,17 +77,15 @@ function choosePreset(preset: CartPresetOption) {
   scrollLogToBottom()
 }
 
-async function sendCustomMessage() {
-  const raw = inputText.value.trim()
-  if (!raw || sending.value || phase.value === 'arriving') return
-  if (phase.value === 'waking') finishWake()
+const lastAsk = ref<{ raw: string; history: RuneCartTurn[]; replyIndex: number } | null>(null)
 
-  inputText.value = ''
+async function runRuneAsk(ask: { raw: string; history: RuneCartTurn[]; replyIndex: number }) {
   statusNote.value = ''
-  const historySnapshot = [...messages.value]
-  messages.value.push({ role: 'player', text: `「${raw}」` })
-  const replyIndex = messages.value.length
-  messages.value.push({ role: 'rune', text: '……', source: aiReady.value ? 'ai' : 'fallback' })
+  const target = messages.value[ask.replyIndex]
+  if (target) {
+    target.text = '……'
+    target.source = aiReady.value ? 'ai' : 'fallback'
+  }
   sending.value = true
   scrollLogToBottom()
 
@@ -102,8 +100,8 @@ async function sendCustomMessage() {
   try {
     const res = await askRuneOnCart({
       playerName: playerName.value,
-      history: historySnapshot,
-      message: raw,
+      history: ask.history,
+      message: ask.raw,
       language: settings.language,
       contextBundle: ctx,
       ai: {
@@ -114,12 +112,12 @@ async function sendCustomMessage() {
       },
       signal: abortCtrl.signal,
       onChunk: (acc) => {
-        const entry = messages.value[replyIndex]
+        const entry = messages.value[ask.replyIndex]
         if (entry) entry.text = acc
         scrollLogToBottom()
       },
     })
-    const entry = messages.value[replyIndex]
+    const entry = messages.value[ask.replyIndex]
     if (entry) {
       entry.text = res.text
       entry.source = res.source
@@ -129,7 +127,7 @@ async function sendCustomMessage() {
       sceneKey: 'cutscene_deprived_cart_rune',
       sceneTitle: '奴隸囚車・與魯恩同行',
       summary: `在押往灰石堡的囚車上與魯恩交談`,
-      text: `${playerName.value}：「${raw}」\n\n魯恩：${res.text}`,
+      text: `${playerName.value}：「${ask.raw}」\n\n魯恩：${res.text}`,
       kind: 'social',
       tags: ['過場對話', '魯恩'],
       participants: [{ id: 'npc_rune', name: '魯恩' }],
@@ -144,6 +142,26 @@ async function sendCustomMessage() {
     sending.value = false
     abortCtrl = null
   }
+}
+
+async function sendCustomMessage() {
+  const raw = inputText.value.trim()
+  if (!raw || sending.value || phase.value === 'arriving') return
+  if (phase.value === 'waking') finishWake()
+
+  inputText.value = ''
+  const historySnapshot = [...messages.value]
+  messages.value.push({ role: 'player', text: `「${raw}」` })
+  const replyIndex = messages.value.length
+  messages.value.push({ role: 'rune', text: '……', source: aiReady.value ? 'ai' : 'fallback' })
+  const ask = { raw, history: historySnapshot, replyIndex }
+  lastAsk.value = ask
+  await runRuneAsk(ask)
+}
+
+async function regenerateLastReply() {
+  if (!lastAsk.value || sending.value || phase.value === 'arriving') return
+  await runRuneAsk(lastAsk.value)
 }
 
 function proceedToKeep() {
@@ -851,6 +869,16 @@ onBeforeUnmount(() => {
             <button type="submit" class="send-btn" :disabled="sending || !inputText.trim()">
               {{ sending ? '魯恩回應中…' : '發送給 AI' }}
             </button>
+            <button
+              v-if="lastAsk"
+              type="button"
+              class="regen-btn"
+              :disabled="sending"
+              title="對上一句回應不滿意或未成功破甲？帶入最新破甲提示詞原地重新生成"
+              @click="regenerateLastReply"
+            >
+              🔄 重新生成
+            </button>
           </form>
         </div>
       </template>
@@ -1143,6 +1171,26 @@ onBeforeUnmount(() => {
   background: rgba(42, 102, 80, 0.96);
 }
 .send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.regen-btn {
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(236, 192, 108, 0.52);
+  background: rgba(88, 60, 26, 0.72);
+  color: #fae5b8;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.regen-btn:hover:not(:disabled) {
+  background: rgba(120, 82, 34, 0.88);
+  border-color: rgba(248, 212, 134, 0.82);
+}
+.regen-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

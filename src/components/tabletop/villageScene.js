@@ -16,7 +16,7 @@ import {pixelMonsterMapUrl,preloadPixelMonsterSprites} from '../ui/monsterSprite
 import {walkable} from '@/engine/grid'
 import * as T from 'three'
 import {charSpriteUrl, hasCharExtraPose} from '../ui/charSprites'
-export function street(root,{night,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,resolveHuntQuestGroup,onClockTick,onOverviewChange}){
+export function street(root,{night,getWeather,season,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,resolveHuntQuestGroup,onClockTick,onOverviewChange}){
 let sites=initSites||[]
 let leaderSprite=leader||'hero'
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.1,260),r=new T.WebGLRenderer({antialias:false})
@@ -103,7 +103,9 @@ const palace=area.key==='dawnlight/palace'
 const dawn=area.key==='dawnlight/gate'
 const rhine=!inside&&area.key.startsWith("rhineburg/")
 const soriel=rhine||dawn||!inside&&area.key.startsWith('soriel/')
-const city=soriel||!inside&&area.key.startsWith('rivervale/'),bank=area.key==='rivervale/bank'
+const rivervale=!inside&&area.key.startsWith('rivervale/')
+const riverSeason=rivervale?(season||'spring'):null
+const city=soriel||rivervale,bank=area.key==='rivervale/bank'
 let quarterData
 const nvLamps=[]
 function terrace(z,x=0){return (inside||camp)?0:soriel?quarterData.floor(z):city?(bank?(quarterData?.stageFloor?.(x,z)||bridgeHeight(x,z)):0):heightAt(z,x)}
@@ -200,7 +202,7 @@ if(camp){
 }else if(soriel){
  quarterData=buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tub})
 }else if(city){
- quarterData=buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red})
+ quarterData=buildRiver({area,bank,season:riverSeason,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red})
 }else{
 B(8,-.33,8,66,.55,48,0x526538)
 for(let i=-43;i<72;i++)for(let j=-32;j<65;j++){
@@ -416,7 +418,7 @@ for(const {x,z} of sites.filter(s=>s.kind==='board')){
  }
 }
 }
-const light=atmosphere(scene,r,inside,camp?true:night(),quarterData?.trees)
+const light=atmosphere(scene,r,inside,camp?true:night(),quarterData?.trees,riverSeason)
 if(camp)for(const [x,y,z,sz=3.0] of quarterData.lamps)light.lamp(x,y,z,sz)
 if(palace)for(const [x,y,z] of quarterData.lamps)light.lamp(x,y,z,3)
 if(city)for(const [x,z,y] of quarterData.lamps)light.lamp(x,y,z,3.4)
@@ -1368,7 +1370,8 @@ function updateFollowers(dt,heroMoved){
 }
 
 function tick(t){
- let dt=Math.min(.05,(t-last)/1000);last=t
+ const rawDt=Math.min(1,Math.max(0,(t-last)/1000))
+ let dt=Math.min(.05,rawDt);last=t
  if(!root.clientWidth||!root.clientHeight){frame=requestAnimationFrame(tick);return}
  const paused=Boolean(isPaused?.())
  const canControl=enabled()&&!paused
@@ -1486,7 +1489,7 @@ function tick(t){
 
  if(!paused){
   updateFollowers(dt,moving)
-  if(canControl)onClockTick?.(dt,moving,didCrossCell)
+  if(canControl)onClockTick?.(rawDt,moving,didCrossCell)
   if(enabled()){
    const clockKey=getClockKey?.()||''
    if(clockKey&&clockKey!==lastAuthSyncClockKey){
@@ -1693,7 +1696,7 @@ function tick(t){
  const ovVisual=overviewT>0.55
  if(soriel)quarterData.dusk.value=ambientPhase
  quarterData?.tick?.(t*.001,ovVisual,h,paused?0:dt)
- light.update(t*.001,paused?0:dt,camp?true:night(),ovVisual?null:h,T.MathUtils.lerp(zoom,Math.max(zoom,22),arcU))
+ light.update(t*.001,paused?0:dt,camp?true:night(),ovVisual?null:h,T.MathUtils.lerp(zoom,Math.max(zoom,22),arcU),getWeather?.()||'clear')
  if(camp){
   scene.fog.near=T.MathUtils.lerp(campOutdoor?26:22,74,arcU)
   scene.fog.far=T.MathUtils.lerp(campOutdoor?62:52,135,arcU)

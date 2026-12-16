@@ -14,6 +14,7 @@ import { storyMarks } from '@/engine/story'
 import { commissionBadgeForNpc, type CommissionBadge } from '@/engine/commissions'
 import { isHostile, type PresentNpc } from '@/engine/population'
 import { resolveAtmosphere } from '@/engine/atmosphere'
+import { stateCalendar } from '@/engine/calendar'
 import { campStationAt, isCampAreaKey, resolveCampDiceDefaultOpponent, type CampStationKind } from '@/engine/campMaps'
 import {
   cellAt,
@@ -28,6 +29,7 @@ import {
 import type { NpcSimRole } from '@/engine/freeMove'
 import type { NpcBubbleRole } from '@/engine/npcBubbles'
 import { isMobile, isTouchDevice } from '../mobile/mobile'
+import MapWeatherOverlay from '../fx/MapWeatherOverlay.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -54,10 +56,12 @@ const savedLight = localStorage.getItem('villageLight')
 const lightMode = ref<LightMode>(savedLight === 'night' || savedLight === 'dusk' ? savedLight : 'auto')
 watch(lightMode, (m) => localStorage.setItem('villageLight', m))
 
+const atmosphere = computed(() => resolveAtmosphere(game.state, game.area))
+
 const isNightEffective = computed(() => {
   if (lightMode.value === 'night') return true
   if (lightMode.value === 'dusk') return false
-  return resolveAtmosphere(game.state, game.area).phase === 'night'
+  return atmosphere.value.phase === 'night'
 })
 
 function cycleLightMode() {
@@ -535,21 +539,21 @@ function startAutoRouteSegment() {
   }
 }
 
-// ── 批次化實時時鐘推進（與 AreaMap.vue 同流速：每秒 +2 分鐘，每 1.5s/2.5s 批次推進消除卡頓）
-const REALTIME_MIN_INTERVAL_SEC = 0.5
+// ── 實時時鐘推進（與 AreaMap.vue 同流速：嚴格每秒跳一次，基礎 +1 分鐘，點擊加速後每秒推進 game.timeSpeed 分鐘）
+const REALTIME_MIN_INTERVAL_SEC = 1.0
 let clockAccumSec = 0
-function onClockTick(dt: number, moving: boolean, didCrossCell: boolean) {
+function onClockTick(dt: number, _moving: boolean, didCrossCell: boolean) {
   if (document.hidden || game.dialogueNpcId || game.worldPaused) {
     clockAccumSec = 0
     return
   }
   clockAccumSec += dt
-  const threshold = moving ? (props.mobileMode ? 3.0 : 2.5) : 1.5
-  if (!didCrossCell && clockAccumSec >= threshold) {
-    const mins = Math.min(moving ? 6 : 4, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
-    if (mins > 0) {
-      clockAccumSec -= mins * REALTIME_MIN_INTERVAL_SEC
-      game.tickRealtimeClock(mins)
+  if (!didCrossCell && clockAccumSec >= REALTIME_MIN_INTERVAL_SEC) {
+    const ticks = Math.min(3, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
+    if (ticks > 0) {
+      clockAccumSec -= ticks * REALTIME_MIN_INTERVAL_SEC
+      const speed = Math.max(1, game.timeSpeed ?? 1)
+      game.tickRealtimeClock(ticks * speed)
     }
   }
 }
@@ -826,6 +830,8 @@ onMounted(() => {
   try {
     view = street(root.value!, {
       night: () => isNightEffective.value,
+      getWeather: () => atmosphere.value.weather,
+      season: stateCalendar(game.state).season,
       area,
       sites: sites.value,
       start: game.state!.position!,
@@ -948,6 +954,7 @@ defineExpose({ reset, toggleOverview })
 <template>
   <div class="street" :class="{ 'is-mobile': mobileMode, 'is-touch': touchUi }">
     <div ref="root" class="view"></div>
+    <MapWeatherOverlay v-if="atmosphere.outdoor" :atmosphere="atmosphere" :skip-day-tint="true" />
 
     <!-- 2D 投影疊加層：NPC 名牌、河谷鎮日常台詞氣泡、任務星標、敵對標記與 3D 委託怪名牌 -->
     <div v-if="overlays.length" class="street-overlays">

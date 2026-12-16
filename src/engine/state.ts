@@ -29,6 +29,7 @@ import { pcTagStartItems, sanitizePcTags } from './pcTags'
 import { startCrafts } from './crafting'
 import { createLifeSkillsState, ensurePartyLifeSkills } from './lifeSkills'
 import { occupationFor } from './npcs'
+import { syncWorldAges } from './age'
 
 /** 同步此存檔的 AI 自由烹飪料理狀態定義（cook_cond_*）到執行期 companionRules.conditions */
 export function syncCookedConditions(conds?: Record<string, import('./data').ConditionDef>) {
@@ -146,7 +147,7 @@ export function newGame(opts: NewGameOptions): GameState {
   setSaveItems([])
   syncCookedConditions(undefined)
   pc.lifeSkills = createLifeSkillsState(pc)
-  return {
+  const state: GameState = {
     version: 1,
     seed,
     rngState: seed,
@@ -176,6 +177,8 @@ export function newGame(opts: NewGameOptions): GameState {
     sexRecords: { pc: pcExperience(!!opts.experience?.experienced, opts.experience?.note) },
     ...(opts.origin ? { origin: opts.origin } : {}),
   }
+  syncWorldAges(state)
+  return state
 }
 
 /** 讀入舊版存檔時補上新欄位。 */
@@ -772,6 +775,7 @@ export function migrate(state: GameState): GameState {
   pruneLocations(state)
   // 屬性都加滿了還剩的屬性點（舊版可以一直苦練屬性）：用經驗換來的退回經驗，其餘收回，免得「待處理」消不掉
   for (const c of state.party) refundSpareAttrPoints(c, state)
+  syncWorldAges(state)
   return state
 }
 
@@ -853,6 +857,7 @@ export function advanceTime(state: GameState, hours: number, frozenIds?: Readonl
   state.time = addHours(state.time, hours)
   lewdDaily(state, prevDay, state.time.day)
   staffDaily(state, prevDay, state.time.day)
+  if (state.time.day !== prevDay) syncWorldAges(state)
   familyTick(state)
   const curMin = Math.floor(((state.time.day - 1) * 24 + (state.time.hour ?? 0)) * 60 + (state.time.minute ?? 0))
   if (curMin !== prevMin) {
@@ -931,6 +936,7 @@ export function commitReport(state: GameState, report: Report): Report {
   // 慾望指標：跨過的每一天（曝露名聲、服裝……）與親密場景
   lewdDaily(state, prevDay, state.time.day)
   staffDaily(state, prevDay, state.time.day)
+  if (state.time.day !== prevDay) syncWorldAges(state)
   noteAdultScene(state, report)
   if (report.kind === 'travel' && report.outcome.result === 'arrived' && report.location.to) {
     locationById(report.location.to)

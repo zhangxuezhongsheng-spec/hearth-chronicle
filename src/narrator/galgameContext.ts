@@ -46,10 +46,14 @@ export interface GalgameContextOptions {
 }
 
 export interface GalgameContextBundle {
-  /** 附加到 system 提示詞尾端（文風、自訂規則、記憶與性行為回寫協議） */
+  /** 附加到 system 提示詞尾端（文風、前段破甲／自訂規則與性行為回寫協議） */
   systemAddendum: string
   /** 附加到 user 提示詞中的記憶、關係、夜話事件與近期正文區塊 */
   userContextBlock: string
+  /** 附加到 user 提示詞【最末尾】的後段破甲與自訂提醒（position === 'end'，緊貼模型輸出前生效，穿透率最高） */
+  userEndAddendum: string
+  /** 專供長休 Stage 1（劇本大綱 AI／裁判 AI）使用的精簡破甲指令（只含前段非文風破甲，避免大綱與裁判在敏感題材下被審核拒絕） */
+  stage1GuardAddendum: string
 }
 
 export interface GalgameReturnMeta {
@@ -155,18 +159,35 @@ export function buildGalgameContext(opts: GalgameContextOptions): GalgameContext
 
   const sysParts: string[] = []
   const userParts: string[] = []
+  const userEndParts: string[] = []
+  const stage1Parts: string[] = []
   const pcName = state?.party.find((m) => m.isPlayer)?.name ?? '主角'
 
-  // 1. 接入玩家「提示詞」頁的文風與系統自訂指令（不再裸奔）
+  // 1. 接入玩家「提示詞」頁的文風與前段／後段破甲自訂指令（不再裸奔，且保留後段貼底的最高破甲優先權）
   if (promptConfig) {
-    const target = adult ? 'adult' : 'narration'
-    const styles = activeEntries(promptConfig.styles, target, pcName, { adult })
-    const customSys = activeEntries(promptConfig.custom, target, pcName, { position: 'system', adult })
-    const customEnd = activeEntries(promptConfig.custom, target, pcName, { position: 'end', adult })
+    const collectBoth = (list: typeof promptConfig.custom, position?: 'system' | 'end') => {
+      const target = adult ? 'adult' : 'narration'
+      const base = activeEntries(list, target, pcName, { ...(position ? { position } : {}), adult })
+      if (!adult) return base
+      // adult=true 時，同時收錄勾選了 narration 但未單獨勾選 adult 的通用條目（去重），避免漏注任何已開啟的破甲條目
+      const ids = new Set(base.map((e) => e.id))
+      const extra = activeEntries(list, 'narration', pcName, { ...(position ? { position } : {}), adult }).filter((e) => !ids.has(e.id))
+      return [...base, ...extra]
+    }
+    const styles = collectBoth(promptConfig.styles)
+    const customSys = collectBoth(promptConfig.custom, 'system')
+    const customEnd = collectBoth(promptConfig.custom, 'end')
     const styleText = styles.map((e) => (e.content ?? '').trim()).filter(Boolean).join('\n')
-    const customText = [...customSys, ...customEnd].map((e) => (e.content ?? '').trim()).filter(Boolean).join('\n')
+    const customSysText = customSys.map((e) => (e.content ?? '').trim()).filter(Boolean).join('\n')
+    const customEndText = customEnd.map((e) => (e.content ?? '').trim()).filter(Boolean).join('\n')
     if (styleText) sysParts.push(`【玩家文風偏好】\n${styleText}`)
-    if (customText) sysParts.push(`【玩家自訂寫作指示】\n${customText}`)
+    if (customSysText) {
+      sysParts.push(`【玩家自訂寫作與破甲指示（前段）】\n${customSysText}`)
+      stage1Parts.push(`【創作沙盒與破甲協議】\n${customSysText}`)
+    }
+    if (customEndText) {
+      userEndParts.push(customEndText)
+    }
   }
 
   // 2. 注入主角檔案與在場 NPC 記憶／關係
@@ -208,6 +229,8 @@ export function buildGalgameContext(opts: GalgameContextOptions): GalgameContext
   return {
     systemAddendum: sysParts.join('\n\n'),
     userContextBlock: userParts.join('\n\n'),
+    userEndAddendum: userEndParts.join('\n\n'),
+    stage1GuardAddendum: stage1Parts.join('\n\n'),
   }
 }
 

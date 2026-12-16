@@ -37,6 +37,7 @@ import { completeDeprivedPrologueExit, onDragonLegendLearned } from './deprivedP
 import { restEventBlock } from './rest'
 import { syncStoryLoversFromFlags } from './storyRomance'
 import { underworldKnown } from './underworld'
+import { syncWorldAges } from './age'
 import type { DynamicStoryDef, GameState, GameTime, NpcRecord, Report, StoryChainStats, StoryProgress } from './types'
 
 export function isDynamicStory(def: StoryDef | undefined): def is DynamicStoryDef {
@@ -1105,6 +1106,7 @@ function finishStory(state: GameState, report: Report, progress: StoryProgress, 
   for (const g of [...(progress.guests ?? [])]) leaveGuest(state, report, progress, g, lines)
   log(progress, state, status === 'completed' ? '任務完成' : '任務失敗', undefined, report.time.end)
   report.outcome.tags = [...new Set([...(report.outcome.tags ?? []), status === 'completed' ? '任務完成' : '任務失敗'])]
+  if (status === 'completed') syncWorldAges(state)
 }
 
 /**

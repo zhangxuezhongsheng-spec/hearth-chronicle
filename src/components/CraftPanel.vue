@@ -244,6 +244,22 @@ function craft() {
   open.value = false
   emit('started')
 }
+
+function startSmithingMinigame() {
+  const canReal = !plan.value.blockers.length
+  game.openSmithingMinigame({
+    mode: canReal ? 'real' : 'practice',
+    crafterId: crafter.value.id,
+    base: base.value,
+    material: mat.value,
+    aux: aux.value.map((a) => ({ ...a })),
+    opts: { ...opts.value },
+    wish: text.value,
+    autoStart: canReal,
+  })
+  open.value = false
+  emit('started')
+}
 </script>
 
 <template>
@@ -331,6 +347,18 @@ function craft() {
       @go="craft"
     >
       <template #icon><ItemIcon :spec="{ base, material: mat } as GearSpec" :size="30" /></template>
+      <template #go-extra>
+        <button
+          v-if="make && kind === 'metal'"
+          type="button"
+          class="smith-mini-btn"
+          :disabled="game.judging || !!s.pendingAction"
+          :title="plan.blockers.length ? '目前材料或條件未齊，點擊可進打鐵工坊進行火候演練試打' : '進入 3D 熔爐與鐵砧親手燒鐵、打鐵、翻面，再依表現投出強化 d20！'"
+          @click="startSmithingMinigame"
+        >
+          🔥 親手打鐵{{ plan.blockers.length ? '（演練試打）' : '（天國式小遊戲）' }}
+        </button>
+      </template>
       <template #result>
         <div :class="line ? 'stat' : 'muted'">
           <EffectLine v-if="line" :parts="lineParts" /><template v-else>這個材料做出來沒有加成</template><template v-if="better">（換成{{ better.name }}：{{ statsOf(base, better.id) }}）</template>
@@ -438,6 +466,11 @@ table { width: 100%; border-collapse: collapse; }
 .aux-row .qty { width: 46px; }
 .aux-row .x { padding: 0 4px; }
 .lewd-row { display: flex; gap: 6px; align-items: center; }
+.smith-mini-btn {
+  padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 700;
+  background: linear-gradient(180deg, #b84d16, #7a290a); border: 1px solid #f2b458; color: #fff3d4;
+}
+.smith-mini-btn:hover:not(:disabled) { filter: brightness(1.12); }
 @media (max-width: 640px) {
   .step { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .step > .lab { padding-top: 0; }

@@ -10,24 +10,31 @@ import { isMobile } from '@/components/mobile/mobile'
 //   遊戲時間跳格（休息、趕路）時再由 CSS transition 補間，不會一下子跳色。
 // - 天氣的陰天／風沙色調也是用不透明度漸入漸出；粒子換種類時先淡出舊的再淡入新的。
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   atmosphere: AtmosphereState
-}>()
+  /** 3D 實景已自帶晝夜太陽／霧色與微塵：開啟後僅疊加小雨／大雨／雷雨閃電／下雪／風沙／薄霧與陰雲層 */
+  skipDayTint?: boolean
+}>(), {
+  skipDayTint: false,
+})
 
 const game = useGame()
 const settings = useSettings()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const full = computed(() => settings.effectsLevel() === 'full')
 
-type ParticleMode = 'rain' | 'snow' | 'mist' | 'sand' | 'fireflies' | 'motes'
+type ParticleMode = 'light_rain' | 'heavy_rain' | 'thunderstorm' | 'snow' | 'mist' | 'sand' | 'fireflies' | 'motes'
 
 const wantedMode = computed<ParticleMode | null>(() => {
   if (!full.value || !props.atmosphere.outdoor) return null
   const { weather, phase } = props.atmosphere
-  if (weather === 'rain') return 'rain'
+  if (weather === 'rain' || weather === 'light_rain') return 'light_rain'
+  if (weather === 'heavy_rain') return 'heavy_rain'
+  if (weather === 'thunderstorm') return 'thunderstorm'
   if (weather === 'snow') return 'snow'
   if (weather === 'mist') return 'mist'
   if (weather === 'sand') return 'sand'
+  if (props.skipDayTint) return null
   if (weather === 'clear' && phase === 'night') return 'fireflies'
   if (weather === 'clear' && (phase === 'morning' || phase === 'dusk')) return 'motes'
   return null
@@ -37,8 +44,18 @@ const runningMode = ref<ParticleMode | null>(null)
 const canvasOpacity = ref(0)
 
 const mix = computed(() => props.atmosphere.mix)
-/** 陰雲色調強度（下雨最陰、多雲次之、落雪與薄霧帶一點灰） */
-const overcast = computed(() => ({ rain: 1, cloudy: 0.65, snow: 0.45, mist: 0.5, sand: 0, clear: 0 })[props.atmosphere.weather] ?? 0)
+/** 陰雲色調強度（雷雨最暗沉、大雨次之、小雨溫和、多雲與落雪淡灰） */
+const overcast = computed(() => ({
+  thunderstorm: 1,
+  heavy_rain: 0.85,
+  light_rain: 0.44,
+  rain: 0.44,
+  cloudy: 0.52,
+  snow: 0.34,
+  mist: 0.46,
+  sand: 0,
+  clear: 0,
+})[props.atmosphere.weather] ?? 0)
 const sandHaze = computed(() => (props.atmosphere.weather === 'sand' ? 1 : 0))
 const fmt = (n: number) => Math.max(0, Math.min(1, n)).toFixed(3)
 
@@ -50,10 +67,23 @@ interface Particle {
   size: number
   phase: number
   alpha: number
+  depth?: number
+}
+
+interface BoltSegment {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  width: number
 }
 
 let parts: Particle[] = []
-let ripples: { x: number; y: number; r: number; maxR: number; a: number }[] = []
+let ripples: { x: number; y: number; r: number; maxR: number; a: number; double?: boolean }[] = []
+let bolts: BoltSegment[] = []
+let lightningAlpha = 0
+let lightningCooldown = 1.6
+let doubleFlashQueued = false
 let raf = 0
 let lastTs = 0
 let lastDrawTs = 0
@@ -62,25 +92,69 @@ let cachedHidden = false
 let swapTimer: ReturnType<typeof setTimeout> | undefined
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
-const FADE_MS = 1200
+const FADE_MS = 900
+
+function buildLightningBolt(w: number, h: number): BoltSegment[] {
+  const segs: BoltSegment[] = []
+  let x = rnd(w * 0.14, w * 0.86)
+  let y = 0
+  const steps = 10 + Math.floor(Math.random() * 5)
+  const targetY = h * rnd(0.42, 0.72)
+  const stepY = targetY / steps
+  for (let i = 0; i < steps; i++) {
+    const nx = x + rnd(-34, 34)
+    const ny = y + stepY * rnd(0.8, 1.2)
+    segs.push({ x1: x, y1: y, x2: nx, y2: ny, width: 2.8 - (i / steps) * 1.4 })
+    // 隨機生成細小閃電分叉
+    if (i >= 2 && i <= steps - 2 && Math.random() < 0.42) {
+      let bx = nx
+      let by = ny
+      const branchDir = Math.random() < 0.5 ? -1 : 1
+      for (let b = 0; b < 3; b++) {
+        const bnx = bx + branchDir * rnd(10, 28)
+        const bny = by + stepY * rnd(0.55, 0.9)
+        segs.push({ x1: bx, y1: by, x2: bnx, y2: bny, width: 1.25 - b * 0.28 })
+        bx = bnx
+        by = bny
+      }
+    }
+    x = nx
+    y = ny
+  }
+  return segs
+}
 
 function seedParticles(mode: ParticleMode, w: number, h: number) {
   parts = []
   ripples = []
+  bolts = []
+  lightningAlpha = 0
+  lightningCooldown = mode === 'thunderstorm' ? rnd(0.7, 1.8) : 4
+  doubleFlashQueued = false
   const baseCount =
-    mode === 'rain' ? 68
-      : mode === 'snow' ? 46
-        : mode === 'sand' ? 42
-          : mode === 'mist' ? 10
-            : mode === 'fireflies' ? 18
-              : 16
-  const count = isMobile.value ? Math.max(6, Math.round(baseCount * 0.45)) : baseCount
+    mode === 'thunderstorm' ? 195
+      : mode === 'heavy_rain' ? 150
+        : mode === 'light_rain' ? 58
+          : mode === 'snow' ? 84
+            : mode === 'sand' ? 42
+              : mode === 'mist' ? 10
+                : mode === 'fireflies' ? 18
+                  : 16
+  const count = isMobile.value ? Math.max(8, Math.round(baseCount * 0.48)) : baseCount
 
   for (let i = 0; i < count; i++) {
-    if (mode === 'rain') {
-      parts.push({ x: rnd(0, w), y: rnd(0, h), vx: -65, vy: rnd(260, 360), size: rnd(8, 14), phase: 0, alpha: rnd(0.28, 0.55) })
+    if (mode === 'light_rain') {
+      const depth = rnd(0.65, 1.15)
+      parts.push({ x: rnd(0, w), y: rnd(0, h), vx: -52 * depth, vy: rnd(260, 350) * depth, size: rnd(9, 14) * depth, phase: 0, alpha: rnd(0.24, 0.46), depth })
+    } else if (mode === 'heavy_rain') {
+      const depth = rnd(0.75, 1.35)
+      parts.push({ x: rnd(0, w), y: rnd(0, h), vx: -128 * depth, vy: rnd(480, 660) * depth, size: rnd(15, 24) * depth, phase: 0, alpha: rnd(0.32, 0.64), depth })
+    } else if (mode === 'thunderstorm') {
+      const depth = rnd(0.8, 1.45)
+      parts.push({ x: rnd(0, w), y: rnd(0, h), vx: -185 * depth, vy: rnd(590, 810) * depth, size: rnd(18, 28) * depth, phase: 0, alpha: rnd(0.38, 0.72), depth })
     } else if (mode === 'snow') {
-      parts.push({ x: rnd(0, w), y: rnd(0, h), vx: rnd(-10, 10), vy: rnd(22, 46), size: Math.round(rnd(2, 4)), phase: rnd(0, 6.28), alpha: rnd(0.55, 0.92) })
+      const depth = rnd(0.65, 1.35)
+      parts.push({ x: rnd(0, w), y: rnd(0, h), vx: rnd(-14, 14), vy: rnd(24, 52) * depth, size: Math.round(rnd(2, 4.6) * Math.min(1.2, depth)), phase: rnd(0, 6.28), alpha: rnd(0.58, 0.94), depth })
     } else if (mode === 'sand') {
       parts.push({ x: rnd(0, w), y: rnd(0, h), vx: rnd(90, 160), vy: rnd(8, 22), size: Math.round(rnd(2, 3)), phase: 0, alpha: rnd(0.30, 0.58) })
     } else if (mode === 'mist') {
@@ -125,35 +199,105 @@ function tick(now: number) {
 
   const phase = props.atmosphere.phase
 
-  if (mode === 'rain') {
-    ctx.strokeStyle = phase === 'night' ? 'rgba(155, 200, 255, 0.42)' : phase === 'dusk' ? 'rgba(255, 210, 185, 0.44)' : 'rgba(198, 228, 255, 0.48)'
-    ctx.lineWidth = 1.2
+  if (mode === 'light_rain' || mode === 'heavy_rain' || mode === 'thunderstorm') {
+    const isStorm = mode === 'thunderstorm'
+    const isHeavy = mode === 'heavy_rain' || isStorm
+    const rgb = phase === 'night'
+      ? (isStorm ? '176, 212, 255' : '155, 200, 255')
+      : phase === 'dusk'
+        ? (isStorm ? '210, 224, 248' : '248, 214, 192')
+        : (isStorm ? '212, 234, 255' : '198, 228, 255')
+    const tilt = isStorm ? 7.5 : isHeavy ? 5.2 : 2.6
+    const maxRipples = isStorm ? 46 : isHeavy ? 34 : 15
+    const rippleProb = isStorm ? 0.65 : isHeavy ? 0.52 : 0.28
+    ctx.lineCap = 'round'
     for (const p of parts) {
       p.x += p.vx * dt
       p.y += p.vy * dt
-      if (p.y > h + 16) {
-        if (ripples.length < 18 && Math.random() < 0.35) {
-          ripples.push({ x: p.x, y: rnd(h * 0.25, h - 10), r: 1, maxR: rnd(5, 9), a: 0.42 })
+      if (p.y > h + 24) {
+        if (ripples.length < maxRipples && Math.random() < rippleProb) {
+          ripples.push({
+            x: p.x,
+            y: rnd(h * 0.28, h - 10),
+            r: 1,
+            maxR: isHeavy ? rnd(7, 13) : rnd(4.5, 8),
+            a: isHeavy ? 0.56 : 0.38,
+            double: isHeavy && Math.random() < 0.45,
+          })
         }
-        p.y = -14
-        p.x = rnd(-20, w + 40)
+        p.y = -20
+        p.x = rnd(-40, w + 120)
       }
-      if (p.x < -20) p.x = w + 10
+      if (p.x < -40) p.x = w + 30
+      ctx.strokeStyle = `rgba(${rgb}, ${p.alpha.toFixed(2)})`
+      ctx.lineWidth = (isStorm ? 1.8 : isHeavy ? 1.55 : 1.08) * (p.depth ?? 1)
       ctx.beginPath()
       ctx.moveTo(p.x, p.y)
-      ctx.lineTo(p.x - 3, p.y + p.size)
+      ctx.lineTo(p.x - tilt * (p.depth ?? 1), p.y + p.size)
       ctx.stroke()
     }
-    // 雨滴落地小漣漪
+    // 雨滴落地水花與漣漪
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i]!
-      rp.r += dt * 16
-      rp.a -= dt * 0.9
+      rp.r += dt * (isHeavy ? 22 : 16)
+      rp.a -= dt * (isHeavy ? 1.15 : 0.9)
       if (rp.a <= 0 || rp.r >= rp.maxR) { ripples.splice(i, 1); continue }
-      ctx.strokeStyle = `rgba(210, 236, 255, ${rp.a.toFixed(2)})`
+      ctx.lineWidth = isHeavy ? 1.25 : 1.0
+      ctx.strokeStyle = `rgba(218, 240, 255, ${rp.a.toFixed(2)})`
       ctx.beginPath()
-      ctx.ellipse(rp.x, rp.y, rp.r, rp.r * 0.45, 0, 0, Math.PI * 2)
+      ctx.ellipse(rp.x, rp.y, rp.r, rp.r * 0.44, 0, 0, Math.PI * 2)
       ctx.stroke()
+      if (rp.double && rp.r > 3.5) {
+        ctx.strokeStyle = `rgba(218, 240, 255, ${(rp.a * 0.55).toFixed(2)})`
+        ctx.beginPath()
+        ctx.ellipse(rp.x, rp.y, rp.r * 0.58, rp.r * 0.25, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+    }
+    // 雷雨專屬：動態分叉閃電束 + 瞬態雙閃輝光
+    if (isStorm) {
+      lightningCooldown -= dt
+      if (lightningCooldown <= 0) {
+        bolts = buildLightningBolt(w, h)
+        lightningAlpha = doubleFlashQueued ? 0.78 : 0.95
+        if (!doubleFlashQueued && Math.random() < 0.46) {
+          doubleFlashQueued = true
+          lightningCooldown = rnd(0.14, 0.26)
+        } else {
+          doubleFlashQueued = false
+          lightningCooldown = rnd(2.8, 6.2)
+        }
+      }
+      if (lightningAlpha > 0.01) {
+        // 天幕瞬閃藍白輝光（柔和不刺眼）
+        const flashGrad = ctx.createRadialGradient(w * 0.5, 0, 10, w * 0.5, h * 0.25, Math.max(w, h) * 0.9)
+        flashGrad.addColorStop(0, `rgba(224, 242, 255, ${(lightningAlpha * 0.34).toFixed(3)})`)
+        flashGrad.addColorStop(0.55, `rgba(175, 214, 255, ${(lightningAlpha * 0.16).toFixed(3)})`)
+        flashGrad.addColorStop(1, 'rgba(130, 180, 255, 0)')
+        ctx.fillStyle = flashGrad
+        ctx.fillRect(0, 0, w, h)
+
+        // 閃電電弧外光暈 + 核心亮線
+        ctx.save()
+        ctx.lineCap = 'round'
+        for (const seg of bolts) {
+          ctx.strokeStyle = `rgba(148, 210, 255, ${(lightningAlpha * 0.58).toFixed(3)})`
+          ctx.lineWidth = seg.width * 3.4
+          ctx.beginPath()
+          ctx.moveTo(seg.x1, seg.y1)
+          ctx.lineTo(seg.x2, seg.y2)
+          ctx.stroke()
+
+          ctx.strokeStyle = `rgba(246, 252, 255, ${lightningAlpha.toFixed(3)})`
+          ctx.lineWidth = seg.width
+          ctx.beginPath()
+          ctx.moveTo(seg.x1, seg.y1)
+          ctx.lineTo(seg.x2, seg.y2)
+          ctx.stroke()
+        }
+        ctx.restore()
+        lightningAlpha = Math.max(0, lightningAlpha - dt * 3.1)
+      }
     }
   } else if (mode === 'snow') {
     for (const p of parts) {
@@ -296,14 +440,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="map-atmo" aria-hidden="true">
-    <div class="atmo-layer morning-wash" :style="{ opacity: fmt(mix.morning) }" />
-    <div class="atmo-layer morning-beam" :style="{ opacity: fmt(mix.morning) }" />
-    <div class="atmo-layer dusk-wash" :style="{ opacity: fmt(mix.dusk) }" />
-    <div class="atmo-layer dusk-beam" :style="{ opacity: fmt(mix.dusk) }" />
-    <div class="atmo-layer night-wash" :style="{ opacity: fmt(mix.night) }" />
-    <div class="atmo-layer night-beam" :style="{ opacity: fmt(mix.night) }" />
-    <div class="atmo-layer overcast" :style="{ opacity: fmt(overcast) }" />
+  <div class="map-atmo" :class="{ 'street-mode': skipDayTint }" aria-hidden="true">
+    <template v-if="!skipDayTint">
+      <div class="atmo-layer morning-wash" :style="{ opacity: fmt(mix.morning) }" />
+      <div class="atmo-layer morning-beam" :style="{ opacity: fmt(mix.morning) }" />
+      <div class="atmo-layer dusk-wash" :style="{ opacity: fmt(mix.dusk) }" />
+      <div class="atmo-layer dusk-beam" :style="{ opacity: fmt(mix.dusk) }" />
+      <div class="atmo-layer night-wash" :style="{ opacity: fmt(mix.night) }" />
+      <div class="atmo-layer night-beam" :style="{ opacity: fmt(mix.night) }" />
+    </template>
+    <div class="atmo-layer overcast" :class="{ storm: atmosphere.weather === 'thunderstorm' }" :style="{ opacity: fmt(overcast) }" />
     <div class="atmo-layer sand-haze" :style="{ opacity: fmt(sandHaze) }" />
     <canvas ref="canvas" class="atmo-layer atmo-canvas" :style="{ opacity: canvasOpacity }" />
   </div>
@@ -361,8 +507,15 @@ onBeforeUnmount(() => {
 
 /* === 天氣色調 === */
 .overcast {
-  background: linear-gradient(180deg, rgba(40, 52, 72, 0.20) 0%, rgba(34, 46, 66, 0.10) 70%, rgba(34, 46, 66, 0.16) 100%);
-  box-shadow: inset 0 0 90px rgba(24, 44, 72, 0.26);
+  background: linear-gradient(180deg, rgba(38, 52, 74, 0.24) 0%, rgba(30, 44, 66, 0.12) 70%, rgba(28, 42, 64, 0.18) 100%);
+  box-shadow: inset 0 0 90px rgba(20, 38, 66, 0.28);
+}
+.overcast.storm {
+  background: linear-gradient(180deg, rgba(16, 26, 46, 0.42) 0%, rgba(20, 32, 54, 0.22) 65%, rgba(14, 22, 40, 0.34) 100%);
+  box-shadow: inset 0 0 120px rgba(10, 18, 36, 0.46);
+}
+.map-atmo.street-mode {
+  z-index: 6;
 }
 .sand-haze {
   background: linear-gradient(100deg, rgba(214, 168, 96, 0.16) 0%, rgba(232, 196, 132, 0.10) 60%, rgba(196, 150, 86, 0.18) 100%);

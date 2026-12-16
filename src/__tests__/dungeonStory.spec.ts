@@ -2,7 +2,7 @@ import {startJourney,finishJourney} from '@/engine/road'
 import {describe,it,expect} from 'vitest'
 import {newGame,addItem} from '@/engine/state'
 import {arrive} from '@/engine/travel'
-import {MAX_EVENT_TURNS,battlePrompt,writeBattle,storyPrompt,enterStory,planTurn,commitTurn,settleStory,skipStoryTask,decide,eligible,collectDungeonTasks} from '@/engine/dungeonStory'
+import {MAX_EVENT_TURNS,OPENING_DECISION,battlePrompt,writeBattle,storyPrompt,enterStory,planTurn,commitTurn,settleStory,skipStoryTask,decide,eligible,collectDungeonTasks} from '@/engine/dungeonStory'
 import {beginStoryFight,exitStory} from '@/engine/storyBattle'
 import {afterCombat,canTravelHere} from '@/engine/grid'
 import {finishCombat} from '@/engine/combat'
@@ -425,5 +425,49 @@ describe('story mode quest chain, pacing, memory, captives, and cave exit fixes'
     expect(rep).toBeTruthy()
     expect(s.flags['story:deprived_reached_rivervale']).toBe(true)
     expect(s.pendingCutscene).toBe('deprived_cave_exit_farewell')
+  })
+
+  it('tolerates raw newlines, missing memory, disclaimer shields, truncated JSON, and plain-text prose in Story Mode', () => {
+    // 1) 裸換行 + 尾隨逗號 + <think_nya> / <disclaimer> 護盾
+    const s1 = setup(), q1 = s1.dungeonStory!
+    const p1 = planTurn(s1, q1, OPENING_DECISION)
+    const rawNewlineJson = `<think_nya>先構思一下序章</think_nya>\n\`\`\`json\n{"text": "晨霧在修道院殘垣間緩慢流動。\n\n石階盡頭傳來低沉的鐘鳴。",}\n\`\`\`\n<disclaimer>{safe}</disclaimer>`
+    commitTurn(s1, q1, '踏入這一層', p1, rawNewlineJson)
+    expect(q1.pages).toHaveLength(1)
+    expect(q1.pages[0]!.text).toContain('晨霧在修道院殘垣間緩慢流動。')
+    expect(q1.pages[0]!.text).toContain('石階盡頭傳來低沉的鐘鳴。')
+    expect(q1.memory).toContain('晨霧')
+
+    // 2) JSON 內含未轉義英文雙引號，且截斷在結尾缺少 "}
+    const s2 = setup(), q2 = s2.dungeonStory!
+    const p2 = planTurn(s2, q2, OPENING_DECISION)
+    const truncated = `{"text": "你推開腐朽的木門，門後有人低喊："別過來！"隨即火把猛地亮起，照出一排斑駁的祭壇。`
+    commitTurn(s2, q2, '踏入這一層', p2, truncated)
+    expect(q2.pages).toHaveLength(1)
+    expect(q2.pages[0]!.text).toContain('別過來！')
+
+    // 3) 模型受破甲／文風預設影響直接輸出純敘事長正文（未套 JSON）
+    const s3 = setup(), q3 = s3.dungeonStory!
+    const p3 = planTurn(s3, q3, OPENING_DECISION)
+    const plainProse = `<think>分析場景</think>\n山風捲著潮濕的霧氣穿過暮鐘前庭，你握緊手中的長劍，沿著佈滿青苔的石板路緩步向前。遠處禮拜堂的彩繪玻璃已經碎裂大半，一道微弱的燭火在廊柱背後搖曳不定。`
+    commitTurn(s3, q3, '踏入這一層', p3, plainProse)
+    expect(q3.pages).toHaveLength(1)
+    expect(q3.pages[0]!.text).toContain('暮鐘前庭')
+    expect(q3.pages[0]!.text).not.toContain('<think>')
+
+    // 4) 只有思考標籤無正文時應明確報錯而非寫入空白
+    const s4 = setup(), q4 = s4.dungeonStory!
+    const p4 = planTurn(s4, q4, OPENING_DECISION)
+    expect(() => commitTurn(s4, q4, '踏入這一層', p4, '<think>只思考沒輸出正文</think>')).toThrow()
+    expect(q4.pages).toHaveLength(0)
+
+    // 5) decide 容錯：字串 dc、大小寫欄位、字串布林、尾隨逗號
+    const looseDec = decide(`<think>ok</think>{"check":"PER","dc":"14","success":{"end":"true","effect":"CLUE",},"failure":{"end":"false","effect":"NONE"},}`)
+    expect(looseDec).toEqual({
+      check: 'per',
+      dc: 14,
+      success: { end: true, effect: 'clue' },
+      failure: { end: false, effect: 'none' },
+    })
   })
 })

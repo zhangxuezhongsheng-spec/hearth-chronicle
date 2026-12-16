@@ -449,7 +449,20 @@ export function buyHere(state: GameState, report: Report, buys: { name: string; 
   applyEffects(state, report, effects)
 }
 
-function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: Degree, gear?: Extract<RewardEffect, { type: 'gear' }>, lewd?: GearSpec['lewd'], crafterObj?: Character): string {
+export interface SmithingFinishBonus {
+  /** 小遊戲極致表現觸發的品質升階（例如 +1） */
+  rarityShift?: number
+  /** S 級精工錘紋：武器傷害 +1 或 護甲/盾牌減傷 +1 */
+  masterworkMod?: boolean
+  /** 額外附魔點數 */
+  extraEnchantPoints?: number
+  /** 額外省材返還 1 份主材機率 */
+  refundChance?: number
+  /** 寫入結算敘述的匠心評註 */
+  note?: string
+}
+
+export function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: Degree, gear?: Extract<RewardEffect, { type: 'gear' }>, lewd?: GearSpec['lewd'], crafterObj?: Character, smithingBonus?: SmithingFinishBonus): string {
   const { base, material, aux } = plan
   buyHere(state, report, plan.buys)
   const supply = plan.supplied ? `，工匠代備 ${plan.supplied} 份材料 ${formatMoney(plan.supplyCost)}` : ''
@@ -476,6 +489,12 @@ function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: 
       rarity = 'uncommon'
       perkNotes.push('宗師保底優秀品質')
     }
+  }
+  if (rarity && smithingBonus?.rarityShift) {
+    rarity = shiftRarity(rarity, smithingBonus.rarityShift)
+    if (smithingBonus.note) perkNotes.push(smithingBonus.note)
+  } else if (rarity && smithingBonus?.note) {
+    perkNotes.push(smithingBonus.note)
   }
   // 損失的是自己帶來的材料（工匠代備的照樣付錢、用掉）：做出來全部用掉，失敗損失一半，大失敗全部
   const own = plan.uses.reduce((s, u) => s + u.qty, 0)
@@ -509,11 +528,20 @@ function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: 
       if (plainPiece) delete spec.enchants
     } else {
       spec = { base, material, ...(rarity !== gearRules.materials[material]!.rarity ? { rarity } : {}) }
-      const points = plainPiece ? 0 : rarityPoints(rarity)
+      const points = plainPiece ? 0 : rarityPoints(rarity) + (smithingBonus?.extraEnchantPoints ?? 0)
       const enchants = points ? withRng(state, (rng) => rollEnchants(base, points, rng, plan.elements)) : undefined
       if (enchants) spec.enchants = enchants
     }
     if (lewd) spec.lewd = lewd
+    // 打鐵小遊戲 S 級「精工錘紋」微幅強化：武器傷害 +1，護甲／盾牌減傷 +1
+    if (smithingBonus?.masterworkMod && !plainPiece) {
+      const bdef = gearRules.bases[base]
+      const addMod = (k: 'damage' | 'dr', v: number) => {
+        spec.enchants = { ...spec.enchants, mods: { ...(spec.enchants?.mods ?? {}), [k]: ((spec.enchants?.mods?.[k] ?? 0) + v) } }
+      }
+      if (bdef?.weapon) addMod('damage', 1)
+      else addMod('dr', 1)
+    }
     // Lv.100 鍛造／織造三選一微幅強化（精良 rare 以上或大成功觸發，極為保守 +1）
     if (crafterObj && !plainPiece) {
       const bdef = gearRules.bases[base]
@@ -535,9 +563,12 @@ function finishCraft(state: GameState, report: Report, plan: CraftPlan, degree: 
     made.set(name, (made.get(name) ?? 0) + 1)
   }
   const gained: RewardEffect[] = [...made].map(([name, qty]) => ({ type: 'item' as const, name, qty }))
-  // Lv.150 精打細算／精裁省料：大成功 25% 機率返還 1 份主材
-  if (crafterObj && degree === 'critical' && plan.uses.length && ((sid === 'forging' && hasLifePerk(crafterObj, 'forge_150_frugal')) || (sid === 'tailoring_jewel' && hasLifePerk(crafterObj, 'tailor_150_frugal')))) {
-    if (withRng(state, (rng) => rng.chance(0.25))) {
+  // Lv.150 精打細算／精裁省料 或 打鐵小遊戲極致表現：大成功機率返還 1 份主材
+  const baseRefund = crafterObj && degree === 'critical' && ((sid === 'forging' && hasLifePerk(crafterObj, 'forge_150_frugal')) || (sid === 'tailoring_jewel' && hasLifePerk(crafterObj, 'tailor_150_frugal'))) ? 0.25 : 0
+  const extraRefund = degree === 'critical' ? (smithingBonus?.refundChance ?? 0) : 0
+  const totalRefundChance = Math.min(0.65, baseRefund + extraRefund)
+  if (totalRefundChance > 0 && plan.uses.length) {
+    if (withRng(state, (rng) => rng.chance(totalRefundChance))) {
       const refunded = plan.uses[0]!.name
       gained.push({ type: 'item', name: refunded, qty: 1 })
       perkNotes.push(`省材返還 1 份${refunded}`)

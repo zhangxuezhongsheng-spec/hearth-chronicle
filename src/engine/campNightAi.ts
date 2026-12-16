@@ -952,6 +952,7 @@ export async function generateCampNightDrama(opts: {
         '4. 【單框交替・極簡骨架】：每幀設 kind 為 "narration" 或 "dialogue" 交替推進；每幀大綱限 15～35 字要點即可，留給下一階段潤飾。',
         `5. ${langRule}`,
         '輸出 JSON：{"title":"標題","sceneMood":"氛圍","linkedBridge":"串聯說明","beats":[{"kind":"narration|dialogue","speakerId":"npc_xxx","speakerName":"角色名","mood":"warm|shy|serious|happy|tease|sad","narrationOutline":"15-35字旁白要點","dialogueOutline":"15-35字對白要點"}]}',
+        ...(contextBundle?.stage1GuardAddendum ? ['', contextBundle.stage1GuardAddendum] : []),
       ].join('\n'),
       user: [
         `長休地點：${locName}・${bg.placeName}（${bg.ambient}；餐點：${bg.mealText}）`,
@@ -962,6 +963,7 @@ export async function generateCampNightDrama(opts: {
         `決策類型：${fallbackOutline.decisionKind}`,
         fallbackOutline.decisionNpcName ? `核心角色 A：${fallbackOutline.decisionNpcName}（${fallbackOutline.decisionNpcId}）` : '',
         fallbackOutline.decisionSecondaryNpcName ? `涉事角色 B：${fallbackOutline.decisionSecondaryNpcName}（${fallbackOutline.decisionSecondaryNpcId}）` : '',
+        ...(contextBundle?.userEndAddendum ? ['', contextBundle.userEndAddendum] : []),
       ].filter(Boolean).join('\n'),
     }
     try {
@@ -1015,6 +1017,7 @@ export async function generateCampNightDrama(opts: {
         ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
         `場景：${locName}・${bg.placeName}（${bg.ambient}）｜主角：${pcName}${speakerIdMap ? `｜角色ID對照：${speakerIdMap}` : ''}`,
         `三幕劇本大綱 JSON：\n${JSON.stringify(workingOutline)}`,
+        ...(contextBundle?.userEndAddendum ? [contextBundle.userEndAddendum] : []),
       ].join('\n\n'),
     }
     try {
@@ -1270,8 +1273,12 @@ export async function evaluateCampPlayerReply(opts: {
           ? `補充說明：角色 A 是「${npcName}」，角色 B 是「${secondNpcName || '另一隊友'}」；mediate=勸和端水讓兩人和解、side_a=明確力挺A、side_b=明確力挺B、scold=各打五十大板嚴詞喝止。`
           : '',
         '輸出 JSON 格式：{"intent":"<枚舉值>","reason":"簡短理由"}',
+        ...(contextBundle?.stage1GuardAddendum ? ['', contextBundle.stage1GuardAddendum] : []),
       ].filter(Boolean).join('\n'),
-      user: `決策情境：${drama.title}\n角色 A：${npcName}${secondNpcName ? `\n角色 B：${secondNpcName}` : ''}\n玩家（${pcName}）剛打出的回覆：「${playerText}」`,
+      user: [
+        `決策情境：${drama.title}\n角色 A：${npcName}${secondNpcName ? `\n角色 B：${secondNpcName}` : ''}\n玩家（${pcName}）剛打出的回覆：「${playerText}」`,
+        ...(contextBundle?.userEndAddendum ? [contextBundle.userEndAddendum] : []),
+      ].join('\n\n'),
     }
     try {
       const raw = await runSingleCompletion(effectiveJudge, judgePrompt, 'judge', signal, monitor, 55_000)
@@ -1307,6 +1314,7 @@ export async function evaluateCampPlayerReply(opts: {
       user: [
         ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
         `本場標題：${drama.title}\n決策類型：${drama.decisionKind}\n玩家（${pcName}）說：「${playerText}」\n裁判判定意圖：${intent}`,
+        ...(contextBundle?.userEndAddendum ? [contextBundle.userEndAddendum] : []),
       ].join('\n\n'),
     }
     try {
@@ -1505,6 +1513,7 @@ export async function continueCampFreeChat(opts: {
       `主要互動角色：${npcName}（id:${npcId || 'npc'}，目前與主角關係：${roleDesc}）`,
       `剛才的上下文：\n${recentContext}`,
       `玩家（${pcName}）接下來的話語或自由行動：「${playerText}」`,
+      ...(contextBundle?.userEndAddendum ? [contextBundle.userEndAddendum] : []),
     ].join('\n\n'),
   }
 

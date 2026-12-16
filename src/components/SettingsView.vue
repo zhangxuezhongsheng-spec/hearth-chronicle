@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { DEFEAT_LOOT_NAME, defeatLootRule } from '@/engine/expedition'
 import type { DefeatLoot, Difficulty } from '@/engine/types'
 import { companionRules } from '@/engine/data'
+import { MONTH_NAMES_BY_YEAR_LENGTH, YEAR_LENGTH_OPTIONS, yearLengthOf, type YearLengthDays } from '@/engine/calendar'
+import { isCharacterAgingEnabled } from '@/engine/age'
 import { CONTENT_TAGS, FILTER_TAGS } from '@/engine/content'
 import { gearRules } from '@/engine/gear'
 import type { StepPlace } from '@/engine/grid'
@@ -282,6 +284,31 @@ function doReset() {
     <section class="panel">
       <h2 class="head"><GameIcon name="clock" :size="20" />時間與休息</h2>
       <div class="form">
+        <template v-if="game.state">
+          <label>
+            <span class="lab">曆法一年天數 <span class="badge">存檔</span><Hint text="固定每月 30 天，全年月份與季節天數隨一年天數按量等比調整（120 天＝4 月／每季 1 月；240 天＝8 月／每季 2 月；360 天＝12 月／每季 3 月）。完整曆法月令已同步收錄於「提示詞與世界書 → 世界書」。" /></span>
+            <select
+              :value="yearLengthOf(game.state)"
+              @change="game.setYearLengthDays(Number(($event.target as HTMLSelectElement).value) as YearLengthDays)"
+            >
+              <option v-for="days in YEAR_LENGTH_OPTIONS" :key="days" :value="days">
+                {{ days }} 天／年（{{ days / 30 }} 個月・每季 {{ days / 120 }} 月）
+              </option>
+            </select>
+          </label>
+          <p class="small muted">
+            目前月令（每月 30 天）：{{ MONTH_NAMES_BY_YEAR_LENGTH[yearLengthOf(game.state)].map((m, i) => `${i + 1}月 ${m}`).join('、') }}
+          </p>
+          <label class="check">
+            <input
+              type="checkbox"
+              :checked="isCharacterAgingEnabled(game.state)"
+              @change="game.setCharacterAging(($event.target as HTMLInputElement).checked)"
+            />
+            人物隨時間增長年齡 <span class="badge">存檔</span>
+            <Hint text="開啟：主角與普通 NPC 每滿一年自動長 1 歲；具名特殊角色在認識主角前年齡不變，認識主角且完成其專屬特殊任務（如有）後才開始長歲。關閉：主角與全大陸所有 NPC 的年齡皆保持不變。" />
+          </label>
+        </template>
         <RuleFields v-if="game.state" :model-value="saveRules" :groups="['time']" badge="存檔" @update:model-value="game.setRules" />
         <label>
           <span class="lab">兩次長休至少隔幾小時 <Hint :text="`0～24，預設 ${companionRules.rest.long_rest_gap_hours}。從上次長休結束時算起。`" /></span>

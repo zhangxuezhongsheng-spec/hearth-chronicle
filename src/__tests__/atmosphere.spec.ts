@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   DAY_PHASE_LABEL,
+  SEASON_WEATHER_WINDOW_HOURS,
   dayPhaseMix,
   isOpenSky,
+  isRainWeather,
+  isSnowWeather,
   resolveAtmosphere,
   resolveDayPhase,
   resolveWeather,
@@ -38,7 +41,92 @@ describe('atmosphere — 早上／傍晚／晚上三段晝夜與動態天氣', (
     expect(a).toBe(b)
 
     expect(resolveWeather(42, { day: 3, hour: 9 }, 'dawnlight', 'morning', 'rain')).toBe('rain')
+    expect(resolveWeather(42, { day: 3, hour: 9 }, 'dawnlight', 'morning', 'light_rain')).toBe('light_rain')
+    expect(resolveWeather(42, { day: 3, hour: 9 }, 'dawnlight', 'morning', 'heavy_rain')).toBe('heavy_rain')
+    expect(resolveWeather(42, { day: 3, hour: 15 }, 'dawnlight', 'morning', 'thunderstorm')).toBe('thunderstorm')
     expect(resolveWeather(42, { day: 3, hour: 18 }, 'dawnlight', 'dusk', 'snow')).toBe('snow')
+    expect(isRainWeather('light_rain')).toBe(true)
+    expect(isRainWeather('heavy_rain')).toBe(true)
+    expect(isRainWeather('thunderstorm')).toBe(true)
+    expect(isRainWeather('snow')).toBe(false)
+    expect(isSnowWeather('snow')).toBe(true)
+  })
+
+  it('四季降雨機率、雷雨高發時段、持續時長與冬季隨機下雪符合設計規則', () => {
+    // 1. 不同季節天氣窗口時長不同（春綿長 6h、夏短促 3h、秋 5h、冬 4h）
+    expect(SEASON_WEATHER_WINDOW_HOURS.spring).toBeGreaterThan(SEASON_WEATHER_WINDOW_HOURS.summer)
+    expect(SEASON_WEATHER_WINDOW_HOURS.winter).toBe(4)
+
+    // 2. 冬季在河谷鎮不是隨時都下雪：既有下雪，也有充足雪晴／多雲
+    let winterSnow = 0
+    let winterDry = 0
+    const winterTotal = 240
+    for (let i = 0; i < winterTotal; i++) {
+      const day = 91 + Math.floor(i / 8)
+      const hour = (i % 8) * 3
+      const w = resolveWeather(1000 + i * 7, { day, hour }, 'rivervale', resolveDayPhase(hour), undefined, 'winter')
+      if (w === 'snow') winterSnow++
+      if (w === 'clear' || w === 'cloudy') winterDry++
+    }
+    expect(winterSnow).toBeGreaterThan(winterTotal * 0.15)
+    expect(winterSnow).toBeLessThan(winterTotal * 0.50)
+    expect(winterDry).toBeGreaterThan(winterTotal * 0.40)
+
+    // 3. 夏季午後～傍晚（15:00）比上午（09:00）降雨與雷雨機率明顯更高
+    let summerMorningRain = 0
+    let summerAfternoonRain = 0
+    let summerAfternoonThunder = 0
+    for (let i = 0; i < 300; i++) {
+      const seed = 2000 + i * 13
+      const day = 31 + (i % 30)
+      const wm = resolveWeather(seed, { day, hour: 9 }, 'rivervale', 'morning', undefined, 'summer')
+      const wa = resolveWeather(seed, { day, hour: 15 }, 'rivervale', 'morning', undefined, 'summer')
+      if (isRainWeather(wm)) summerMorningRain++
+      if (isRainWeather(wa)) summerAfternoonRain++
+      if (wa === 'thunderstorm') summerAfternoonThunder++
+    }
+    expect(summerAfternoonRain).toBeGreaterThan(summerMorningRain * 1.6)
+    expect(summerAfternoonThunder).toBeGreaterThan(15)
+
+    // 4. 春季整體降雨機率高於秋季，且春季以小雨為主
+    let springRain = 0
+    let springLightRain = 0
+    let autumnRain = 0
+    for (let i = 0; i < 300; i++) {
+      const seed = 5000 + i * 17
+      const ws = resolveWeather(seed, { day: 1 + (i % 30), hour: 9 }, 'rivervale', 'morning', undefined, 'spring')
+      const wa = resolveWeather(seed, { day: 61 + (i % 30), hour: 11 }, 'rivervale', 'morning', undefined, 'autumn')
+      if (isRainWeather(ws)) {
+        springRain++
+        if (ws === 'light_rain') springLightRain++
+      }
+      if (isRainWeather(wa)) autumnRain++
+    }
+    expect(springRain).toBeGreaterThan(autumnRain)
+    expect(springLightRain).toBeGreaterThan(springRain * 0.45)
+
+    // 5. resolveAtmosphere 正確輸出小雨／大雨／雷雨／下雪文案與圖示
+    const storm = resolveAtmosphere(
+      { seed: 7, time: { day: 45, hour: 16 }, location: 'rivervale', flags: { weatherOverride: 'thunderstorm' } },
+      { kind: 'settlement', indoor: false, lighting: 'bright', location: 'rivervale' },
+    )
+    expect(storm.weather).toBe('thunderstorm')
+    expect(storm.weatherLabel).toBe('雷雨')
+    expect(storm.weatherIcon).toBe('⛈️')
+
+    const heavy = resolveAtmosphere(
+      { seed: 7, time: { day: 45, hour: 16 }, location: 'rivervale', flags: { weatherOverride: 'heavy_rain' } },
+      { kind: 'settlement', indoor: false, lighting: 'bright', location: 'rivervale' },
+    )
+    expect(heavy.weatherLabel).toBe('大雨')
+    expect(heavy.weatherIcon).toBe('🌧️')
+
+    const light = resolveAtmosphere(
+      { seed: 7, time: { day: 12, hour: 9 }, location: 'rivervale', flags: { weatherOverride: 'light_rain' } },
+      { kind: 'settlement', indoor: false, lighting: 'bright', location: 'rivervale' },
+    )
+    expect(light.weatherLabel).toBe('小雨')
+    expect(light.weatherIcon).toBe('🌦️')
   })
 
   it('resolveAtmosphere 正確處理晴朗文案、室內與地下城旗標以及 weatherOverride', () => {

@@ -656,6 +656,11 @@ const shopDesc = computed(() => {
         <WorkPanel :key="`${area.key}-${activeKind}`" />
         <TrainPanel v-if="!closedHere(s)" :key="`train-${area.key}-${activeKind}`" />
         <CraftPanel :key="`craft-${area.key}-${activeKind}`" />
+        <BuildingMenu
+          v-if="shopHere === 'smithy'"
+          :items="[{ id: 'smithing_mini', icon: 'fire', label: '借用鐵砧親手打鐵（小遊戲）', detail: '燒鐵均勻紅 → 鐵砧踩拍揮錘 → 依表現擲 d20 觸發專屬效果（舊鍛造照常可用）', tone: 'gold' }]"
+          @pick="game.openSmithingMinigame()"
+        />
 
         <div v-if="nearbyProps.length" class="nearby-props small">
           <div class="nearby-title muted">周邊物件與寶箱</div>

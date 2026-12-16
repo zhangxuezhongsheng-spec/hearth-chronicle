@@ -1564,51 +1564,47 @@
       "table": [
         [
           [
-            "wolf",
-            2
-          ],
-          [
-            "thornvine",
-            1
-          ]
-        ],
-        [
-          [
-            "canopy_spider",
-            2
-          ],
-          [
-            "thornvine",
-            1
-          ]
-        ],
-        [
-          [
-            "goblin",
-            2
-          ],
-          [
-            "wolf",
-            2
-          ]
-        ],
-        [
-          [
-            "thornvine",
-            2
-          ],
-          [
-            "canopy_spider",
-            1
-          ]
-        ],
-        [
-          [
             "corrupted_treant",
             1
           ],
           [
-            "thornvine",
+            "spore_guardian",
+            1
+          ]
+        ],
+        [
+          [
+            "thorn_colossus",
+            1
+          ],
+          [
+            "corrupted_treant",
+            1
+          ]
+        ],
+        [
+          [
+            "blight_treant",
+            1
+          ]
+        ],
+        [
+          [
+            "moonshadow_huntmaster",
+            1
+          ],
+          [
+            "alien_bloom",
+            1
+          ]
+        ],
+        [
+          [
+            "mist_scale_guardian",
+            1
+          ],
+          [
+            "spore_guardian",
             1
           ]
         ]
@@ -1742,26 +1738,34 @@
       "table": [
         [
           [
-            "imperial_knight",
+            "mist_knight",
             2
           ]
         ],
         [
           [
-            "blood_oath_paladin",
+            "inquisitor_shade",
+            2
+          ]
+        ],
+        [
+          [
+            "heretic_inquisitor",
+            1
+          ],
+          [
+            "mist_knight",
             1
           ]
         ],
         [
           [
-            "echo_wraith",
-            2
-          ]
-        ],
-        [
+            "ring_templar",
+            1
+          ],
           [
-            "crypt_wight",
-            2
+            "blood_oath_paladin",
+            1
           ]
         ]
       ],
@@ -1854,6 +1858,12 @@
       "table": [
         [
           [
+            "rune_circuit",
+            2
+          ]
+        ],
+        [
+          [
             "blackiron_warden",
             2
           ]
@@ -1862,18 +1872,20 @@
           [
             "blackiron_jailer",
             1
-          ]
-        ],
-        [
+          ],
           [
-            "slag_elemental",
+            "slag_crawler",
             2
           ]
         ],
         [
           [
-            "rune_circuit",
-            2
+            "forge_titan",
+            1
+          ],
+          [
+            "blackiron_overseer",
+            1
           ]
         ]
       ],
@@ -1966,26 +1978,38 @@
       "table": [
         [
           [
-            "blood_knight",
-            1
-          ]
-        ],
-        [
-          [
             "blood_priest",
             2
           ]
         ],
         [
           [
-            "blood_bat",
-            3
+            "blood_knight",
+            1
+          ],
+          [
+            "bloodsworn_guard",
+            1
           ]
         ],
         [
           [
-            "crypt_wight",
-            2
+            "blood_oath_paladin",
+            1
+          ],
+          [
+            "blood_priest",
+            1
+          ]
+        ],
+        [
+          [
+            "hohenheim_knight",
+            1
+          ],
+          [
+            "blood_knight",
+            1
           ]
         ]
       ],
@@ -2084,19 +2108,31 @@
         ],
         [
           [
-            "skeleton_archer",
-            3
+            "crypt_general",
+            1
+          ],
+          [
+            "skeleton_knight",
+            1
           ]
         ],
         [
           [
-            "crypt_wight",
+            "whisper_wraith",
             2
+          ],
+          [
+            "crypt_general",
+            1
           ]
         ],
         [
           [
-            "crypt_necromancer",
+            "imperial_revenant",
+            1
+          ],
+          [
+            "skeleton_knight",
             1
           ]
         ]
@@ -2190,25 +2226,33 @@
       "table": [
         [
           [
-            "drowned_wrath",
+            "pirate_mate",
             2
           ]
         ],
         [
           [
-            "fishman_raider",
-            3
+            "ghost_pirate",
+            2
           ]
         ],
         [
           [
-            "reef_crab",
-            3
+            "salt_lich_captain",
+            1
+          ],
+          [
+            "ghost_pirate",
+            1
           ]
         ],
         [
           [
-            "salt_golem",
+            "drowned_wrath",
+            1
+          ],
+          [
+            "abyssal_tentacle",
             1
           ]
         ]
@@ -2302,17 +2346,25 @@
       "table": [
         [
           [
+            "storm_colossus",
+            1
+          ],
+          [
+            "thunder_spirit",
+            1
+          ]
+        ],
+        [
+          [
             "rune_circuit",
             2
           ]
         ],
         [
           [
-            "resonance_golem",
+            "echo_colossus",
             1
-          ]
-        ],
-        [
+          ],
           [
             "storm_colossus",
             1
@@ -2320,8 +2372,12 @@
         ],
         [
           [
-            "arcane_spark",
-            3
+            "rune_titan",
+            1
+          ],
+          [
+            "gate_warden",
+            1
           ]
         ]
       ],
@@ -2414,26 +2470,34 @@
       "table": [
         [
           [
-            "storm_gargoyle",
+            "giant_skeleton",
             2
           ]
         ],
         [
           [
-            "frost_wyvern",
+            "ironbound_wraith",
+            2
+          ]
+        ],
+        [
+          [
+            "storm_gargoyle",
+            1
+          ],
+          [
+            "frost_giant",
             1
           ]
         ],
         [
           [
-            "frost_bear",
-            2
-          ]
-        ],
-        [
+            "rift_matriarch",
+            1
+          ],
           [
-            "snow_wolf",
-            3
+            "atonement_priest",
+            1
           ]
         ]
       ],
@@ -2526,26 +2590,42 @@
       "table": [
         [
           [
-            "snow_wolf",
-            3
-          ]
-        ],
-        [
-          [
-            "frost_bear",
+            "ice_crystal_sprite",
             2
-          ]
-        ],
-        [
+          ],
           [
-            "frost_wyvern",
+            "snow_wildman",
             1
           ]
         ],
         [
           [
-            "wolf",
-            3
+            "ice_bear_king",
+            1
+          ],
+          [
+            "tundra_bear",
+            1
+          ]
+        ],
+        [
+          [
+            "frost_giant",
+            1
+          ],
+          [
+            "rift_matriarch",
+            1
+          ]
+        ],
+        [
+          [
+            "echo_spirit",
+            2
+          ],
+          [
+            "frost_giant",
+            1
           ]
         ]
       ],
@@ -2638,23 +2718,35 @@
       "table": [
         [
           [
-            "crypt_lich",
+            "giant_skeleton",
+            2
+          ]
+        ],
+        [
+          [
+            "ironbound_wraith",
+            2
+          ],
+          [
+            "atonement_priest",
             1
           ]
         ],
         [
           [
-            "crypt_wight",
-            2
-          ]
-        ],
-        [
+            "frost_giant",
+            1
+          ],
           [
             "skeleton_knight",
             2
           ]
         ],
         [
+          [
+            "crypt_lich",
+            1
+          ],
           [
             "frost_giant",
             1
@@ -2754,26 +2846,34 @@
       "table": [
         [
           [
+            "hellhound_alpha",
+            2
+          ]
+        ],
+        [
+          [
             "blood_knight",
             2
           ]
         ],
         [
           [
-            "blood_oath_paladin",
+            "flame_fiend",
+            1
+          ],
+          [
+            "bloodsworn_guard",
             1
           ]
         ],
         [
           [
-            "flame_fiend",
-            2
-          ]
-        ],
-        [
+            "blood_oath_paladin",
+            1
+          ],
           [
-            "hellhound_alpha",
-            2
+            "bloodhorn_champion",
+            1
           ]
         ]
       ],
@@ -2866,13 +2966,7 @@
       "table": [
         [
           [
-            "magma_wyrmling",
-            2
-          ]
-        ],
-        [
-          [
-            "slag_elemental",
+            "magma_serpent",
             2
           ]
         ],
@@ -2884,8 +2978,22 @@
         ],
         [
           [
-            "magma_serpent",
-            2
+            "fire_wraith",
+            1
+          ],
+          [
+            "flame_fiend",
+            1
+          ]
+        ],
+        [
+          [
+            "ember_titan",
+            1
+          ],
+          [
+            "primordial_balor",
+            1
           ]
         ]
       ],
@@ -2978,25 +3086,37 @@
       "table": [
         [
           [
-            "shadow_stalker",
+            "whisper_wraith",
             2
+          ],
+          [
+            "mimic_shade",
+            1
           ]
         ],
         [
           [
-            "echo_wraith",
-            2
-          ]
-        ],
-        [
-          [
-            "nightmare_moth",
+            "nightmare_beast",
             2
           ]
         ],
         [
           [
             "blackiron_jailer",
+            1
+          ],
+          [
+            "parasite_host",
+            1
+          ]
+        ],
+        [
+          [
+            "dream_warden",
+            1
+          ],
+          [
+            "blackiron_overseer",
             1
           ]
         ]
@@ -3096,20 +3216,32 @@
         ],
         [
           [
+            "crypt_general",
+            1
+          ],
+          [
             "skeleton_knight",
             2
           ]
         ],
         [
           [
-            "corpse_mound",
+            "spine_wraith",
+            1
+          ],
+          [
+            "parasite_host",
             1
           ]
         ],
         [
           [
-            "ash_hyena",
-            3
+            "crimson_golem",
+            1
+          ],
+          [
+            "giant_skeleton",
+            2
           ]
         ]
       ],
@@ -3207,6 +3339,26 @@
         [
           [
             "crypt_general",
+            2
+          ]
+        ],
+        [
+          [
+            "whisper_wraith",
+            2
+          ],
+          [
+            "fallen_abbot",
+            1
+          ]
+        ],
+        [
+          [
+            "spine_wraith",
+            1
+          ],
+          [
+            "crypt_general",
             1
           ]
         ],
@@ -3214,18 +3366,10 @@
           [
             "crypt_lich",
             1
-          ]
-        ],
-        [
+          ],
           [
-            "echo_wraith",
-            2
-          ]
-        ],
-        [
-          [
-            "crypt_wight",
-            2
+            "atonement_priest",
+            1
           ]
         ]
       ],
@@ -3318,26 +3462,38 @@
       "table": [
         [
           [
-            "mire_wyrm",
-            1
+            "blood_leech_queen",
+            2
           ]
         ],
         [
           [
             "serpent_guard",
             2
-          ]
-        ],
-        [
+          ],
           [
-            "sludge_horror",
+            "soul_eater_bloom",
             1
           ]
         ],
         [
           [
+            "mire_croc",
+            1
+          ],
+          [
             "blood_leech_queen",
-            2
+            1
+          ]
+        ],
+        [
+          [
+            "mire_wyrm",
+            1
+          ],
+          [
+            "whispering_tree",
+            1
           ]
         ]
       ],
@@ -3436,19 +3592,27 @@
         ],
         [
           [
-            "lava_crab",
+            "god_bone_guard",
             2
           ]
         ],
         [
           [
             "drowned_wrath",
-            2
+            1
+          ],
+          [
+            "abyss_ray",
+            1
           ]
         ],
         [
           [
-            "salt_golem",
+            "abyssal_leviathan_spawn",
+            1
+          ],
+          [
+            "abyssal_tentacle",
             1
           ]
         ]
@@ -3542,26 +3706,38 @@
       "table": [
         [
           [
-            "shard_golem",
+            "moonshadow_huntmaster",
             2
           ]
         ],
         [
           [
-            "nature_trial",
+            "fallen_elf_mage",
+            1
+          ],
+          [
+            "shard_golem",
             1
           ]
         ],
         [
           [
-            "nightmare_moth",
-            2
+            "lunar_knight",
+            1
+          ],
+          [
+            "shard_golem",
+            1
           ]
         ],
         [
           [
-            "dream_hound",
-            2
+            "memory_devourer",
+            1
+          ],
+          [
+            "nightmare_beast",
+            1
           ]
         ]
       ],
@@ -3654,25 +3830,37 @@
       "table": [
         [
           [
-            "pollen_moth",
+            "corrupted_treant",
             2
           ]
         ],
         [
           [
-            "canopy_spider",
-            3
+            "spore_guardian",
+            2
+          ],
+          [
+            "alien_bloom",
+            1
           ]
         ],
         [
           [
-            "dream_firefly",
-            3
+            "blight_treant",
+            1
+          ],
+          [
+            "spore_guardian",
+            1
           ]
         ],
         [
           [
-            "sludge_horror",
+            "otherworld_spawn",
+            1
+          ],
+          [
+            "blight_colossus",
             1
           ]
         ]
@@ -3766,17 +3954,15 @@
       "table": [
         [
           [
-            "canopy_spider",
-            3
+            "moonshadow_huntmaster",
+            2
           ]
         ],
         [
           [
-            "mist_sprite",
-            3
-          ]
-        ],
-        [
+            "thorn_colossus",
+            1
+          ],
           [
             "totem_beast",
             1
@@ -3784,8 +3970,22 @@
         ],
         [
           [
-            "dream_hound",
+            "bloom_treant",
+            1
+          ],
+          [
+            "mist_scale_guardian",
+            1
+          ]
+        ],
+        [
+          [
+            "ash_grove_spirit",
             2
+          ],
+          [
+            "thorn_colossus",
+            1
           ]
         ]
       ],
@@ -3878,25 +4078,37 @@
       "table": [
         [
           [
-            "tide_guardian",
-            1
-          ]
-        ],
-        [
-          [
             "storm_elemental",
             2
           ]
         ],
         [
           [
-            "fishman_raider",
-            3
+            "abyssal_tentacle",
+            2
+          ],
+          [
+            "ancestor_tide_spirit",
+            1
           ]
         ],
         [
           [
-            "abyssal_tentacle",
+            "abyss_watcher",
+            1
+          ],
+          [
+            "storm_elemental",
+            1
+          ]
+        ],
+        [
+          [
+            "abyssal_leviathan_spawn",
+            1
+          ],
+          [
+            "reef_serpent",
             1
           ]
         ]
@@ -3990,26 +4202,34 @@
       "table": [
         [
           [
-            "giant_crab",
+            "ancestor_tide_spirit",
             2
           ]
         ],
         [
           [
-            "reef_crab",
-            3
-          ]
-        ],
-        [
-          [
-            "coral_imp",
+            "god_bone_guard",
             2
           ]
         ],
         [
           [
-            "fishman_raider",
+            "reef_serpent",
+            1
+          ],
+          [
+            "abyss_ray",
+            1
+          ]
+        ],
+        [
+          [
+            "abyssal_tentacle",
             2
+          ],
+          [
+            "abyss_watcher",
+            1
           ]
         ]
       ],
@@ -4102,17 +4322,15 @@
       "table": [
         [
           [
-            "tide_guardian",
-            1
+            "god_bone_guard",
+            2
           ]
         ],
         [
           [
             "storm_elemental",
-            2
-          ]
-        ],
-        [
+            1
+          ],
           [
             "abyssal_tentacle",
             2
@@ -4120,8 +4338,18 @@
         ],
         [
           [
-            "murk_elemental",
+            "abyss_watcher",
             2
+          ]
+        ],
+        [
+          [
+            "abyssal_leviathan_spawn",
+            1
+          ],
+          [
+            "riddle_phantom",
+            1
           ]
         ]
       ],
@@ -4214,26 +4442,34 @@
       "table": [
         [
           [
-            "sphinx_guardian",
-            1
-          ]
-        ],
-        [
-          [
-            "sundial_golem",
+            "tomb_architect",
             2
           ]
         ],
         [
           [
-            "sand_scorpion",
-            3
+            "sun_priest_mummy",
+            2
           ]
         ],
         [
           [
-            "dune_jackal",
-            3
+            "sphinx_guardian",
+            1
+          ],
+          [
+            "sun_priest_mummy",
+            1
+          ]
+        ],
+        [
+          [
+            "solar_guardian",
+            1
+          ],
+          [
+            "sand_lion",
+            1
           ]
         ]
       ],
@@ -4326,26 +4562,34 @@
       "table": [
         [
           [
-            "scorch_wisp",
+            "echo_lord",
             2
           ]
         ],
         [
           [
-            "dune_jackal",
-            3
-          ]
-        ],
-        [
-          [
-            "sand_scorpion",
+            "calamity_shade",
             2
           ]
         ],
         [
           [
-            "hellhound",
-            2
+            "thunder_rhino",
+            1
+          ],
+          [
+            "ancient_totem_beast",
+            1
+          ]
+        ],
+        [
+          [
+            "sand_lion",
+            1
+          ],
+          [
+            "storm_roc",
+            1
           ]
         ]
       ],
@@ -4438,26 +4682,34 @@
       "table": [
         [
           [
-            "sand_scorpion",
-            3
-          ]
-        ],
-        [
-          [
-            "dune_jackal",
-            3
+            "echo_lord",
+            2
           ]
         ],
         [
           [
             "sphinx_guardian",
+            2
+          ]
+        ],
+        [
+          [
+            "calamity_shade",
+            1
+          ],
+          [
+            "ancient_totem_beast",
             1
           ]
         ],
         [
           [
-            "scorch_wisp",
-            2
+            "catastrophe_echo",
+            1
+          ],
+          [
+            "ancestor_spirit",
+            1
           ]
         ]
       ],
@@ -4550,26 +4802,38 @@
       "table": [
         [
           [
-            "resonance_golem",
+            "buried_general",
+            2
+          ]
+        ],
+        [
+          [
+            "jade_suit_corpse",
+            1
+          ],
+          [
+            "tomb_beast_king",
             1
           ]
         ],
         [
           [
-            "rune_circuit",
-            2
+            "sacrificed_marshal",
+            1
+          ],
+          [
+            "celadon_general",
+            1
           ]
         ],
         [
           [
-            "canal_ghost",
-            3
-          ]
-        ],
-        [
+            "earthfire_spirit",
+            1
+          ],
           [
-            "carp_spirit",
-            2
+            "tomb_beast_king",
+            1
           ]
         ]
       ],
@@ -4662,26 +4926,38 @@
       "table": [
         [
           [
-            "carp_spirit",
+            "porcelain_beauty_vase",
             2
           ]
         ],
         [
           [
-            "canal_ghost",
-            3
+            "failed_potter_spirit",
+            2
+          ],
+          [
+            "drought_demon",
+            1
           ]
         ],
         [
           [
-            "peony_spirit",
-            2
+            "yh_rampant_spirit",
+            1
+          ],
+          [
+            "porcelain_beauty_vase",
+            1
           ]
         ],
         [
           [
-            "oilpaper_umbrella",
-            2
+            "earthfire_spirit",
+            1
+          ],
+          [
+            "yh_rampant_spirit",
+            1
           ]
         ]
       ],
@@ -4774,26 +5050,38 @@
       "table": [
         [
           [
+            "iron_fire_puppet",
+            2
+          ]
+        ],
+        [
+          [
+            "thunder_cannon_puppet",
+            1
+          ],
+          [
+            "fire_dragon_rocket",
+            1
+          ]
+        ],
+        [
+          [
             "serpent_guard",
             2
+          ],
+          [
+            "yh_blade_for_hire",
+            1
           ]
         ],
         [
           [
-            "salt_smuggler",
-            3
-          ]
-        ],
-        [
+            "reef_serpent",
+            1
+          ],
           [
-            "fishman_raider",
+            "yh_blade_for_hire",
             2
-          ]
-        ],
-        [
-          [
-            "reef_crab",
-            3
           ]
         ]
       ],
@@ -4886,26 +5174,34 @@
       "table": [
         [
           [
-            "huang_pizi",
-            3
+            "ice_crystal_sprite",
+            2
+          ],
+          [
+            "porcelain_beauty_vase",
+            1
           ]
         ],
         [
           [
-            "yh_old_weasel",
+            "yuki_onna",
             2
           ]
         ],
         [
           [
-            "bamboo_viper",
-            3
+            "yh_rampant_spirit",
+            2
           ]
         ],
         [
           [
-            "peony_spirit",
-            2
+            "ice_queen",
+            1
+          ],
+          [
+            "yuki_onna",
+            1
           ]
         ]
       ],
@@ -4998,26 +5294,34 @@
       "table": [
         [
           [
-            "horse_bandit",
-            3
-          ]
-        ],
-        [
-          [
-            "steppe_wolf_pack",
+            "guaizi_horse_ghost",
             2
           ]
         ],
         [
           [
-            "sandstorm_spirit",
+            "iron_pagoda_shell",
+            1
+          ],
+          [
+            "iron_pagoda",
+            1
+          ]
+        ],
+        [
+          [
+            "kheshig_ghost",
             2
           ]
         ],
         [
           [
-            "skeleton_knight",
-            2
+            "canglang_shadow",
+            1
+          ],
+          [
+            "nameless_khan_army",
+            1
           ]
         ]
       ],
@@ -5110,25 +5414,41 @@
       "table": [
         [
           [
-            "steppe_vulture",
-            3
-          ]
-        ],
-        [
-          [
-            "snow_leopard",
+            "snow_wildman",
             2
+          ],
+          [
+            "ice_crystal_sprite",
+            1
           ]
         ],
         [
           [
-            "steppe_wolf_pack",
-            2
+            "ice_bear_king",
+            1
+          ],
+          [
+            "tundra_bear",
+            1
           ]
         ],
         [
           [
-            "white_deer_spirit",
+            "kheshig_ghost",
+            1
+          ],
+          [
+            "ice_queen",
+            1
+          ]
+        ],
+        [
+          [
+            "td_haidong_elite",
+            1
+          ],
+          [
+            "td_wrathful_ghost",
             1
           ]
         ]
@@ -5812,7 +6132,9 @@
       "lighting": "lit",
       "refresh": false,
       "peaceful": true,
-      "legend": { "z": "bed" },
+      "legend": {
+        "z": "bed"
+      },
       "grid": [
         "##O###O###O##",
         "#zffffffffff#",
@@ -5823,7 +6145,10 @@
         "#fffffffffff#",
         "######f######"
       ],
-      "entry": { "x": 6, "y": 6 }
+      "entry": {
+        "x": 6,
+        "y": 6
+      }
     },
     "sm_deprived_keep": {
       "name": "灰石堡校場",
@@ -5860,9 +6185,20 @@
       },
       "connections": [
         {
-          "at": { "x": 1, "y": 14 },
-          "to": { "area": "sm/sm_deprived_barracks", "x": 6, "y": 7 },
-          "requires": { "flags": ["deprived_tutorial_camp_started"] }
+          "at": {
+            "x": 1,
+            "y": 14
+          },
+          "to": {
+            "area": "sm/sm_deprived_barracks",
+            "x": 6,
+            "y": 7
+          },
+          "requires": {
+            "flags": [
+              "deprived_tutorial_camp_started"
+            ]
+          }
         },
         {
           "at": {

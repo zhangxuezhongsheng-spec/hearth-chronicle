@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDawnlightSandboxSave } from '@/engine/demoSave'
-import { outskirtsDef } from '@/engine/data'
+import { enemies, geography, outskirtsDef, specialMaps, wildEncounters } from '@/engine/data'
+import { WORLD_BOSSES } from '@/engine/worldBoss'
 import {
   cellAt, clearAreas, currentArea, findKind, isRevealed, outskirtsKey, pathTo, placeOutside, position, reveal, respawnOutskirts, stepMinutesFor, walkable,
 } from '@/engine/grid'
@@ -149,5 +150,30 @@ describe('Dawnlight fixed outskirts forest', () => {
     const path = pathTo(state, 12, 13)
     expect(path).toBeTruthy()
     expect(path!.length).toBeGreaterThan(1)
+  })
+
+  it('keeps all region outskirts low-level (Lv 1-2) while all 32 World Boss special maps spawn high-level biome monsters (Lv 6+)', () => {
+    for (const r of geography.regions) {
+      const table = wildEncounters(r.id)
+      expect(table.length, `wild table for ${r.id}`).toBeGreaterThan(0)
+      for (const g of table) {
+        for (const [id] of g) {
+          const lv = enemies[id]?.level ?? 0
+          expect(lv, `${r.id} wild enemy ${id}`).toBeGreaterThanOrEqual(1)
+          expect(lv, `${r.id} wild enemy ${id}`).toBeLessThanOrEqual(2)
+        }
+      }
+    }
+    for (const wb of WORLD_BOSSES) {
+      const sm = specialMaps[wb.specialMapId]
+      expect(sm?.table?.length ?? 0, `boss map table ${wb.specialMapId}`).toBeGreaterThanOrEqual(4)
+      for (const g of sm!.table!) {
+        for (const [id] of g) {
+          const def = enemies[id]
+          expect(def, `${wb.specialMapId} enemy ${id}`).toBeDefined()
+          expect(def!.level, `${wb.specialMapId} enemy ${id} should be high-level`).toBeGreaterThanOrEqual(6)
+        }
+      }
+    }
   })
 })

@@ -265,6 +265,23 @@ async function submitFreeReply() {
   }
 }
 
+async function regenerateCurrent() {
+  if (sendingReply.value || theatre.value?.tutorial) return
+  const hasLastTurn = !!theatre.value?.lastTurn
+  if (!hasLastTurn) {
+    game.regenerateCampDrama()
+    return
+  }
+  const targetStart = theatre.value?.lastTurn?.prevBeatCount ?? 0
+  sendingReply.value = true
+  try {
+    await game.regenerateCampLastTurn()
+    beatIndex.value = Math.min(targetStart, Math.max(0, beats.value.length - 1))
+  } finally {
+    sendingReply.value = false
+  }
+}
+
 function enterCampSpace() {
   if (theatre.value?.tutorial) game.finishRuneTutorialDrama()
   else game.enterCampAfterDrama()
@@ -535,22 +552,34 @@ function enterCampSpace() {
               </div>
             </form>
 
-            <!-- 翻句與進入長休專屬特殊地圖操作列（完成必要表態後始終顯示，不強迫立刻離開，可一邊聊一邊隨時切換；結尾支援一鍵重新生成夜話） -->
-            <div v-if="!needsFreeReply" class="gal-controls">
-              <button v-if="beatIndex > 0" type="button" class="ctrl-btn ghost" @click="prevBeat">
-                ← 上一句
-              </button>
-              <span v-else class="ctrl-spacer" />
-              <div class="ctrl-right-group">
+            <!-- 翻句、重新生成與進入長休專屬特殊地圖操作列（任意時刻皆可點擊「重新生成」，重新注入最新破甲與提示詞） -->
+            <div class="gal-controls">
+              <div class="ctrl-left-group">
+                <button v-if="!needsFreeReply && beatIndex > 0" type="button" class="ctrl-btn ghost" @click="prevBeat">
+                  ← 上一句
+                </button>
                 <button
-                  v-if="isLastBeat && !theatre.tutorial"
+                  v-if="!theatre.tutorial"
                   type="button"
                   class="ctrl-btn regen"
-                  title="對這段夜話不滿意？一鍵重新生成全新的今夜夜話"
+                  :disabled="sendingReply"
+                  :title="theatre.lastTurn ? '對剛才的 AI 回覆不滿意或未成功破甲？帶入完整破甲提示詞原地重新生成本輪回覆' : '對目前夜話內容不滿意或未成功破甲？帶入完整破甲提示詞重新生成今夜夜話'"
+                  @click="regenerateCurrent"
+                >
+                  <span>{{ sendingReply ? '🔄 重新生成中…' : theatre.lastTurn ? '🔄 重新生成本輪' : '🔄 重新生成' }}</span>
+                </button>
+                <button
+                  v-if="!theatre.tutorial && theatre.lastTurn"
+                  type="button"
+                  class="ctrl-btn ghost"
+                  :disabled="sendingReply"
+                  title="從頭重新生成全新的今夜夜話劇本"
                   @click="game.regenerateCampDrama()"
                 >
-                  <span>🔄 重新生成夜話</span>
+                  <span>重搖整場夜話</span>
                 </button>
+              </div>
+              <div v-if="!needsFreeReply" class="ctrl-right-group">
                 <button v-if="!isLastBeat" type="button" class="ctrl-btn primary" @click="nextBeat">
                   下一句 →
                 </button>
@@ -1261,6 +1290,12 @@ function enterCampSpace() {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 10px;
+}
+.ctrl-left-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .ctrl-right-group {
   display: inline-flex;

@@ -249,48 +249,75 @@ export function anthropicThinking(config: ProviderConfig): Record<string, unknow
 
 const GEMINI_BUDGET: Record<ReasoningLevel, number> = { off: 0, low: 1024, medium: 8192, high: 24576 }
 
-/** 依任務類型收斂思考強度與輸出上限，避免裁判／大綱／夜話／地下城過度長考或爆字數 */
+/** 無法完全關閉思考的模型（送 thinkingBudget:0 或 disabled 會報 400，或預設必思考需預留思考 token 額度） */
+const ALWAYS_THINKS_MODEL = /claude-(opus-5-5|fable|mythos)|deepseek[-_]?reasoner|\br1\b|gemini[-_]?2\.5[-_]?pro|gemini[-_]?([3-9]|\d{2})|qwq|kimi[-_]?k2[-_]?thinking|[-_]thinking\b|\bo[134](?:[-_]|$)/i
+/** Gemini 2.5 Pro 無法關閉思考（thinkingBudget 最低為 128，送 0 會直接回 400） */
+const GEMINI_25_PRO = /gemini[-_]?2\.5[-_]?pro/i
+
+/** 依任務類型收斂思考強度與輸出上限，避免裁判／大綱／夜話／地下城過度長考或爆字數（同時不對未開思考的未知中轉站硬塞不相容參數） */
 export function compactReasoningConfig(
   config: ProviderConfig,
   mode: 'judge' | 'outline' | 'prose' | 'short_prose',
 ): ProviderConfig {
   const model = config.model || ''
-  const alwaysThinks = CLAUDE_ALWAYS_THINKS.test(model) || /deepseek[-_]?reasoner|\br1\b/i.test(model)
+  const alwaysThinks = ALWAYS_THINKS_MODEL.test(model)
   const capMax = (limit: number) => (config.maxTokens ? Math.min(config.maxTokens, limit) : limit)
+  const format = !config.reasoningFormat || config.reasoningFormat === 'auto'
+    ? guessReasoningFormat(config.baseURL)
+    : config.reasoningFormat
+  // 未知 OpenAI 相容中轉站且玩家未主動指定思考強度時，不要硬塞 reasoning_effort，避免非推理模型／代理直接回 HTTP 400
+  const isGenericUnsetCompat = !config.reasoning && format === 'reasoning_effort' && !!config.baseURL
 
   if (mode === 'judge') {
+    const nextReasoning: ReasoningLevel | undefined = isGenericUnsetCompat
+      ? undefined
+      : alwaysThinks
+        ? 'low'
+        : 'off'
     return {
       ...config,
       showThinking: false,
-      reasoning: alwaysThinks ? 'low' : 'off',
-      maxTokens: capMax(alwaysThinks ? 2048 : 900),
+      reasoning: nextReasoning,
+      maxTokens: capMax(alwaysThinks ? 4096 : 1600),
     }
   }
 
   if (mode === 'outline') {
+    const nextReasoning: ReasoningLevel | undefined = isGenericUnsetCompat
+      ? undefined
+      : alwaysThinks
+        ? 'low'
+        : 'off'
     return {
       ...config,
       showThinking: false,
-      reasoning: alwaysThinks ? 'low' : 'off',
-      maxTokens: capMax(alwaysThinks ? 3072 : 1600),
+      reasoning: nextReasoning,
+      maxTokens: capMax(alwaysThinks ? 4096 : 2400),
     }
   }
 
-  // prose / short_prose：允許輕量思考（絕不走 medium/high 長考），若玩家原本就關思考則維持 off
-  const format = !config.reasoningFormat || config.reasoningFormat === 'auto'
-    ? guessReasoningFormat(config.baseURL)
-    : config.reasoningFormat
+  // prose / short_prose：只做「降檔收斂」，絕不把未開思考的未知中轉站擅自升成 reasoning_effort:'low'
   const binaryThinkingVendor = format === 'thinking' || format === 'enable_thinking'
-  const nextReasoning: ReasoningLevel =
-    config.reasoning === 'off'
-      ? 'off'
-      : (!config.reasoning && binaryThinkingVendor && !alwaysThinks)
-        ? 'off'
-        : 'low'
+  let nextReasoning: ReasoningLevel | undefined
+  if (isGenericUnsetCompat) {
+    nextReasoning = undefined
+  } else if (config.reasoning === 'off') {
+    nextReasoning = alwaysThinks ? 'low' : 'off'
+  } else if (config.reasoning === 'low' || config.reasoning === 'medium' || config.reasoning === 'high') {
+    nextReasoning = 'low'
+  } else if (binaryThinkingVendor && !alwaysThinks) {
+    // 智譜 GLM / Kimi / 千問只有開／關二元思考，預設不開以免長考
+    nextReasoning = 'off'
+  } else if (alwaysThinks) {
+    nextReasoning = 'low'
+  } else {
+    // 玩家選「預設（不指定）」的普通模型：維持 undefined，不塞不相容參數
+    nextReasoning = undefined
+  }
 
   const baseLimit = mode === 'short_prose'
-    ? (nextReasoning === 'off' ? 1800 : 3200)
-    : (nextReasoning === 'off' ? 3200 : 4800)
+    ? (nextReasoning === 'off' ? 2400 : 4096)
+    : (nextReasoning === 'off' ? 4096 : 6400)
 
   return {
     ...config,
@@ -314,6 +341,9 @@ export function geminiThinking(config: ProviderConfig): Record<string, unknown> 
       if (level === 'high') out.thinkingLevel = 'high'
       else if (level === 'medium') out.thinkingLevel = supportsMedium ? 'medium' : 'high'
       else out.thinkingLevel = 'low'
+    } else if (level === 'off' && GEMINI_25_PRO.test(config.model)) {
+      // Gemini 2.5 Pro 拒絕 thinkingBudget: 0，改用官方允許的最低思考預算 128
+      out.thinkingBudget = 128
     } else {
       out.thinkingBudget = GEMINI_BUDGET[level]
     }

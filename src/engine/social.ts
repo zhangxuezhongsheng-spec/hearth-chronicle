@@ -11,6 +11,7 @@ import { newsOf, newsText } from './npcLife'
 import { affinityStage } from './character'
 import { genderName, locationById, npcs, progression, type NpcDef } from './data'
 import { appearanceOf, npcIdentity, npcRecord, registerNpc } from './npcs'
+import { markNpcMetPlayer } from './age'
 import type { GameState, GameTime, Report } from './types'
 
 export interface Relationship {
@@ -89,6 +90,7 @@ export function ensureRelationship(state: GameState, who: NpcDef | { id: string;
   const place = { time: { ...state.time }, location: state.location }
   if (existing) {
     existing.lastSeen = place
+    markNpcMetPlayer(state, who.id)
     return existing
   }
   const def = 'personality' in who ? who : (state.npcs?.[who.id] ?? npcs.find((n) => n.id === who.id))
@@ -105,6 +107,7 @@ export function ensureRelationship(state: GameState, who: NpcDef | { id: string;
     lastSeen: place,
   }
   rels[who.id] = rel
+  markNpcMetPlayer(state, who.id)
   return rel
 }
 

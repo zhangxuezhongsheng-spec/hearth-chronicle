@@ -7,11 +7,42 @@ export function bridgeHeight(x,z){
  if(z<9.5||z>12.5||x<6.5||x>21.5)return 0
  return 1.18*Math.sin(Math.PI*(x-6.5)/15)
 }
-export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red}){
+export function buildRiver({area,bank,season=null,scene,boxes,B,house,roofs,label,pick,rand,tub,flowers,wood,oak,ink,brass,cream,stone,teal,blue,red}){
  let stageFloor
+ const isWinter=season==='winter',isSpring=season==='spring',isAutumn=season==='autumn'
  const canopies=[],trees=[],lamps=[],signs=[],blocks=new Map(),w=area.width,h=area.height
  const {shed,goods}=riverWorkshops({B,boxes,roofs,label,lamps,wood,oak,cream,ink,stone,brass,teal,red,tub})
- const grass=[0x869740,0x899c49,0x99a44e,0x97a553],paver=[0xccac87,0xdec49e,0xc6aa8c,0xdab996],brick=[0x968677,0xb19b85,0xa79980,0xbda487]
+ const grass=isWinter?[0xe7f0f8,0xdbe7f3,0xcfdfee,0xf2f7fc]:isAutumn?[0xa39747,0xb09d4c,0x988b43,0xba9b52]:isSpring?[0x84a546,0x91b051,0x9db95c,0x8aa84c]:[0x869740,0x899c49,0x99a44e,0x97a553]
+ const paver=isWinter?[0xcfd8e2,0xdde5ee,0xc3cdd8,0xe6edf4]:isAutumn?[0xc8a47c,0xd8bc95,0xc1a180,0xd4b18d]:[0xccac87,0xdec49e,0xc6aa8c,0xdab996]
+ const brick=isWinter?[0x8e99a6,0xa4afb9,0x98a2ae,0xb5c0ca]:[0x968677,0xb19b85,0xa79980,0xbda487]
+ const alleyCol=isWinter?[0xc5d0dc,0xd3dce6]:[0xc19b6a,0xcdae7b]
+ const waterCol=isWinter?0x74b5cc:isSpring?0x2d8789:0x257779
+ const willowCols=isWinter?[0xdce8f4,0xc5d8ea,0xf0f6fc,0x9bb2c6]:isAutumn?[0xc89a38,0xd9ad4a,0xb67e30,0x9b6d2c]:isSpring?[0x85a843,0x9dc053,0xb7d466,0x6d8f36]:[0x79883b,0x89963b,0xb3b646,0x5d752e]
+ const pickTreeKind=(n)=>{
+  const m=Math.abs(n)%6
+  if(isWinter)return m%2===0?5:6
+  if(isSpring)return m===0||m===3?3:m%3
+  if(isAutumn)return m<4?1:0
+  return m%3
+ }
+ function snowman(x,z){
+  // 冬日河谷小雪人：兩層像素雪球 + 紅圍巾 + 胡蘿蔔鼻 + 黑石眼
+  B(x,.26,z,.54,.52,.54,0xf0f6fc)
+  B(x,.66,z,.38,.36,.38,0xf6faff)
+  B(x,.5,z,.42,.08,.42,0xc63a2e)
+  B(x+.18,.44,z+.19,.1,.18,.08,0xc63a2e,.16)
+  B(x,.67,z+.21,.08,.07,.16,0xe87b28)
+  for(const a of [-1,1])B(x+a*.09,.73,z+.19,.055,.055,.04,ink)
+  B(x,.87,z,.4,.06,.4,ink);B(x,.97,z,.26,.18,.26,ink)
+ }
+ function winterShrub(x,z,w=1){
+  B(x,.17,z,w,.34,.35,oak);B(x,.36,z,w+.06,.09,.39,wood)
+  for(let i=0;i<w*8;i++){
+   const u=x+(rand()-.5)*w
+   B(u,.48,z,.19,.21,.22,pick([0x365b45,0x496d55,0xdce9f4]))
+   if(i%2===0)B(u,.59+rand()*.09,z+rand()*.1,.11,.09,.11,i%4===0?0xd43d33:0xf1f7fc)
+  }
+ }
  const at=(i,j)=>area.cells[j*w+i]
  const wheat=(i,j)=>bank&&((i>42&&j<3)||(i>43&&j>38)||(i<8&&j>38))
  function lantern(x,z,y=0){
@@ -107,24 +138,37 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
  }
  // Leave a continuous open water surface under the masonry and piers.
  if(bank){
-  B(14,-1.38,11,66,.16,67,0x257779)
+  B(14,-1.38,11,66,.16,67,waterCol)
+  if(isWinter){
+   // 冬季結冰河面上的岸邊浮冰與霜雪冰排
+   for(const [ix,iz,iw,id] of [[10.2,3.5,2.4,2.8],[17.8,5.6,2.1,2.2],[12.6,15.4,2.8,2.4],[18.2,13.8,1.9,2.1],[11.5,24.2,2.6,2.8],[16.4,27.5,2.4,2.2],[13.8,-2.4,2.5,2.3],[16.2,-7.2,2.2,2.4]]){
+    B(ix,-1.28,iz,iw,.09,id,pick([0xd9eef8,0xc7e3f2,0xedf6fc]))
+    B(ix+(rand()-.5)*.4,-1.22,iz+(rand()-.5)*.4,iw*.55,.06,id*.55,0xf2f8fc)
+   }
+  }
   // Bend the upstream reach behind two overlapping tree lines.
   for(let j=0;j<18;j++){
    const a=11.5+Math.round(4*Math.sin(j*.19)),b=a+8-j*.17
    B((a-21)/2,-.76,-11-j,a+21,1.48,1,grass[0])
    B((b+49)/2,-.76,-11-j,49-b,1.48,1,grass[1])
    if(j%2===0)for(let side of [-1,1])for(let k=0;k<5;k++)
-    trees.push([(side<0?a:b)+side*(1.5+k*3.8+rand()),-11-j,3+rand()*5,k%3])
+    trees.push([(side<0?a:b)+side*(1.5+k*3.8+rand()),-11-j,3+rand()*5,pickTreeKind(k+j)])
   }
   for(const [x,len] of [[-9,15],[34,19]])B(x,-.76,36,len,1.48,7,grass[0])
-  for(let i=0;i<55;i++)if(i<17||i>29)trees.push([i-16,39+rand()*2,4+rand()*3,i%3])
+  for(let i=0;i<55;i++)if(i<17||i>29)trees.push([i-16,39+rand()*2,4+rand()*3,pickTreeKind(i)])
   // Rolled hay, stubble and the sheep grazing above the mill.
   for(const [x,z] of [[29,-8],[33,-9],[38,-8],[31,30],[36,31],[40,30],[-12,30]]){
    for(let a=0;a<10;a++)for(let b=0;b<9;b++){
     const t=a*Math.PI/5,r=.53-.005*b*b
-    B(x+r*Math.sin(t),.08+b*.128,z+r*Math.cos(t),.22,.17,.23,pick([0xf5cb6a,0xd59942,0xe7b34c]),.07)
+    const hayCol=isWinter&&b>=6?pick([0xeef5fc,0xdce9f5,0xf4f9fd]):pick([0xf5cb6a,0xd59942,0xe7b34c])
+    B(x+r*Math.sin(t),.08+b*.128,z+r*Math.cos(t),.22,.17,.23,hayCol,.07)
    }
    B(x,1.29,z,.065,.46,.065,oak)
+  }
+  if(isWinter){
+   snowman(4.4,9.2)
+   snowman(-2.2,6.4)
+   snowman(24.8,14.2)
   }
   for(const [x,z] of [[37,-6],[39,-5.6],[41,-6],[34,-5],[36,-4]]){
    for(const a of [-1,1])for(const b of [-1,1])B(x+.21*a,.19,z+.116*b,.073,.38,.073,ink)
@@ -146,34 +190,44 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
     for(let n=0;n<12;n++){
      const u=x+a*(.51-rand()*.38),v=z+rand()-.5,s=.14+rand()*.36
      B(u,-1.2+rand()*.22,v,s,s*.93,s,pick(brick),rand()-.5)
-     if(n%2===0)B(u,-.89,v,.056,.58,.056,0x82a242,rand()*.4-.2)
+     if(n%2===0)B(u,-.89,v,.056,.58,.056,isWinter?0xb8c7d4:isAutumn?0xb09248:0x82a242,rand()*.4-.2)
     }
    }
   }
   if(k==='water'||bank&&(j===0&&i>=28&&i<=35||j===42&&i>=15&&i<=25))continue
   if(k==='bridge'){if(j>22)jetty(x,z);continue}
   const meadow=['grass','tree','fence','wall','bldg'].includes(k)
-  B(x,-.77,z,1,1.42,1,meadow?0x75663f:stone)
+  B(x,-.77,z,1,1.42,1,meadow?(isWinter?0x8ea0b2:0x75663f):stone)
   for(let t=-1;t<=1;t++){
-   for(let a of [-1,1])B(x+a*.25,-.055,z+t/3,.495,.105,.33,pick(meadow?grass:k==='alley'?[0xc19b6a,0xcdae7b]:paver))
+   for(let a of [-1,1])B(x+a*.25,-.055,z+t/3,.495,.105,.33,pick(meadow?grass:k==='alley'?alleyCol:paver))
   }
   if(bank&&[at(i-1,j),at(i+1,j),at(i,j-1),at(i,j+1)].some(n=>n?.kind==='water')){
    for(let n=0;n<4;n++)for(let a of [-1,1])B(x+.25*a,-1.21+n*.33,z,.498,.315,1.025,pick(brick))
    if(meadow)for(let n=0;n<8;n++)B(x+rand()-.5,.07,z+rand()-.5,.066,.12+rand()*.35,.067,pick(grass),rand()-.5)
   }
   if(wheat(i,j))for(let a=-2;a<=2;a++)for(let b=-1;b<=1;b++){
-   const u=x+a*.19,v=z+b*.27,l=.34+rand()*.31
-   B(u,l*.5,v,.049,l,.055,0xc99439);B(u+.025,l,v,.093,.205,.085,pick([0xffdd74,0xeab34c,0xf2c35a]),-.22)
+   const u=x+a*.19,v=z+b*.27,l=isWinter?.14+rand()*.12:isSpring?.24+rand()*.18:.34+rand()*.31
+   if(isWinter){
+    B(u,l*.5,v,.14,l,.16,pick([0xe8f1f8,0xd8e5f2,0x9d9078]))
+   }else if(isSpring){
+    B(u,l*.5,v,.052,l,.055,0x6e983e);B(u+.02,l,v,.08,.14,.08,pick([0x96c052,0x82b047]),-.15)
+   }else{
+    B(u,l*.5,v,.049,l,.055,0xc99439);B(u+.025,l,v,.093,.205,.085,pick([0xffdd74,0xeab34c,0xf2c35a]),-.22)
+   }
   }
-  if(k==='tree')trees.push([x,z,3+rand()*1.7,(i+j)%3])
+  if(k==='tree')trees.push([x,z,3+rand()*1.7,pickTreeKind(i+j)])
   if(k==='fence'){
    B(x,.45,z,.13,.9,.13,wood)
    for(const y of [.24,.62])B(x,y,z,1,.1,.089,oak)
   }
   if(k==='grass'&&rand()<.35)for(let n=0;n<5;n++){
    const u=x+rand()-.5,v=z+rand()-.5
-   B(u,.07,v,.044,.15,.045,0x58682b,rand()-.5)
-   if(n%2)B(u,.161,v,.08,.063,.08,pick([cream,brass,red]))
+   if(isWinter){
+    B(u,.05,v,.11,.08,.11,pick([0xeaf3fa,0xd6e4f2]))
+   }else{
+    B(u,.07,v,.044,.15,.045,isAutumn?0x8a7535:0x58682b,rand()-.5)
+    if(n%2)B(u,.161,v,.08,.063,.08,pick(isSpring?[0xffc8dc,0xfff3d4,brass]:[cream,brass,red]))
+   }
   }
   if(k==='stall'&&!c.bldg)stall(x,z-.32,['produce','fish_dried','spice_herb'][stallSeq++%3])
   if(k==='cart'||k==='crate'||k==='chest'){
@@ -216,12 +270,12 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   }
  }
  for(let i=-1;i<=w;i+=2){
-  if(!bank||i<27||i>36)trees.push([i-16,-10-rand()*2,4+rand()*3,Math.abs(i)%3])
+  if(!bank||i<27||i>36)trees.push([i-16,-10-rand()*2,4+rand()*3,pickTreeKind(i)])
  }
  for(let j=0;j<h;j+=2)for(const x of [-17,w-15]){
   // 西門與東門通道處留出豁口，讓驛道向鎮外敞開
   if(bank&&((x===-17&&j>=19&&j<=23)||(x===w-15&&j>=20&&j<=24)))continue
-  trees.push([x,j-10,4+rand()*2,j%3])
+  trees.push([x,j-10,4+rand()*2,pickTreeKind(j)])
  }
  // Market plots share a party wall. The upper floors project over a continuous shop arcade.
  function arcade(x,z,name,kind){
@@ -253,8 +307,8 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    }
    B(u,v-.61,f+.42,1.02,.111,.23,wood)
    for(let j=-3;j<=3;j++){
-    B(u+j*.108,v-.51,f+.49,.127,.155,.19,pick([0x4a702d,0x759431]))
-    B(u+j*.108,v-.44+rand()*.1,f+.59,.087,.082,.081,pick([cream,red,brass]))
+    B(u+j*.108,v-.51,f+.49,.127,.155,.19,pick(isWinter?[0x385e46,0xdde9f5]:isAutumn?[0x9d5c2b,0xc27b30]:[0x4a702d,0x759431]))
+    B(u+j*.108,v-.44+rand()*.1,f+.59,.087,.082,.081,pick(isWinter?[0xf2f7fc,0xd43d33,0xe3eef8]:isSpring?[0xffc8dc,cream,brass]:[cream,red,brass]))
    }
    if(!open)B(x+side*1.05,1.02,f+.046,.55,.84,.09,trim)
    if(!open)for(let a of [-1,1])B(x+side*1.05+a*.111,1.02,f+.109,.172,.681,.067,0xffb648)
@@ -346,7 +400,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   const o=roofs.at(-1);o.capKey=cap;o.board.visible=!!door
   if(id.includes('_house_')){
    o.capKey=['courier','inn','grocer','tailor'][Number(id.slice(-1))]
-   if(id.endsWith('_2'))for(const a of [-1,1])flowers(x+a*.89,z+1.45,.71)
+   if(id.endsWith('_2'))for(const a of [-1,1])(isWinter?winterShrub:flowers)(x+a*.89,z+1.45,.71)
   }
   if(k==='guild'){
    for(let q=-1;q<=1;q++){
@@ -403,10 +457,10 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   }
   // The willow fringe breaks up the straight quay without blocking the landing.
   for(const [x,z] of [[9.9,-4],[9,3],[22.5,2],[5.35,17],[5.18,23.1],[-4.6,30.3]]){
-   trees.push([x,z,4.82,1])
+   trees.push([x,z,4.82,isWinter?5:isSpring?3:isAutumn?1:0])
    for(let n=0;n<35;n++){
     const a=n*.85,u=x+Math.cos(a)*1.24,v=z+Math.sin(a)*.79,len=.56+rand()*1.93
-    for(let j=0;j<6;j++)B(u+j*.037,3.49-len*j/6,v,.085,len/5,.103,pick([0x79883b,0x89963b,0xb3b646,0x5d752e]),.11)
+    for(let j=0;j<6;j++)B(u+j*.037,3.49-len*j/6,v,.085,len/5,.103,pick(willowCols),.11)
    }
   }
   // Pier crane, rigging, low clinker hulls, filled sacks.
@@ -437,7 +491,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
   wheel.position.set(19.37,.31,-4.16);scene.add(wheel)
   B(20.22,.29,-4.16,1.54,.16,.17,wood)
   for(const [x,z] of [[-5,8],[5,8],[23,9],[22,17],[16,22],[3,4],[34,5],[-4,18],[31,19]])lantern(x+.42,z+.4)
-  for(const [x,z] of [[-2,5],[3,5],[23,18],[32,24]])flowers(x,z,1.24)
+  for(const [x,z] of [[-2,5],[3,5],[23,18],[32,24]])(isWinter?winterShrub:flowers)(x,z,1.24)
   for(const [x,z] of [[26,17],[24,16],[22,19],[17,22],[4,7],[39,11]])tub(x,z,.76)
   for(const [x,z,title] of [[0,3,'中立会馆'],[14,11,'河谷石桥'],[31,11,'谷仓市集'],[21,-6,'水磨坊'],[19,18,'河运码头']]){
    const tag=label(x,7,z,title)
@@ -453,7 +507,7 @@ export function buildRiver({area,bank,scene,boxes,B,house,roofs,label,pick,rand,
    const transparent=m.opacity<.991
    if(m.transparent!==transparent){m.transparent=transparent;m.depthWrite=!transparent;m.needsUpdate=true}
   }
-  if(wheel)wheel.rotation.z=-t*.38
+  if(wheel)wheel.rotation.z=-t*(isWinter?.14:.38)
   for(const s of signs)s.visible=overview
  }}
 }

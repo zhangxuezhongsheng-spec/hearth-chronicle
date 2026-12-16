@@ -107,6 +107,7 @@ export function buildRuneCartPrompt(
     playerMessage.trim(),
     '',
     '請直接以魯恩的口吻接續回覆（不要重複印出「魯恩：」前綴）：',
+    ...(contextBundle?.userEndAddendum ? ['', contextBundle.userEndAddendum] : []),
   ].join('\n')
 
   return { system, user }

@@ -184,7 +184,10 @@
             }
           },
           "bonusFocus": 4
-        }
+        },
+        "baseAge": 20,
+        "ageStartDay": 1,
+        "age": 20
       },
       {
         "id": "npc_amber",

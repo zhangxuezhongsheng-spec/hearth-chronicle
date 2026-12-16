@@ -5,6 +5,7 @@ import { TALK_RANGE } from '@/engine/population'
 import { currentStamina, maxStamina } from '@/engine/stamina'
 import { formatTime } from '@/engine/state'
 import { resolveAtmosphere } from '@/engine/atmosphere'
+import { stateCalendar } from '@/engine/calendar'
 import { resolveTrackedTask } from '@/engine/taskTracker'
 import { carriedChildrenOf } from '@/engine/children'
 import { isSpouse } from '@/engine/marriage'
@@ -44,6 +45,7 @@ function selectLeader(m: Character) {
 }
 
 const clock = computed(() => formatTime(s.value.time).split(' ').at(-1) ?? '08:00')
+const calendar = computed(() => stateCalendar(s.value))
 const atmosphere = computed(() => resolveAtmosphere(s.value, game.area))
 const dayPhase = computed(() => atmosphere.value.phase)
 const periodLabel = computed(() => atmosphere.value.phaseLabel)
@@ -52,6 +54,10 @@ const weatherLabel = computed(() => {
   if (atmosphere.value.underground) return '幽暗'
   if (atmosphere.value.indoor) return '室內'
   return atmosphere.value.weatherLabel
+})
+const weatherIcon = computed(() => {
+  if (atmosphere.value.underground || atmosphere.value.indoor) return ''
+  return atmosphere.value.weatherIcon
 })
 
 /** 目前正在追蹤的委託或特殊任務（與頂部桌屏左卡、冒險筆記共用同一套追蹤狀態） */
@@ -205,25 +211,42 @@ function memberTitle(m: Character): string {
       <div class="clock-meta">
         <div class="clock-time-row">
           <div class="clock-time">{{ clock }}</div>
-          <button
-            type="button"
-            class="clock-pause-btn"
-            :class="{ paused: game.worldPaused }"
-            :title="game.worldPaused ? '繼續時間流動（空白鍵 Space）' : '暫停世界與所有角色行動（空白鍵 Space）'"
-            :aria-pressed="game.worldPaused"
-            @click="game.toggleWorldPause()"
-          >
-            {{ game.worldPaused ? '▶ 繼續' : '⏸ 暫停' }}
-          </button>
+          <div class="clock-controls">
+            <button
+              type="button"
+              class="clock-speed-btn"
+              :class="{ boosted: game.timeSpeed > 1 }"
+              :title="`點擊切換時間加速倍率（目前 ${game.timeSpeed}×，基礎每秒跳動 1 次：1× / 2× / 4× / 8×）`"
+              @click="game.cycleTimeSpeed()"
+            >
+              ⚡{{ game.timeSpeed }}×
+            </button>
+            <button
+              type="button"
+              class="clock-pause-btn"
+              :class="{ paused: game.worldPaused }"
+              :title="game.worldPaused ? '繼續時間流動（空白鍵 Space）' : '暫停世界與所有角色行動（空白鍵 Space）'"
+              :aria-pressed="game.worldPaused"
+              @click="game.toggleWorldPause()"
+            >
+              {{ game.worldPaused ? '▶' : '⏸' }}
+            </button>
+          </div>
         </div>
         <div class="clock-sub">
           <span>{{ periodLabel }}</span>
           <span class="dot">・</span>
-          <span>{{ weatherLabel }}</span>
+          <span><template v-if="weatherIcon">{{ weatherIcon }} </template>{{ weatherLabel }}</span>
           <span v-if="game.worldPaused" class="paused-pill">已暫停</span>
           <span v-else-if="crime" class="crime-pill" :title="crime.title">{{ crime.text }}</span>
         </div>
-        <div class="clock-date">第 {{ s.time.day }} 天・{{ loc.name }}</div>
+        <div
+          class="clock-date"
+          :title="`${calendar.fullLabel}（總第 ${s.time.day} 天・${calendar.daysPerYear}天/年・${calendar.monthsPerYear}個月）｜${calendar.seasonDesc}`"
+        >
+          <span class="season-chip" :class="calendar.season">{{ calendar.seasonIcon }}{{ calendar.seasonShort }}</span>
+          第{{ calendar.year }}年{{ calendar.month }}月{{ calendar.dayOfMonth }}日・{{ loc.name }}
+        </div>
       </div>
     </div>
 
@@ -380,6 +403,52 @@ function memberTitle(m: Character): string {
   justify-content: space-between;
   gap: 6px;
 }
+.clock-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.clock-speed-btn {
+  flex: none;
+  padding: 2px 6px;
+  min-height: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 174, 102, 0.5);
+  background: rgba(44, 34, 24, 0.86);
+  color: #e8d5a6;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.clock-speed-btn:hover {
+  background: rgba(74, 54, 34, 0.95);
+  border-color: #f0c975;
+}
+.clock-speed-btn.boosted {
+  background: linear-gradient(180deg, #b87a1c 0%, #7d4c0e 100%);
+  border-color: #ffe28c;
+  color: #fff8de;
+  box-shadow: 0 0 8px rgba(245, 190, 74, 0.55);
+}
+.season-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  margin-right: 4px;
+  border-radius: 4px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  border: 1px solid rgba(212, 174, 102, 0.45);
+  background: rgba(58, 44, 28, 0.85);
+  color: #f6e6be;
+}
+.season-chip.spring { background: rgba(112, 58, 76, 0.78); border-color: rgba(246, 174, 198, 0.62); color: #ffe4ee; }
+.season-chip.summer { background: rgba(42, 92, 62, 0.8); border-color: rgba(154, 224, 166, 0.58); color: #e2ffe8; }
+.season-chip.autumn { background: rgba(126, 66, 26, 0.84); border-color: rgba(244, 184, 104, 0.66); color: #ffebd0; }
+.season-chip.winter { background: rgba(42, 74, 114, 0.86); border-color: rgba(168, 214, 255, 0.72); color: #e8f5ff; }
 .clock-pause-btn {
   flex: none;
   padding: 2px 7px;

@@ -215,6 +215,7 @@ export function buildLeiaDefeatPrompt(
     playerMessage.trim(),
     '',
     '請先輸出 [mood:...] 標籤，緊接著直接以蕾婭的口吻回覆（不要印出「蕾婭：」前綴）：',
+    ...(contextBundle?.userEndAddendum ? ['', contextBundle.userEndAddendum] : []),
   ].join('\n')
 
   return { system, user }
@@ -456,7 +457,11 @@ export async function evaluateLeiaPersuasion(opts: {
   const basePrompt = buildLeiaPersuasionJudgePrompt(opts.playerName, opts.history, approach, opts.language ?? 'zh-Hant')
   const prompt: Prompt = {
     system: opts.contextBundle?.systemAddendum ? `${basePrompt.system}\n\n${opts.contextBundle.systemAddendum}` : basePrompt.system,
-    user: opts.contextBundle?.userContextBlock ? `${opts.contextBundle.userContextBlock}\n\n${basePrompt.user}` : basePrompt.user,
+    user: [
+      ...(opts.contextBundle?.userContextBlock ? [opts.contextBundle.userContextBlock] : []),
+      basePrompt.user,
+      ...(opts.contextBundle?.userEndAddendum ? [opts.contextBundle.userEndAddendum] : []),
+    ].join('\n\n'),
   }
   const timeoutMs = Math.max(10_000, opts.timeoutMs ?? 55_000)
   const ctrl = new AbortController()

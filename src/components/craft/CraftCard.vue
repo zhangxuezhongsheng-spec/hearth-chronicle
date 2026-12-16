@@ -95,7 +95,10 @@ const total = () => props.costs.reduce((s, [, v]) => s + v, 0)
               <AbilityPicker v-model="use" />
             </div>
           </details>
-          <button class="primary go" :disabled="!!blockers.length || busy" @click="emit('go')"><GameIcon :name="actionIcon" :size="14" /> {{ action }}</button>
+          <div class="go-actions">
+            <slot name="go-extra" />
+            <button class="primary go" :disabled="!!blockers.length || busy" @click="emit('go')"><GameIcon :name="actionIcon" :size="14" /> {{ action }}</button>
+          </div>
         </div>
       </slot>
     </footer>
@@ -136,6 +139,7 @@ h4 { margin: 0; font-size: var(--fs-xs); letter-spacing: 2px; color: var(--muted
 .stepper button { min-width: 28px; }
 .sum { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; font-variant-numeric: tabular-nums; }
 .go-row { justify-content: space-between; }
+.go-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .more { flex: 1; min-width: 200px; }
 .more summary { cursor: pointer; color: var(--muted); font-size: var(--fs-xs); }
 .more-body { display: grid; gap: 6px; margin-top: 6px; }

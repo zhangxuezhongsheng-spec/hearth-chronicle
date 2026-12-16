@@ -216,7 +216,11 @@ export async function evaluateAssemblyAddress(opts: {
     const basePrompt = buildAssemblyAddressJudgePrompt(opts.playerName, opts.history, answer, opts.language ?? 'zh-Hant')
     const prompt: Prompt = {
       system: opts.contextBundle?.systemAddendum ? `${basePrompt.system}\n\n${opts.contextBundle.systemAddendum}` : basePrompt.system,
-      user: opts.contextBundle?.userContextBlock ? `${opts.contextBundle.userContextBlock}\n\n${basePrompt.user}` : basePrompt.user,
+      user: [
+        ...(opts.contextBundle?.userContextBlock ? [opts.contextBundle.userContextBlock] : []),
+        basePrompt.user,
+        ...(opts.contextBundle?.userEndAddendum ? [opts.contextBundle.userEndAddendum] : []),
+      ].join('\n\n'),
     }
     const text = await completeText(
       opts.ai.provider,
@@ -254,6 +258,7 @@ export function buildLeiaAssemblyPrompt(
     user: [
       ...(contextBundle?.userContextBlock ? [contextBundle.userContextBlock] : []),
       `對話紀錄：\n${history.map((t) => `${t.role === 'leia' ? '蕾婭' : playerName}：${t.text}`).join('\n')}\n${playerName}：${message}\n請只輸出蕾婭的回應。`,
+      ...(contextBundle?.userEndAddendum ? [contextBundle.userEndAddendum] : []),
     ].join('\n\n'),
   }
 }

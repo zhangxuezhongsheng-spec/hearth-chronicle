@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apMaxFor, attrOf, combatBonuses, xpToNext } from '@/engine/character'
+import { evaluateNpcAge, evaluatePlayerAge, npcAgeTooltip } from '@/engine/age'
 import { className, companionRules, conditionName, conditionTone, progression, raceName, statusDef } from '@/engine/data'
 import { formatMoney } from '@/engine/money'
 import { isNoncombatant } from '@/engine/party'
@@ -50,6 +51,14 @@ const canLevelUp = computed(() => !!(member.value.pendingAbilityChoices?.length 
 const guildRank = computed(() => (member.value.isPlayer ? (s.value?.guild?.rank ?? 'F') : ''))
 const rankBadgeText = computed(() => (guildRank.value ? `${guildRank.value}` : `L${member.value.level}`))
 const rankClass = computed(() => (guildRank.value ? `rank-${guildRank.value.toLowerCase()}` : 'rank-lv'))
+
+const memberAgeEval = computed(() => {
+  const cur = s.value
+  const m = member.value
+  if (!cur || !m) return null
+  return m.isPlayer ? evaluatePlayerAge(cur, m) : evaluateNpcAge(cur, m.id)
+})
+const memberAgeTitle = computed(() => (memberAgeEval.value ? npcAgeTooltip(memberAgeEval.value) : ''))
 
 const clampPct = (cur: number, max: number) => `${Math.max(0, Math.min(100, (cur / Math.max(1, max)) * 100)).toFixed(1)}%`
 
@@ -185,7 +194,9 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
             <strong class="hero-name">{{ member.name }}</strong>
             <span class="lv-tag">Lv.{{ member.level }}</span>
           </div>
-          <span class="hero-sub">{{ raceName(member.race) }}・{{ className(member.class) }}</span>
+          <span class="hero-sub" :title="memberAgeTitle">
+            {{ raceName(member.race) }}・{{ className(member.class) }}<template v-if="memberAgeEval">・{{ memberAgeEval.age }}歲</template>
+          </span>
         </div>
       </button>
 

@@ -143,6 +143,7 @@ import {
   dirFromVector,
   findSmoothPath,
   clearLiveNpcPurposes,
+  evaluateSimFightAssist,
   hasClearLine,
   isPointWalkable,
   slideMove,
@@ -2397,6 +2398,9 @@ interface LiveMonsterView {
   facingLeft: boolean
   moving: boolean
   fighting: boolean
+  canAssist: boolean
+  maxLevel: number
+  allyMaxLevel: number
   stationary: boolean
   engagedNames: string
   questTarget: boolean
@@ -2841,11 +2845,12 @@ function rebuildLiveMonsterViews(force = false) {
     const gx = Math.floor(m.fx)
     const gy = Math.floor(m.fy)
     if (!isQuestTarget && !isRevealed(area.value, gx, gy)) continue
-    // 怪物座標同樣由 60fps applyLiveEntityDom() 直寫 DOM，簽章只追蹤狀態／朝向／支援隊友變化
-    sig += `${m.id}:${m.dir},${m.facingLeft ? 1 : 0},${m.state},${isQuestTarget ? 1 : 0},${m.engagedAllyIds.join(',')}|`
+    // 怪物座標同樣由 60fps applyLiveEntityDom() 直寫 DOM，簽章只追蹤狀態／朝向／支援隊友與懸殊狀態變化
+    sig += `${m.id}:${m.dir},${m.facingLeft ? 1 : 0},${m.state},${m.canAssist ? 1 : 0},${m.maxLevel},${isQuestTarget ? 1 : 0},${m.engagedAllyIds.join(',')}|`
     const def = enemies[m.leadEnemyId]
     const moving = m.state === 'walk' || m.state === 'chase'
     const fighting = m.state === 'fight' && m.engagedAllyIds.length > 0
+    const canAssist = fighting && m.canAssist
     const hasPixel = hasPixelMonsterSprite(m.leadEnemyId)
     if (hasPixel) preloadPixelMonsterSprites(m.leadEnemyId, { mapOnly: true })
     const pixelSpriteUrl = hasPixel
@@ -2863,9 +2868,11 @@ function rebuildLiveMonsterViews(force = false) {
     const questTitle = m.questId ? qTargets.questTitles.get(m.questId) : undefined
     const tierTag = isQuestTarget ? '◆委託目標' : (m.tier === 'elite' ? '★精英強敵' : '野外敵人')
     const modeNote = m.stationary ? '守衛原位（不會自動移動）' : (m.tier === 'elite' ? '隨機漫遊（不主動攻擊）' : '隨機漫遊（不主動追擊玩家）')
-    const title = m.engagedAllyIds.length
-      ? `⚔ 激戰中！${engagedNames || '冒險者'} 正與 ${name}（${tierTag}）交戰 — 點擊「支援」或靠近即可加入合戰！`
-      : `${questTitle ? `【委託：${questTitle}】` : ''}${name}${totalCount > 1 ? ` ×${totalCount}` : ''}（${tierTag}・${modeNote}・點擊或走近開戰）`
+    const title = fighting
+      ? (canAssist
+        ? `🆘 實力懸殊！${engagedNames || '冒險者'}（Lv.${m.allyMaxLevel}）不敵 ${name}（Lv.${m.maxLevel}，${tierTag}）— 點擊「危急助戰」即可出手相助！`
+        : `⚔ 交戰中：${engagedNames || '冒險者'}（Lv.${m.allyMaxLevel}）正與 ${name}（Lv.${m.maxLevel}）勢均力敵交鋒 — 常規交戰不可助戰，亦無其他路人干預`)
+      : `${questTitle ? `【委託：${questTitle}】` : ''}${name} Lv.${m.maxLevel}${totalCount > 1 ? ` ×${totalCount}` : ''}（${tierTag}・${modeNote}・點擊或走近開戰）`
     out.push({
       id: m.id,
       cellX: m.cellX,
@@ -2881,6 +2888,9 @@ function rebuildLiveMonsterViews(force = false) {
       facingLeft: m.facingLeft,
       moving,
       fighting,
+      canAssist,
+      maxLevel: m.maxLevel,
+      allyMaxLevel: m.allyMaxLevel,
       stationary: m.stationary,
       engagedNames,
       questTarget: isQuestTarget,
@@ -2907,6 +2917,54 @@ const activeMonsterSig = computed(() => {
   return parts.join('|')
 })
 
+/** 將地圖格子上由引擎產生的限時懸殊激戰（cell.skirmish）立即同步到活體怪物與冒險者戰鬥狀態，進圖即見危急助戰 */
+function hydrateCellSkirmishes() {
+  const a = area.value
+  if (!a || a.kind === 'settlement' || a.kind === 'home' || a.kind === 'road') return
+  for (let i = 0; i < a.cells.length; i++) {
+    const c = a.cells[i]
+    if (!c || c.done || !c.skirmish?.allies?.length) continue
+    const x = i % a.width
+    const y = Math.floor(i / a.width)
+    const mid = `${a.key}:${x},${y}`
+    const m = monsterAgents.get(mid)
+    if (!m || (m.state === 'fight' && m.engagedAllyIds.length > 0)) continue
+    const allies = c.skirmish.allies
+      .map((id) => npcAgents.get(id))
+      .filter((n): n is NpcSimAgent => !!n)
+    if (!allies.length) continue
+    m.state = 'fight'
+    m.path = []
+    m.chaseTargetId = null
+    m.fightTimer = Math.max(m.fightTimer, 36)
+    m.engagedAllyIds = allies.map((n) => n.id)
+    const evalRes = evaluateSimFightAssist(allies, m)
+    m.canAssist = evalRes.canAssist
+    m.allyMaxLevel = evalRes.allyMaxLevel
+    m.maxLevel = evalRes.enemyMaxLevel
+    allies.forEach((ally, idx) => {
+      ally.state = 'fight'
+      ally.walking = false
+      ally.path = []
+      ally.engageMonsterId = m.id
+      ally.fleeFromId = null
+      const offX = idx % 2 === 0 ? -0.58 : 0.58
+      const offY = idx >= 2 ? 0.45 : 0
+      const tx = m.fx + offX
+      const ty = m.fy + offY
+      if (isPointWalkable(a, tx, ty, 0.2)) {
+        ally.fx = tx
+        ally.fy = ty
+      }
+      ally.dir = dirFromVector(m.fx - ally.fx, m.fy - ally.fy, ally.dir)
+      if (idx === 0 && m.canAssist && !ally.bubble) {
+        ally.bubble = '頂不住了！求大佬助戰！'
+        ally.bubbleTimer = 4.5
+      }
+    })
+  }
+}
+
 watch(
   activeMonsterSig,
   (_, prev) => {
@@ -2919,6 +2977,7 @@ watch(
     if (pendingEngageMonsterId.value && !monsterAgents.has(pendingEngageMonsterId.value)) {
       pendingEngageMonsterId.value = null
     }
+    hydrateCellSkirmishes()
     rebuildLiveMonsterViews(true)
   },
   { immediate: true },
@@ -2949,6 +3008,7 @@ watch(
         role: mapSimRole(p, entry.info),
         subRole: mapBubbleSubRole(p, entry.info),
         classId: cls,
+        level: p.rec.level ?? 1,
         hostile: entry.hostile,
         isAdventurer: p.kind === 'adventurer',
         squadKey: p.squadKey,
@@ -2961,7 +3021,9 @@ watch(
     }
     npcAgents = syncNpcAgents(npcAgents, seeds)
     syncAuthoritativeNpcPositions(areaChanged)
+    hydrateCellSkirmishes()
     rebuildLiveNpcViews(areaChanged)
+    rebuildLiveMonsterViews(areaChanged)
   },
   { immediate: true },
 )
@@ -3564,10 +3626,17 @@ const pendingDungeonEngage = ref<PendingDungeonEngage | null>(null)
 let dismissedDungeonEngageUntil = 0
 
 function requestEngageMonster(
-  m: { cellX: number; cellY: number; engagedAllyIds: string[]; name?: string; kind?: string; count?: number },
+  m: { cellX: number; cellY: number; engagedAllyIds: string[]; state?: string; canAssist?: boolean; maxLevel?: number; allyMaxLevel?: number; leadEnemyId?: string; name?: string; kind?: string; count?: number },
 ) {
   const allies = [...m.engagedAllyIds]
-  const support = allies.length > 0
+  const fightingWithNpc = allies.length > 0 && m.state === 'fight'
+  if (fightingWithNpc && !m.canAssist) {
+    const names = allies.map((id) => game.state?.npcs?.[id]?.name ?? '冒險者').join('、')
+    const enemyName = m.name || (m.leadEnemyId ? enemies[m.leadEnemyId]?.name : undefined) || '魔物'
+    game.blockedOnMap(`${names}（Lv.${m.allyMaxLevel ?? 1}）正與 ${enemyName}（Lv.${m.maxLevel ?? 1}）勢均力敵交戰中，常規交戰不可助戰（僅實力懸殊巨大時才可支援）`)
+    return
+  }
+  const support = allies.length > 0 && !!m.canAssist
   const nearby = area.value.kind === 'dungeon' ? game.inspectDungeonCluster(m.cellX, m.cellY) : []
   const singleCrush = game.inspectPreCombatCrush(m.cellX, m.cellY)
   const groupCrush = nearby.length > 0
@@ -3633,6 +3702,12 @@ function engageMonsterById(id: string) {
   }
   const m = monsterAgents.get(id)
   if (!m) return
+  if (m.state === 'fight' && m.engagedAllyIds.length > 0 && !m.canAssist) {
+    const names = m.engagedAllyIds.map((aid) => game.state?.npcs?.[aid]?.name ?? '冒險者').join('、')
+    const enemyName = enemies[m.leadEnemyId]?.name ?? m.leadEnemyId
+    game.blockedOnMap(`${names}（Lv.${m.allyMaxLevel}）正與 ${enemyName}（Lv.${m.maxLevel}）勢均力敵交戰中，常規交戰不可助戰（僅實力懸殊巨大時才可支援）`)
+    return
+  }
   if (hasCameraFocus.value) clearCameraFocus()
   if (game.activeAutoRoute) game.cancelAutoRoute()
   const dLive = Math.hypot(m.fx - pcPos.value.x, m.fy - pcPos.value.y)
@@ -4036,7 +4111,8 @@ function onWindowBlur() {
 }
 
 // ---- 60fps 連續自由移動＋實時世界時鐘（每現實 1 秒 = +2 遊戲分鐘）＋NPC 獨立自主漫步主循環 ----
-const REALTIME_MIN_INTERVAL_SEC = 0.5
+// 即時時鐘：基礎每秒跳動一次（1s = +1 分鐘），點擊加速後每秒推進 game.timeSpeed 分鐘（1×／2×／4×／8×）
+const REALTIME_MIN_INTERVAL_SEC = 1.0
 const MOBILE_WALK_CLOCK_INTERVAL_SEC = 2.4
 let simRaf: number | undefined
 let lastFrameTs = 0
@@ -4299,7 +4375,8 @@ function runSimFrame(ts: number) {
     clockAccumSec = 0
     return
   }
-  const dt = lastFrameTs ? Math.min(0.05, Math.max(0, (ts - lastFrameTs) / 1000)) : 0.016
+  const rawDt = lastFrameTs ? Math.min(1, Math.max(0, (ts - lastFrameTs) / 1000)) : 0.016
+  const dt = Math.min(0.05, rawDt)
   lastFrameTs = ts
 
   if (!isFreeWorld.value || !game.state || game.state.combat) {
@@ -4438,18 +4515,17 @@ function runSimFrame(ts: number) {
     walking.value = false
   }
 
-  // 1.2) 實時世界時鐘（維持每秒 +2 分鐘流速，但以 1.5s / 2.5s 批次推進，大幅減少每秒重複觸發 Vue 全頁響應式重算造成的一卡一卡）
+  // 1.2) 實時世界時鐘（每秒固定跳動一次，基礎 +1 分鐘，加速倍率 1×／2×／4×／8× 直接放大每次跳幅）
   if (game.dialogueNpcId) {
     clockAccumSec = 0
   } else {
-    clockAccumSec += dt
-    const activeWalk = moved > 1e-4 || walking.value
-    const clockThreshold = activeWalk ? (isMobile.value ? MOBILE_WALK_CLOCK_INTERVAL_SEC : 2.5) : 1.5
-    if (!didCrossCell && !didShiftView && clockAccumSec >= clockThreshold) {
-      const minutesToTick = Math.min(activeWalk ? 6 : 4, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
-      if (minutesToTick > 0) {
-        clockAccumSec -= minutesToTick * REALTIME_MIN_INTERVAL_SEC
-        game.tickRealtimeClock(minutesToTick)
+    clockAccumSec += rawDt
+    if (!didCrossCell && !didShiftView && clockAccumSec >= REALTIME_MIN_INTERVAL_SEC) {
+      const ticks = Math.min(3, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
+      if (ticks > 0) {
+        clockAccumSec -= ticks * REALTIME_MIN_INTERVAL_SEC
+        const speed = Math.max(1, game.timeSpeed ?? 1)
+        game.tickRealtimeClock(ticks * speed)
       }
     }
   }
@@ -4559,6 +4635,8 @@ function runSimFrame(ts: number) {
     } else if (moved > 1e-4 && ts >= dismissedDungeonEngageUntil) {
       for (const m of monsterAgents.values()) {
         if (!isRevealed(area.value, Math.floor(m.fx), Math.floor(m.fy))) continue
+        // NPC 常規勢均力敵交戰中的怪物不可助戰，玩家經過時不強行碰撞卡停
+        if (m.state === 'fight' && m.engagedAllyIds.length > 0 && !m.canAssist) continue
         if (Math.hypot(m.fx - pcPos.value.x, m.fy - pcPos.value.y) <= 0.62) {
           pcPath.value = []
           pressedKeys.clear()
@@ -4963,7 +5041,7 @@ onBeforeUnmount(() => {
               </svg>
             </span>
             <button
-              v-if="m.fighting"
+              v-if="m.fighting && m.canAssist"
               type="button"
               class="support-tag"
               :class="{ elite: m.tier === 'elite' }"
@@ -4971,7 +5049,17 @@ onBeforeUnmount(() => {
               @pointerdown.stop
               @click.stop="engageMonsterById(m.id)"
             >
-              ⚔ 支援{{ m.tier === 'elite' ? '・精英' : '' }}
+              🆘 危急助戰{{ m.tier === 'elite' ? '・精英' : '' }} Lv.{{ m.allyMaxLevel }}→{{ m.maxLevel }}
+            </button>
+            <button
+              v-else-if="m.fighting"
+              type="button"
+              class="support-tag locked"
+              :title="m.title"
+              @pointerdown.stop
+              @click.stop="engageMonsterById(m.id)"
+            >
+              ⚔ 交戰中・不可助戰
             </button>
             <span
               v-if="m.pixelSpriteUrl"
@@ -4983,7 +5071,7 @@ onBeforeUnmount(() => {
               <b v-if="m.questTarget" class="quest-target-badge">◆ 委託</b>
               <b v-else-if="m.tier === 'elite'" class="elite-badge">★ 精英</b>
               <img class="m-pixel-sprite" :src="m.pixelSpriteUrl" :alt="m.name" draggable="false" />
-              <span class="m-pixel-tag" :class="[m.tier, { 'quest-target': m.questTarget }]">{{ m.name }}<em v-if="m.count > 1">×{{ m.count }}</em></span>
+              <span class="m-pixel-tag" :class="[m.tier, { 'quest-target': m.questTarget }]">{{ m.name }}<i class="m-lv">Lv.{{ m.maxLevel }}</i><em v-if="m.count > 1">×{{ m.count }}</em></span>
             </span>
             <span
               v-else
@@ -4998,7 +5086,7 @@ onBeforeUnmount(() => {
               <svg v-else class="m-svg" viewBox="0 0 24 24" aria-hidden="true">
                 <path :d="m.svgPath" :fill="m.svgColor" />
               </svg>
-              <span class="m-name">{{ m.name }}<em v-if="m.count > 1">×{{ m.count }}</em></span>
+              <span class="m-name">{{ m.name }}<i class="m-lv">Lv.{{ m.maxLevel }}</i><em v-if="m.count > 1">×{{ m.count }}</em></span>
             </span>
           </span>
         </template>
@@ -6274,6 +6362,25 @@ button.bump-tip.go { pointer-events: auto; cursor: pointer; color: var(--accent)
   background: linear-gradient(180deg, #8b2cc9 0%, #5c1378 100%);
   border-color: #ffe58a;
   box-shadow: 0 0 12px rgba(204, 96, 255, 0.9), 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.support-tag.locked {
+  background: linear-gradient(180deg, rgba(64, 58, 52, 0.94) 0%, rgba(36, 32, 29, 0.96) 100%);
+  border-color: rgba(188, 174, 152, 0.62);
+  color: rgba(236, 226, 206, 0.88);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+  animation: none;
+  cursor: not-allowed;
+}
+.support-tag.locked:hover {
+  filter: none;
+  transform: translateX(-50%);
+}
+.m-lv {
+  font-style: normal;
+  font-weight: 700;
+  margin-left: 3px;
+  font-size: 0.86em;
+  color: #ffd87a;
 }
 .support-tag:hover {
   filter: brightness(1.14);

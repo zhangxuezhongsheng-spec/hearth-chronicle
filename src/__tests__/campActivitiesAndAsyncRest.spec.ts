@@ -321,16 +321,16 @@ describe('Camp night activities & non-blocking async long rest', () => {
       expect(drama.source).toBe('dual_ai')
       expect(calls).toHaveLength(2)
 
-      // 第 1 段（大綱）：關閉思考、上限 1600、不重複灌入重型 userContextBlock
+      // 第 1 段（大綱）：關閉思考、安全上限 2400、不重複灌入重型 userContextBlock
       expect(calls[0]!.config.reasoning).toBe('off')
       expect(calls[0]!.config.showThinking).toBe(false)
-      expect(calls[0]!.config.maxTokens).toBe(1600)
+      expect(calls[0]!.config.maxTokens).toBe(2400)
       expect(calls[0]!.prompt.user).not.toContain('<recent_story_continuity>')
 
-      // 第 2 段（正文）：思考收斂至 low、上限 4800、保留完整記憶、硬約束 1000～1500 壓尾在玩家文風之後
+      // 第 2 段（正文）：思考收斂至 low、安全上限 6400（防截斷 JSON 尾端）、保留完整記憶、硬約束 1000～1500 壓尾在玩家文風之後
       expect(calls[1]!.config.reasoning).toBe('low')
       expect(calls[1]!.config.showThinking).toBe(false)
-      expect(calls[1]!.config.maxTokens).toBe(4800)
+      expect(calls[1]!.config.maxTokens).toBe(6400)
       expect(calls[1]!.prompt.user).toContain('<recent_story_continuity>')
       expect(calls[1]!.prompt.system).toContain('1000～1500 字')
       expect(calls[1]!.prompt.system.indexOf('1000～1500 字')).toBeGreaterThan(

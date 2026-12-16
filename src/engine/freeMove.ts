@@ -7,7 +7,7 @@
 // 4. NPC 具備獨立自主行為狀態機（漫步、踱步、駐足、偶遇面對面聊天、孩童奔跑、面對主角轉身），完全不依賴主角移動才動。
 
 import type { HeroDirection } from '@/components/ui/heroSprites'
-import type { EncounterGroup } from './data'
+import { enemies, type EncounterGroup } from './data'
 import { cellAt, cellName, walkable, type Area, type CellKind } from './grid'
 import { pickChatBubble, pickNpcBubble, type NpcBubbleRole } from './npcBubbles'
 
@@ -329,6 +329,8 @@ export interface NpcSimSeed {
   subRole?: NpcBubbleRole
   /** 12 大職業 ID（如 bard / fighter / wizard / ranger 等），供呈現該職業專屬小動作與台詞 */
   classId?: string
+  /** 角色等級（供野外／Boss 圖交戰實力懸殊評估使用） */
+  level?: number
   hostile?: boolean
   /** 是否為可參與狩獵／遇敵交戰的冒險者（含特殊角色中的冒險者） */
   isAdventurer?: boolean
@@ -383,6 +385,7 @@ export interface NpcSimAgent {
   role: NpcSimRole
   subRole?: NpcBubbleRole
   classId?: string
+  level: number
   hostile: boolean
   isAdventurer: boolean
   squadKey: string | null
@@ -473,6 +476,7 @@ export function syncNpcAgents(
       existing.role = s.role
       existing.subRole = s.subRole
       existing.classId = s.classId
+      existing.level = Math.max(1, s.level ?? existing.level ?? 1)
       existing.hostile = !!s.hostile
       existing.isAdventurer = isAdv
       existing.squadKey = squadKey
@@ -497,6 +501,7 @@ export function syncNpcAgents(
       role: s.role,
       subRole: s.subRole,
       classId: s.classId,
+      level: Math.max(1, s.level ?? 1),
       hostile: !!s.hostile,
       isAdventurer: isAdv,
       squadKey,
@@ -1800,8 +1805,14 @@ export interface MonsterSimAgent {
   /** 四方向朝向（供 2D 像素精靈怪物在大世界呈現正面／背面／朝左／朝右漫步） */
   dir: HeroDirection
   chaseTargetId: string | null
-  /** 正在與此怪物激戰中的冒險者 NPC id 列表（非空時地圖彈出「⚔ 支援」標籤） */
+  /** 正在與此怪物激戰中的冒險者 NPC id 列表（僅允許單一 NPC 或同一小隊成員參戰，絕不混入路人） */
   engagedAllyIds: string[]
+  /** 該怪物群的最高等級（用於顯示與實力懸殊判定） */
+  maxLevel: number
+  /** 當前交戰是否處於「實力懸殊巨大」危局（為 true 時地圖才彈出「🆘 危急助戰」按鈕允許玩家支援） */
+  canAssist: boolean
+  /** 當前交戰友軍最高等級（供懸殊標籤展示對比） */
+  allyMaxLevel: number
   fightTimer: number
   combatCooldown: number
   /** 若此怪物屬於公會近郊討伐／驅除委託的指定目標，記錄其 questId（頭頂標明黃水晶、不被路人冒險者搶殺） */
@@ -1812,6 +1823,44 @@ export interface MonsterSimAgent {
 const FLEE_BUBBLES = ['精英怪！快撤！', '太危險了，先溜！', '打不過，快跑！', '得找隊友才行！'] as const
 const ENGAGE_BUBBLES = ['發現魔物！迎敵！', '小心！接戰了！', '上啊！解決牠！'] as const
 const ELITE_SQUAD_BUBBLES = ['全隊集火精英怪！', '陣型拉開，圍攻牠！', '兄弟們一起上！'] as const
+const SOS_BUBBLES = ['這怪物太強了！快來搭把手！', '頂不住了！求大佬助戰！', '實力差太遠，誰來幫幫我們！'] as const
+
+function monsterGroupMaxLevel(group: readonly [string, number][]): number {
+  let maxLv = 1
+  for (const [id] of group) {
+    const lv = enemies[id]?.level ?? 1
+    if (lv > maxLv) maxLv = lv
+  }
+  return maxLv
+}
+
+/** 判斷實時交戰中友軍與怪物是否實力懸殊巨大（與 population.ts evaluateSkirmishDisparity 口徑 100% 同步） */
+export function evaluateSimFightAssist(
+  allies: readonly NpcSimAgent[],
+  m: Pick<MonsterSimAgent, 'group' | 'tier' | 'maxLevel'>,
+): { canAssist: boolean; allyMaxLevel: number; enemyMaxLevel: number } {
+  if (!allies.length || !m.group.length) {
+    return { canAssist: false, allyMaxLevel: 1, enemyMaxLevel: m.maxLevel }
+  }
+  const allyLevels = allies.map((a) => Math.max(1, a.level ?? 1))
+  const allyMaxLevel = Math.max(...allyLevels)
+  const allyAvgLevel = allyLevels.reduce((s, lv) => s + lv, 0) / allyLevels.length
+  const allyPower = allyLevels.reduce((s, lv) => s + lv, 0)
+
+  let enemyMaxLevel = 1
+  let enemyPower = 0
+  const tierBonus = m.tier === 'elite' ? 2.0 : 0
+  for (const [eid, qty] of m.group) {
+    const n = Math.max(1, qty)
+    const lv = Math.max(1, enemies[eid]?.level ?? 1)
+    if (lv > enemyMaxLevel) enemyMaxLevel = lv
+    enemyPower += n * (lv * 1.15 + tierBonus)
+  }
+  const levelGap = enemyMaxLevel - allyMaxLevel
+  const powerRatio = enemyPower / Math.max(1, allyPower)
+  const canAssist = levelGap >= 4 || (enemyMaxLevel >= allyAvgLevel + 3 && powerRatio >= 1.85)
+  return { canAssist, allyMaxLevel, enemyMaxLevel }
+}
 
 /** 地下城與支線地牢內，普通怪與精英怪皆固定守位、不自動漫遊 */
 export function isStationaryMonsterArea(area: Area): boolean {
@@ -1851,11 +1900,13 @@ export function syncMonsterAgents(
       const tier: MonsterTier = cell.kind === 'elite' ? 'elite' : 'normal'
       const id = `${area.key}:${x},${y}`
       const leadEnemyId = group[0]![0]
+      const maxLevel = monsterGroupMaxLevel(group)
       const existing = prev.get(id)
       if (existing) {
         existing.tier = tier
         existing.group = group
         existing.leadEnemyId = leadEnemyId
+        existing.maxLevel = maxLevel
         existing.stationary = stationary
         existing.questId = questId
         if (stationary) {
@@ -1888,6 +1939,9 @@ export function syncMonsterAgents(
         dir: (seedState & 1) === 1 ? 'left' : 'right',
         chaseTargetId: null,
         engagedAllyIds: [],
+        maxLevel,
+        canAssist: false,
+        allyMaxLevel: 1,
         fightTimer: 0,
         combatCooldown: 0,
         questId,
@@ -2013,12 +2067,37 @@ export function tickWorldEcosystem(
     m.engagedAllyIds = m.engagedAllyIds.filter((id) => npcAgents.has(id))
     if (m.state === 'fight' && !m.engagedAllyIds.length) {
       m.state = 'idle'
+      m.canAssist = false
       m.fightTimer = 0
       m.timer = 1.2
     }
   }
 
+  /**
+   * 規則 1 守門：當怪物正與某名 NPC（或其小隊）交戰時，
+   * 其他非同小隊（squadKey 不同或獨行）的 NPC 絕不會加入這場戰鬥！
+   */
+  const canJoinMonsterFight = (m: MonsterSimAgent, adv: NpcSimAgent): boolean => {
+    if (m.state !== 'fight' || !m.engagedAllyIds.length) return true
+    if (m.engagedAllyIds.includes(adv.id)) return true
+    const first = npcAgents.get(m.engagedAllyIds[0]!)
+    if (!first) return true
+    return !!(first.squadKey && adv.squadKey && first.squadKey === adv.squadKey)
+  }
+
+  const refreshFightAssist = (m: MonsterSimAgent) => {
+    const allies = m.engagedAllyIds
+      .map((id) => npcAgents.get(id))
+      .filter((x): x is NpcSimAgent => !!x)
+    const evalRes = evaluateSimFightAssist(allies, m)
+    m.canAssist = evalRes.canAssist
+    m.allyMaxLevel = evalRes.allyMaxLevel
+    m.maxLevel = evalRes.enemyMaxLevel
+  }
+
   const startFight = (m: MonsterSimAgent, adv: NpcSimAgent) => {
+    // 非同隊路人絕不得介入正在進行中的戰鬥
+    if (!canJoinMonsterFight(m, adv)) return
     const team = isInSquad(adv)
       ? teamOf(adv).filter((mate) => Math.hypot(mate.fx - m.fx, mate.fy - m.fy) <= 3.6)
       : [adv]
@@ -2036,10 +2115,14 @@ export function tickWorldEcosystem(
       mate.fleeFromId = null
       mate.dir = dirFromVector(m.fx - mate.fx, m.fy - mate.fy, mate.dir)
     }
+    refreshFightAssist(m)
     const lead = participants[0]!
     m.facingLeft = lead.fx < m.fx
     m.dir = dirFromVector(lead.fx - m.fx, lead.fy - m.fy, m.facingLeft ? 'left' : 'right')
-    if (!lead.bubble) {
+    if (m.canAssist) {
+      lead.bubble = SOS_BUBBLES[Math.floor(nextRand(lead) * SOS_BUBBLES.length)]!
+      lead.bubbleTimer = 3.8
+    } else if (!lead.bubble) {
       const pool = m.tier === 'elite' ? ELITE_SQUAD_BUBBLES : ENGAGE_BUBBLES
       lead.bubble = pool[Math.floor(nextRand(lead) * pool.length)]!
       lead.bubbleTimer = 3.0
@@ -2107,7 +2190,7 @@ export function tickWorldEcosystem(
       // 正在追擊目標怪物中
       if (a.state === 'chase') {
         const target = a.engageMonsterId ? monsterAgents.get(a.engageMonsterId) : undefined
-        if (!target || target.combatCooldown > 0) {
+        if (!target || target.combatCooldown > 0 || !canJoinMonsterFight(target, a)) {
           a.state = 'idle'
           a.walking = false
           a.engageMonsterId = null
@@ -2139,13 +2222,14 @@ export function tickWorldEcosystem(
         continue
       }
 
-      // 掃描 2 格內的怪物（先檢查精英怪、再檢查普通怪）
+      // 掃描 2 格內的怪物（先檢查精英怪、再檢查普通怪；已被非同隊 NPC 接戰的怪物一律忽略，絕不插手他人戰鬥）
       let nearElite: MonsterSimAgent | undefined
       let nearEliteD = MONSTER_DETECT_RANGE + 1e-6
       let nearNormal: MonsterSimAgent | undefined
       let nearNormalD = MONSTER_DETECT_RANGE + 1e-6
       for (const m of monsters) {
         if (m.combatCooldown > 0 || m.questId) continue
+        if (!canJoinMonsterFight(m, a)) continue
         const d = Math.hypot(m.fx - a.fx, m.fy - a.fy)
         if (d > MONSTER_DETECT_RANGE) continue
         if (m.tier === 'elite' && d < nearEliteD) {
@@ -2208,10 +2292,15 @@ export function tickWorldEcosystem(
   for (const m of monsters) {
     if (m.state === 'fight') {
       m.fightTimer -= dt
+      refreshFightAssist(m)
       const leadAlly = m.engagedAllyIds.length ? npcAgents.get(m.engagedAllyIds[0]!) : undefined
       if (leadAlly) {
         m.facingLeft = leadAlly.fx < m.fx
         m.dir = dirFromVector(leadAlly.fx - m.fx, leadAlly.fy - m.fy, m.facingLeft ? 'left' : 'right')
+        if (m.canAssist && !leadAlly.bubble) {
+          leadAlly.bubble = SOS_BUBBLES[Math.floor(nextRand(leadAlly) * SOS_BUBBLES.length)]!
+          leadAlly.bubbleTimer = 3.6
+        }
       }
       if (m.fightTimer <= 0 || !m.engagedAllyIds.length) {
         // 交戰一段時間後若玩家未介入，雙方暫時脫離並進入冷卻
@@ -2226,6 +2315,7 @@ export function tickWorldEcosystem(
           }
         }
         m.engagedAllyIds = []
+        m.canAssist = false
         m.state = 'idle'
         m.fightTimer = 0
         m.combatCooldown = 8

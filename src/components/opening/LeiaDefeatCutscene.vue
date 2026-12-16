@@ -296,6 +296,27 @@ const SLOW_HINT_MS = 30_000
 const SLOW_ALERT_COOLDOWN_MS = 15_000
 
 let lastAsk: { raw: string; history: LeiaChatTurn[]; replyIndex: number } | null = null
+const hasLastAsk = ref(false)
+const lastAssemblyAsk = ref<{ raw: string; history: LeiaChatTurn[]; replyIndex: number } | null>(null)
+const canRegenerateLast = computed(() => (props.mode === 'assembly' ? !!lastAssemblyAsk.value : hasLastAsk.value))
+
+async function regenerateLastReply() {
+  if (busy.value) return
+  if (props.mode === 'assembly') {
+    const ask = lastAssemblyAsk.value
+    if (!ask) return
+    await runAssemblyChat(ask.raw, ask.history, ask.replyIndex)
+    return
+  }
+  if (!lastAsk) return
+  const entry = messages.value[lastAsk.replyIndex]
+  if (entry) {
+    entry.text = '……'
+    entry.source = aiReady.value ? 'ai' : 'fallback'
+  }
+  statusNote.value = ''
+  await runAsk()
+}
 let askSeq = 0
 let slowTimer: number | undefined
 let askStartedAt = 0
@@ -396,7 +417,6 @@ async function runAsk() {
     includeContinuity: true,
     continuityCount: 2,
     jsonMode: false,
-    adult: settings.sexRecords,
   })
   abortCtrl?.abort()
   abortCtrl = new AbortController()
@@ -495,6 +515,7 @@ async function sendCustomMessage(overrideText?: string) {
     source: aiReady.value ? 'ai' : 'fallback',
   })
   lastAsk = { raw, history: historySnapshot, replyIndex }
+  hasLastAsk.value = true
   await runAsk()
 }
 
@@ -511,7 +532,6 @@ async function runAssemblyAddress(raw: string, historySnapshot: LeiaChatTurn[]) 
     participants: ['pc', 'npc_leia'],
     includeContinuity: false,
     jsonMode: false,
-    adult: settings.sexRecords,
   })
   try {
     statusNote.value = '蕾婭正在掂量你這句話……'
@@ -581,7 +601,7 @@ async function runAssemblyAddress(raw: string, historySnapshot: LeiaChatTurn[]) 
 }
 
 /** 點名過之後的自由對話：交給 AI 以蕾婭的身分回話 */
-async function runAssemblyChat(raw: string, historySnapshot: LeiaChatTurn[]) {
+async function runAssemblyChat(raw: string, historySnapshot: LeiaChatTurn[], existingReplyIndex?: number) {
   const history: AssemblyTurn[] = historySnapshot
     .filter((turn) => turn.role === 'player' || turn.role === 'leia')
     .map((turn) => ({ role: turn.role as 'player' | 'leia', text: turn.text }))
@@ -593,15 +613,22 @@ async function runAssemblyChat(raw: string, historySnapshot: LeiaChatTurn[]) {
     participants: ['pc', 'npc_leia'],
     includeContinuity: false,
     jsonMode: false,
-    adult: settings.sexRecords,
   })
-  const replyIndex = messages.value.length
-  messages.value.push({
-    role: 'leia',
-    text: '……',
-    mood: currentMood.value,
-    source: aiReady.value ? 'ai' : 'fallback',
-  })
+  let replyIndex: number
+  if (typeof existingReplyIndex === 'number' && messages.value[existingReplyIndex]) {
+    replyIndex = existingReplyIndex
+    messages.value[replyIndex]!.text = '……'
+    messages.value[replyIndex]!.source = aiReady.value ? 'ai' : 'fallback'
+  } else {
+    replyIndex = messages.value.length
+    messages.value.push({
+      role: 'leia',
+      text: '……',
+      mood: currentMood.value,
+      source: aiReady.value ? 'ai' : 'fallback',
+    })
+  }
+  lastAssemblyAsk.value = { raw, history: historySnapshot, replyIndex }
   scrollLogToBottom()
   try {
     const result = await askLeiaAtAssembly({
@@ -908,6 +935,16 @@ onBeforeUnmount(() => {
           />
           <button type="submit" class="send-btn" :disabled="busy || !inputText.trim()">
             {{ sending ? '蕾婭回應中…' : mode === 'assembly' && !addressed ? '回答蕾婭（擲魅力檢定）' : '主動行動（發給 AI）' }}
+          </button>
+          <button
+            v-if="canRegenerateLast"
+            type="button"
+            class="regen-btn"
+            :disabled="busy"
+            title="對上一句回應不滿意或未成功破甲？帶入最新破甲提示詞原地重新生成"
+            @click="regenerateLastReply"
+          >
+            🔄 重新生成
           </button>
         </form>
       </div>
@@ -1400,6 +1437,23 @@ onBeforeUnmount(() => {
 }
 .send-btn:hover:not(:disabled) { background: rgba(42, 102, 80, 0.96); }
 .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.regen-btn {
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(236, 192, 108, 0.52);
+  background: rgba(88, 60, 26, 0.72);
+  color: #fae5b8;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.regen-btn:hover:not(:disabled) {
+  background: rgba(120, 82, 34, 0.88);
+  border-color: rgba(248, 212, 134, 0.82);
+}
+.regen-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .brawl-row {
   display: flex;

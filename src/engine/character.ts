@@ -758,7 +758,7 @@ export function snapshot(c: Character, before?: Character, player?: Character): 
 /** 主角的設定（性別、出身、外貌、背景），交給 AI 參考。 */
 export function protagonistText(c: Character, birthplaceName?: string): string {
   const lines = [
-    `${c.name}｜${c.gender ? `${genderPrompt(c.gender)}｜` : ''}${attributeRules.races[c.race]?.name ?? c.race}・${classDef(c.class).name} Lv.${c.level}${birthplaceName ? `｜出身：${birthplaceName}` : ''}`,
+    `${c.name}｜${c.gender ? `${genderPrompt(c.gender)}｜` : ''}${c.age ? `${c.age}歲｜` : ''}${attributeRules.races[c.race]?.name ?? c.race}・${classDef(c.class).name} Lv.${c.level}${birthplaceName ? `｜出身：${birthplaceName}` : ''}`,
     c.tags?.length ? `身分：${pcTagSummary(c)}` : '',
     c.appearance ? `外貌：${c.appearance}` : '',
     c.background ? `背景：${c.background}` : '',

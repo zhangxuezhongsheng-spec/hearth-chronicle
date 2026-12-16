@@ -6,7 +6,7 @@ import { nextTick, computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useGame } from '@/stores/game'
 import { usePrompts } from '@/stores/prompts'
 import { useSettings } from '@/stores/settings'
-import { MAX_EVENT_TURNS, battlePrompt, writeBattle, chapterName, commitTurn, decide, enterStory, foeNames, planTurn, skipStoryTask, storyPrompt } from '@/engine/dungeonStory'
+import { MAX_EVENT_TURNS, OPENING_DECISION, battlePrompt, writeBattle, chapterName, commitTurn, decide, enterStory, foeNames, planTurn, skipStoryTask, storyPrompt } from '@/engine/dungeonStory'
 import { beginStoryFight, exitStory } from '@/engine/storyBattle'
 import { captureStoryFoeAsCaptive, resolveCaptive } from '@/engine/captives'
 import { armorDef, locationById, weaponDef } from '@/engine/data'
@@ -91,7 +91,7 @@ function skipTask(){
   const ok=game.runAction(st=>{skipStoryTask(st);return true},{narrate:false})
   if(!ok){error.value=game.error||'無法跳過任務';return}
   index.value=Math.max(0,book.value.pages.length-1)
-  if(ready.value&&book.value.phase==='opening')void play()
+  if(canWrite.value&&book.value.phase==='opening')void play()
 }
 function captureFoe(c:StoryCaptiveCandidate){
   if(c.handled)return
@@ -118,6 +118,11 @@ function disposeNpcCaptive(c:StoryCaptiveCandidate,choice:'release'|'execute'){
 }
 const visitor=computed(()=>book.value?.scene?.npcId?state.value.npcs?.[book.value.scene.npcId]:undefined)
 const canWrite=computed(()=>config.ready('narration'))
+function formatStoryError(e:unknown, fallback:string):string{
+  const raw=e instanceof Error?e.message:typeof e==='string'?e:''
+  const firstLine=raw.split(/\r?\n/)[0]?.trim()??''
+  return firstLine?`${fallback}：${firstLine}`:`${fallback}。請檢查模型連線與 JSON 回覆後重試。`
+}
 async function describeBattle(useLog=false){
   const s=state.value,q=book.value,id=q.aftermath?.id
   if(!id||busy.value)return
@@ -126,12 +131,17 @@ async function describeBattle(useLog=false){
   error.value=''
   busy.value='正在將戰鬥寫入紀行…'
   const timer=setTimeout(()=>c.abort(),150000)
+  let recv=0, think=0
   try{
-    const raw=useLog?undefined:await game.storyRequest('narration',battlePrompt(s,q,prompts.config),c.signal)
+    const raw=useLog?undefined:await game.storyRequest('narration',battlePrompt(s,q,prompts.config),c.signal,{
+      onThinking:(t)=>{think+=t.length;if(!recv)busy.value=`模型構思戰鬥正文…（已思考 ${think} 字）`},
+      onChunk:(ch)=>{recv+=ch.length;busy.value=`正在將戰鬥寫入紀行…（已接收 ${recv} 字）`},
+    })
     if(c.signal.aborted||game.state!==s||s.dungeonStory!==q)return
-    if(!game.runAction(st=>{writeBattle(st,q,id,raw);return true},{narrate:false}))throw Error()
-  }catch{
-    error.value='戰果已保存，正文未完成。可重試或直接閱讀戰鬥日誌。'
+    if(!game.runAction(st=>{writeBattle(st,q,id,raw);return true},{narrate:false}))throw Error(game.error||'寫入戰鬥正文失敗')
+  }catch(e){
+    console.warn('[DungeonBook] describeBattle failed:',e)
+    error.value=formatStoryError(e,'戰果已保存，正文未完成（可重試或直接閱讀戰鬥日誌）')
   }finally{
     clearTimeout(timer)
     busy.value=''
@@ -141,7 +151,8 @@ async function play(attack=false){
   attack=attack===true
   const q=book.value,s=state.value
   const action=attack&&visitor.value?'攻擊'+visitor.value.name:q.phase==='opening'?(q.pages.length?'繼續推進下一個任務':'踏入這一層'):input.value.trim()
-  if(!ready.value||!action||busy.value||!['opening','play'].includes(q.phase))return
+  const canStart=q.phase==='opening'?canWrite.value:ready.value
+  if(!canStart||!action||busy.value||!['opening','play'].includes(q.phase))return
   const c=new AbortController()
   controller=c
   const timer=setTimeout(()=>c.abort(),150000)
@@ -149,11 +160,15 @@ async function play(attack=false){
   const valid=()=>!blocked.value&&!c.signal.aborted&&s===game.state&&s.dungeonStory===q&&count===q.pages.length&&!s.road&&!s.combat
   error.value=''
   try{
-    busy.value='主持人正在裁定行動…'
-    const raw=await game.storyRequest('judge',storyPrompt(s,q,action,undefined,prompts.config),c.signal)
-    if(!valid())return
-    const decision=decide(raw)
-    if(attack)decision.intent='attack'
+    // 序章／轉場階段不涉及檢定與條件分歧，直接跳過冗餘的 judge 請求，加速且大幅降低失敗率
+    let decision=OPENING_DECISION
+    if(q.phase!=='opening'){
+      busy.value='主持人正在裁定行動…'
+      const raw=await game.storyRequest('judge',storyPrompt(s,q,action,undefined,prompts.config),c.signal)
+      if(!valid())return
+      decision=decide(raw)
+      if(attack)decision.intent='attack'
+    }
     let plan=planTurn(s,q,decision)
     if(plan.roll){
       const key=JSON.stringify([q.id,q.seed,count,action])
@@ -170,14 +185,19 @@ async function play(attack=false){
       rolling.value=false
     }
     busy.value='正在書寫下一頁…'
-    const prose=await game.storyRequest('narration',storyPrompt(s,q,action,plan,prompts.config),c.signal)
+    let recv=0, think=0
+    const prose=await game.storyRequest('narration',storyPrompt(s,q,action,plan,prompts.config),c.signal,{
+      onThinking:(t)=>{think+=t.length;if(!recv)busy.value=`主持人正在構思劇情…（已思考 ${think} 字）`},
+      onChunk:(ch)=>{recv+=ch.length;busy.value=`正在書寫下一頁…（已接收 ${recv} 字）`},
+    })
     if(!valid())return
     const saved=game.runAction(st=>{commitTurn(st,q,action,plan,prose);return true},{narrate:false})
     if(!saved)throw Error(game.error||'未能記錄這次行動')
     input.value=''
     index.value=q.pages.length-1
-  }catch{
-    error.value='本回合未寫入。請檢查模型連線與 JSON 回覆後重試。'
+  }catch(e){
+    console.warn('[DungeonBook] play failed:',e)
+    error.value=formatStoryError(e,'本回合未寫入')
   }finally{
     if(c.signal.aborted)error.value='已中止，未扣除資源。'
     pending.value=undefined
@@ -194,7 +214,7 @@ watch(book,q=>{
 },{immediate:true})
 watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
   if(log){if(write)void describeBattle()}
-  else if(ok&&q?.phase==='opening'&&!q.readBattle)void play()
+  else if((ok||write)&&q?.phase==='opening'&&!q.readBattle)void play()
 },{immediate:true})
 </script>
 
@@ -335,8 +355,8 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
           </template>
           <button v-else-if="book.phase==='failed'" class="seal" @click="next">重試本章</button>
           <button v-else-if="book.phase==='complete'" class="seal" @click="leave">合卷 · 離開地牢</button>
+          <button v-else-if="book.phase==='opening'&&canWrite" class="seal" @click="play()">{{book.readBattle?'繼續下一個任務 ›':'重新請求主持'}}</button>
           <button v-else-if="!ready" class="seal" @click="emit('settings')">請設定判定與敘事模型</button>
-          <button v-else-if="book.phase==='opening'" class="seal" @click="play()">{{book.readBattle?'繼續下一個任務 ›':'重新請求主持'}}</button>
           <template v-else>
             <button v-if="canSkipTask" class="skip-btn" title="略過當前任務，強制進入下一個任務" @click="skipTask">跳過此任務</button>
             <textarea aria-label="自由行動" v-model="input" maxlength="1600" placeholder="你想怎麼做？" @keydown.enter.exact.prevent="!$event.isComposing&&play()" />

@@ -6,7 +6,7 @@
 //   不需要另外存檔，重新整理也不會變。
 // - 店主、公會職員等職員沒有活躍地點，固定待在自己的設施；舊資料（沒有活躍地點）沿用同樣的規則。
 
-import { contentRevision, COSTUME_SHOPS, dungeonDepth, dungeonFirstLayer, findLocation, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, shopRules, specialMaps, tagsExclusive, type Haunt, type Location, type NpcKind, type ShopType } from './data'
+import { contentRevision, COSTUME_SHOPS, dungeonDepth, dungeonFirstLayer, enemies, findLocation, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, shopRules, specialMaps, tagsExclusive, type EncounterGroup, type Haunt, type Location, type NpcKind, type ShopType } from './data'
 import {
   areaKeyName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementArea, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
 } from './grid'
@@ -24,7 +24,7 @@ import { allyPlacement, allyPlacements, type AllyPlacements } from './story'
 import { followsLeader, inActiveSquad, squadIds } from './squads'
 import { classifyScheduleArchetype, npcScheduleBoundariesBetween, resolveNpcSchedule, resolveShopkeeperPhase, type ScheduleVenue } from './npcSchedule'
 import type { GameState, NpcRecord, Roster } from './types'
-import { isWorldBossDefeated, WORLD_BOSSES, worldBossByMap, type WorldBossDef } from './worldBoss'
+import { isWorldBossDefeated, WORLD_BOSSES, worldBossAt, worldBossByMap, type WorldBossDef } from './worldBoss'
 import type { GameTime } from './types'
 import { addHours } from './state'
 import { collectAreaPurposeSpots, isPointWalkable } from './freeMove'
@@ -2003,8 +2003,113 @@ export function npcSquadKey(state: GameState, rec: Pick<NpcRecord, 'id' | 'group
   return undefined
 }
 
-/** 查詢指定格子周圍 radius 格內（含該格）可參與合戰的非敵對冒險者 NPC id（不在隊伍裡、存活、非敵對） */
-export function nearbyJointAllies(state: GameState, area: Area, x: number, y: number, radius = 1, maxAllies = 2): string[] {
+export interface SkirmishDisparity {
+  /** 是否實力懸殊巨大（只有為 true 時才允許玩家出手助戰） */
+  overwhelming: boolean
+  allyMaxLevel: number
+  allyAvgLevel: number
+  allyCount: number
+  enemyMaxLevel: number
+  enemyCount: number
+  levelGap: number
+  powerRatio: number
+  reason: string
+}
+
+/**
+ * 評估交戰中的 NPC（或其小隊）與怪物群之間的實力差距：
+ * - 常規勢均力敵交戰（overwhelming=false）：不允許助戰。
+ * - 實力懸殊巨大（overwhelming=true）：敵方最高等級壓制 ≥4 級，或平均等級壓制 ≥3 級且綜合戰力 ≥1.85 倍，或 Boss 級強敵壓制 ≥3 級，才允許玩家出手助戰。
+ */
+export function evaluateSkirmishDisparity(
+  state: Pick<GameState, 'npcs'>,
+  allyIds: readonly string[],
+  group: readonly [string, number][],
+  opts?: { isElite?: boolean; isBoss?: boolean },
+): SkirmishDisparity {
+  const allyLevels: number[] = []
+  for (const id of allyIds) {
+    const rec = state.npcs?.[id]
+    if (rec && !rec.dead) allyLevels.push(Math.max(1, rec.level ?? 1))
+  }
+  const allyCount = allyLevels.length
+  const allyMaxLevel = allyCount ? Math.max(...allyLevels) : 1
+  const allyAvgLevel = allyCount ? allyLevels.reduce((s, lv) => s + lv, 0) / allyCount : 1
+  const allyPower = allyCount ? allyLevels.reduce((s, lv) => s + lv, 0) : 1
+
+  let enemyMaxLevel = 1
+  let enemyCount = 0
+  let enemyPower = 0
+  const tierBonus = opts?.isBoss ? 3.5 : opts?.isElite ? 2.0 : 0
+  for (const [eid, qty] of group) {
+    const n = Math.max(1, qty)
+    const lv = Math.max(1, enemies[eid]?.level ?? 1)
+    if (lv > enemyMaxLevel) enemyMaxLevel = lv
+    enemyCount += n
+    enemyPower += n * (lv * 1.15 + tierBonus)
+  }
+
+  const levelGap = enemyMaxLevel - allyMaxLevel
+  const powerRatio = enemyPower / Math.max(1, allyPower)
+  const overwhelming = allyCount > 0 && enemyCount > 0 && (
+    (!!opts?.isBoss && levelGap >= 3)
+    || levelGap >= 4
+    || (enemyMaxLevel >= allyAvgLevel + 3 && powerRatio >= 1.85)
+  )
+
+  const reason = overwhelming
+    ? `敵方最高 Lv.${enemyMaxLevel} 遠超交戰冒險者（Lv.${allyMaxLevel}），實力懸殊巨大，急需助戰`
+    : `交戰冒險者（Lv.${allyMaxLevel}）與魔物（Lv.${enemyMaxLevel}）勢均力敵，常規交戰無需助戰`
+
+  return {
+    overwhelming,
+    allyMaxLevel,
+    allyAvgLevel,
+    allyCount,
+    enemyMaxLevel,
+    enemyCount,
+    levelGap,
+    powerRatio,
+    reason,
+  }
+}
+
+/**
+ * 嚴格過濾交戰友軍：僅保留首位發起者及其同小隊（同 squadKey）成員，絕不混入無關路人 NPC。
+ */
+export function filterSameSquadAllies(state: GameState, allyIds: readonly string[]): string[] {
+  const unique = [...new Set(allyIds)].filter((id) => {
+    const rec = state.npcs?.[id]
+    return !!rec && !rec.dead && !state.party.some((m) => m.id === id)
+  })
+  if (unique.length <= 1) return unique
+  const leadRec = state.npcs?.[unique[0]!]
+  if (!leadRec) return unique.slice(0, 1)
+  const leadSquad = npcSquadKey(state, leadRec)
+  if (!leadSquad) return [unique[0]!]
+  return unique.filter((id) => {
+    if (id === unique[0]) return true
+    const rec = state.npcs?.[id]
+    return !!rec && npcSquadKey(state, rec) === leadSquad
+  })
+}
+
+/**
+ * 查詢指定格子周圍 radius 格內可參與合戰的非敵對冒險者 NPC id：
+ * - 嚴格規則：常規交戰時，非同隊路人 NPC 絕不會主動加入他人戰鬥。
+ * - 僅當傳入 squadKey（只拉同小隊隊友）、或 allowStrangers=true、或該格正為世界 Boss 本體討伐點時才搜尋周邊冒險者。
+ */
+export function nearbyJointAllies(
+  state: GameState,
+  area: Area,
+  x: number,
+  y: number,
+  radius = 1,
+  maxAllies = 2,
+  opts?: { squadKey?: string; allowStrangers?: boolean },
+): string[] {
+  const isWorldBossCell = !!worldBossAt(area.key, x, y)
+  if (!opts?.squadKey && !opts?.allowStrangers && !isWorldBossCell) return []
   const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const allies = allyPlacements(state)
   const found: { id: string; dist: number; level: number }[] = []
@@ -2012,6 +2117,7 @@ export function nearbyJointAllies(state: GameState, area: Area, x: number, y: nu
     if (rec.dead || inParty.has(rec.id)) continue
     if (npcKind(rec) !== 'adventurer' || isStaffNpc(rec)) continue
     if (isHostile(state, rec, area.kind)) continue
+    if (opts?.squadKey && npcSquadKey(state, rec) !== opts.squadKey) continue
     if (areaOf(state, rec, state.time.day, allies) !== area.key) continue
     const cell = npcCell(state, rec, area, allies)
     if (!cell) continue
@@ -2066,7 +2172,11 @@ export function expireAllSkirmishes(state: GameState): number {
   return total
 }
 
-/** 為野外、地下城與世界 Boss 大圖生成限時「冒險者激戰中」支援點（動態交叉雙劍標記，逾期自動結束） */
+/**
+ * 為野外、地下城與世界 Boss 大圖生成限時「危急助戰」支援點：
+ * 1. 同一支援點只允許單名冒險者或其同小隊（同 squadKey）成員參戰，絕不拉入無關路人 NPC。
+ * 2. 嚴格檢查實力差距（evaluateSkirmishDisparity）：只有實力懸殊巨大時才產生可助戰的支援點（低級郊外常規對陣不會生成）。
+ */
 export function ensureAreaSkirmishes(state: GameState, area: Area) {
   expireAreaSkirmishes(state, area)
   const isWbMap = area.kind === 'special' && !!worldBossByMap(area.special)
@@ -2089,18 +2199,34 @@ export function ensureAreaSkirmishes(state: GameState, area: Area) {
   )
   for (let i = 0; i < area.cells.length && remaining > 0; i++) {
     const cell = area.cells[i]!
-    if (cell.done || cell.skirmish || cell.kind !== 'encounter' || !cell.group?.length) continue
+    if (cell.done || cell.skirmish || (cell.kind !== 'encounter' && cell.kind !== 'elite') || !cell.group?.length) continue
     if (protectedMonsters.size && cell.group.some(([id]) => protectedMonsters.has(id))) continue
     const x = i % area.width, y = Math.floor(i / area.width)
     const nearby = candidates.filter((r) => {
       if (occupied.has(r.id)) return false
       const at = npcCell(state, r, area, allies)
-      return at && Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= 1
-    }).slice(0, 2)
+      return at && Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= (isWbMap ? 3 : 1)
+    })
     if (!nearby.length) continue
-    const ids = nearby.map((r) => r.id)
-    ids.forEach((id) => occupied.add(id))
-    cell.skirmish = { allies: ids, rewardCc: isWbMap ? 150 : area.kind === 'dungeon' ? 140 : 90, expiresAt: addHours(state.time, 4) }
+    // 優先選最可能陷入實力懸殊危局的冒險者（及其同小隊成員，絕不混入無關路人）
+    let pickedIds: string[] = []
+    for (const lead of nearby) {
+      const sq = npcSquadKey(state, lead)
+      const team = sq
+        ? nearby.filter((r) => r.id === lead.id || npcSquadKey(state, r) === sq).slice(0, 3)
+        : [lead]
+      const ids = team.map((r) => r.id)
+      const disparity = evaluateSkirmishDisparity(state, ids, cell.group as EncounterGroup, {
+        isElite: cell.kind === 'elite',
+      })
+      if (disparity.overwhelming) {
+        pickedIds = ids
+        break
+      }
+    }
+    if (!pickedIds.length) continue
+    pickedIds.forEach((id) => occupied.add(id))
+    cell.skirmish = { allies: pickedIds, rewardCc: isWbMap ? 180 : area.kind === 'dungeon' ? 160 : 120, expiresAt: addHours(state.time, 4) }
     remaining--
   }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { affinityStage } from '@/engine/character'
+import { evaluateNpcAge, npcAgeTooltip } from '@/engine/age'
 import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
 import { actionRules, attrName, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
 import {
@@ -161,6 +162,8 @@ const captive = computed(() => (targetNpc.value ? !!s.value.captives?.npcs.inclu
 const tags = computed(() => (targetNpc.value?.rec.tags ?? []).map((t) => tagDef(t)).filter((t) => !!t))
 const profBadge = computed(() => (targetNpc.value ? npcProfessionBadge(targetNpc.value.rec) : null))
 const profId = computed(() => (targetNpc.value ? resolveNpcProfession(targetNpc.value.rec) : null))
+const npcAgeEval = computed(() => (targetNpc.value ? evaluateNpcAge(s.value, targetNpc.value.rec.id, targetNpc.value.rec) : null))
+const npcAgeTip = computed(() => (npcAgeEval.value ? npcAgeTooltip(npcAgeEval.value) : ''))
 
 // ---- 全 NPC 通用請教生活技藝（低於對方熟練度有效，熟練度越高經驗越低） ----
 const learnCheck = computed(() => {
@@ -625,7 +628,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
         <div class="dlg-paper">
           <div class="npc-bio">
             <div class="bio-meta">
-              <strong>{{ genderName(targetNpc.rec.gender) }}・{{ raceName(targetNpc.rec.race) }}<template v-if="targetNpc.rec.lineage">（{{ targetNpc.rec.lineage }}）</template>・{{ npcTitle(targetNpc.rec) }} Lv.{{ targetNpc.rec.level }}</strong>
+              <strong>{{ genderName(targetNpc.rec.gender) }}<template v-if="npcAgeEval">・<span :title="npcAgeTip">{{ npcAgeEval.age }}歲</span></template>・{{ raceName(targetNpc.rec.race) }}<template v-if="targetNpc.rec.lineage">（{{ targetNpc.rec.lineage }}）</template>・{{ npcTitle(targetNpc.rec) }} Lv.{{ targetNpc.rec.level }}</strong>
               <span v-if="rel(targetNpc.rec.id)?.toPlayer" class="bio-rel">｜與你：{{ rel(targetNpc.rec.id)!.toPlayer }}</span>
             </div>
             <p v-if="targetNpc.rec.appearance" class="bio-desc">{{ targetNpc.rec.appearance }}</p>
