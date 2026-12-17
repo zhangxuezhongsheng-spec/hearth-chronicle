@@ -4,6 +4,7 @@
 // 酒館候選人、其他隊伍、奴隸市場的角色則由程式生成（名字、外貌、性格可再交給 AI 潤飾）。
 // NPC 不在隊伍時，角色資料（等級、經驗、能力）保存在 NpcRecord.character，再次入隊時沿用。
 
+import { inferBaseAge } from './age'
 import { npcPerksOf, perksOf } from './perks'
 import { createNpc, lifeTier } from './character'
 import { COSTUME_SHOPS,
@@ -387,8 +388,24 @@ export function generateNpc(state: GameState, rng: Rng, spec: NpcSpec = {}, pref
   const look = rollLook(rng, { race, gender, kind, location, used, outfit: rng.pick(outfits) })
   const finalName = spec.name?.trim() || look.name
   batch?.usedNames.add(finalName)
+  const id = spec.id ?? newNpcId(state, prefix, batch)
+  const finalAppearance = spec.appearance?.trim() || look.appearance
+  const finalOccupation = spec.occupation ? occupationFor(spec.occupation, gender) : undefined
+  const initAge = inferBaseAge({
+    id,
+    name: finalName,
+    appearance: finalAppearance,
+    background: spec.background,
+    race,
+    level,
+    kind,
+    tags,
+    occupation: finalOccupation,
+    generated: true,
+  })
+  const curDay = Math.max(1, state.time?.day ?? 1)
   const rec: NpcRecord = {
-    id: spec.id ?? newNpcId(state, prefix, batch),
+    id,
     name: finalName,
     gender,
     race,
@@ -397,13 +414,16 @@ export function generateNpc(state: GameState, rng: Rng, spec: NpcSpec = {}, pref
     location,
     hire_cc: kind === 'commoner' ? 0 : askingPrice(level, rng),
     personality: spec.personality?.trim() || look.personality,
-    appearance: spec.appearance?.trim() || look.appearance,
+    appearance: finalAppearance,
+    baseAge: initAge,
+    age: initAge,
+    ageStartDay: curDay,
     ...(look.lineage ? { lineage: look.lineage } : {}),
     ...(spec.faction ? { faction: spec.faction } : {}),
     ...(spec.background ? { background: spec.background } : {}),
     kind,
     ...(tags.length ? { tags } : {}),
-    ...(spec.occupation ? { occupation: occupationFor(spec.occupation, gender) } : {}),
+    ...(finalOccupation ? { occupation: finalOccupation } : {}),
     ...(spec.haunts?.length ? { haunts: spec.haunts } : {}),
     ...(spec.spot ? { spot: spec.spot } : {}),
     generated: true,

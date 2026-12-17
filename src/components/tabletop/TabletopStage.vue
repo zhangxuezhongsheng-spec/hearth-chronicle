@@ -33,6 +33,9 @@ import GameIcon from '@/components/ui/GameIcon.vue'
 import Tabletop3DScene, { type AtlasFramePayload, type AtlasPhasePublic, type AtlasTravelerInput } from './Tabletop3DScene.vue'
 import TabletopDmScreen from './TabletopDmScreen.vue'
 import TabletopNpcDialogue from './TabletopNpcDialogue.vue'
+import DebateStageOverlay from '@/components/debate/DebateStageOverlay.vue'
+import DebateDeckDialog from '@/components/debate/DebateDeckDialog.vue'
+import GuildQuestBoard3D from '@/components/guild/GuildQuestBoard3D.vue'
 import TabletopHeroCard from './TabletopHeroCard.vue'
 import DungeonBook from './DungeonBook.vue'
 import TabletopLogTome from './TabletopLogTome.vue'
@@ -1339,6 +1342,13 @@ onBeforeUnmount(() => {
 
     <!-- 長休準備轉圈＋Galgame 雙框夜話＋入睡漸變過場 -->
     <CampRestTheatre />
+
+    <!-- 2.5D 就地實景舌戰 HUD 與話術典籍彈窗 -->
+    <DebateStageOverlay />
+    <DebateDeckDialog />
+
+    <!-- 全螢幕 3D 物理木製冒險者公會委託公告欄 -->
+    <GuildQuestBoard3D />
   </div>
 </template>
 

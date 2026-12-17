@@ -1,0 +1,614 @@
+import { describe, expect, it } from 'vitest'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { newGame } from '@/engine/state'
+import { addMemory, editMemory, ensureRelationship, formatContext, selectContext, setAffinity } from '@/engine/social'
+import {
+  bondDailyDecay,
+  buildBondGraphData,
+  cancelBondTransition,
+  confirmRomanceBond,
+  dampenAffinityDeltaBySolidity,
+  ensureAllBondStates,
+  ensureBondState,
+  listNpcBondMemories,
+  solidityTier,
+} from '@/engine/bondWeb'
+import { campLogActive, canPlayerConfess, syncCampLogMilestones } from '@/engine/campEvents'
+import { guildQuests } from '@/engine/town'
+import { npcRecord } from '@/engine/npcs'
+import { joinParty } from '@/engine/party'
+import { applyBondAiInsight, buildRuleBondInsight, parseBondInsightResponse } from '@/narrator/bondAi'
+import { parseSaveFile } from '@/stores/saves'
+import type { NpcRecord } from '@/engine/types'
+
+function addNpc(s: ReturnType<typeof newGame>, overrides: Partial<NpcRecord>): NpcRecord {
+  const npc: NpcRecord = {
+    id: overrides.id ?? 'npc_bond_test',
+    name: overrides.name ?? '商販莉莎',
+    race: 'human',
+    gender: 'female',
+    role: 'commoner',
+    occupation: '布商',
+    level: 4,
+    traits: ['精明', '熱心'],
+    ...overrides,
+  }
+  s.npcs ??= {}
+  s.npcs[npc.id] = npc
+  ensureRelationship(s, npc)
+  return npc
+}
+
+describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi）', () => {
+  it('1. 交易記憶確立「生意夥伴」並累積堅硬程度，堅硬程度提供抗磨滅護盾', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'bard', gender: 'male', seed: 4001 })
+    const merchant = addNpc(s, { id: 'npc_merch_1', name: '商賈安娜' })
+
+    addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      scene: '集市布坊',
+      participants: ['pc', merchant.id],
+      summary: '在布坊完成大筆絲綢買賣交易並議定折扣。',
+      importance: 2,
+    })
+
+    const bond = ensureBondState(s, merchant.id)!
+    expect(bond.type).toBe('business')
+    const sol1 = bond.solidity
+    expect(sol1).toBeGreaterThan(0)
+
+    // 多次交易加深堅硬程度
+    for (let i = 0; i < 4; i++) {
+      addMemory(s, {
+        time: { ...s.time, day: s.time.day + i },
+        location: s.location,
+        scene: '集市布坊',
+        participants: ['pc', merchant.id],
+        summary: `與${merchant.name}再次商貿採購與批發貨品，合作默契十足。`,
+        importance: 2,
+      })
+    }
+    expect(bond.solidity).toBeGreaterThan(sol1)
+    expect(solidityTier(bond.solidity).level).toBeGreaterThanOrEqual(3)
+
+    // 堅硬程度越高，普通小摩擦跌幅越被柔化，但背叛原樣不減免
+    const softened = dampenAffinityDeltaBySolidity(s, merchant.id, -10, false)
+    expect(Math.abs(softened)).toBeLessThan(10)
+    expect(dampenAffinityDeltaBySolidity(s, merchant.id, -10, true)).toBe(-10)
+  })
+
+  it('2. 關係轉變鎖定機制：生意夥伴→知心摯友開始轉變後，完成前絕不跳軌至第三種正面關係', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', gender: 'male', seed: 4002 })
+    const npc = addNpc(s, { id: 'npc_trans_1', name: '藥鋪老闆麥爾斯' })
+
+    // 先確立生意夥伴
+    addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      participants: ['pc', npc.id],
+      summary: '在藥鋪簽下長期藥草買賣交易約定。',
+      importance: 2,
+    })
+    const bond = ensureBondState(s, npc.id)!
+    expect(bond.type).toBe('business')
+
+    // 談心記憶開啟「生意夥伴 → 知心摯友」轉變並鎖定
+    addMemory(s, {
+      time: { ...s.time, day: 2 },
+      location: s.location,
+      participants: ['pc', npc.id],
+      summary: '深夜在爐火邊促膝談心，傾訴彼此的童年心事。',
+      importance: 2,
+    })
+    expect(bond.transition).toBeTruthy()
+    expect(bond.transition!.from).toBe('business')
+    expect(bond.transition!.to).toBe('confidant')
+    const progAfterTalk = bond.transition!.progress
+
+    // 轉變鎖定期間，突然送一條戰鬥記憶（comrade方向）絕不可切走軌道！
+    addMemory(s, {
+      time: { ...s.time, day: 3 },
+      location: s.location,
+      participants: ['pc', npc.id],
+      summary: '一同擊退襲擊商隊的哥布林戰鬥。',
+      importance: 2,
+    })
+    expect(bond.transition!.to).toBe('confidant')
+    expect(bond.transition!.progress).toBe(progAfterTalk)
+
+    // 持續談心推滿進度條 → 正式完成轉變為知心摯友，並將「生意夥伴」保留在過往淵源 pastBonds！
+    for (let i = 0; i < 6 && bond.type !== 'confidant'; i++) {
+      addMemory(s, {
+        time: { ...s.time, day: 4 + i },
+        location: s.location,
+        participants: ['pc', npc.id],
+        summary: '再次徹夜長談彼此理想，聊得投機無比。',
+        importance: 2,
+      })
+    }
+    expect(bond.type).toBe('confidant')
+    expect(bond.transition ?? null).toBeNull()
+    expect(bond.pastBonds).toContain('business')
+  })
+
+  it('3. 重大背叛直接崩斷正面轉變軌道，且「仇敵」單向無需確認即刻生效', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'rogue', gender: 'male', seed: 4003 })
+    const npc = addNpc(s, { id: 'npc_betray_1', name: '旅伴艾倫' })
+
+    addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      participants: ['pc', npc.id],
+      summary: '買賣貨物成為可靠的生意夥伴。',
+      importance: 2,
+    })
+    addMemory(s, {
+      time: { ...s.time, day: 2 },
+      location: s.location,
+      participants: ['pc', npc.id],
+      summary: '徹夜談心聊了許多心裡話。',
+      importance: 2,
+    })
+    const bond = ensureBondState(s, npc.id)!
+    expect(bond.transition?.to).toBe('confidant')
+
+    // 重大背叛（importance 3）立刻崩斷轉變，單向變仇敵！
+    addMemory(s, {
+      time: { ...s.time, day: 3 },
+      location: s.location,
+      participants: ['pc', npc.id],
+      summary: '背叛並偷襲傷害了對方，強行劫財引發劇烈仇恨。',
+      importance: 3,
+      bondTag: 'betrayal',
+    })
+    expect(bond.transition ?? null).toBeNull()
+    expect(['rival', 'enemy']).toContain(bond.type)
+
+    // 另一位角色：單靠隱性好感暴跌至 -30，無需確認也立刻單向變成「仇敵」
+    const npc2 = addNpc(s, { id: 'npc_hate_1', name: '暴躁獵人' })
+    setAffinity(s, npc2.id, -35)
+    expect(ensureBondState(s, npc2.id)!.type).toBe('enemy')
+  })
+
+  it('4. 戀人轉變進度滿 100% 進入等待定情儀式，自動觸發長休夜話表白與定情確立', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'bard', gender: 'male', seed: 4004 })
+    const mate = addNpc(s, {
+      id: 'npc_lover_mate',
+      name: '女遊俠希兒',
+      role: 'adventurer',
+      class: 'ranger',
+      level: 4,
+    })
+    joinParty(s, mate, 'voluntary')
+
+    // 先推進戀愛記憶直到 awaitingCeremony
+    for (let i = 0; i < 8; i++) {
+      addMemory(s, {
+        time: { ...s.time, day: 1 + i },
+        location: s.location,
+        participants: ['pc', mate.id],
+        summary: '月下曖昧依偎，彼此臉紅心動、含情脈脈傾訴愛慕。',
+        importance: 2,
+        bondTag: 'romance',
+      })
+    }
+    const bond = ensureBondState(s, mate.id)!
+    expect(bond.transition?.to).toBe('lover')
+    expect(bond.transition?.awaitingCeremony).toBe(true)
+
+    // 即使隱性好感還沒刷到 80，也能直接解鎖主動表白與長休夜話表白待辦！
+    expect(canPlayerConfess(s, mate.id)).toBe(true)
+    syncCampLogMilestones(s)
+    expect(campLogActive(s).some((e) => e.kind === 'confession' && e.npcId === mate.id)).toBe(true)
+
+    // 確認定情後正式成為戀人並清空轉變鎖
+    confirmRomanceBond(s, mate.id, false)
+    expect(bond.type).toBe('lover')
+    expect(bond.transition ?? null).toBeNull()
+  })
+
+  it('5. 未確立關係前的淺層日常記憶隨天數自然消退，而救命／重要記憶永不磨滅；釘選可復活珍藏', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', gender: 'male', seed: 4005 })
+    const stranger = addNpc(s, { id: 'npc_fade_1', name: '路過旅人諾亞' })
+
+    const shallow = addMemory(s, {
+      time: { day: 1, hour: 10, minute: 0 },
+      location: s.location,
+      participants: ['pc', stranger.id],
+      summary: '在廣場擦肩寒暄了兩句。',
+      importance: 1,
+      bondTag: 'meet',
+    })
+    const rescue = addMemory(s, {
+      time: { day: 1, hour: 12, minute: 0 },
+      location: s.location,
+      participants: ['pc', stranger.id],
+      summary: '在山道捨命相救，將瀕死的他背出險境。',
+      importance: 3,
+      bondTag: 'rescue',
+    })
+    expect(rescue.indelible).toBe(true)
+    // 強制保留為未確立關係測試淺層記憶消退規則
+    const bond = ensureBondState(s, stranger.id)!
+    bond.type = 'acquaintance'
+    bond.lastDeepenedDay = 1
+    s.relationships![stranger.id]!.lastSeen = { time: { day: 1, hour: 12, minute: 0 }, location: s.location }
+
+    // 推進 15 天無互動 → 淺層記憶淡忘 faded=true，救命記憶永不消退！
+    const decayed = bondDailyDecay(s, 1, 16)
+    expect(decayed.fadedMemories).toBeGreaterThanOrEqual(1)
+    expect(shallow.faded).toBe(true)
+    expect(rescue.faded).not.toBe(true)
+
+    // 已淡忘記憶不會進 AI 檢索上下文
+    const ctx = selectContext(s, { participants: ['pc', stranger.id], location: s.location, time: { day: 16, hour: 10, minute: 0 } })
+    expect(ctx.memories.some((m) => m.id === shallow.id)).toBe(false)
+    expect(ctx.memories.some((m) => m.id === rescue.id)).toBe(true)
+
+    // 玩家手動釘選已淡忘記憶 → 立刻解除 faded 並標記永不磨滅！
+    editMemory(s, shallow.id, { pinned: true })
+    expect(shallow.faded).toBeFalsy()
+    expect(shallow.indelible).toBe(true)
+
+    // 測試主動保持距離中止轉變
+    bond.transition = {
+      from: 'acquaintance',
+      to: 'confidant',
+      progress: 12,
+      required: 40,
+      startedDay: 16,
+      lastAdvanceDay: 16,
+      catalystMemoryIds: [],
+    }
+    expect(cancelBondTransition(s, stranger.id)).toBe(true)
+    expect(bond.transition ?? null).toBeNull()
+  })
+
+  it('6. AI 深度解讀禁含好感數字清洗 + 星圖二手人脈資料 + formatContext 隱性好感與新羈絆同步', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'wizard', gender: 'female', seed: 4006 })
+    const baron = addNpc(s, { id: 'npc_baron', name: '男爵羅蘭', occupation: '男爵', nobleRank: 'baron', tags: ['noble'] })
+    const earl = addNpc(s, { id: 'npc_earl', name: '伯爵維克多', occupation: '伯爵', nobleRank: 'earl', tags: ['noble'] })
+    s.relationships![baron.id]!.toOthers[earl.id] = '王宮同僚'
+
+    addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      participants: ['pc', baron.id],
+      summary: '幫男爵辦妥貴族委託並獲得他在上流圈的賞識與引薦。',
+      importance: 2,
+      bondTag: 'noble_favor',
+    })
+
+    // AI 解讀安全解析應清洗意外輸出的好感度數字
+    const parsed = parseBondInsightResponse(
+      JSON.stringify({
+        causeTag: '晨光貴族圈賞識',
+        innerView: '我對你親密度 68，欣賞你的才幹與氣度，日後願為你引薦更高層貴族。',
+        nextHint: '再協助處理一樁貴族事務即可更加穩固。',
+      }),
+      s,
+      baron.id,
+    )
+    expect(parsed.innerView).not.toContain('68')
+    applyBondAiInsight(s, baron.id, parsed)
+    expect(ensureBondState(s, baron.id)!.causeTag).toBe('晨光貴族圈賞識')
+
+    // 離線規則兜底正常運作
+    const ruleInsight = buildRuleBondInsight(s, baron.id)
+    expect(ruleInsight.source).toBe('rules')
+    expect(ruleInsight.causeTag.length).toBeGreaterThan(0)
+
+    // 星圖資料包含二手人脈連與節點記憶
+    const graph = buildBondGraphData(s)
+    expect(graph.nodes.length).toBeGreaterThanOrEqual(2)
+    expect(graph.secondaryEdges.some((e) => (e.from === baron.id && e.to === earl.id) || (e.from === earl.id && e.to === baron.id))).toBe(true)
+    expect(listNpcBondMemories(s, baron.id).length).toBeGreaterThanOrEqual(1)
+
+    // 餵給 AI 的 formatContext 同時保留隱性親密度與新羈絆資訊
+    const ctxText = formatContext(s, selectContext(s, { participants: ['pc', baron.id], location: s.location }))
+    expect(ctxText).toContain('對方眼中關係')
+    expect(ctxText).toContain('晨光貴族圈賞識')
+    expect(ctxText).toContain('親密度')
+  })
+
+  it('7. 可產生並校驗 18 位完整羈絆星圖演示存檔（dev-bond-web-save.json）', () => {
+    const outPath = resolve(process.cwd(), 'public/dev-bond-web-save.json')
+    if (process.env.GENERATE_BOND_WEB_SAVE === '1') {
+      const freshPath = resolve(process.cwd(), 'public/dev-fresh-save.json')
+      const base = parseSaveFile(readFileSync(freshPath, 'utf-8'))
+      const s = base.state
+      s.time = { day: 18, hour: 10, minute: 30 }
+      s.money_cc = 4280
+      s.reputation = { ...(s.reputation ?? {}), dawn_kingdom: 18, guild: 26, holy_ring: 12 }
+      s.guild = { rank: 'D', merit: 32 }
+      const pc = s.party.find((m) => m.isPlayer)!
+      pc.level = 6
+      pc.hp = pc.maxHp = 52
+      pc.xp = 1280
+      s.inventory.push(
+        { name: '治療藥劑', qty: 4 },
+        { name: '銀製胸針', qty: 2 },
+        { name: '晨光蜂蜜酒', qty: 3 },
+      )
+
+      const meet = (id: string, fallbackName: string, aff: number, toPlayer: string) => {
+        const rec = npcRecord(s, id)
+        const rel = ensureRelationship(s, rec ?? { id, name: fallbackName })
+        setAffinity(s, id, aff)
+        rel.toPlayer = toPlayer
+        rel.firstMet = { time: { day: 1, hour: 9, minute: 0 }, location: 'dawnlight' }
+        rel.lastSeen = { time: { day: 17, hour: 18, minute: 0 }, location: 'dawnlight' }
+        return { rec, rel }
+      }
+      const mem = (
+        id: string,
+        day: number,
+        scene: string,
+        summary: string,
+        importance: 1 | 2 | 3,
+        bondTag?: Parameters<typeof addMemory>[1]['bondTag'],
+        indelible?: boolean,
+      ) =>
+        addMemory(s, {
+          time: { day, hour: 14, minute: 0 },
+          location: 'dawnlight',
+          scene,
+          participants: ['pc', id],
+          summary,
+          importance,
+          ...(bondTag ? { bondTag } : {}),
+          ...(indelible !== undefined ? { indelible } : {}),
+        })
+
+      // 讓米菈、琥珀、莉莉安入隊隨行（4人滿編冒險隊！）
+      for (const pid of ['npc_mira', 'npc_amber', 'npc_lilian']) {
+        const rec = npcRecord(s, pid)
+        if (rec && !s.party.some((m) => m.id === pid)) {
+          joinParty(s, rec, 'voluntary')
+        }
+      }
+
+      // 1) 米菈：結髮眷侶（銘刻骨血）
+      const mira = meet('npc_mira', '米菈', 95, '與你歷經無數生死，已在晨曦聖堂許下白首誓約的結髮妻子。')
+      mira.rel.romance = 'spouse'
+      mira.rel.marriedDay = 15
+      mira.rel.marriedAt = 'dawnlight'
+      mem('npc_mira', 3, '蛇溪洞窟・深層', '在洞窟塌方時你捨身護住米菈，兩人背靠背殺出重圍。', 3, 'rescue', true)
+      mem('npc_mira', 11, '晨光城・日輪廣場', '煙火夜色下與米菈互訴心意，成為彼此的戀人。', 3, 'romance', true)
+      mem('npc_mira', 15, '晨曦聖堂', '在眾人與鐘聲見證下與米菈舉辦正式婚禮，結為夫妻。', 3, 'romance', true)
+      confirmRomanceBond(s, 'npc_mira', true)
+      ensureBondState(s, 'npc_mira')!.solidity = 94
+      ensureBondState(s, 'npc_mira')!.causeTag = '聖堂白首與生死之誓'
+      ensureBondState(s, 'npc_mira')!.innerView = '不管前路還有多少風雪，只要你在身旁，我便再也不會畏懼。'
+
+      // 2) 琥珀：並肩戰友 → 心動戀人（進度 100% awaitingCeremony，今晚長休夜話定情！）
+      meet('npc_amber', '琥珀', 76, '並肩作戰至今，藏在眼底的眷戀已經快要藏不住了。')
+      mem('npc_amber', 2, '舊礦坑外圍', '與琥珀默契配合清剿礦坑魔物，從此並肩同行。', 2, 'combat')
+      mem('npc_amber', 8, '林間營火', '夜深守夜時琥珀第一次靠在你肩上，輕聲談起往事與心動。', 2, 'romance')
+      mem('npc_amber', 14, '河畔長橋', '暮色微風中並肩散步，兩人指尖相觸，曖昧情愫滿溢。', 2, 'romance')
+      const amberBond = ensureBondState(s, 'npc_amber')!
+      amberBond.type = 'comrade'
+      amberBond.solidity = 68
+      amberBond.causeTag = '並肩作戰・情愫暗生'
+      amberBond.innerView = '嘴上總說只是搭檔，可每次見你受傷，我的心都比誰都慌……今晚營火邊，該告訴你了。'
+      amberBond.transition = {
+        from: 'comrade',
+        to: 'lover',
+        progress: 82,
+        required: 82,
+        startedDay: 8,
+        lastAdvanceDay: 17,
+        awaitingCeremony: true,
+        catalystMemoryIds: (s.memories ?? []).filter((m) => m.participants.includes('npc_amber') && m.bondTag === 'romance').map((m) => m.id),
+      }
+      syncCampLogMilestones(s)
+
+      // 3) 莉娜：心動戀人（牢不可破）
+      const lina = meet('npc_lina', '莉娜', 86, '月下定情的溫柔戀人，總在旅途間掛念你的安危。')
+      lina.rel.romance = 'lover'
+      mem('npc_lina', 6, '月光長廊', '與莉娜在長廊下互訴愛慕、定下戀人約定。', 3, 'romance', true)
+      mem('npc_lina', 13, '紅橡木酒館', '久別重逢，兩人深情相擁並共飲蜂蜜酒。', 2, 'romance')
+      confirmRomanceBond(s, 'npc_lina', false)
+      ensureBondState(s, 'npc_lina')!.solidity = 78
+      ensureBondState(s, 'npc_lina')!.causeTag = '月下定情・相思難忘'
+
+      // 4) 莉莉安：並肩戰友（銘刻骨血）
+      meet('npc_lilian', '莉莉安', 64, '無條件把後背交給你的鐵血戰友。')
+      mem('npc_lilian', 4, '幽暗古墓', '在古墓伏擊戰中你替莉莉安擋下致命毒箭，死裡逃生。', 3, 'rescue', true)
+      mem('npc_lilian', 9, '灰霧林地', '與莉莉安合力斬殺林地首領魔狼，凱旋而歸。', 3, 'combat', true)
+      mem('npc_lilian', 16, '晨光城近郊', '再度聯手肅清城郊盜匪營寨，配合滴水不漏。', 2, 'combat')
+      const lilBond = ensureBondState(s, 'npc_lilian')!
+      lilBond.type = 'comrade'
+      lilBond.solidity = 88
+      lilBond.causeTag = '幽暗古墓擋箭共生死'
+      lilBond.innerView = '這條命有一半是你從鬼門關拉回來的，只要你一聲令下，刀山火海我陪你闖。'
+
+      // 5) 羅莎琳（紅橡木酒館老闆娘）：生意夥伴 ──▶ 知心摯友（鎖定轉變中 66%！）
+      meet('npc_rosalyn_tavern', '羅莎琳', 48, '從精明掌櫃漸漸把你當成能吐露心事的貼心人。')
+      mem('npc_rosalyn_tavern', 2, '紅橡木酒館', '在酒館常年採購補給並談妥熟客折扣交易。', 2, 'trade')
+      mem('npc_rosalyn_tavern', 7, '紅橡木酒館', '幫羅莎琳解決酒窖貨款難題，交易往來越發默契。', 2, 'trade')
+      const rt1 = mem('npc_rosalyn_tavern', 12, '紅橡木酒館・吧台', '打烊後留下陪羅莎琳促膝談心，聽她說起早年開店的辛酸。', 2, 'heart_talk')
+      const rt2 = mem('npc_rosalyn_tavern', 16, '紅橡木酒館・吧台', '再度深夜長談彼此理想，聊得投機無比。', 2, 'heart_talk')
+      const rosBond = ensureBondState(s, 'npc_rosalyn_tavern')!
+      rosBond.type = 'business'
+      rosBond.solidity = 52
+      rosBond.causeTag = '紅橡木吧台常客深談'
+      rosBond.innerView = '起初只當你是爽快的熟客，這幾晚聊下來，才發現你比誰都懂我心裡的苦。'
+      rosBond.transition = {
+        from: 'business',
+        to: 'confidant',
+        progress: 48,
+        required: 73,
+        startedDay: 12,
+        lastAdvanceDay: 16,
+        catalystMemoryIds: [rt1.id, rt2.id],
+      }
+
+      // 6) 蕾娜（賣花的姑娘）：知心摯友（過往淵源：business）
+      meet('npc_lena', '蕾娜', 58, '從花攤熟客走成無話不談的暖心知己。')
+      mem('npc_lena', 3, '日輪廣場花攤', '多次向蕾娜買花並幫她趕走刁難的醉漢。', 2, 'trade')
+      mem('npc_lena', 10, '城南花園', '午後並肩坐在花圃邊聊遍家常與心願，徹底交心。', 2, 'heart_talk')
+      const lenaBond = ensureBondState(s, 'npc_lena')!
+      lenaBond.type = 'confidant'
+      lenaBond.solidity = 58
+      lenaBond.pastBonds = ['business']
+      lenaBond.transition = null
+      lenaBond.causeTag = '花攤熟客・午後交心'
+      lenaBond.innerView = '每次遠遠看見你走來，心情就會亮起來；有什麼心事我都願意第一個告訴你。'
+
+      // 7) 奧蕾莉亞女卿（執政女卿）：賞識與引薦（牢不可破 + 貴族二手人脈樞紐！）
+      const aur = meet('npc_aurelia_special', '奧蕾莉亞女卿', 62, '十分欣賞你的見識與格局，願在晨曦王國上流圈替你美言引薦。')
+      mem('npc_aurelia_special', 9, '日輪廣場・舌戰', '在廣場唇槍舌劍以嚴密邏輯折服奧蕾莉亞女卿，贏得高階權貴青睞。', 3, 'noble_favor', true)
+      mem('npc_aurelia_special', 14, '晨曦市政廳', '圓滿辦妥奧蕾莉亞女卿交代的王國商道秘務，獲許引薦承諾。', 3, 'noble_favor', true)
+      const aurBond = ensureBondState(s, 'npc_aurelia_special')!
+      aurBond.type = 'patron'
+      aurBond.solidity = 74
+      aurBond.causeTag = '舌戰折服・許諾王宮引薦'
+      aurBond.innerView = '難得在民間見到有如此膽識與分寸的年輕人，若你聲望齊備，我願親筆為你舉薦授勳。'
+
+      // 8) 洛倫佐・德・瓦洛（貴族）：生意夥伴 ──▶ 賞識與引薦（轉變鎖定 52%）
+      const lor = meet('npc_lorenzo_valois', '洛倫佐・德・瓦洛', 38, '起初只是利益往來，如今正逐漸對你刮目相看。')
+      mem('npc_lorenzo_valois', 5, '貴族區沙龍', '與洛倫佐做了一筆稀有礦石買賣交易。', 2, 'trade')
+      const lorCat = mem('npc_lorenzo_valois', 15, '貴族晚宴', '在晚宴上替洛倫佐化解尷尬，贏得對方賞識。', 2, 'noble_favor')
+      const lorBond = ensureBondState(s, 'npc_lorenzo_valois')!
+      lorBond.type = 'business'
+      lorBond.solidity = 36
+      lorBond.causeTag = '沙龍商契・晚宴相助'
+      lorBond.transition = {
+        from: 'business',
+        to: 'patron',
+        progress: 34,
+        required: 65,
+        startedDay: 15,
+        lastAdvanceDay: 15,
+        catalystMemoryIds: [lorCat.id],
+      }
+
+      // 9) 塞德里克大主教：賞識與引薦（穩固深厚）
+      const ced = meet('npc_cedric_special', '塞德里克大主教', 52, '對你虔誠正直的品格讚許有加的聖堂高層。')
+      mem('npc_cedric_special', 12, '晨曦聖堂', '協助大主教淨化城郊邪祟祭壇，深得教會賞識。', 3, 'noble_favor', true)
+      const cedBond = ensureBondState(s, 'npc_cedric_special')!
+      cedBond.type = 'patron'
+      cedBond.solidity = 56
+      cedBond.causeTag = '淨化祭壇・聖堂嘉許'
+
+      // 10) 安納塔西亞（王室）：恩情與守護（牢不可破）
+      const ana = meet('npc_anastasia', '安納塔西亞', 66, '銘記你曾於危難之際挺身護駕的王室貴人。')
+      mem('npc_anastasia', 10, '晨光城郊古道', '馬車遇襲時你捨身擊退刺客，護得安納塔西亞安然無恙。', 3, 'rescue', true)
+      const anaBond = ensureBondState(s, 'npc_anastasia')!
+      anaBond.type = 'benefactor'
+      anaBond.solidity = 72
+      anaBond.causeTag = '古道護駕・銘記救命恩'
+
+      // 11) 希爾德加德（怪人魔導師）：師徒授業（穩固深厚）
+      meet('npc_hildegard', '希爾德加德', 45, '嘴上嫌你笨拙、實則傾囊相授的怪才魔導師。')
+      mem('npc_hildegard', 6, '鐘樓奧術閣', '虛心向希爾德加德拜師請教高階魔紋與施法訣竅。', 3, 'mentorship', true)
+      const hilBond = ensureBondState(s, 'npc_hildegard')!
+      hilBond.type = 'mentor'
+      hilBond.solidity = 54
+      hilBond.causeTag = '鐘樓請教・傾囊傳藝'
+
+      // 12) 米米（見習女僕）：家僕與後勤（穩固深厚）
+      meet('npc_mimi', '米米', 46, '勤快貼心、把你的行囊與營地料理得井井有條的小女僕。')
+      mem('npc_mimi', 7, '城西宅院', '邀米米幫忙打理營地後勤與熱騰騰的晨間餐點。', 2, 'household')
+      const mimiBond = ensureBondState(s, 'npc_mimi')!
+      mimiBond.type = 'household'
+      mimiBond.solidity = 48
+      mimiBond.causeTag = '細心持家・營地熱膳'
+
+      // 13) 艾莉諾・晨光：知心摯友（漸成氣候）
+      const ele = meet('npc_eleanor_dawn', '艾莉諾・晨光', 42, '溫婉善良的聖堂修女，常與你分享城中見聞與祈願。')
+      mem('npc_eleanor_dawn', 11, '聖堂中庭', '與艾莉諾在庭院樹下談心祈禱，彼此心意投契。', 2, 'heart_talk')
+      const eleBond = ensureBondState(s, 'npc_eleanor_dawn')!
+      eleBond.type = 'confidant'
+      eleBond.solidity = 38
+      eleBond.causeTag = '聖堂樹下・溫言敘心'
+
+      // 14) 托比亞斯・葛林：恩情與守護（穩固深厚）
+      const tob = meet('npc_tobias_green', '托比亞斯・葛林', 49, '曾於惡戰後施以聖光妙手救回你性命的醫者牧師。')
+      mem('npc_tobias_green', 5, '城東醫館', '你身中劇毒倒在城門前，托比亞斯徹夜守候施法相救。', 3, 'rescue', true)
+      const tobBond = ensureBondState(s, 'npc_tobias_green')!
+      tobBond.type = 'benefactor'
+      tobBond.solidity = 52
+      tobBond.causeTag = '徹夜施救・解毒續命'
+
+      // 15) 席恩（吟遊詩人）：萍水相逢 ──▶ 知心摯友（轉變中 45%）
+      meet('npc_sean_minstrel', '席恩', 24, '把你的冒險事蹟寫進民謠裡傳唱的灑脫詩人。')
+      const seanCat = mem('npc_sean_minstrel', 16, '紅橡木酒館', '請席恩喝了兩杯麥酒，聽他彈琴聊起大陸奇聞。', 1, 'heart_talk')
+      const seanBond = ensureBondState(s, 'npc_sean_minstrel')!
+      seanBond.type = 'acquaintance'
+      seanBond.solidity = 16
+      seanBond.causeTag = '酒館對飲・彈唱結緣'
+      seanBond.transition = {
+        from: 'acquaintance',
+        to: 'confidant',
+        progress: 9,
+        required: 20,
+        startedDay: 16,
+        lastAdvanceDay: 16,
+        catalystMemoryIds: [seanCat.id],
+      }
+
+      // 16) 布倫南：萍水相逢（附帶 1 條 15 天前已自然淡忘的「🌫️ 已淡忘」淺層記憶！）
+      meet('npc_brennan_tavern', '布倫南', 5, '曾在酒館打過照面的匆匆過客。')
+      const oldMem = mem('npc_brennan_tavern', 2, '紅橡木酒館', '在酒館門口與布倫南擦肩寒暄了幾句天氣。', 1, 'meet', false)
+      oldMem.faded = true
+      const breBond = ensureBondState(s, 'npc_brennan_tavern')!
+      breBond.type = 'acquaintance'
+      breBond.solidity = 8
+      breBond.causeTag = '酒館一面之緣'
+      breBond.lastDeepenedDay = 2
+
+      // 17) 蕾婭（灰石堡女百夫長）：嫌隙宿怨（血紅鋸齒線，過往淵源：comrade）
+      meet('npc_leia', '蕾婭', -22, '曾有一面並肩卻因立場尖銳對立而結下芥蒂的女百夫長。')
+      mem('npc_leia', 13, '地牢石門', '在任務處置上與蕾婭激烈爭執翻臉，彼此針鋒相對。', 2, 'betrayal')
+      const leiaBond = ensureBondState(s, 'npc_leia')!
+      leiaBond.type = 'rival'
+      leiaBond.pastBonds = ['comrade']
+      leiaBond.solidity = 46
+      leiaBond.transition = null
+      leiaBond.causeTag = '立場決裂・針鋒相對'
+      leiaBond.innerView = '別以為這件事就這麼算了，下一次在戰場或公堂遇見，我定要討個說法。'
+
+      // 18) 魯恩：仇敵（單向無需確認！粗壯裂紋血紅鋸齒線）
+      meet('npc_rune', '魯恩', -68, '因當年背信構陷而恨你入骨的死敵。')
+      mem('npc_rune', 14, '黑市暗巷', '在暗巷中徹底撕破臉並遭其構陷偷襲，結下不共戴天之仇。', 3, 'betrayal', true)
+      const runeBond = ensureBondState(s, 'npc_rune')!
+      runeBond.type = 'enemy'
+      runeBond.solidity = 82
+      runeBond.transition = null
+      runeBond.causeTag = '暗巷背信・死仇難解'
+      runeBond.innerView = '只要我還活著一天，就絕不會放過你——這筆血帳遲早要連本帶利討回來！'
+
+      // 編織 NPC 之間豐富的「二手人脈網（toOthers）」供星圖展示！
+      aur.rel.toOthers = {
+        ...aur.rel.toOthers,
+        npc_lorenzo_valois: '政壇盟友',
+        npc_cedric_special: '議事同僚',
+        npc_anastasia: '王室舊識',
+      }
+      lor.rel.toOthers = { ...lor.rel.toOthers, npc_aurelia_special: '仰慕引薦人', npc_rosalyn_tavern: '酒館常客' }
+      ced.rel.toOthers = { ...ced.rel.toOthers, npc_eleanor_dawn: '聖堂下屬', npc_tobias_green: '同門牧師' }
+      ele.rel.toOthers = { ...ele.rel.toOthers, npc_tobias_green: '聖堂同袍', npc_lena: '摯友' }
+      tob.rel.toOthers = { ...tob.rel.toOthers, npc_eleanor_dawn: '聖堂同袍' }
+      ana.rel.toOthers = { ...ana.rel.toOthers, npc_aurelia_special: '朝堂重臣', npc_leia: '麾下舊部' }
+
+      // 刷新晨光城最新五色 3D 委託公告欄
+      guildQuests(s)
+      ensureAllBondStates(s)
+
+      const payload = JSON.stringify({ state: s, narrations: base.narrations ?? {}, usage: base.usage ?? {} })
+      // 嚴格通過遊戲真實 parseSaveFile + Schema 校驗！
+      const verified = parseSaveFile(payload)
+      expect(Object.keys(verified.state.relationships ?? {}).length).toBeGreaterThanOrEqual(18)
+      writeFileSync(outPath, payload, 'utf-8')
+    }
+
+    if (existsSync(outPath)) {
+      const parsed = parseSaveFile(readFileSync(outPath, 'utf-8'))
+      expect(Object.keys(parsed.state.relationships ?? {}).length).toBeGreaterThanOrEqual(18)
+    }
+  })
+})

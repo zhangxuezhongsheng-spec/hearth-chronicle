@@ -1138,6 +1138,8 @@ export interface Quest {
   status: 'available' | 'accepted' | 'ready' | 'completed'
   /** 期限（接下時決定）：過了還沒完成目標就逾期失敗；目標達成（ready）之後不會逾期 */
   deadline?: GameTime
+  /** 委託獎勵分類（決定 3D 公告欄紙色與交付額外加成；舊存檔缺省時自動推導） */
+  rewardCategory?: 'realm_reputation' | 'guild_merit' | 'bounty_gold' | 'supply_craft' | 'special_curio'
   /** 任務旗標（談判、事件的結果），例如 lead：委託檢定 +5 */
   flags?: Record<string, unknown>
 }
@@ -1466,6 +1468,8 @@ export interface GameState {
   nextReportNo: number
   /** 進行中的戰鬥 */
   combat?: CombatState
+  /** 嘴炮系統（爐火舌戰）永久話術收藏冊、出戰牌組預設與冷卻記錄 */
+  debate?: import('./debate').DebateProfile
   /** 在格子地圖上的位置 */
   position?: Position
   /** NPC 物理位置的唯一持久來源；舊存檔可沒有。 */

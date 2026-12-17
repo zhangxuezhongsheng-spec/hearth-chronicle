@@ -1048,3 +1048,46 @@ export function storyPrompt(s:GameState,q:DungeonStory,action:string,plan?:Plan,
   }
   return {system:system+narrativeRules+addendum+DUNGEON_PROSE_LENGTH_RULE,user:JSON.stringify(context)}
 }
+
+/** 構造故事模式「重新生成當前頁正文」的提示詞（保留原行動與既定檢定結算，帶入最新破甲與文風提示詞） */
+export function regeneratePagePrompt(s:GameState,q:DungeonStory,pageIndex:number,promptConfig?:PromptConfig){
+  const page=q.pages[pageIndex]
+  if(!page)throw Error('找不到要重新生成的頁面')
+  const prevPages=q.pages.slice(0,pageIndex)
+  const present=q.scene?.npcId?s.npcs?.[q.scene.npcId]:undefined
+  const extraIds=[q.scene?.npcId,q.opponent].filter((x):x is string=>!!x)
+  const mem=buildStoryMemoryContext(s,q,extraIds)
+  const addendum=buildPlayerPromptAddendum(s,promptConfig,'narration')
+  const system='你是奇幻桌遊《埃隆迪亞》的地下城 DM。繁體中文。現在玩家希望你「重新生成」這一頁的劇情正文，請帶入最新敘事風格與要求，以更有張力、更細膩的筆法重新演繹本頁經過。只輸出 JSON，不加 Markdown。'+
+    '回傳 {"text":"第二人稱正文，嚴控 1000～1500 字","memory":"累積摘要（≤220字），記下選擇、人物及未解伏筆"}。'+
+    '嚴守本頁既定行動與實際結算結果，不可改動勝負、不可擅自給物或重擲骰子，不可照抄舊稿句子。玩家本人就是第二人稱「你」，多人同行用「你和同行者姓名」或「你們」。末句停在場景內尚未完成的具體變化，嚴禁場外提問或列選項。'
+  const context={
+    地點:locationById(q.id).name,
+    章節:chapterName(q),
+    場景基調:q.id==='mist_abbey'?'山霧中的修道院廢墟，循失序的晨鐘追查修士消失與禁忌聖徒的秘密。由外庭、禮拜堂、密室深入地窟。':'依地點、層次及棲息生物描寫場景。',
+    事件標題:q.events[page.event-1]??'地下城探索',
+    當前人物:describeNpc(present),
+    玩家本人:player(s).name,
+    ...mem,
+    前情:q.memory?q.memory.slice(-520):'',
+    前頁近況:compactRecentPages(prevPages,'narration'),
+    本頁既定行動:page.action,
+    本頁既定結算:page.result,
+    ...(page.roll?{本頁既定檢定:`${page.roll.stat}檢定 DC ${page.roll.dc}，擲出 ${page.roll.faces.join('+')} ${page.roll.bonus>=0?'+':''}${page.roll.bonus}`}:{}),
+    ...(page.completedTask?{本頁已完成任務:page.completedTask}:{}),
+    重寫要求:'請完全換一種更生動、更有臨場感的敘事寫法重寫本頁正文，嚴格貼合最新提示詞要求與既定結算。',
+  }
+  return {system:system+narrativeRules+addendum+DUNGEON_PROSE_LENGTH_RULE,user:JSON.stringify(context)}
+}
+
+/** 將重新生成的正文安全寫回指定頁面（絕不重複扣除資源或變更檢定／任務進度） */
+export function rewriteStoryPage(s:GameState,q:DungeonStory,pageIndex:number,raw:string){
+  if(s.dungeonStory!==q||pageIndex<0||pageIndex>=q.pages.length)throw Error('頁面已變更，無法寫回')
+  const page=q.pages[pageIndex]!
+  const data=parseProseResponse(raw,q.memory)
+  page.text=data.text.trim().slice(0,3500)
+  if(pageIndex===q.pages.length-1){
+    q.memory=data.memory.slice(0,900)
+    applyStoryMemoryWriteback(s,q,data)
+  }
+}

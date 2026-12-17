@@ -4,6 +4,7 @@
 import { questDeadlineDays } from './deadlines'
 import { isExam } from './guild'
 import { RANK_ORDER } from './materialQuests'
+import { QUEST_CATEGORY_STYLE, resolveQuestCategory, type QuestRewardCategory } from './questBoardMeta'
 import { canAcceptRank } from './town'
 import { isWorldBossQuest } from './worldBoss'
 import type { GameState, Quest, QuestKind } from './types'
@@ -32,6 +33,8 @@ export interface BoardView {
   area: Quest['area'] | ''
   group: QuestGroup | ''
   sort: BoardSort
+  /** 按獎勵分類篩選（可選，預設 ''／不篩選） */
+  category?: QuestRewardCategory | ''
 }
 
 export const DEFAULT_BOARD_VIEW: BoardView = { onlyOpen: true, area: '', group: '', sort: 'board' }
@@ -47,7 +50,12 @@ export function rankTooLow(state: GameState, q: Quest): boolean {
  * - hidden：「只看可以接的」時收起來的階級不足委託（同樣照篩選與排序），玩家點了才展開。
  */
 export function arrangeBoard(state: GameState, quests: Quest[], view: BoardView): { shown: Quest[]; hidden: Quest[] } {
-  const matched = quests.filter((q) => (!view.area || q.area === view.area) && (!view.group || questGroup(q.kind) === view.group))
+  const matched = quests.filter(
+    (q) =>
+      (!view.area || q.area === view.area)
+      && (!view.group || questGroup(q.kind) === view.group)
+      && (!view.category || resolveQuestCategory(state, q) === view.category),
+  )
   const taken = matched.filter((q) => q.status !== 'available')
   const open = sortQuests(state, matched.filter((q) => q.status === 'available'), view.sort)
   const pinned = [
@@ -80,10 +88,14 @@ function sortQuests(state: GameState, list: Quest[], sort: BoardSort): Quest[] {
 /** 篩選與排序存在瀏覽器裡；讀到壞掉或舊的值時照預設 */
 export function parseBoardView(raw: unknown): BoardView {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof BoardView, unknown>>
+  const category = typeof v.category === 'string' && Object.hasOwn(QUEST_CATEGORY_STYLE, v.category)
+    ? v.category as QuestRewardCategory
+    : ''
   return {
     onlyOpen: typeof v.onlyOpen === 'boolean' ? v.onlyOpen : DEFAULT_BOARD_VIEW.onlyOpen,
     area: v.area === 'town' || v.area === 'outskirts' || v.area === 'dungeon' ? v.area : '',
     group: typeof v.group === 'string' && Object.hasOwn(QUEST_GROUP_NAME, v.group) ? v.group as QuestGroup : '',
     sort: typeof v.sort === 'string' && Object.hasOwn(BOARD_SORT_NAME, v.sort) ? v.sort as BoardSort : DEFAULT_BOARD_VIEW.sort,
+    ...(category ? { category } : {}),
   }
 }

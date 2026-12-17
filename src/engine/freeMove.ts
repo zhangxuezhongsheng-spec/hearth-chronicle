@@ -2461,3 +2461,189 @@ export function tickWorldEcosystem(
   // 6) 其餘處於日常狀態的 NPC 正常執行自由漫步／聊天／面對主角轉身
   tickNpcAgents(area, npcAgents, dt, pcPos, pcMoving, clockDrivenIds, pathBudget)
 }
+
+export interface DebateStageSignal {
+  opponentId: string
+  /** 辯論舞台中點格座標（浮點） */
+  centerX: number
+  centerY: number
+  /** 對手右側對峙目標格座標（開戰後平滑走到舞台整體右側） */
+  opponentTargetX?: number
+  opponentTargetY?: number
+  /** 對手最新發言氣泡（變更時立刻刷新對手氣泡） */
+  enemyBubble?: string | null
+  /** 氣泡更新序號，變動時強制重設對手氣泡計時 */
+  enemyBubbleSeq?: number
+}
+
+const DEBATE_SPECTATOR_BUBBLES = [
+  '快看，那邊吵起來了！',
+  '這口才真夠犀利啊！',
+  '湊近點聽聽，有好戲看！',
+  '句句戳中要害，好精彩！',
+  '氣氛越來越緊張了……',
+  '這話說得有理有據啊！',
+  '嘖嘖，看對方怎麼接招！',
+  '別擠別擠，讓我也看看！',
+  '哇，這波反擊太絕了！',
+  '兩人唇槍舌劍，不相上下呢！',
+]
+
+/**
+ * 2.5D 實景舌戰圍觀驅動：
+ * - 讓對手平滑走位至舞台右側對峙點並面向左側主角、刷新辯論發言氣泡
+ * - 自動吸引周圍 ~5.6 格內的閒逛／空閒路人靠攏至舞台後方半圈駐足圍觀，絕不插在雙方中間擋視線，並隨機冒出吃瓜氣泡
+ * - 把參與圍觀的路人 ID 加入 clockDrivenIds，避免日常隨機漫步把圍觀群眾帶走
+ */
+export function tickDebateSpectators(
+  area: Area,
+  npcAgents: Map<string, NpcSimAgent>,
+  dtSec: number,
+  pcPos: Vec2,
+  stage: DebateStageSignal,
+  clockDrivenIds: Set<string>,
+  lastBubbleSeqRef: { seq: number },
+): string[] {
+  const dt = Math.min(0.1, Math.max(0, dtSec))
+  const spectatorIds: string[] = []
+  const opp = npcAgents.get(stage.opponentId)
+  if (opp) {
+    clockDrivenIds.add(opp.id)
+    opp.path = []
+    if (opp.bubbleTimer > 0) {
+      opp.bubbleTimer = Math.max(0, opp.bubbleTimer - dt)
+      if (opp.bubbleTimer <= 0) opp.bubble = null
+    }
+    if (Number.isFinite(stage.opponentTargetX) && Number.isFinite(stage.opponentTargetY)) {
+      const tx = stage.opponentTargetX!
+      const ty = stage.opponentTargetY!
+      const dx = tx - opp.fx
+      const dy = ty - opp.fy
+      const d = Math.hypot(dx, dy)
+      if (d > 0.08) {
+        const step = Math.min(d, 4.4 * dt)
+        opp.fx += (dx / d) * step
+        opp.fy += (dy / d) * step
+        opp.dir = dirFromVector(dx, dy, opp.dir)
+        opp.walking = true
+        opp.state = 'walk'
+      } else {
+        opp.fx = tx
+        opp.fy = ty
+        opp.walking = false
+        opp.state = 'idle'
+        opp.dir = 'left'
+      }
+    } else {
+      opp.walking = false
+      opp.dir = dirFromVector(pcPos.x - opp.fx, pcPos.y - opp.fy, opp.dir)
+    }
+    if (stage.enemyBubble && stage.enemyBubbleSeq && stage.enemyBubbleSeq !== lastBubbleSeqRef.seq) {
+      lastBubbleSeqRef.seq = stage.enemyBubbleSeq
+      opp.bubble = stage.enemyBubble
+      opp.bubbleTimer = 5.4
+    }
+  }
+
+  // 挑選半徑 5.8 格內的路人（最多 8 位，排除站崗、固定、敵對、激戰與主僕隨從）
+  const eligible: Array<{ agent: NpcSimAgent; dist: number }> = []
+  for (const a of npcAgents.values()) {
+    if (a.id === stage.opponentId) continue
+    if (a.anchored || a.role === 'staff' || a.hostile || a.followMasterId) continue
+    if (a.state === 'fight' || a.state === 'chase' || a.state === 'flee') continue
+    const d = Math.hypot(a.fx - stage.centerX, a.fy - stage.centerY)
+    if (d <= 5.8) {
+      eligible.push({ agent: a, dist: d })
+    }
+  }
+  eligible.sort((a, b) => a.dist - b.dist)
+  const crowd = eligible.slice(0, 8)
+  const pathBudget = { left: 2 }
+
+  for (let i = 0; i < crowd.length; i++) {
+    const a = crowd[i]!.agent
+    clockDrivenIds.add(a.id)
+    if (a.bubbleTimer > 0) {
+      a.bubbleTimer = Math.max(0, a.bubbleTimer - dt)
+      if (a.bubbleTimer <= 0) a.bubble = null
+    }
+    if (a.repathCooldown && a.repathCooldown > 0) {
+      a.repathCooldown = Math.max(0, a.repathCooldown - dt)
+    }
+
+    // 圍觀站位半徑 2.55~3.5 格，主要在舞台上方（北側）半圓弧散開，絕不擋在左主角與右對手中間！
+    const tFrac = crowd.length <= 1 ? 0.5 : i / (crowd.length - 1)
+    const baseAngle = -Math.PI * 0.9 + tFrac * Math.PI * 0.8
+    const ringR = 2.6 + (i % 3) * 0.38
+    const desiredRaw = {
+      x: stage.centerX + Math.cos(baseAngle) * ringR,
+      y: stage.centerY + Math.sin(baseAngle) * ringR,
+    }
+    const target = nearestWalkablePoint(area, desiredRaw, 0.24) ?? desiredRaw
+    const distToSpot = Math.hypot(target.x - a.fx, target.y - a.fy)
+    const distToCenter = Math.hypot(stage.centerX - a.fx, stage.centerY - a.fy)
+
+    if (distToSpot > 0.55) {
+      const step = Math.max(a.speed, 1.45) * dt
+      const clear = hasClearLine(area, { x: a.fx, y: a.fy }, target, 0.22)
+      if (clear) {
+        a.path = []
+        const dx = target.x - a.fx
+        const dy = target.y - a.fy
+        const d = Math.hypot(dx, dy) || 1
+        const res = slideMove(area, { x: a.fx, y: a.fy }, (dx / d) * Math.min(step, d), (dy / d) * Math.min(step, d), 0.22)
+        a.fx = res.pos.x
+        a.fy = res.pos.y
+        a.dir = dirFromVector(dx, dy, a.dir)
+        a.walking = !res.blocked
+        a.state = 'walk'
+      } else {
+        if (!a.path.length && !(a.repathCooldown && a.repathCooldown > 0) && pathBudget.left > 0) {
+          pathBudget.left--
+          const route = findSmoothPath(area, { x: a.fx, y: a.fy }, target, { radius: 0.22, maxNodes: 150 })
+          if (route?.length) a.path = route
+          else a.repathCooldown = 1.4
+        }
+        const wp = a.path[0]
+        if (wp) {
+          const wdx = wp.x - a.fx
+          const wdy = wp.y - a.fy
+          const wd = Math.hypot(wdx, wdy)
+          if (wd <= step + 0.05) {
+            a.fx = wp.x
+            a.fy = wp.y
+            a.path.shift()
+          } else {
+            const res = slideMove(area, { x: a.fx, y: a.fy }, (wdx / wd) * step, (wdy / wd) * step, 0.22)
+            a.fx = res.pos.x
+            a.fy = res.pos.y
+            if (res.blocked) a.path = []
+          }
+          a.dir = dirFromVector(wdx, wdy, a.dir)
+          a.walking = true
+          a.state = 'walk'
+        } else {
+          a.walking = false
+          a.dir = dirFromVector(stage.centerX - a.fx, stage.centerY - a.fy, a.dir)
+        }
+      }
+    } else {
+      a.walking = false
+      a.path = []
+      a.state = 'idle'
+      a.dir = dirFromVector(stage.centerX - a.fx, stage.centerY - a.fy, a.dir)
+      spectatorIds.push(a.id)
+      // 已就位圍觀的路人：定時冒出吃瓜氣泡！
+      if (a.bubbleTimer <= 0 && nextRand(a) < dt * 0.28) {
+        const idx = Math.floor(nextRand(a) * DEBATE_SPECTATOR_BUBBLES.length)
+        a.bubble = DEBATE_SPECTATOR_BUBBLES[idx] ?? DEBATE_SPECTATOR_BUBBLES[0]!
+        a.bubbleTimer = 3.2 + nextRand(a) * 1.8
+      }
+    }
+    // 走進 4.0 格內就已經算在圍觀現場
+    if (distToCenter <= 4.0 && !spectatorIds.includes(a.id)) {
+      spectatorIds.push(a.id)
+    }
+  }
+  return spectatorIds
+}

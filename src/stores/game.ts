@@ -57,11 +57,13 @@ import * as inventory from '@/engine/inventory'
 import * as gearSets from '@/engine/gearSets'
 import * as masterTool from '@/engine/masterTool'
 import * as bondStyle from '@/engine/bondStyle'
+import * as bondWeb from '@/engine/bondWeb'
+import * as bondAi from '@/narrator/bondAi'
 import * as slaveEvents from '@/engine/slaveEvents'
 import * as ownerTraining from '@/engine/ownerTraining'
 import * as brothelLife from '@/engine/brothelLife'
 import * as meals from '@/engine/meals'
-import { attrName, classes, conditionName, locationById, locationName, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
+import { attrName, classDef, classes, conditionName, locationById, locationName, shopRules, slaveryRules, statuses, type CraftId, type LewdKey, type ShopType } from '@/engine/data'
 import { templePurify } from '@/engine/purify'
 import { templeRespec } from '@/engine/respec'
 import * as subclasses from '@/engine/subclasses'
@@ -88,6 +90,9 @@ import * as encounters from '@/engine/encounters'
 import * as captives from '@/engine/captives'
 import * as security from '@/engine/security'
 import * as slavery from '@/engine/slavery'
+import * as debate from '@/engine/debate'
+import * as debateGoals from '@/engine/debateGoals'
+import * as debateAi from '@/narrator/debateAi'
 import * as defeat from '@/engine/defeat'
 import * as social from '@/engine/social'
 import * as story from '@/engine/story'
@@ -111,7 +116,7 @@ import * as teleport from '@/engine/teleport'
 import * as cohabit from '@/engine/cohabit'
 import * as staff from '@/engine/staff'
 import * as aging from '@/engine/aging'
-import { syncWorldAges } from '@/engine/age'
+import { setNpcAge, syncWorldAges } from '@/engine/age'
 import { normalizeYearLength, type YearLengthDays } from '@/engine/calendar'
 import * as homeExpand from '@/engine/homeExpand'
 import * as rooms from '@/engine/rooms'
@@ -228,6 +233,24 @@ export interface ImportPreview {
   /** 遊戲中匯入、世界不同：不能匯入的原因 */
   blocked?: string
   portraits: number
+}
+
+export interface DebateLoadingMeta {
+  npcId: string
+  npcName: string
+  npcTitle: string
+  npcLevel: number
+  archetype: debate.DebateEnemyArchetype
+  socialTier: debate.DebateSocialTier
+  socialTierLabel: string
+  playerName: string
+  playerLevel: number
+  playerClassName: string
+  playerGoal: string
+  venueKind: debate.DebateVenueKind
+  venueName: string
+  /** 過場階段：'analyzing'（審視立場籌碼中）| 'ready'（準備完成，播放帷幕拉開退場） */
+  stage: 'analyzing' | 'ready'
 }
 
 /** 自訂內容的項目數 */
@@ -1321,6 +1344,7 @@ export const useGame = defineStore('game', () => {
     // 先確保任何剛達成的故事戀人旗標已經落盤（避免重複送 AI）
     const flagPromoted = storyRomance.syncStoryLoversFromFlags(s)
     if (flagPromoted.length) {
+      for (const p of flagPromoted) bondWeb.confirmRomanceBond(s, p.id, false)
       save()
       for (const p of flagPromoted) flash(p.banner, 5000)
     }
@@ -1368,7 +1392,10 @@ export const useGame = defineStore('game', () => {
           reason: m.reason,
           source: 'ai',
         })
-        if (res.changed && res.banner) banners.push(res.banner)
+        if (res.changed) {
+          bondWeb.confirmRomanceBond(s, m.id, false)
+          if (res.banner) banners.push(res.banner)
+        }
       }
       if (banners.length) {
         save()
@@ -1630,6 +1657,13 @@ export const useGame = defineStore('game', () => {
   /** 地圖選中／對話中的 NPC（選中後 NPC 停步面向主角，頭頂顯示名字＋「對話」氣泡；點擊氣泡展開頂部魔獸3鐵鏈垂降行動框） */
   const focusedNpcId = ref<string | null>(null)
   const dialogueNpcId = ref<string | null>(null)
+  const activeDebate = ref<debate.DebateSession | null>(null)
+  const debateLoading = ref(false)
+  const debateLoadingMeta = ref<DebateLoadingMeta | null>(null)
+  const debateInterjecting = ref(false)
+  const debateDeckDialogOpen = ref(false)
+  const debatePlayerBubble = ref<string | null>(null)
+  const debateEnemyBubble = ref<string | null>(null)
   /** 從功能性建築駐守 NPC 對話面板點進場所服務時指定的設施格型（避免玩家離建築 1~2 格時場所面板只顯示空地） */
   const focusedFacilityKind = ref<grid.CellKind | null>(null)
   const lifeSkillsDialogOpen = ref(false)
@@ -1772,6 +1806,9 @@ export const useGame = defineStore('game', () => {
     if (inCombat || (prev && nextArea !== prev[0])) {
       focusedNpcId.value = null
       dialogueNpcId.value = null
+      activeDebate.value = null
+      debatePlayerBubble.value = null
+      debateEnemyBubble.value = null
       if (state.value) population.clearLiveNpcCells(state.value)
     }
   })
@@ -1800,11 +1837,15 @@ export const useGame = defineStore('game', () => {
     if (curArea.kind === 'road') return false
     let frozenIds: Set<string> | undefined
     const activeId = focusedNpcId.value
-    if (activeId) {
-      frozenIds = new Set<string>([activeId])
-      const lead = followsLeader(s, { id: activeId })
+    const debateNpcId = activeDebate.value?.npcId ?? null
+    if (activeId || debateNpcId) {
+      frozenIds = new Set<string>()
+      if (activeId) frozenIds.add(activeId)
+      if (debateNpcId) frozenIds.add(debateNpcId)
+      const anchorId = activeId ?? debateNpcId!
+      const lead = followsLeader(s, { id: anchorId })
       if (lead) frozenIds.add(lead.id)
-      const rec = s.npcs?.[activeId]
+      const rec = s.npcs?.[anchorId]
       if (rec?.tags?.includes('slave')) {
         const master = population.resolveSlaveMaster(s, rec)
         if (master) frozenIds.add(master.id)
@@ -2941,6 +2982,493 @@ export const useGame = defineStore('game', () => {
     return perform({ kind: 'hire', target: npcId, offer_cc: offer, text })
   }
 
+  async function requestDebateAiText(prompt: { system: string; user: string }, timeoutMs = 12000): Promise<string | null> {
+    const settings = useSettings()
+    if (!settings.ready('judge')) return null
+    const src = settings.sourceFor('judge')
+    const session = sessionRev.value
+    const ac = new AbortController()
+    const timer = window.setTimeout(() => ac.abort(), timeoutMs)
+    try {
+      const [{ completeText }, { compactReasoningConfig }] = await Promise.all([
+        import('@/narrator/providers'),
+        import('@/narrator/providerInfo'),
+      ])
+      const cfg = compactReasoningConfig(src.config, 'judge')
+      const onUsage = (u: import('@/narrator/providerInfo').TokenUsage) => {
+        if (session === sessionRev.value) addUsage(OTHER_USAGE, u, originOf('judge', src))
+      }
+      return await completeText(src.provider, cfg, prompt, ac.signal, onUsage)
+    } catch {
+      return null
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+
+  /** 輕量級 JSON 文本請求輔助（優先 judge，其次 narration；未設定或逾時安全回傳 null） */
+  async function requestUtilityAiText(
+    prompt: { system: string; user: string },
+    timeoutMs = 20000,
+  ): Promise<{ text: string | null; error?: string }> {
+    const settings = useSettings()
+    const feature: AiFeature | null = settings.ready('judge')
+      ? 'judge'
+      : settings.ready('narration')
+        ? 'narration'
+        : null
+    if (!feature) return { text: null }
+    if (feature === 'judge') {
+      const raw = await requestDebateAiText(prompt, timeoutMs)
+      if (raw !== null) return { text: raw }
+      return { text: null, error: 'AI 請求暫時無回應，已改用離線記憶規則側寫' }
+    }
+    const src = settings.sourceFor(feature)
+    const session = sessionRev.value
+    const ac = new AbortController()
+    const timer = setTimeout(() => ac.abort(), timeoutMs)
+    try {
+      const [{ completeText }, { compactReasoningConfig }] = await Promise.all([
+        import('@/narrator/providers'),
+        import('@/narrator/providerInfo'),
+      ])
+      const cfg = compactReasoningConfig(src.config, feature)
+      const onUsage = (u: import('@/narrator/providerInfo').TokenUsage) => {
+        if (session === sessionRev.value) addUsage(OTHER_USAGE, u, originOf(feature, src))
+      }
+      const text = await completeText(src.provider, cfg, prompt, ac.signal, onUsage)
+      return { text }
+    } catch (e) {
+      return { text: null, error: e instanceof Error ? e.message : String(e) }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** 呼叫 AI 深度解讀指定 NPC 羈絆（含 100% 離線規則兜底）並寫回存檔 */
+  async function refineBondWithAi(
+    npcId: string,
+  ): Promise<{ ok: boolean; insight?: bondAi.BondAiInsight; error?: string }> {
+    const s = state.value
+    if (!s) return { ok: false, error: '尚未開始遊戲' }
+    const rel = s.relationships?.[npcId]
+    if (!rel) return { ok: false, error: '找不到這位角色的人際關係紀錄' }
+    bondWeb.ensureBondState(s, npcId)
+
+    const session = sessionRev.value
+    const prompt = bondAi.buildBondInsightPrompt(toRaw(s), npcId)
+    const { text: raw, error: aiErr } = await requestUtilityAiText(prompt, 20000)
+
+    if (session !== sessionRev.value || !state.value || !state.value.relationships?.[npcId]) {
+      return { ok: false, error: '存檔狀態已變更，已略過寫入' }
+    }
+
+    const cur = state.value
+    const curRel = cur.relationships![npcId]!
+    const insight = raw
+      ? bondAi.parseBondInsightResponse(raw, cur, npcId)
+      : bondAi.buildRuleBondInsight(cur, npcId)
+    bondAi.applyBondAiInsight(cur, npcId, insight)
+    stepTick.value++
+    save()
+    flash(
+      insight.source === 'ai'
+        ? `✦ AI 已深度解讀你與${curRel.name}的羈絆心聲`
+        : `已依共同記憶更新你與${curRel.name}的羈絆側寫`,
+      2800,
+    )
+    return { ok: true, insight, ...(aiErr && insight.source === 'rules' ? { error: aiErr } : {}) }
+  }
+
+  /** 保持距離：中止該 NPC 當前進行中的關係轉變軌道並保存 */
+  function cancelBondTransition(npcId: string): void {
+    const s = state.value
+    if (!s) return
+    const rel = s.relationships?.[npcId]
+    const prevTo = rel?.bond?.transition?.to
+    const changed = bondWeb.cancelBondTransition(s, npcId)
+    if (!changed) return
+    stepTick.value++
+    save()
+    const toLabel = prevTo ? bondWeb.BOND_TYPE_META[prevTo].label : ''
+    flash(
+      rel
+        ? `已選擇與${rel.name}保持現有分寸${toLabel ? `（中止往「${toLabel}」的轉變）` : ''}`
+        : '已中止當前關係轉變',
+      3000,
+    )
+  }
+
+  /** 定情確立戀人：支援在隊同伴當面告白，以及非隨隊但戀人轉變進度已滿（awaitingCeremony）的 NPC 定情 */
+  function confirmBondConfession(npcId: string): void {
+    const s = state.value
+    if (!s || !npcId || npcId === 'pc') return
+
+    const stored = s.npcs?.[npcId]
+    if (stored?.dead || stored?.hostile) return
+
+    const member = s.party.find((m) => m.id === npcId && !m.isPlayer)
+    if (member) {
+      if (member.bond === 'slave' || member.bond === 'captive' || member.bond === 'guest') return
+      if (campEvents.isLover(s, npcId)) {
+        bondWeb.confirmRomanceBond(s, npcId, campEvents.isSpouse(s, npcId))
+        stepTick.value++
+        save()
+        return
+      }
+      const outcome = campEvents.resolveConfession(s, npcId, true, 'player')
+      if (outcome.changed) {
+        stepTick.value++
+        hereTick.value++
+        save()
+        flash(outcome.banner, 4800)
+      }
+      return
+    }
+
+    const rec = npcRecord(s, npcId)
+    const rel = s.relationships?.[npcId] ?? (rec ? social.ensureRelationship(s, rec) : null)
+    if (!rel) return
+    const bond = bondWeb.ensureBondState(s, npcId)
+    if (bond?.type === 'enemy') return
+
+    const flags = (s.flags ??= {})
+    const alreadySpouse = campEvents.isSpouse(s, npcId)
+    if (!alreadySpouse) rel.romance = 'lover'
+    flags[`camp:lover:${npcId}`] = true
+    delete flags[`camp:confess_declined:${npcId}`]
+    if (!rel.toPlayer || !/戀人|恋人|情侶|情侣|伴侶|伴侣|配偶/.test(rel.toPlayer)) {
+      rel.toPlayer = '彼此心意相通的戀人，已在長久的相伴與傾訴中互許深情。'
+    }
+    social.setAffinity(s, npcId, Math.min(100, (rel.affinity ?? 0) + 6))
+    for (const e of s.campLog ?? []) {
+      if (!e.consumed && e.npcId === npcId && (e.kind === 'confession' || e.kind === 'hired_to_partner')) {
+        e.consumed = true
+      }
+    }
+    social.addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      participants: ['pc', npcId],
+      summary: `${partyEngine.pcOf(s).name}與${rel.name}敞開心扉互訴衷腸，正式定情確立戀人關係。`,
+      importance: 3,
+      bondTag: 'romance',
+      indelible: true,
+    })
+    bondWeb.confirmRomanceBond(s, npcId, alreadySpouse)
+    stepTick.value++
+    hereTick.value++
+    save()
+    flash(`♥ 你與 ${rel.name} 正式定情成為戀人！`, 4800)
+  }
+
+  /** 刷新全量 NPC 羈絆狀態（供關係網 UI 開啟或手動重算時呼叫） */
+  function syncAllBonds(): void {
+    const s = state.value
+    if (!s) return
+    bondWeb.ensureAllBondStates(s)
+    stepTick.value++
+    saveSoon(120)
+  }
+
+  function finalizeDebateIfEnded() {
+    const s = state.value
+    const sess = activeDebate.value
+    if (!s || !sess || sess.status === 'ongoing' || sess.settled) return null
+    const res = debate.settleDebateSession(s, sess)
+    stepTick.value++
+    hereTick.value++
+    save()
+
+    // 若是「自由自訂目的」勝出且已連上 AI：追加一次安全白名單兌現裁定，讓自由目的也能產生真實遊戲收穫！
+    const npc = npcRecord(s, sess.npcId)
+    if (res.goalExecution?.needsFreeAiFulfill && npc && useSettings().ready('judge')) {
+      sess.freeFulfillPending = true
+      void (async () => {
+        try {
+          const raw = await requestDebateAiText(
+            debateAi.buildDebateFreeFulfillPrompt(s, sess, npc),
+            10000,
+          )
+          if (raw) {
+            const verdict = debateAi.parseDebateFreeFulfillResponse(raw)
+            if (verdict) {
+              const notes = debateGoals.applyFreeDebateFulfillment(
+                s,
+                npc,
+                sess.socialTier,
+                sess.winType ?? 'logic',
+                verdict,
+                res.report,
+              )
+              if (verdict.fulfillSummary) {
+                notes.unshift(verdict.fulfillSummary)
+              }
+              if (notes.length) {
+                sess.freeFulfillNotes = notes
+                const extraLine = `✨ 自由約定兌現：${notes.join('；')}`
+                sess.summaryText = `${sess.summaryText ?? ''}\n${extraLine}`
+                res.report.outcome.summary = sess.summaryText
+                res.report.narration.focus = [...(res.report.narration.focus ?? []), extraLine]
+                stepTick.value++
+                hereTick.value++
+                save()
+              }
+            }
+          }
+        } finally {
+          sess.freeFulfillPending = false
+          if (useSettings().ready('narration')) {
+            void narrate(res.report)
+          }
+        }
+      })()
+      return res
+    }
+
+    if (useSettings().ready('narration')) {
+      void narrate(res.report)
+    }
+    return res
+  }
+
+  function openDebateDeckDialog() {
+    const s = state.value
+    if (s) debate.ensureDebateProfile(s)
+    debateDeckDialogOpen.value = true
+  }
+
+  function closeDebateDeckDialog() {
+    debateDeckDialogOpen.value = false
+  }
+
+  async function startDebate(
+    npcId: string,
+    opts: {
+      playerGoal: string
+      goalKind?: debateGoals.DebateGoalKind
+      commissionId?: string
+      enemyGoal?: string
+      contextKind?: debate.DebateSession['contextKind']
+      hasLeverage?: boolean
+      ignoreCooldown?: boolean
+    },
+  ): Promise<{ ok: true; session: debate.DebateSession } | { ok: false; error: string }> {
+    const s = state.value
+    if (!s) return { ok: false, error: '尚未開始遊戲' }
+    if (activeDebate.value) return { ok: false, error: '目前已在進行一場舌戰' }
+    if (debateLoading.value) return { ok: false, error: '正在準備舌戰對峙中' }
+    if (s.combat) return { ok: false, error: '戰鬥中無法發起舌戰' }
+    const npc = npcRecord(s, npcId)
+    if (!npc) return { ok: false, error: '找不到交涉對象' }
+    const blockedMsg = !opts.ignoreCooldown ? debate.debateCooldownBlocked(s, npcId) : null
+    if (blockedMsg) {
+      flash(blockedMsg, 3000)
+      return { ok: false, error: blockedMsg }
+    }
+    const playerGoal = (opts.playerGoal || '').trim() || `說服${npc.name}同意你的請求`
+    closeNpcDialogue(false)
+    const archetype = debate.inferDebateArchetype(npc)
+    const socialTier = debate.inferDebateSocialTier(npc)
+    const socialTierLabel = debate.SOCIAL_TIER_META[socialTier].label
+    const venue = debate.inferDebateVenue(s)
+    const pc = partyEngine.pcOf(s)
+    const playerClassName = classes[pc.class] ? classDef(pc.class).name : pc.class
+    debateLoading.value = true
+    debateLoadingMeta.value = {
+      npcId: npc.id,
+      npcName: npc.name,
+      npcTitle: npc.occupation || socialTierLabel,
+      npcLevel: Math.max(1, npc.level || 1),
+      archetype,
+      socialTier,
+      socialTierLabel,
+      playerName: pc.name,
+      playerLevel: Math.max(1, pc.level || 1),
+      playerClassName,
+      playerGoal,
+      venueKind: venue.venueKind,
+      venueName: venue.venueName,
+      stage: 'analyzing',
+    }
+    debatePlayerBubble.value = null
+    debateEnemyBubble.value = null
+    const introStartedAt = performance.now()
+    try {
+      const fallback = debate.buildRuleDebateOpening(s, npc, playerGoal)
+      let opening = fallback
+      const raw = await requestDebateAiText(
+        debateAi.buildDebateOpeningPrompt(s, npc, playerGoal),
+        11000,
+      )
+      if (raw) {
+        opening = debateAi.parseDebateOpeningResponse(raw, s, npc, playerGoal)
+      }
+      const sess = debate.createDebateSession(s, npcId, {
+        playerGoal,
+        goalKind: opts.goalKind,
+        commissionId: opts.commissionId,
+        enemyGoal: opts.enemyGoal,
+        contextKind: opts.contextKind ?? 'npc_talk',
+        hasLeverage: opts.hasLeverage,
+        opening,
+      })
+      const elapsed = performance.now() - introStartedAt
+      if (elapsed < 1350) {
+        await new Promise((r) => window.setTimeout(r, 1350 - elapsed))
+      }
+      activeDebate.value = sess
+      debateEnemyBubble.value = opening.openingLine
+      save()
+      if (debateLoadingMeta.value) {
+        debateLoadingMeta.value = { ...debateLoadingMeta.value, stage: 'ready' }
+      }
+      await new Promise((r) => window.setTimeout(r, 520))
+      return { ok: true, session: sess }
+    } finally {
+      debateLoading.value = false
+      debateLoadingMeta.value = null
+    }
+  }
+
+  function switchDebatePreset(preset: 'balanced' | 'logic' | 'intimidate' | 'charm') {
+    const s = state.value
+    if (!s) return
+    const profile = debate.ensureDebateProfile(s)
+    const deck = debate.buildPresetDebateDeck(s, preset)
+    try {
+      debate.setActiveDebateDeck(s, deck)
+      profile.activePreset = preset
+      if (activeDebate.value && activeDebate.value.phase === 'opening') {
+        debate.syncSessionDeckBeforeStart(s, activeDebate.value)
+      }
+      save()
+    } catch (e) {
+      flash(e instanceof Error ? e.message : '切換牌組預設失敗', 2400)
+    }
+  }
+
+  function saveDebateDeck(cardIds: string[]): { ok: boolean; error?: string } {
+    const s = state.value
+    if (!s) return { ok: false, error: '尚未開始遊戲' }
+    try {
+      debate.setActiveDebateDeck(s, cardIds)
+      if (activeDebate.value && activeDebate.value.phase === 'opening') {
+        debate.syncSessionDeckBeforeStart(s, activeDebate.value)
+      }
+      save()
+      flash('話術牌組已儲存！', 2200)
+      return { ok: true }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : '儲存牌組失敗' }
+    }
+  }
+
+  function flipDebateCoin(): { winner: 'player' | 'enemy'; note: string } | null {
+    const sess = activeDebate.value
+    if (!sess || sess.phase !== 'opening') return null
+    const res = debate.resolveCoinFlipAndBegin(sess)
+    debatePlayerBubble.value = res.winner === 'player' ? '先聲奪人，請聽我說！' : '不急，先聽聽你的論點。'
+    if (res.winner === 'enemy') {
+      debateEnemyBubble.value = '哼，那就先讓你見識我的道理！'
+    }
+    finalizeDebateIfEnded()
+    return res
+  }
+
+  function playDebateCardAction(cardUid: string, targetArgUid?: string): { ok: boolean; error?: string } {
+    const sess = activeDebate.value
+    if (!sess) return { ok: false, error: '沒有進行中的舌戰' }
+    const res = debate.playDebateCard(sess, cardUid, targetArgUid)
+    if (!res.ok) {
+      if (res.feedback) flash(res.feedback, 2200)
+      return { ok: false, error: res.feedback }
+    }
+    if (sess.lastPlayerBubble) {
+      debatePlayerBubble.value = sess.lastPlayerBubble
+    }
+    if (sess.lastEnemyBubble) {
+      debateEnemyBubble.value = sess.lastEnemyBubble
+    }
+    finalizeDebateIfEnded()
+    return { ok: true }
+  }
+
+  async function submitDebateInterjection(rawText: string): Promise<{ ok: boolean; error?: string }> {
+    const s = state.value
+    const sess = activeDebate.value
+    if (!s || !sess) return { ok: false, error: '沒有進行中的舌戰' }
+    if (sess.phase !== 'player_turn' || sess.status !== 'ongoing') return { ok: false, error: '目前不是你的回合' }
+    if (sess.freeInterjectionsLeft <= 0) return { ok: false, error: '本場舌戰自由插嘴次數已用完' }
+    const text = rawText.trim()
+    if (text.length < 2) return { ok: false, error: '請至少輸入一句話術' }
+    if (debateInterjecting.value) return { ok: false, error: '正在判定上一句插嘴…' }
+    debateInterjecting.value = true
+    debatePlayerBubble.value = text.slice(0, 32)
+    try {
+      let verdict = debateAi.buildRuleDebateInterjection(sess, text)
+      const raw = await requestDebateAiText(debateAi.buildDebateInterjectionPrompt(s, sess, text), 10000)
+      if (raw) {
+        verdict = debateAi.parseDebateInterjectionResponse(raw, sess, text)
+      }
+      const res = debate.applyDebateInterjection(sess, text, verdict)
+      if (!res.ok) return { ok: false, error: res.feedback }
+      debateEnemyBubble.value = verdict.npcReply.slice(0, 32)
+      finalizeDebateIfEnded()
+      return { ok: true }
+    } finally {
+      debateInterjecting.value = false
+    }
+  }
+
+  function endDebateTurn() {
+    const sess = activeDebate.value
+    if (!sess || sess.phase !== 'player_turn' || sess.status !== 'ongoing') return
+    const beforeLogLen = sess.logs.length
+    debate.endPlayerTurnAndResolveEnemy(sess)
+    if (sess.lastEnemyBubble) {
+      debateEnemyBubble.value = sess.lastEnemyBubble
+    } else {
+      const enemyLogs = sess.logs.slice(beforeLogLen).filter((l) => l.actor === 'enemy')
+      if (enemyLogs.length > 0) {
+        debateEnemyBubble.value = enemyLogs[enemyLogs.length - 1]!.quote || enemyLogs[enemyLogs.length - 1]!.text.slice(0, 44)
+      }
+    }
+    finalizeDebateIfEnded()
+  }
+
+  function forfeitDebateAction() {
+    const sess = activeDebate.value
+    if (!sess || sess.status !== 'ongoing') return
+    debate.forfeitDebate(sess)
+    debatePlayerBubble.value = '今日先到此為止，告辭！'
+    finalizeDebateIfEnded()
+  }
+
+  function claimDebateInsightAction(cardId: string | null) {
+    const s = state.value
+    const sess = activeDebate.value
+    if (!s || !sess || sess.insightClaimed) return
+    const res = debate.claimDebateInsight(s, sess, cardId)
+    save()
+    flash(res.summary, 3600)
+  }
+
+  function closeDebate() {
+    finalizeDebateIfEnded()
+    activeDebate.value = null
+    debatePlayerBubble.value = null
+    debateEnemyBubble.value = null
+  }
+
+  function syncDebateSpectators(names: string[]) {
+    const sess = activeDebate.value
+    if (!sess) return
+    const unique = Array.from(new Set([...sess.spectatorNames, ...names])).slice(0, 20)
+    sess.spectatorNames = unique
+    sess.spectatorCount = Math.max(names.length, unique.length)
+  }
+
   /** 畫面（元件）裡出的程式錯誤：也用錯誤泡泡顯示（main.ts 的 app.config.errorHandler） */
   function reportBug(e: unknown, doing: string) {
     if (!(e instanceof Error)) return
@@ -3111,7 +3639,11 @@ export const useGame = defineStore('game', () => {
     moveChild: (id: string, to: Parameters<typeof children.moveChild>[2]) => run((s) => children.moveChild(s, id, to)),
     carryChild: (id: string, carrierId?: string) => run((s) => children.carryChild(s, id, carrierId)),
     renameChild: (id: string, name: string) => run((s) => { children.renameChild(s, id, name) }),
-    marryCompanion: (npcId: string, venue: marriage.WeddingVenue, vow?: string) => run((s) => marriage.marryCompanion(s, npcId, { venue, vow }).report),
+    marryCompanion: (npcId: string, venue: marriage.WeddingVenue, vow?: string) => run((s) => {
+      const res = marriage.marryCompanion(s, npcId, { venue, vow })
+      bondWeb.confirmRomanceBond(s, npcId, true)
+      return res.report
+    }),
     triggerParasite: (id: string) => run((s) => parasiteEvents.triggerTamed(s, id)),
     cureParasite: (id: string) => run((s) => parasiteEvents.cureParasite(s, id)),
     reinkParasite: (id: string, kind: 'curse' | 'covered') => run((s) => parasiteEvents.reinkAtCarver(s, id, kind)),
@@ -4256,6 +4788,8 @@ export const useGame = defineStore('game', () => {
     rejectSuggestion: (id: string) => run((s) => social.rejectSuggestion(s, id)),
     // 人際關係與共同記憶
     editRelationship: (id: string, patch: social.RelationshipPatch) => run((s) => social.editRelationship(s, id, patch)),
+    /** 玩家手動修改指定 NPC 的年齡（僅影響當前存檔，不改動靜態 NPC 定義） */
+    editNpcAge: (id: string, age: number) => run((s) => setNpcAge(s, id, age)),
     /** 歡愉的惡作劇：改隨機 NPC 的性別（寫成一則日誌） */
     swapNpcGender: (id: string, gender: string) => {
       const report = run((s) => swapNpcGender(s, id, gender))
@@ -4577,6 +5111,32 @@ export const useGame = defineStore('game', () => {
       save()
       void flavorCityCommissions(targetLoc)
     },
+    // 記憶驅動羈絆關係網
+    refineBondWithAi,
+    cancelBondTransition,
+    confirmBondConfession,
+    syncAllBonds,
+    // 嘴炮系統（爐火舌戰）
+    activeDebate,
+    debateLoading,
+    debateLoadingMeta,
+    debateInterjecting,
+    debateDeckDialogOpen,
+    debatePlayerBubble,
+    debateEnemyBubble,
+    openDebateDeckDialog,
+    closeDebateDeckDialog,
+    startDebate,
+    switchDebatePreset,
+    saveDebateDeck,
+    flipDebateCoin,
+    playDebateCardAction,
+    submitDebateInterjection,
+    endDebateTurn,
+    forfeitDebateAction,
+    claimDebateInsightAction,
+    closeDebate,
+    syncDebateSpectators,
   }
 })
 

@@ -1,10 +1,11 @@
 // 長休記事本（Camp Log）＋ 優先級排隊與關聯融合 ＋ 關係轉折結算（40 好感雇傭轉夥伴 / 80 好感表白成情侶 / 僅雇傭可散夥）。
 // 核心原則：程式碼是主體，所有狀態變動、里程碑判定、優先級排序與關係落盤皆由引擎精確驅動，AI 僅負責潤飾劇本與正文。
 
+import { cancelBondTransition, confirmRomanceBond } from './bondWeb'
 import { locationById, npcs as namedNpcs } from './data'
 import { npcRecord } from './npcs'
 import { leaveParty, pcOf } from './party'
-import { ensureRelationship, setAffinity } from './social'
+import { addMemory, ensureRelationship, setAffinity } from './social'
 import { hasStoryConfession, pruneStoryConfessionCampLogs, syncStoryLoversFromFlags } from './storyRomance'
 import type { CampEventKind, CampNoteEntry, Character, GameState, Report } from './types'
 
@@ -68,14 +69,17 @@ export function isLover(state: GameState, npcId: string): boolean {
   return r === 'lover' || r === 'spouse' || !!state.flags?.[`camp:lover:${npcId}`] || !!state.flags?.[`camp:spouse:${npcId}`]
 }
 
-/** 隊內 NPC 是否符合「玩家白天／營地主動告白成為情侶」條件（好感 ≥ 80、非奴隸／俘虜、尚非戀人、且不在專屬故事表白名單中） */
+/** 隊內 NPC 是否符合「玩家白天／營地主動告白成為情侶」條件（戀人轉變進度已滿或好感 ≥ 80、非奴隸／俘虜、尚非戀人、且不在專屬故事表白名單中） */
 export function canPlayerConfess(state: GameState, npcId: string): boolean {
   const m = state.party.find((c) => c.id === npcId && !c.isPlayer)
   if (!m) return false
   if (m.bond === 'slave' || m.bond === 'captive' || m.bond === 'guest') return false
   if (isLover(state, npcId)) return false
   if (hasStoryConfession(npcId)) return false
-  const aff = state.relationships?.[npcId]?.affinity ?? m.affinity ?? 0
+  const rel = state.relationships?.[npcId]
+  const bond = rel?.bond
+  if (bond?.transition?.to === 'lover' && bond.transition.awaitingCeremony === true) return true
+  const aff = rel?.affinity ?? m.affinity ?? 0
   return aff >= ROMANCE_AFFINITY_THRESHOLD
 }
 
@@ -169,14 +173,17 @@ export function syncCampLogMilestones(state: GameState): void {
   for (const m of companions) {
     const rel = state.relationships?.[m.id]
     const aff = rel?.affinity ?? m.affinity ?? 0
+    const bond = rel?.bond
 
     const alreadyPlayed = (kind: CampEventKind) =>
       (state.campLog ?? []).some((e) => e.consumed && e.kind === kind && e.npcId === m.id)
 
-    // (a) 雇傭狀態且好感 ≥ 40 → 記下「雇傭主動提出成為正式夥伴」
+    // (a) 雇傭狀態且已結成並肩戰友／知心摯友或好感 ≥ 40 → 記下「雇傭主動提出成為正式夥伴」
+    const partnerReady =
+      bond?.type === 'comrade' || bond?.type === 'confidant' || aff >= PARTNER_AFFINITY_THRESHOLD
     if (
       m.bond === 'hired'
-      && aff >= PARTNER_AFFINITY_THRESHOLD
+      && partnerReady
       && !flags[`camp:partner:${m.id}`]
       && !flags[`camp:partner_declined:${m.id}`]
       && !alreadyPlayed('hired_to_partner')
@@ -186,14 +193,16 @@ export function syncCampLogMilestones(state: GameState): void {
         npcId: m.id,
         npcName: m.name,
         title: `${m.name}想成為你的正式夥伴`,
-        summary: `原以雇傭身分同行的${m.name}與你的親密度已達 ${aff}，今晚打算主動找你談心，提出不再計較雇傭費用、正式以夥伴身分與你並肩同行。`,
-        meta: { affinity: aff, prevBond: 'hired' },
+        summary: `原以雇傭身分同行的${m.name}在一次次並肩歷險中早已將你視為信得過的同伴，今晚打算主動找你談心，提出不再計較雇傭費用、正式以夥伴身分與你並肩同行。`,
+        meta: { affinity: aff, prevBond: 'hired', ...(bond?.type ? { bondType: bond.type } : {}) },
       })
     }
 
-    // (b) 隊內成員好感 ≥ 80 且尚非戀人（且非「個人故事自帶表白」的特殊角色）→ 記下「好感 80 主動表白」
+    // (b) 隊內成員戀人轉變進度滿（awaitingCeremony）或好感 ≥ 80 且尚非戀人（且非「個人故事自帶表白」的特殊角色）→ 記下最高優先級表白夜話
+    const romanceCeremonyReady =
+      bond?.transition?.to === 'lover' && bond.transition.awaitingCeremony === true
     if (
-      aff >= ROMANCE_AFFINITY_THRESHOLD
+      (romanceCeremonyReady || aff >= ROMANCE_AFFINITY_THRESHOLD)
       && !isLover(state, m.id)
       && !hasStoryConfession(m.id)
       && !flags[`camp:confess_declined:${m.id}`]
@@ -204,8 +213,12 @@ export function syncCampLogMilestones(state: GameState): void {
         npcId: m.id,
         npcName: m.name,
         title: `${m.name}鼓起勇氣向你表白`,
-        summary: `隊友${m.name}對你的親密度已達 ${aff}，累積的信任與眷戀藏不住了，今晚打算在夜色下獨自找你表明心意，希望能與你成為情侶。`,
-        meta: { affinity: aff, bond: m.bond ?? 'voluntary' },
+        summary: `與${m.name}彼此間累積的深刻記憶與情愫已然滿溢，今晚打算在營火夜色下向你表明心意、確立戀人關係！`,
+        meta: {
+          affinity: aff,
+          bond: m.bond ?? 'voluntary',
+          ...(romanceCeremonyReady ? { fromBondTransition: true } : {}),
+        },
       })
     }
 
@@ -445,6 +458,15 @@ export function promoteHiredToPartner(state: GameState, npcId: string, accept: b
     setAffinity(state, member.id, (rel.affinity ?? member.affinity ?? 40) + 5)
     flags[`camp:partner:${member.id}`] = true
     delete flags[`camp:partner_declined:${member.id}`]
+    addMemory(state, {
+      time: { ...state.time },
+      location: state.location,
+      participants: ['pc', member.id],
+      summary: `${member.name}與${pcOf(state).name}在營火夜色下敞開心扉，不再計較雇傭酬金，正式成為託付後背的並肩夥伴。`,
+      importance: 3,
+      bondTag: 'combat',
+      indelible: true,
+    })
     return {
       changed: true,
       banner: `✦ ${member.name} 已正式成為你的冒險夥伴！`,
@@ -486,6 +508,18 @@ export function resolveConfession(
         e.consumed = true
       }
     }
+    addMemory(state, {
+      time: { ...state.time },
+      location: state.location,
+      participants: ['pc', member.id],
+      summary: initiator === 'player'
+        ? `${pcOf(state).name}向${member.name}真誠傾訴心意，兩人互許深情、正式確立戀人關係。`
+        : `${member.name}在營火夜色下鼓起勇氣向${pcOf(state).name}表明心意，兩人互許深情、正式確立戀人關係。`,
+      importance: 3,
+      bondTag: 'romance',
+      indelible: true,
+    })
+    confirmRomanceBond(state, member.id, false)
     return {
       changed: true,
       banner: `♥ 你與 ${member.name} 正式成為情侶！`,
@@ -497,6 +531,9 @@ export function resolveConfession(
 
   rel.romance = 'declined'
   flags[`camp:confess_declined:${member.id}`] = true
+  if (rel.bond?.transition?.to === 'lover') {
+    cancelBondTransition(state, member.id)
+  }
   return {
     changed: false,
     banner: `你與 ${member.name} 維持摯友夥伴關係`,

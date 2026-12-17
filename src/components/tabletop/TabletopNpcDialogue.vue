@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { affinityStage } from '@/engine/character'
-import { evaluateNpcAge, npcAgeTooltip } from '@/engine/age'
+import {
+  BOND_TYPE_META,
+  ensureBondState,
+  solidityTier,
+  type BondTypeMeta,
+  type RelationshipBondState,
+} from '@/engine/bondWeb'
+import { evaluateNpcAge, MAX_EDITABLE_AGE, MIN_EDITABLE_AGE, npcAgeTooltip } from '@/engine/age'
 import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
 import { actionRules, attrName, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
 import {
@@ -41,6 +47,8 @@ import {
   STREET_STALL_META,
   type StreetStallKind,
 } from '@/engine/npcProfessions'
+import { debateCooldownBlocked } from '@/engine/debate'
+import { listDebateGoalsForNpc, type DebateGoalOption } from '@/engine/debateGoals'
 import {
   buyFromSpecialtyFoodNpc,
   buyFromStallVendor,
@@ -153,7 +161,7 @@ const busy = computed(() =>
 const headEl = ref<HTMLElement | null>(null)
 const rel = (id: string) => s.value.relationships?.[id]
 
-// 親密度變動時在頭像姓名列旁飄出愛心／碎心提示
+// 隱性好感變動時在頭像姓名列旁飄出有溫度的提示（不在前台暴露數字）
 watch(
   () => {
     const id = targetNpc.value?.rec.id
@@ -162,9 +170,109 @@ watch(
   ([key, id, now], old) => {
     if (!old || old[0] !== key || !id || old[1] !== id || !old[2] || !now || old[2] === now) return
     const d = Number(now) - Number(old[2])
-    floatText(headEl.value, d > 0 ? `♥+${d}` : `💔${d}`, { color: d > 0 ? '#ff8cc8' : '#a89a84' })
+    const label = d > 0 ? (d >= 8 ? '♥ 心意升溫' : '♥ 羈絆加深') : (d <= -8 ? '💔 心生芥蒂' : '💔 印象轉冷')
+    floatText(headEl.value, label, { color: d > 0 ? '#ff8cc8' : '#a89a84' })
   },
 )
+
+function needsBondSync(id: string): boolean {
+  const r = rel(id)
+  if (!r) return false
+  const b = r.bond
+  if (!b || !b.causeTag || !b.innerView) return true
+  if (s.value.npcs?.[id]?.hostile && b.type !== 'enemy') return true
+  const isHostileType = b.type === 'enemy' || b.type === 'rival'
+  if ((r.romance === 'spouse' || !!s.value.flags?.[`camp:spouse:${id}`]) && b.type !== 'spouse' && !isHostileType) return true
+  if ((r.romance === 'lover' || !!s.value.flags?.[`camp:lover:${id}`]) && b.type !== 'lover' && b.type !== 'spouse' && !isHostileType) return true
+  return false
+}
+
+// 確保當前對話對象在已認識時已完成羈絆狀態初始化／同步（放於 watch，避免在 computed 渲染期寫入狀態）
+watch(
+  () => {
+    const id = targetNpc.value?.rec.id
+    if (!id || !game.state) return ''
+    const r = rel(id)
+    if (!r) return ''
+    return `${stateKey(game.state)}|${id}|${r.bond ? 1 : 0}|${r.bond?.causeTag ? 1 : 0}|${r.bond?.innerView ? 1 : 0}|${r.romance ?? ''}|${s.value.npcs?.[id]?.hostile ? 1 : 0}|${s.value.flags?.[`camp:lover:${id}`] ? 1 : 0}|${s.value.flags?.[`camp:spouse:${id}`] ? 1 : 0}`
+  },
+  () => {
+    const id = targetNpc.value?.rec.id
+    if (id && game.state && needsBondSync(id)) {
+      ensureBondState(s.value, id)
+    }
+  },
+  { immediate: true },
+)
+
+interface TargetBondDisplay {
+  bond: RelationshipBondState
+  meta: BondTypeMeta
+  tierLabel: string
+  tierTooltip: string
+  tooltip: string
+  transition: {
+    awaitingCeremony: boolean
+    fromLabel: string
+    toLabel: string
+    pct: number
+    toColor: string
+    tooltip: string
+  } | null
+}
+
+const targetBondInfo = computed<TargetBondDisplay | null>(() => {
+  const npc = targetNpc.value
+  if (!npc || !game.state) return null
+  const r = rel(npc.rec.id)
+  if (!r) return null
+  const bond: RelationshipBondState = r.bond ?? {
+    type: 'acquaintance',
+    solidity: 10,
+    pastBonds: [],
+    transition: null,
+    causeTag: '',
+    innerView: BOND_TYPE_META.acquaintance.desc,
+    lastDeepenedDay: s.value.time.day,
+  }
+  const meta = BOND_TYPE_META[bond.type]
+  const tier = solidityTier(bond.solidity)
+  const tipLines: string[] = [`${meta.icon} ${meta.label}｜${tier.label}`]
+  if (bond.causeTag) tipLines.push(`連線成因：${bond.causeTag}`)
+  if (bond.innerView) tipLines.push(`對方眼中：${bond.innerView}`)
+
+  let transition: TargetBondDisplay['transition'] = null
+  if (bond.transition) {
+    const tr = bond.transition
+    const fromMeta = BOND_TYPE_META[tr.from]
+    const toMeta = BOND_TYPE_META[tr.to]
+    const pct = Math.max(0, Math.min(100, Math.round((tr.progress / Math.max(1, tr.required)) * 100)))
+    const awaitingCeremony = !!tr.awaitingCeremony
+    const trTip = [
+      awaitingCeremony
+        ? `羈絆轉變已達滿格（${fromMeta.label} → ${toMeta.label}）：於長休夜話或當面傾訴心跡即可定情`
+        : `轉變軌道已鎖定：${fromMeta.label} → ${toMeta.label}（持續累積相關共同記憶即可完成蛻變）`,
+      bond.innerView ? `對方眼中：${bond.innerView}` : '',
+    ].filter(Boolean).join('\n')
+    transition = {
+      awaitingCeremony,
+      fromLabel: fromMeta.label,
+      toLabel: toMeta.label,
+      pct,
+      toColor: toMeta.color,
+      tooltip: trTip,
+    }
+  }
+
+  return {
+    bond,
+    meta,
+    tierLabel: tier.label,
+    tierTooltip: `羈絆堅硬度・${tier.label}：${tier.desc}`,
+    tooltip: tipLines.join('\n'),
+    transition,
+  }
+})
 
 const doing = computed(() => (targetNpc.value ? npcActivity(s.value, targetNpc.value, game.area) : ''))
 const runnableTownQuests = computed(() =>
@@ -183,8 +291,30 @@ const captive = computed(() => (targetNpc.value ? !!s.value.captives?.npcs.inclu
 const tags = computed(() => (targetNpc.value?.rec.tags ?? []).map((t) => tagDef(t)).filter((t) => !!t))
 const profBadge = computed(() => (targetNpc.value ? npcProfessionBadge(targetNpc.value.rec) : null))
 const profId = computed(() => (targetNpc.value ? resolveNpcProfession(targetNpc.value.rec) : null))
-const npcAgeEval = computed(() => (targetNpc.value ? evaluateNpcAge(s.value, targetNpc.value.rec.id, targetNpc.value.rec) : null))
+const npcAgeEval = computed(() => {
+  void game.stepTick
+  return targetNpc.value ? evaluateNpcAge(s.value, targetNpc.value.rec.id, targetNpc.value.rec) : null
+})
 const npcAgeTip = computed(() => (npcAgeEval.value ? npcAgeTooltip(npcAgeEval.value) : ''))
+
+// ---- 對話框頂部快捷修改 NPC 年齡 ----
+const editingNpcAge = ref(false)
+const npcAgeDraft = ref<number | string>(20)
+watch(() => targetNpc.value?.rec.id, () => {
+  editingNpcAge.value = false
+})
+function startEditNpcAge() {
+  if (!npcAgeEval.value) return
+  npcAgeDraft.value = npcAgeEval.value.age
+  editingNpcAge.value = true
+}
+function saveEditNpcAge() {
+  if (!targetNpc.value) return
+  const parsed = Number(npcAgeDraft.value)
+  if (!Number.isFinite(parsed) || parsed < MIN_EDITABLE_AGE || parsed > MAX_EDITABLE_AGE) return
+  game.editNpcAge(targetNpc.value.rec.id, Math.round(parsed))
+  editingNpcAge.value = false
+}
 
 // ---- 全 NPC 通用請教生活技藝（低於對方熟練度有效，熟練度越高經驗越低） ----
 const learnCheck = computed(() => {
@@ -338,7 +468,13 @@ function giftHint(rec: NpcRecord): string {
   const item = gift[rec.id]
   if (!item) return ''
   const t = affinityTable(s.value, 'gift', rec, item)
-  return `價值 ${formatMoney(itemValue(s.value, item))}・成功親密度 +${t.success}`
+  const base = actionRules.kinds.gift.affinity?.success ?? 2
+  const mood = t.success >= base + 3
+    ? '這份厚禮極合對方心意，贈送定能深刻銘記於心'
+    : t.success >= base + 1
+      ? '對方頗為心儀這類禮物，贈送可深化彼此記憶與好感'
+      : '心意雖輕，贈送仍能留下親切的往來記憶'
+  return `價值 ${formatMoney(itemValue(s.value, item))}・${mood}`
 }
 
 function attack(p: PresentNpc) {
@@ -387,6 +523,44 @@ const candidates = computed(() => {
 })
 const offers = reactive<Record<string, number>>({})
 const hiring = ref<string | null>(null)
+const debateOpen = ref(false)
+const debateGoal = ref('')
+const selectedDebateGoalKey = ref<string>('')
+const debateGoalOptions = computed<DebateGoalOption[]>(() => {
+  if (!targetNpc.value) return []
+  return listDebateGoalsForNpc(s.value, targetNpc.value.rec)
+})
+const activeDebateGoalOption = computed<DebateGoalOption | null>(() => {
+  const opts = debateGoalOptions.value
+  if (!opts.length) return null
+  return opts.find((o) => `${o.kind}:${o.payload?.commissionId ?? ''}` === selectedDebateGoalKey.value) ?? opts[0] ?? null
+})
+watch(() => targetNpc.value?.rec.id, () => {
+  selectedDebateGoalKey.value = ''
+  debateGoal.value = ''
+})
+function selectDebateGoalOption(opt: DebateGoalOption) {
+  selectedDebateGoalKey.value = `${opt.kind}:${opt.payload?.commissionId ?? ''}`
+  debateGoal.value = opt.kind === 'free_custom' ? '' : opt.goalText
+}
+function blockedStylesShortLabel(opt: DebateGoalOption): string {
+  if (!opt.blockedStyles.length) return ''
+  const map = { logic: '邏輯', intimidate: '威懾', charm: '魅惑' } as const
+  return `🔒${opt.blockedStyles.map((st) => map[st]).join('/')}無效`
+}
+
+function launchDebate(npc: PresentNpc) {
+  const picked = activeDebateGoalOption.value
+  const goal = (debateGoal.value.trim() || picked?.goalText || text[npc.rec.id]?.trim() || `說服${npc.rec.name}答應你的請求`)
+  debateOpen.value = false
+  debateGoal.value = ''
+  void game.startDebate(npc.rec.id, {
+    playerGoal: goal,
+    goalKind: picked?.kind,
+    commissionId: picked?.payload?.commissionId,
+    contextKind: 'npc_talk',
+  })
+}
 const partyFull = computed(() => partyRoom(s.value) < 1)
 
 // ---- 隊友關係徽章與好感 ≥ 80 玩家主動告白成為情侶 ----
@@ -626,13 +800,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
               <GameIcon name="flag" :size="10" />{{ squadOf(targetNpc.rec.id)!.name }}<template v-if="squadOf(targetNpc.rec.id)!.leader === targetNpc.rec.id">・隊長</template>
             </span>
             <span v-for="t in tags" :key="t.name" class="head-chip tag" :title="t.ai_hint">{{ t.emoji }}{{ t.name }}</span>
-            <span
-              v-if="rel(targetNpc.rec.id)"
-              class="head-chip known"
-              :title="`親密度 ${rel(targetNpc.rec.id)!.affinity}`"
-            >
-              <GameIcon name="heart" :size="10" />{{ affinityStage(rel(targetNpc.rec.id)!.affinity) }}
-            </span>
+            <template v-if="targetBondInfo">
+              <span
+                class="head-chip bond-badge"
+                :style="{ '--bond-color': targetBondInfo.meta.color, '--bond-glow': targetBondInfo.meta.glowColor }"
+                :title="targetBondInfo.tooltip"
+              >
+                {{ targetBondInfo.meta.icon }} {{ targetBondInfo.meta.label }}
+              </span>
+              <span
+                class="head-chip bond-tier"
+                :style="{ '--bond-color': targetBondInfo.meta.color }"
+                :title="targetBondInfo.tierTooltip"
+              >
+                {{ targetBondInfo.tierLabel }}
+              </span>
+            </template>
           </div>
 
           <div class="head-right">
@@ -647,11 +830,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
           </div>
         </header>
 
+        <!-- 進行中的羈絆轉變微型動態提示條 -->
+        <div v-if="targetBondInfo?.transition" class="dlg-transition-row">
+          <span
+            class="transition-chip"
+            :class="{ ceremony: targetBondInfo.transition.awaitingCeremony }"
+            :style="{ '--to-color': targetBondInfo.transition.toColor }"
+            :title="targetBondInfo.transition.tooltip"
+          >
+            <template v-if="targetBondInfo.transition.awaitingCeremony">
+              🌙 心意已滿・長休夜話可定情
+            </template>
+            <template v-else>
+              🔄 {{ targetBondInfo.transition.fromLabel }} → {{ targetBondInfo.transition.toLabel }}（{{ targetBondInfo.transition.pct }}% 🔒）
+            </template>
+          </span>
+        </div>
+
         <!-- 暖羊皮紙互動內頁（完整承載原人物卡資訊與所有互動功能） -->
         <div class="dlg-paper">
           <div class="npc-bio">
             <div class="bio-meta">
-              <strong>{{ genderName(targetNpc.rec.gender) }}<template v-if="npcAgeEval">・<span :title="npcAgeTip">{{ npcAgeEval.age }}歲</span></template>・{{ raceName(targetNpc.rec.race) }}<template v-if="targetNpc.rec.lineage">（{{ targetNpc.rec.lineage }}）</template>・{{ npcTitle(targetNpc.rec) }} Lv.{{ targetNpc.rec.level }}</strong>
+              <strong>
+                {{ genderName(targetNpc.rec.gender) }}<template v-if="npcAgeEval">・<template v-if="!editingNpcAge"><span :title="npcAgeTip">{{ npcAgeEval.age }}歲</span><button type="button" class="age-edit-btn" title="修改此角色年齡" @click.stop="startEditNpcAge">✎</button></template><span v-else class="age-edit-inline" @click.stop><input v-model.number="npcAgeDraft" type="number" :min="MIN_EDITABLE_AGE" :max="MAX_EDITABLE_AGE" step="1" class="age-edit-input" @keyup.enter="saveEditNpcAge" @keyup.esc="editingNpcAge = false" />歲<button type="button" class="age-edit-ok" title="儲存年齡" @click="saveEditNpcAge">✓</button><button type="button" class="age-edit-cancel" title="取消" @click="editingNpcAge = false">✕</button></span></template>・{{ raceName(targetNpc.rec.race) }}<template v-if="targetNpc.rec.lineage">（{{ targetNpc.rec.lineage }}）</template>・{{ npcTitle(targetNpc.rec) }} Lv.{{ targetNpc.rec.level }}
+              </strong>
               <span v-if="rel(targetNpc.rec.id)?.toPlayer" class="bio-rel">｜與你：{{ rel(targetNpc.rec.id)!.toPlayer }}</span>
             </div>
             <p v-if="targetNpc.rec.appearance" class="bio-desc">{{ targetNpc.rec.appearance }}</p>
@@ -927,6 +1129,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 <button
                   type="button"
                   class="act-btn"
+                  :disabled="busy || game.debateLoading || !!debateCooldownBlocked(s, targetNpc.rec.id)"
+                  :title="debateCooldownBlocked(s, targetNpc.rec.id) ?? '就地發起 2.5D 實景卡牌舌戰（邏輯／威懾／魅惑三路線破防）'"
+                  @click="debateOpen = !debateOpen"
+                >
+                  🗣️ {{ debateCooldownBlocked(s, targetNpc.rec.id) ? '舌戰（明日）' : (debateOpen ? '收起舌戰' : '舌戰交涉') }}
+                </button>
+                <button
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy"
+                  title="打開話術典籍，查看收藏的話術卡並編輯出戰牌組"
+                  @click="game.openDebateDeckDialog()"
+                >
+                  📖 話術典籍
+                </button>
+                <button
+                  type="button"
+                  class="act-btn"
                   :disabled="busy"
                   title="把這個人加進主動行動的對象（第一位是主要對象），自由描述要做的事"
                   @click="toAction(targetNpc)"
@@ -1004,7 +1224,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   type="button"
                   class="act-btn marry-btn"
                   :disabled="busy"
-                  title="親密度已達 85 以上！可以向她求婚結為配偶（也可以前往神殿或自宅舉辦婚禮）"
+                  title="你們的羈絆與心意已臻圓滿，可以向她求婚許下白首誓約，結為彼此的配偶（亦可前往神殿或自宅舉辦婚禮）"
                   @click="proposeOpen = !proposeOpen"
                 >
                   💍 {{ proposeOpen ? '收起求婚' : '向她求婚（配偶）' }}
@@ -1014,7 +1234,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   type="button"
                   class="act-btn confess-btn"
                   :disabled="busy"
-                  title="親密度已達 80 以上！你可以主動向她傾訴心意，成為彼此的戀人"
+                  title="你們的羈絆與心意已臻圓滿，可以主動向她傾訴心跡，彼此定情成為戀人"
                   @click="confessOpen = !confessOpen"
                 >
                   <GameIcon name="heart" :size="12" />{{ confessOpen ? '收起告白' : '向她告白（情侶）' }}
@@ -1048,6 +1268,45 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                     >偷襲</button>
                   </div>
                 </details>
+              </div>
+
+              <div v-if="debateOpen" class="debate-goal-box">
+                <div class="debate-goal-chips">
+                  <button
+                    v-for="opt in debateGoalOptions"
+                    :key="`${opt.kind}:${opt.payload?.commissionId ?? ''}`"
+                    type="button"
+                    class="debate-chip"
+                    :class="{
+                      active: activeDebateGoalOption && activeDebateGoalOption.kind === opt.kind && activeDebateGoalOption.payload?.commissionId === opt.payload?.commissionId,
+                      real: opt.kind !== 'free_custom',
+                    }"
+                    @click="selectDebateGoalOption(opt)"
+                  >
+                    <span>{{ opt.icon }} {{ opt.label }}</span>
+                    <em v-if="opt.blockedStyles.length" class="chip-lock">{{ blockedStylesShortLabel(opt) }}</em>
+                  </button>
+                </div>
+                <div v-if="activeDebateGoalOption" class="debate-goal-preview">
+                  <span class="dgp-reward">🎯 {{ activeDebateGoalOption.rewardPreview }}</span>
+                  <span v-if="activeDebateGoalOption.blockedStyles.length" class="dgp-lock">
+                    🚫 {{ Object.values(activeDebateGoalOption.blockedReasons).filter(Boolean).join('；') }}
+                  </span>
+                </div>
+                <div class="debate-goal-row">
+                  <input
+                    v-model="debateGoal"
+                    type="text"
+                    maxlength="60"
+                    :placeholder="activeDebateGoalOption?.kind === 'free_custom'
+                      ? `自由輸入任何交涉目的（勝利後寫入永久承諾＋AI安全白名單兌現）…`
+                      : `可微調這場交涉的具體訴求（預設：${activeDebateGoalOption?.goalText ?? ''}）…`"
+                    @keydown.enter.prevent="launchDebate(targetNpc)"
+                  />
+                  <button type="button" class="act-btn primary" :disabled="game.debateLoading" @click="launchDebate(targetNpc)">
+                    🗣️ 開戰！
+                  </button>
+                </div>
               </div>
 
               <div class="gift-group">
@@ -1495,10 +1754,60 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   border-color: rgba(255, 146, 128, 0.65);
   color: #ffe2db;
 }
-.head-chip.known {
-  background: rgba(128, 42, 72, 0.62);
-  border-color: rgba(255, 164, 206, 0.6);
-  color: #ffd9ec;
+.head-chip.bond-badge {
+  background: rgba(16, 9, 6, 0.72);
+  background: color-mix(in srgb, var(--bond-color, #d9a54a) 22%, rgba(16, 9, 6, 0.8));
+  border-color: var(--bond-color, rgba(232, 189, 108, 0.65));
+  color: #fff6e6;
+  color: color-mix(in srgb, var(--bond-color, #ffe6a3) 34%, #fff7e8);
+  box-shadow: 0 0 8px var(--bond-glow, transparent);
+}
+.head-chip.bond-tier {
+  background: rgba(18, 10, 7, 0.56);
+  border-color: rgba(232, 189, 108, 0.42);
+  border-color: color-mix(in srgb, var(--bond-color, #e8bd6c) 46%, rgba(232, 189, 108, 0.34));
+  color: #ecd4a2;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.dlg-transition-row {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 5px;
+  margin-top: -2px;
+}
+.transition-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1.5px 9px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff6e6;
+  color: color-mix(in srgb, var(--to-color, #f4d389) 34%, #fff6e6);
+  background: rgba(16, 9, 6, 0.72);
+  background: color-mix(in srgb, var(--to-color, #d9a54a) 20%, rgba(16, 9, 6, 0.76));
+  border: 1px solid rgba(232, 189, 108, 0.65);
+  border-color: color-mix(in srgb, var(--to-color, #e8bd6c) 72%, rgba(255, 232, 180, 0.32));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--to-color, #d9a54a) 32%, transparent);
+  white-space: nowrap;
+}
+.transition-chip.ceremony {
+  color: #ffe8f1;
+  background: linear-gradient(90deg, rgba(168, 42, 82, 0.8), rgba(118, 28, 72, 0.84));
+  border-color: rgba(255, 174, 208, 0.85);
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.48);
+  animation: bond-ceremony-glow 2.2s ease-in-out infinite;
+}
+@keyframes bond-ceremony-glow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(244, 63, 94, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(255, 166, 204, 0.72);
+  }
 }
 .head-chip.squad {
   background: rgba(34, 66, 102, 0.62);
@@ -1556,6 +1865,60 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   font-size: 0.74rem;
   color: #4b2f18;
   line-height: 1.35;
+}
+.age-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 2px;
+  padding: 0 3px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #8b5a2b;
+  font-size: 0.68rem;
+  line-height: 1.1;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.15s, background 0.15s, border-color 0.15s;
+}
+.age-edit-btn:hover {
+  opacity: 1;
+  background: rgba(180, 128, 56, 0.18);
+  border-color: rgba(155, 102, 38, 0.4);
+}
+.age-edit-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+.age-edit-input {
+  width: 56px;
+  padding: 1px 4px;
+  font-size: 0.72rem;
+  border: 1px solid #b88b52;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: #3a2310;
+}
+.age-edit-ok,
+.age-edit-cancel {
+  padding: 0 5px;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  border-radius: 4px;
+  border: 1px solid rgba(130, 86, 38, 0.45);
+  cursor: pointer;
+}
+.age-edit-ok {
+  background: #4e8a52;
+  border-color: #3a6b3e;
+  color: #fff;
+}
+.age-edit-cancel {
+  background: rgba(120, 84, 46, 0.14);
+  color: #5a3818;
 }
 .bio-rel {
   color: #7c381a;
@@ -2075,11 +2438,98 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   color: #7c4208;
 }
 
+.debate-goal-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(154, 108, 52, 0.12);
+  border: 1px solid rgba(154, 108, 52, 0.35);
+}
+.debate-goal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.debate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(130, 92, 48, 0.38);
+  background: rgba(255, 248, 232, 0.9);
+  color: #4b331b;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, transform 0.12s;
+}
+.debate-chip:hover {
+  background: #f2dfb8;
+}
+.debate-chip.active {
+  background: linear-gradient(180deg, #e5b769, #c48b38);
+  color: #241305;
+  border-color: #8c5310;
+  font-weight: 800;
+}
+.debate-chip .chip-lock {
+  font-style: normal;
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(153, 27, 27, 0.14);
+  color: #991b1b;
+  font-weight: 700;
+}
+.debate-chip.active .chip-lock {
+  background: rgba(127, 29, 29, 0.85);
+  color: #fecaca;
+}
+.debate-goal-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(255, 250, 238, 0.78);
+  border: 1px dashed rgba(146, 102, 48, 0.35);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.dgp-reward {
+  color: #2d5a27;
+  font-weight: 700;
+}
+.dgp-lock {
+  color: #991b1b;
+  font-weight: 700;
+}
+.debate-goal-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.debate-goal-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(130, 92, 48, 0.42);
+  background: rgba(255, 252, 244, 0.95);
+  color: #2b1d11;
+  font-size: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wc3-dlg-drop-enter-active,
   .wc3-dlg-drop-leave-active {
     animation: none;
     transition: opacity 0.16s ease;
+  }
+  .transition-chip.ceremony {
+    animation: none;
   }
 }
 </style>

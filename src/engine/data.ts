@@ -93,6 +93,9 @@ export interface NpcDef {
   name: string
   /** 性別 id（見 npc_pool.json 的 genders） */
   gender?: string
+  /** 明確指定的初始年齡（未填時由 age.ts 依外貌、背景、種族與身分穩定推導） */
+  age?: number
+  baseAge?: number
   race: string
   class: string
   level: number

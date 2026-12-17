@@ -6,7 +6,7 @@ import { nextTick, computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useGame } from '@/stores/game'
 import { usePrompts } from '@/stores/prompts'
 import { useSettings } from '@/stores/settings'
-import { MAX_EVENT_TURNS, OPENING_DECISION, battlePrompt, writeBattle, chapterName, commitTurn, decide, enterStory, foeNames, planTurn, skipStoryTask, storyPrompt } from '@/engine/dungeonStory'
+import { MAX_EVENT_TURNS, OPENING_DECISION, battlePrompt, writeBattle, chapterName, commitTurn, decide, enterStory, foeNames, planTurn, regeneratePagePrompt, rewriteStoryPage, skipStoryTask, storyPrompt } from '@/engine/dungeonStory'
 import { beginStoryFight, exitStory } from '@/engine/storyBattle'
 import { captureStoryFoeAsCaptive, resolveCaptive } from '@/engine/captives'
 import { armorDef, locationById, weaponDef } from '@/engine/data'
@@ -145,6 +145,37 @@ async function describeBattle(useLog=false){
     console.warn('[DungeonBook] describeBattle failed:',e)
     error.value=formatStoryError(e,'戰果已保存，正文未完成（可重試或直接閱讀戰鬥日誌）')
   }finally{
+    clearTimeout(timer)
+    busy.value=''
+  }
+}
+async function regenerateCurrentPage(){
+  const s=state.value,q=book.value,targetIdx=index.value
+  if(!q||busy.value||!canWrite.value||targetIdx<0||targetIdx>=q.pages.length)return
+  if(last.value&&q.aftermath){
+    await describeBattle(false)
+    return
+  }
+  const c=new AbortController()
+  controller=c
+  error.value=''
+  busy.value='正在重新生成本頁正文…'
+  const timer=setTimeout(()=>c.abort(),150000)
+  let recv=0, think=0
+  try{
+    const raw=await game.storyRequest('narration',regeneratePagePrompt(s,q,targetIdx,prompts.config),c.signal,{
+      onThinking:(t)=>{think+=t.length;if(!recv)busy.value=`正在重新構思本頁劇情…（已思考 ${think} 字）`},
+      onChunk:(ch)=>{recv+=ch.length;busy.value=`正在重新生成本頁正文…（已接收 ${recv} 字）`},
+    })
+    if(c.signal.aborted||game.state!==s||s.dungeonStory!==q||targetIdx>=q.pages.length)return
+    const saved=game.runAction(st=>{rewriteStoryPage(st,q,targetIdx,raw);return true},{narrate:false})
+    if(!saved)throw Error(game.error||'寫回重新生成的正文失敗')
+    game.flash('✨ 已帶入最新提示詞重新生成本頁正文！',2400)
+  }catch(e){
+    console.warn('[DungeonBook] regenerateCurrentPage failed:',e)
+    error.value=formatStoryError(e,'重新生成本頁失敗（原頁內容未變動）')
+  }finally{
+    if(c.signal.aborted)error.value='已中止重新生成，原頁內容未變動。'
     clearTimeout(timer)
     busy.value=''
   }
@@ -329,13 +360,22 @@ watch([book,ready,canWrite,()=>book.value?.aftermath],([q,ok,write,log])=>{
           <p v-if="last&&book.phase==='complete'">{{book.questRunOnly?'所有接入的地下城委託與任務已全數完成！現在可以合卷離開地牢回公會交付。':'四位層主皆已擊敗。這段旅程至此完結，往後將以自由探索模式進入。'}}</p>
           <p v-if="last&&book.phase==='failed'">這次探索已結束。已通關的章節仍會保留。</p>
         </article>
-        <nav v-if="book.pages.length">
+        <nav v-if="book.pages.length" class="page-nav">
           <button :disabled="index<=0" @click="index--">‹ 前頁</button>
-          {{index+1}} / {{book.pages.length}}
+          <span>{{index+1}} / {{book.pages.length}}</span>
+          <button
+            v-if="canWrite&&current"
+            type="button"
+            class="regen-btn"
+            :disabled="!!busy"
+            title="對本頁正文或破甲效果不滿意？帶入最新提示詞原地重新生成本頁（不重複扣除資源或改變檢定結果）"
+            @click="regenerateCurrentPage"
+          >🔄 重新生成</button>
           <button :disabled="last" @click="index++">後頁 ›</button>
         </nav>
         <nav v-if="last&&visitor&&book.phase==='play'&&!busy&&ready">
           <span>{{visitor.name}} · {{visitor.level}} 級</span>
+          <button @click="game.startDebate(visitor.id, { playerGoal: input.trim() || `說服${visitor.name}和平交涉並協助你`, contextKind: 'story_mode' })">🗣️ 舌戰交涉</button>
           <button @click="play(true)">主動攻擊</button>
         </nav>
         <div aria-live="polite" class="status">{{busy||error||game.error}}</div>
@@ -399,6 +439,8 @@ footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12p
 nav{font-size:.82em;padding:0}
 .storyfolio .seal{background:linear-gradient(#903f28,#5c2117);color:#fff0cb;border:5px double #d3ab62;border-radius:8px;padding:11px 24px;margin:auto}
 .storyfolio .seal:hover{background:#83341b;color:#fff1c8}
+.storyfolio .regen-btn{border:1px solid #9c6c3888;border-radius:999px;padding:3px 12px;font-size:.86em;background:#f7e5bc88;color:#6c3615}
+.storyfolio .regen-btn:hover:not(:disabled){background:#ebd098;color:#7a1f10;border-color:#8b4a16}
 textarea{font:inherit;color:inherit;flex:1;min-width:0;background:#fff8dd61;resize:none;border:1px solid #a4753c;padding:10px}
 .status:empty{display:none}
 .flat{position:fixed;inset:4%;width:92%;height:92%;z-index:45;font-size:clamp(15px,1.4vw,25px);background:linear-gradient(90deg,#f3e2bc 47%,#b99865 50%,#f3e2bc 53%);box-shadow:0 0 0 100vmax #100803ac,0 0 0 8px #53341b}

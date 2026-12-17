@@ -118,6 +118,7 @@ void preloadWithTimeout.finally(() => {
       'coral_bay': { file: '/dev-coral-bay-save.json', slotId: 'm-dev-coral-bay', title: '珊瑚灣鎮翡翠沙灘實景檔' },
       'rhineburg': { file: '/dev-rhineburg-save.json', slotId: 'm-dev-rhineburg', title: '萊茵堡軍事王都實景檔' },
       'house_decor': { file: '/dev-house-decor-save.json', slotId: 'm-dev-house-decor', title: '豪宅精裝家具檢視檔' },
+      'bond_web': { file: '/dev-bond-web-save.json', slotId: 'm-dev-bond-web', title: '羈絆星圖豪華實景檔（18位關係）' },
       'fresh': { file: '/dev-fresh-save.json', slotId: 'm-dev-fresh', title: '全新滿人口開局檔（晨光城）' },
     }
     const preset = devSave ? devMap[devSave] : undefined

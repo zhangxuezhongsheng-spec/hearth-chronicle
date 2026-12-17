@@ -81,7 +81,7 @@ const capital = key.startsWith('rhineburg/') || key.startsWith('soriel/') || key
 const river = key.startsWith('rivervale/')
 const city = river || capital
 const enabled = () =>
-  !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && game.area.key === key && !!root.value?.offsetWidth
+  !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && !game.activeDebate && game.area.key === key && !!root.value?.offsetWidth
 
 // ── 小隊領隊與跟隨陣列（長休營地內所有隊友均作為獨立自主 NPC 散落各處互動，故關閉列隊跟隨）
 const partySprites = computed(() => {
@@ -806,7 +806,7 @@ function onJoyUp(e: PointerEvent) {
 }
 
 watch(
-  () => [props.blocked, game.guildDialog, game.dialogueNpcId, game.worldPaused] as const,
+  () => [props.blocked, game.guildDialog, game.dialogueNpcId, !!game.activeDebate, game.worldPaused] as const,
   () => {
     if (!enabled()) {
       joyActive.value = false
@@ -846,7 +846,7 @@ onMounted(() => {
         const t = game.state?.time
         return t ? `${key}|${t.day}:${t.hour ?? 0}:${t.minute ?? 0}` : ''
       },
-      getLockedNpcId: () => game.dialogueNpcId ?? game.focusedNpcId,
+      getLockedNpcId: () => game.dialogueNpcId ?? game.activeDebate?.npcId ?? game.focusedNpcId,
       isPaused: () => game.worldPaused,
       onTogglePause: () => game.toggleWorldPause(),
       onManualMove: () => {
@@ -866,9 +866,21 @@ onMounted(() => {
         overviewOn.value = isOv
         if (isOv) focusLabel.value = ''
       },
+      onDebateSpectators: (names: string[]) => {
+        game.syncDebateSpectators(names)
+      },
     })
     view.populate(people.value)
     view.syncMonsters(monsterMetas.value)
+    if (game.activeDebate) {
+      view.setDebateStage({
+        npcId: game.activeDebate.npcId,
+        enemyBubble: game.debateEnemyBubble,
+        enemyBubbleSeq: game.debateEnemyBubble ? ++debateEnemyBubbleSeq : debateEnemyBubbleSeq,
+        playerBubble: game.debatePlayerBubble,
+        playerBubbleSeq: game.debatePlayerBubble ? ++debatePlayerBubbleSeq : debatePlayerBubbleSeq,
+      })
+    }
     // 若剛透過跨門自動尋路進入本區域，自動銜接下一段步行
     if (game.activeAutoRoute) {
       void nextTick(() => startAutoRouteSegment())
@@ -891,6 +903,30 @@ watch(
   ([areaKey, gx, gy]) => {
     if (selfSyncing || !view || areaKey !== key || gx == null || gy == null) return
     view.syncHeroGrid(gx, gy)
+  },
+)
+
+let debateEnemyBubbleSeq = 0
+let debatePlayerBubbleSeq = 0
+watch(
+  () => [game.activeDebate?.npcId ?? null, game.debateEnemyBubble ?? null, game.debatePlayerBubble ?? null] as const,
+  ([npcId, enemyBubble, playerBubble], prev) => {
+    if (!view) return
+    if (!npcId) {
+      view.setDebateStage(null)
+      return
+    }
+    overviewOn.value = false
+    focusLabel.value = ''
+    if (enemyBubble && enemyBubble !== prev?.[1]) debateEnemyBubbleSeq++
+    if (playerBubble && playerBubble !== prev?.[2]) debatePlayerBubbleSeq++
+    view.setDebateStage({
+      npcId,
+      enemyBubble,
+      enemyBubbleSeq: debateEnemyBubbleSeq,
+      playerBubble,
+      playerBubbleSeq: debatePlayerBubbleSeq,
+    })
   },
 )
 

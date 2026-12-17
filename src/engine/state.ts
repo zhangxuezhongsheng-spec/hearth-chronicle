@@ -14,6 +14,7 @@ import { noteLoot } from './expedition'
 import { creationGear, gearRules, setExtraSlotCount, syncGear, wearDefaultUnderwear, type CreationGear } from './gear'
 import { addMerit, applyRankUp } from './guild'
 import { contractTerms, termsFromTemplate, type SlaveStart } from './slavery'
+import { bondDailyDecay, ensureAllBondStates } from './bondWeb'
 import { backfillEventMemories, ensureRelationship, MEMORY_RULES_VERSION, recordMemory, setAffinity } from './social'
 import { Rng } from './rng'
 import type { Character, ContractRef, EquippedGear, GameOptions, GameState, GameTime, InventoryItem, MarkTerms, Report } from './types'
@@ -792,6 +793,7 @@ export function migrate(state: GameState): GameState {
   // 屬性都加滿了還剩的屬性點（舊版可以一直苦練屬性）：用經驗換來的退回經驗，其餘收回，免得「待處理」消不掉
   for (const c of state.party) refundSpareAttrPoints(c, state)
   syncWorldAges(state)
+  ensureAllBondStates(state)
   return state
 }
 
@@ -872,6 +874,7 @@ export function advanceTime(state: GameState, hours: number, frozenIds?: Readonl
   const prevMin = Math.floor(((state.time.day - 1) * 24 + (state.time.hour ?? 0)) * 60 + (state.time.minute ?? 0))
   state.time = addHours(state.time, hours)
   lewdDaily(state, prevDay, state.time.day)
+  bondDailyDecay(state, prevDay, state.time.day)
   staffDaily(state, prevDay, state.time.day)
   if (state.time.day !== prevDay) syncWorldAges(state)
   familyTick(state)
@@ -951,6 +954,7 @@ export function commitReport(state: GameState, report: Report): Report {
   state.time = { day: report.time.end.day, hour: report.time.end.hour ?? 0, minute: report.time.end.minute ?? 0 }
   // 慾望指標：跨過的每一天（曝露名聲、服裝……）與親密場景
   lewdDaily(state, prevDay, state.time.day)
+  bondDailyDecay(state, prevDay, state.time.day)
   staffDaily(state, prevDay, state.time.day)
   if (state.time.day !== prevDay) syncWorldAges(state)
   noteAdultScene(state, report)

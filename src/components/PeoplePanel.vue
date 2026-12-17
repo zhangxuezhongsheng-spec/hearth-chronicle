@@ -7,7 +7,13 @@ const filter = moduleRef<'can' | 'all'>('can')
 <script setup lang="ts">
 import { npcPerksOf, perksOf } from '@/engine/perks'
 import { computed, reactive, ref, watch } from 'vue'
-import { affinityStage } from '@/engine/character'
+import {
+  BOND_TYPE_META,
+  ensureBondState,
+  solidityTier,
+  type BondTypeMeta,
+  type RelationshipBondState,
+} from '@/engine/bondWeb'
 import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
 import { actionRules, genderName, homeRules, raceName, tagDef } from '@/engine/data'
 import { isBound, partyMax, partyRoom } from '@/engine/party'
@@ -23,6 +29,7 @@ import { cohabitDc, cohabitRefusal } from '@/engine/cohabit'
 import { STAFF_JOBS, type ShopType, type StaffJob } from '@/engine/data'
 import { isGuildClerk, isInnKeeper, shopPlace, shopTypeOfNpc } from '@/engine/trade'
 import { innCost, longRestBlocked } from '@/engine/rest'
+import { debateCooldownBlocked } from '@/engine/debate'
 import { shopTitle } from '@/engine/shopNames'
 import type { NpcRecord } from '@/engine/types'
 import { parseUse, useGame } from '@/stores/game'
@@ -114,7 +121,7 @@ watch(people, (list) => {
   if (open.value && !list.some((p) => p.rec.id === open.value)) open.value = null
 })
 
-// 親密度變了：那個人的名字旁飄出愛心 +／碎心 −（讀檔、剛走到這裡不算）
+// 隱性好感變了：那個人的名字旁飄出有溫度的提示（不在前台暴露數字；讀檔、剛走到這裡不算）
 const lineEls = new Map<string, Element>()
 function lineRef(id: string, el: unknown) {
   if (el instanceof Element) lineEls.set(id, el)
@@ -128,12 +135,115 @@ watch(() => [stateKey(game.state), people.value.map((p) => `${p.rec.id}=${rel(p.
     const b = before.get(id)
     if (!b || !v || b === v) continue
     const d = Number(v) - Number(b)
-    floatText(lineEls.get(id), d > 0 ? `♥+${d}` : `💔${d}`, { color: d > 0 ? '#ff8cc8' : '#a89a84' })
+    const label = d > 0 ? (d >= 8 ? '♥ 心意升溫' : '♥ 羈絆加深') : (d <= -8 ? '💔 心生芥蒂' : '💔 印象轉冷')
+    floatText(lineEls.get(id), label, { color: d > 0 ? '#ff8cc8' : '#a89a84' })
   }
 })
 function rel(id: string) {
   return s.value.relationships?.[id]
 }
+
+function needsBondSync(id: string): boolean {
+  const r = rel(id)
+  if (!r) return false
+  const b = r.bond
+  if (!b || !b.causeTag || !b.innerView) return true
+  if (s.value.npcs?.[id]?.hostile && b.type !== 'enemy') return true
+  const isHostileType = b.type === 'enemy' || b.type === 'rival'
+  if ((r.romance === 'spouse' || !!s.value.flags?.[`camp:spouse:${id}`]) && b.type !== 'spouse' && !isHostileType) return true
+  if ((r.romance === 'lover' || !!s.value.flags?.[`camp:lover:${id}`]) && b.type !== 'lover' && b.type !== 'spouse' && !isHostileType) return true
+  return false
+}
+
+// 確保在場已認識 NPC 的羈絆狀態皆已初始化／同步（放於 watch，避免在渲染期變更狀態）
+watch(
+  () => [
+    stateKey(game.state),
+    people.value.map((p) => {
+      const id = p.rec.id
+      const r = rel(id)
+      if (!r) return ''
+      return `${id}:${r.bond ? 1 : 0}:${r.bond?.causeTag ? 1 : 0}:${r.bond?.innerView ? 1 : 0}:${r.romance ?? ''}:${s.value.npcs?.[id]?.hostile ? 1 : 0}:${s.value.flags?.[`camp:lover:${id}`] ? 1 : 0}:${s.value.flags?.[`camp:spouse:${id}`] ? 1 : 0}`
+    }).join(','),
+  ] as const,
+  () => {
+    if (!game.state) return
+    for (const p of people.value) {
+      if (needsBondSync(p.rec.id)) {
+        ensureBondState(s.value, p.rec.id)
+      }
+    }
+  },
+  { immediate: true },
+)
+
+interface PeopleBondDisplay {
+  meta: BondTypeMeta
+  tierLabel: string
+  causeTag: string
+  tooltip: string
+  transition: {
+    awaitingCeremony: boolean
+    fromLabel: string
+    toLabel: string
+    pct: number
+    toColor: string
+  } | null
+}
+
+const bondById = computed(() => {
+  const map = new Map<string, PeopleBondDisplay>()
+  if (!game.state) return map
+  for (const p of people.value) {
+    const r = rel(p.rec.id)
+    if (!r) continue
+    const bond: RelationshipBondState = r.bond ?? {
+      type: 'acquaintance',
+      solidity: 10,
+      pastBonds: [],
+      transition: null,
+      causeTag: '',
+      innerView: BOND_TYPE_META.acquaintance.desc,
+      lastDeepenedDay: s.value.time.day,
+    }
+    const meta = BOND_TYPE_META[bond.type]
+    const tier = solidityTier(bond.solidity)
+    let transition: PeopleBondDisplay['transition'] = null
+    if (bond.transition) {
+      const tr = bond.transition
+      const fromMeta = BOND_TYPE_META[tr.from]
+      const toMeta = BOND_TYPE_META[tr.to]
+      const pct = Math.max(0, Math.min(100, Math.round((tr.progress / Math.max(1, tr.required)) * 100)))
+      transition = {
+        awaitingCeremony: !!tr.awaitingCeremony,
+        fromLabel: fromMeta.label,
+        toLabel: toMeta.label,
+        pct,
+        toColor: toMeta.color,
+      }
+    }
+    const tipLines: string[] = [`${meta.icon} ${meta.label}｜堅硬度：${tier.label}`]
+    if (bond.causeTag) tipLines.push(`成因：${bond.causeTag}`)
+    if (bond.innerView) tipLines.push(`對方眼中：${bond.innerView}`)
+    if (transition) {
+      tipLines.push(
+        transition.awaitingCeremony
+          ? '🌙 心意已滿・長休夜話可定情'
+          : `🔄 轉變中：${transition.fromLabel} → ${transition.toLabel}（${transition.pct}% 🔒）`,
+      )
+    }
+    map.set(p.rec.id, {
+      meta,
+      tierLabel: tier.label,
+      causeTag: bond.causeTag,
+      tooltip: tipLines.join('\n'),
+      transition,
+    })
+  }
+  return map
+})
+
+const bondOf = (id: string) => bondById.value.get(id)
 
 /** 每個人正在做什麼（固定亂數，依時段記住；不用 AI） */
 const doing = computed(() => Object.fromEntries(people.value.map((p) => [p.rec.id, npcActivity(s.value, p, game.area)])))
@@ -209,7 +319,13 @@ function giftHint(rec: NpcRecord): string {
   const item = gift[rec.id]
   if (!item) return ''
   const t = affinityTable(s.value, 'gift', rec, item)
-  return `價值 ${formatMoney(itemValue(s.value, item))}・成功時親密度 +${t.success}`
+  const base = actionRules.kinds.gift.affinity?.success ?? 2
+  const mood = t.success >= base + 3
+    ? '這份厚禮極合對方心意，贈送定能深刻銘記於心'
+    : t.success >= base + 1
+      ? '對方頗為心儀這類禮物，贈送可深化彼此記憶與好感'
+      : '心意雖輕，贈送仍能留下親切的往來記憶'
+  return `價值 ${formatMoney(itemValue(s.value, item))}・${mood}`
 }
 
 // ---- 雇用（只限冒險者） ----
@@ -316,7 +432,19 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
             <span v-if="p.dist > TALK_RANGE" class="tag">{{ p.dist }} 格</span>
             <span v-if="squadOf(p.rec.id)" class="tag small squad" :title="squadOf(p.rec.id)!.leader === p.rec.id ? '小隊的隊長' : '小隊的隊員'"><GameIcon name="flag" :size="11" />{{ squadOf(p.rec.id)!.name }}<template v-if="squadOf(p.rec.id)!.leader === p.rec.id">・隊長</template></span>
             <span v-for="t in tagsOf(p.rec)" :key="t.name" class="tag small" :title="t.ai_hint">{{ t.emoji }}{{ t.name }}</span>
-            <span v-if="rel(p.rec.id)" class="tag known" :title="`親密度 ${rel(p.rec.id)!.affinity}`"><GameIcon name="heart" :size="11" />{{ affinityStage(rel(p.rec.id)!.affinity) }}</span>
+            <span
+              v-if="bondOf(p.rec.id)"
+              class="tag known bond-tag"
+              :style="{ '--bond-color': bondOf(p.rec.id)!.meta.color, '--bond-glow': bondOf(p.rec.id)!.meta.glowColor }"
+              :title="bondOf(p.rec.id)!.tooltip"
+            >
+              {{ bondOf(p.rec.id)!.meta.icon }}{{ bondOf(p.rec.id)!.meta.label }}
+              <span
+                v-if="bondOf(p.rec.id)!.transition"
+                class="bond-tr-mark"
+                :class="{ ceremony: bondOf(p.rec.id)!.transition!.awaitingCeremony }"
+              >{{ bondOf(p.rec.id)!.transition!.awaitingCeremony ? '🌙' : '🔄' }}</span>
+            </span>
           </div>
           <div v-if="doing[p.rec.id] && !captive(p)" class="doing small muted" :title="doing[p.rec.id]" @click="toggleOpen(p)">{{ doing[p.rec.id] }}</div>
 
@@ -325,6 +453,22 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
             <div v-if="p.rec.appearance" class="muted">{{ p.rec.appearance }}</div>
             <div v-if="rel(p.rec.id)" class="muted">{{ p.rec.personality }}</div>
             <div v-if="rel(p.rec.id)" class="muted">特質：{{ perksOf({ perks: npcPerksOf(p.rec), race: p.rec.race }).map((x) => (x.flaw ? `${x.name}（缺陷）` : x.name)).join('、') }}</div>
+            <div v-if="bondOf(p.rec.id)" class="muted">
+              羈絆：{{ bondOf(p.rec.id)!.meta.icon }}{{ bondOf(p.rec.id)!.meta.label }}（{{ bondOf(p.rec.id)!.tierLabel }}）<template v-if="bondOf(p.rec.id)!.causeTag">・{{ bondOf(p.rec.id)!.causeTag }}</template>
+            </div>
+            <div
+              v-if="bondOf(p.rec.id)?.transition"
+              class="bond-tr-note"
+              :class="{ ceremony: bondOf(p.rec.id)!.transition!.awaitingCeremony }"
+              :style="{ '--to-color': bondOf(p.rec.id)!.transition!.toColor }"
+            >
+              <template v-if="bondOf(p.rec.id)!.transition!.awaitingCeremony">
+                🌙 心意已滿・長休夜話可定情
+              </template>
+              <template v-else>
+                🔄 {{ bondOf(p.rec.id)!.transition!.fromLabel }} → {{ bondOf(p.rec.id)!.transition!.toLabel }}（{{ bondOf(p.rec.id)!.transition!.pct }}% 🔒）
+              </template>
+            </div>
             <div v-if="rel(p.rec.id)?.toPlayer" class="muted">與你：{{ rel(p.rec.id)!.toPlayer }}</div>
 
             <p v-if="captive(p)" class="muted">{{ p.rec.name }}被你制伏在地上，先在「戰後處置」決定怎麼處置（可以審問、劫財、放過、收為奴隸或處決）。</p>
@@ -338,6 +482,15 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
                 <button v-if="isInnKeeper(p.rec)" class="small primary" :disabled="busy || !!innStayBlocked()" :title="innStayBlocked() ?? `向${p.rec.name}辦理住店（${formatMoney(innCost(s))}），點擊直接進入長休`" @click="stayAtInnFromNpc"><GameIcon name="bed" :size="13" />住店（{{ formatMoney(innCost(s)) }}）</button>
                 <button v-if="npcShopType(p.rec)" class="small primary" :disabled="busy" :title="`直接向${p.rec.name}購買物品或賣出貨物`" @click="openNpcShop(p)"><GameIcon name="store" :size="13" />{{ npcShopType(p.rec) === 'tavern' ? '買酒食／交易' : '購買／交易' }}</button>
                 <button class="small" :disabled="busy" title="魅力檢定：聊得好會拉近關係，也可能聽到消息" @click="interact('chat', p)"><GameIcon name="message" :size="13" />聊天</button>
+                <button
+                  class="small"
+                  :disabled="busy || game.debateLoading || !!debateCooldownBlocked(s, p.rec.id)"
+                  :title="debateCooldownBlocked(s, p.rec.id) ?? '對其發起 2.5D 實景卡牌舌戰（可用上方輸入框填寫交涉目的）'"
+                  @click="game.startDebate(p.rec.id, { playerGoal: text[p.rec.id]?.trim() || `說服${p.rec.name}答應你的請求`, contextKind: 'npc_talk' })"
+                >
+                  🗣️ {{ debateCooldownBlocked(s, p.rec.id) ? '舌戰（明日）' : '舌戰交涉' }}
+                </button>
+                <button class="small" :disabled="busy" title="打開話術典籍管理收藏的話術卡與牌組" @click="game.openDebateDeckDialog()">📖 話術典籍</button>
                 <button class="small" :disabled="busy" title="把這個人加進主動行動的對象（第一位是主要對象），自由描述要做的事" @click="toAction(p)"><GameIcon name="d20" :size="13" />主動行動</button>
                 <template v-if="squadOf(p.rec.id)?.leader === p.rec.id && !bound">
                   <button class="small" :disabled="busy || !!squadOpt(p.rec.id).invite.why" :title="squadOpt(p.rec.id).invite.why ?? `整隊 ${squadOpt(p.rec.id).size} 人入隊・魅力檢定，參考 DC ${squadOpt(p.rec.id).invite.dc}`" @click="squadAct('invite', p)"><GameIcon name="feather" :size="13" />整隊邀請</button>
@@ -443,6 +596,46 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
 .line > .small.muted { flex-shrink: 100; }
 .line > .name-tag :deep(.name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .known { color: var(--accent); border-color: var(--gold-lo); }
+.known.bond-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: color-mix(in srgb, var(--bond-color, var(--accent)) 62%, var(--text));
+  border-color: color-mix(in srgb, var(--bond-color, var(--gold-lo)) 74%, var(--border));
+  background: color-mix(in srgb, var(--bond-color, var(--accent)) 16%, var(--chip-bg));
+  box-shadow: 0 0 6px var(--bond-glow, transparent);
+}
+.bond-tr-mark {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.92em;
+  line-height: 1;
+}
+.bond-tr-mark.ceremony {
+  animation: bond-ceremony-pulse 2s ease-in-out infinite;
+}
+.bond-tr-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  width: fit-content;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--to-color, var(--accent)) 52%, var(--text));
+  background: color-mix(in srgb, var(--to-color, var(--accent)) 14%, var(--chip-bg));
+  border: 1px solid color-mix(in srgb, var(--to-color, var(--gold-lo)) 60%, var(--border));
+}
+.bond-tr-note.ceremony {
+  color: color-mix(in srgb, #f43f5e 42%, var(--text));
+  background: color-mix(in srgb, #f43f5e 18%, var(--chip-bg));
+  border-color: color-mix(in srgb, #f43f5e 68%, var(--border));
+}
+@keyframes bond-ceremony-pulse {
+  0%, 100% { opacity: 0.8; }
+  50% { opacity: 1; }
+}
 .why { margin: 0; }
 .filter { display: flex; gap: 4px; margin: 2px 0 4px; }
 .filter button { min-height: 0; padding: 1px 10px; }

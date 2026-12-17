@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, MONTH_NAMES_BY_YEAR_LENGTH, resolveCalendar, stateCalendar } from '@/engine/calendar'
 import { resolveAtmosphere, resolveWeather } from '@/engine/atmosphere'
-import { evaluateNpcAge, evaluatePlayerAge, isCharacterAgingEnabled, markNpcMetPlayer, specialStoriesForNpc, syncWorldAges } from '@/engine/age'
+import { evaluateNpcAge, evaluatePlayerAge, inferBaseAge, isCharacterAgingEnabled, markNpcMetPlayer, setNpcAge, specialStoriesForNpc, syncWorldAges } from '@/engine/age'
 import { advanceTime, newGame } from '@/engine/state'
-import { registerNpc } from '@/engine/npcs'
+import { generateNpc, registerNpc } from '@/engine/npcs'
+import { Rng } from '@/engine/rng'
 import { ensureRelationship } from '@/engine/social'
 import { npcs, namedNpcById } from '@/engine/data'
 import { useGame } from '@/stores/game'
@@ -206,6 +207,93 @@ describe('主角與 NPC 動態年齡成長（含特殊角色鎖定規則）', ()
     syncWorldAges(s)
     expect(evaluatePlayerAge(s, pc)).toMatchObject({ age: 21, status: 'aging', yearLengthDays: 360 })
     expect(pc.age).toBe(21)
+  })
+
+  it('特殊 NPC 年齡審計：長壽種真實年齡、頓號區間、年近五十、孩童與高齡長輩均推導準確', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', birthplace: 'rivervale', seed: 102 })
+    // 長壽種實際年齡優先於外表年齡
+    expect(evaluateNpcAge(s, 'npc_eve').age).toBe(150)
+    expect(evaluateNpcAge(s, 'npc_finia_silverleaf').age).toBe(120)
+    expect(evaluateNpcAge(s, 'npc_ilania').age).toBe(320)
+    expect(evaluateNpcAge(s, 'npc_sylvie').age).toBe(180)
+    expect(evaluateNpcAge(s, 'npc_amber').age).toBe(33)
+    // 頓號區間、年近五十、孩童、高齡與特殊頭銜
+    expect(evaluateNpcAge(s, 'npc_sister_agathe').age).toBe(28)
+    expect(evaluateNpcAge(s, 'npc_alexei').age).toBe(48)
+    expect(evaluateNpcAge(s, 'npc_doudou_child').age).toBe(7)
+    expect(evaluateNpcAge(s, 'npc_lily_child').age).toBe(6)
+    expect(evaluateNpcAge(s, 'npc_thorin_ironforge').age).toBe(280)
+    expect(evaluateNpcAge(s, 'npc_ithrandil').age).toBe(980)
+    expect(evaluateNpcAge(s, 'npc_cedric_special').age).toBe(64)
+    expect(evaluateNpcAge(s, 'npc_raden_granny').age).toBe(72)
+    expect(evaluateNpcAge(s, 'npc_keep_slave_1').age).toBe(62)
+    expect(evaluateNpcAge(s, 'npc_aurelia_special').age).toBe(34)
+
+    // 全 264 位具名 NPC 年齡均應為有限正整數且在合理區間內
+    for (const def of npcs) {
+      const ev = evaluateNpcAge(s, def.id, def)
+      expect(Number.isInteger(ev.age)).toBe(true)
+      expect(ev.age).toBeGreaterThanOrEqual(5)
+      expect(ev.age).toBeLessThanOrEqual(1500)
+    }
+  })
+
+  it('普通冒險者生成即寫入 baseAge 與當日 ageStartDay（後期新生成不會暴增歲數，且尊重種族與等級）', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', birthplace: 'rivervale', seed: 103 })
+    // 推進到第 5 年（第 481 天）後再生成新冒險者
+    advanceTime(s, 480 * 24)
+    expect(s.time.day).toBe(481)
+
+    const rng = new Rng(2026)
+    const humanNovice = generateNpc(s, rng, { race: 'human', level: 1, kind: 'adventurer' }, 'adv')
+    const elfVeteran = generateNpc(s, rng, { race: 'elf', level: 12, kind: 'adventurer' }, 'adv')
+    const dwarfSmith = generateNpc(s, rng, { race: 'dwarf', level: 5, kind: 'commoner', occupation: '鐵匠' }, 'cmn')
+
+    // 起始日必須是生成當日（481），不是第 1 天，所以立刻評估不會憑空 +4 歲
+    expect(humanNovice.ageStartDay).toBe(481)
+    expect(evaluateNpcAge(s, humanNovice.id).age).toBe(humanNovice.baseAge)
+    expect(humanNovice.age).toBeGreaterThanOrEqual(18)
+    expect(humanNovice.age).toBeLessThanOrEqual(32)
+
+    // 長壽種精靈高階冒險者與矮人鐵匠年齡合理高於人類菜鳥
+    expect(elfVeteran.age!).toBeGreaterThanOrEqual(80)
+    expect(dwarfSmith.age!).toBeGreaterThanOrEqual(50)
+
+    // 再過 120 天才正式長 1 歲
+    advanceTime(s, 120 * 24)
+    expect(evaluateNpcAge(s, humanNovice.id).age).toBe(humanNovice.baseAge! + 1)
+  })
+
+  it('玩家手動修改 NPC 年齡：支援具名與隨機 NPC、不污染靜態定義、同步隊伍且跨年正常續長', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', birthplace: 'rivervale', seed: 104 })
+    const origStaticAge = namedNpcById('npc_aurelia_special')!.age
+
+    // 推進 240 天後，對尚未登錄 state.npcs 的特殊角色手動改年齡為 27 歲
+    advanceTime(s, 240 * 24)
+    const ev1 = setNpcAge(s, 'npc_aurelia_special', 27)
+    expect(ev1.age).toBe(27)
+    expect(evaluateNpcAge(s, 'npc_aurelia_special').age).toBe(27)
+    // 靜態 namedNpcs 定義絕不被污染
+    expect(namedNpcById('npc_aurelia_special')!.age).toBe(origStaticAge)
+
+    // 測試正在長歲的隨機 NPC 修改年齡後，當下立即變為目標歲數，過 120 天後從新歲數 +1
+    const rng = new Rng(999)
+    const adv = generateNpc(s, rng, { race: 'human', level: 3, kind: 'adventurer' }, 'adv')
+    // 先放進隊伍以驗證同步
+    s.party.push({ ...s.party[0]!, id: adv.id, name: adv.name, isPlayer: false, baseAge: adv.baseAge, age: adv.age, ageStartDay: adv.ageStartDay })
+    const ev2 = setNpcAge(s, adv.id, 35)
+    expect(ev2.age).toBe(35)
+    expect(s.npcs![adv.id]!.age).toBe(35)
+    expect(s.party.find((m) => m.id === adv.id)!.age).toBe(35)
+
+    advanceTime(s, 120 * 24)
+    expect(evaluateNpcAge(s, adv.id).age).toBe(36)
+    expect(s.party.find((m) => m.id === adv.id)!.age).toBe(36)
+
+    // 邊界鉗制測試
+    expect(setNpcAge(s, adv.id, 0).age).toBe(1)
+    expect(setNpcAge(s, adv.id, 99999).age).toBe(9999)
+    expect(inferBaseAge({ id: 'test_x', appearance: '十六、七歲的少年' })).toBe(16)
   })
 })
 

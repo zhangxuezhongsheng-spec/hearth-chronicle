@@ -10,13 +10,13 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import quarterUrl from './quarter.glb?url'
 let quarter
 import {atmosphere} from './villageArt.js'
-import {syncNpcAgents,syncMonsterAgents,tickWorldEcosystem,findSmoothPath,isPointWalkable,hasClearLine,slideMove,dirFromVector,clearLiveNpcPurposes} from '@/engine/freeMove'
+import {syncNpcAgents,syncMonsterAgents,tickWorldEcosystem,tickDebateSpectators,findSmoothPath,isPointWalkable,nearestWalkablePoint,hasClearLine,slideMove,dirFromVector,clearLiveNpcPurposes} from '@/engine/freeMove'
 import {seedFollowerTrail,recordLeaderTrail,sampleTrailAtDistance,dirFromDelta,LOCAL_FOLLOWER_SPACING,MAX_LOCAL_FOLLOWERS} from '../partyFollowTrain'
 import {pixelMonsterMapUrl,preloadPixelMonsterSprites} from '../ui/monsterSprites'
 import {walkable} from '@/engine/grid'
 import * as T from 'three'
 import {charSpriteUrl, hasCharExtraPose} from '../ui/charSprites'
-export function street(root,{night,getWeather,season,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,resolveHuntQuestGroup,onClockTick,onOverviewChange}){
+export function street(root,{night,getWeather,season,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,resolveHuntQuestGroup,onClockTick,onOverviewChange,onDebateSpectators}){
 let sites=initSites||[]
 let leaderSprite=leader||'hero'
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.1,260),r=new T.WebGLRenderer({antialias:false})
@@ -931,6 +931,32 @@ function applyZoomStep(step){
  setOverviewFlag(targetOverviewT>=0.82)
 }
 let focusTarget=null,focusX=hero.position.x,focusZ=hero.position.z
+let debateStage=null,savedZoomBeforeDebate=null,debateBubbleSeqRef={seq:0},lastSpectatorSig='',lastSpectatorEmitMs=0
+let debatePlayerBubbleTimer=0,debateLastPlayerBubbleSeq=0
+
+function resolveDebateStageLayout(hx,hz,oppX,oppZ){
+ const midX=(hx+oppX)*0.5,midZ=(hz+oppZ)*0.5
+ const spans=[2.15,1.85,1.55,1.25,0.95]
+ const zOffsets=[0,0.45,-0.45,0.9,-0.9,1.35,-1.35]
+ for(const half of spans){
+  for(const dz of zOffsets){
+   const cz=midZ+dz
+   const lx=midX-half,rx=midX+half
+   if(free(lx,cz)&&free(rx,cz)){
+    return {leftPos:{x:lx,z:cz},rightPos:{x:rx,z:cz},centerX:midX,centerZ:cz}
+   }
+  }
+ }
+ // 狹窄地形降級：各自就近取安全落腳點，仍嚴格確保玩家在左、對手在右
+ const rawL=nearestWalkablePoint(area,{x:midX-1.45+16.5,y:midZ+10.5},0.25)
+ const rawR=nearestWalkablePoint(area,{x:midX+1.45+16.5,y:midZ+10.5},0.25)
+ const lx=rawL?rawL.x-16.5:midX-1.2,lz=rawL?rawL.y-10.5:midZ
+ const rx=rawR?rawR.x-16.5:midX+1.2,rz=rawR?rawR.y-10.5:midZ
+ if(lx<=rx){
+  return {leftPos:{x:lx,z:lz},rightPos:{x:rx,z:rz},centerX:(lx+rx)*0.5,centerZ:(lz+rz)*0.5}
+ }
+ return {leftPos:{x:rx,z:rz},rightPos:{x:lx,z:lz},centerX:(lx+rx)*0.5,centerZ:(lz+rz)*0.5}
+}
 function clearFocus(){focusTarget=null}
 function key(e){
  if(e.target.closest?.('input,textarea,select,[contenteditable=true]'))return
@@ -1305,6 +1331,32 @@ function emitOverlays(nowMs){
    dist,
   })
  }
+ // 舌戰舞台左側主角的即時發言氣泡投影
+ if(debateStage&&debateStage.playerBubble&&debatePlayerBubbleTimer>0){
+  projVec.set(hero.position.x,hero.position.y+figure*.62,hero.position.z)
+  projVec.project(cam)
+  if(projVec.z>=-1&&projVec.z<=1){
+   const sx=(projVec.x*.5+.5)*w
+   const sy=(-projVec.y*.5+.5)*hPx
+   items.push({
+    kind:'npc',
+    id:'__debate_hero__',
+    name:'',
+    bubble:debateStage.playerBubble,
+    hasQuest:false,
+    commissionBadge:null,
+    commX:sx,
+    commY:sy,
+    stationed:false,
+    hostile:false,
+    focused:true,
+    x:sx,
+    y:sy,
+    zIndex:920,
+    dist:0,
+   })
+  }
+ }
  // 投影 3D 活體委託怪物名牌
  for(const [id,sp] of monsterActors){
   const md=sp.userData
@@ -1392,7 +1444,23 @@ function tick(t){
   h.x=u;h.z=w;px=nx;py=ny
   return true
  }
- if(l>0.04&&canControl){
+ if(debateStage&&debateStage.leftPos&&!paused){
+  // 2.5D 實景舌戰：主角平滑走向舞台整體左側，到達後穩穩面向右方對手
+  const dx=debateStage.leftPos.x-h.x,dz=debateStage.leftPos.z-h.z,dist=Math.hypot(dx,dz)
+  if(dist>0.06){
+   const stepDist=Math.min(dist,4.5*dt)
+   h.x+=(dx/dist)*stepDist
+   h.z+=(dz/dist)*stepDist
+   dir=Math.abs(dx)>=Math.abs(dz)?(dx>0?'right':'left'):(dz>0?'down':'up')
+   moving=true
+  }else{
+   h.x=debateStage.leftPos.x
+   h.z=debateStage.leftPos.z
+   dir='right'
+   moving=false
+  }
+  if(debatePlayerBubbleTimer>0)debatePlayerBubbleTimer=Math.max(0,debatePlayerBubbleTimer-dt)
+ }else if(l>0.04&&canControl){
   clearClickMove(true)
   clearFocus()
   onManualMove?.()
@@ -1489,8 +1557,10 @@ function tick(t){
 
  if(!paused){
   updateFollowers(dt,moving)
-  if(canControl)onClockTick?.(rawDt,moving,didCrossCell)
-  if(enabled()){
+  // 2.5D 舌戰時禁止玩家手動走動，但世界時鐘與周邊 NPC 生態必須照常流動，路人才會陸續經過並聚過來圍觀！
+  const worldLive=enabled()||!!debateStage
+  if(canControl||debateStage)onClockTick?.(rawDt,moving,didCrossCell)
+  if(worldLive){
    const clockKey=getClockKey?.()||''
    if(clockKey&&clockKey!==lastAuthSyncClockKey){
     lastAuthSyncClockKey=clockKey
@@ -1500,13 +1570,35 @@ function tick(t){
    movingClockIds.clear()
    for(const id of authGoals.keys())movingClockIds.add(id)
    const lockedId=getLockedNpcId?.()||null
-   if(lockedId){
+   if(lockedId&&(!debateStage||debateStage.npcId!==lockedId)){
     const locked=agents.get(lockedId)
     if(locked){
      movingClockIds.add(lockedId)
      locked.walking=false
      locked.path=[]
      locked.dir=dirFromVector(h.x+16.5-locked.fx,h.z+10.5-locked.fy,locked.dir)
+    }
+   }
+   if(debateStage&&debateStage.npcId){
+    const centerX=(debateStage.centerX??h.x)+16.5
+    const centerY=(debateStage.centerZ??h.z)+10.5
+    const specIds=tickDebateSpectators(area,agents,dt,{x:h.x+16.5,y:h.z+10.5},{
+     opponentId:debateStage.npcId,
+     centerX,
+     centerY,
+     opponentTargetX:debateStage.rightPos?debateStage.rightPos.x+16.5:undefined,
+     opponentTargetY:debateStage.rightPos?debateStage.rightPos.z+10.5:undefined,
+     enemyBubble:debateStage.enemyBubble,
+     enemyBubbleSeq:debateStage.enemyBubbleSeq,
+    },movingClockIds,debateBubbleSeqRef)
+    if(onDebateSpectators&&(t-lastSpectatorEmitMs>450)){
+     const names=specIds.map(id=>actors.get(id)?.userData?.name).filter(Boolean)
+     const sig=names.join('|')
+     if(sig!==lastSpectatorSig){
+      lastSpectatorSig=sig
+      lastSpectatorEmitMs=t
+      onDebateSpectators(names)
+     }
     }
    }
    tickWorldEcosystem(area,agents,monsters,dt,{x:h.x+16.5,y:h.z+10.5},moving,movingClockIds,lockedId)
@@ -1602,7 +1694,13 @@ function tick(t){
 
  // 1) 街景鏡頭起點 (streetPos -> streetLook)
  let tx=h.x,tz=h.z
- if(focusTarget){
+ let debateOppPos=null
+ if(debateStage&&debateStage.npcId){
+  const ag=agents.get(debateStage.npcId)
+  if(ag)debateOppPos={x:ag.fx-16.5,z:ag.fy-10.5}
+  tx=debateStage.centerX??(debateOppPos?(h.x+debateOppPos.x)*0.5:h.x)
+  tz=(debateStage.centerZ??(debateOppPos?(h.z+debateOppPos.z)*0.5:h.z))+0.65
+ }else if(focusTarget){
   if(focusTarget.npcId){
    const ag=agents.get(focusTarget.npcId)
    if(ag){tx=ag.fx-16.5;tz=ag.fy-10.5}
@@ -1611,8 +1709,9 @@ function tick(t){
    tx=focusTarget.x;tz=focusTarget.z
   }
  }
- focusX=focusTarget?T.MathUtils.damp(focusX,tx,8,dt):h.x
- focusZ=focusTarget?T.MathUtils.damp(focusZ,tz,8,dt):h.z
+ const smoothFocus=!!(debateStage||focusTarget)
+ focusX=smoothFocus?T.MathUtils.damp(focusX,tx,debateStage?5.8:8,dt):h.x
+ focusZ=smoothFocus?T.MathUtils.damp(focusZ,tz,debateStage?5.8:8,dt):h.z
  cameraFloor=T.MathUtils.damp(cameraFloor,terrace(focusZ,focusX),16,dt)
  const streetPosY=cameraFloor+zoom*(camp?(campOutdoor?.45:.43):inside?.4:alley?.49:soriel?.395:.352)
  const streetPosX=focusX,streetPosZ=focusZ+zoom
@@ -1678,19 +1777,30 @@ function tick(t){
   cam.lookAt(lx,ly,lz)
  }
  cam.clearViewOffset()
- const fadeAnchorX=focusTarget?focusX:h.x,fadeAnchorZ=focusTarget?focusZ:h.z
+ const fadeAnchorX=debateStage||focusTarget?focusX:h.x,fadeAnchorZ=debateStage||focusTarget?focusZ:h.z
  const roofFadeScale=1-T.MathUtils.smoothstep(overviewT,0.06,0.42)
  for(const o of roofs){
-  const dz=(dawn||rhine?o.f:o.z)-fadeAnchorZ
-  const overlap=o.w/2+(riverStreet?2.85:alley?1.82:dawn?1.56:soriel?1.24:city?2.14:1.02)-Math.abs(fadeAnchorX-o.x)
-  const target=roofFadeScale*T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,(palace||soriel)?.27:1.1,(palace||soriel)?.81:1.65)*(1-T.MathUtils.smoothstep(dz,zoom+.3,zoom+2))
+  let dz=(dawn||rhine?o.f:o.z)-fadeAnchorZ
+  let minAbsDx=Math.abs(fadeAnchorX-o.x)
+  if(debateStage){
+   // 舌戰實景特寫：同時檢測主角、對手與焦點，任何遮擋雙方的屋簷／牌坊都加強虛化透明
+   const oppX=debateOppPos?debateOppPos.x:h.x
+   const oppZ=debateOppPos?debateOppPos.z:h.z
+   minAbsDx=Math.min(minAbsDx,Math.abs(h.x-o.x),Math.abs(oppX-o.x))
+   dz=Math.max(dz,(dawn||rhine?o.f:o.z)-h.z,(dawn||rhine?o.f:o.z)-oppZ)
+  }
+  const basePad=riverStreet?2.85:alley?1.82:dawn?1.56:soriel?1.24:city?2.14:1.02
+  const overlap=o.w/2+basePad+(debateStage?1.85:0)-minAbsDx
+  const dzNear=debateStage?-0.25:((palace||soriel)?.27:1.1)
+  const dzFull=debateStage?0.45:((palace||soriel)?.81:1.65)
+  const target=roofFadeScale*T.MathUtils.smoothstep(overlap,0,.75)*T.MathUtils.smoothstep(dz,dzNear,dzFull)*(1-T.MathUtils.smoothstep(dz,zoom+(debateStage?1.8:.3),zoom+(debateStage?3.6:2)))
   o.fade=soriel&&o.firstFrame!==false?target:T.MathUtils.damp(o.fade,target,12,dt)
   o.firstFrame=false
   if(o.fade<.001&&target===0)o.fade=0
   for(const m of [o.model.material,...(o.board?[o.board.material]:[]),...(o.extraSigns||[]).map(s=>s.material),...(o.cap?[o.cap.material]:[]),...o.vines.map(v=>v.material)]){
    const fading=o.fade>0
    if(m.transparent!==fading){m.transparent=fading;m.needsUpdate=true}
-   m.opacity=1-o.fade*((soriel||palace||riverStreet)?.994:.8)
+   m.opacity=1-o.fade*(debateStage?.94:((soriel||palace||riverStreet)?.994:.8))
   }
  }
  const ovVisual=overviewT>0.55
@@ -1758,6 +1868,55 @@ return {
    if(ag)showClickMarker(ag.fx-16.5,ag.fy-10.5)
   }else if(Number.isFinite(target.x)&&Number.isFinite(target.z)){
    showClickMarker(target.x,target.z)
+  }
+ },
+ setDebateStage(cfg){
+  if(!cfg||!cfg.npcId){
+   if(debateStage){
+    debateStage=null
+    lastSpectatorSig=''
+    debateBubbleSeqRef.seq=0
+    debatePlayerBubbleTimer=0
+    debateLastPlayerBubbleSeq=0
+    if(savedZoomBeforeDebate!=null){
+     targetZoom=savedZoomBeforeDebate
+     savedZoomBeforeDebate=null
+    }
+   }
+   return
+  }
+  const entering=!debateStage||debateStage.npcId!==cfg.npcId
+  if(entering){
+   if(savedZoomBeforeDebate==null)savedZoomBeforeDebate=targetZoom
+   setOverviewMode(false)
+   clearClickMove(false)
+   focusTarget=null
+   focusX=hero.position.x
+   focusZ=hero.position.z
+   targetZoom=cfg.zoom??(inside?6.2:7.4)
+   lastSpectatorSig=''
+   const oppAg=agents.get(cfg.npcId)
+   const oppX=oppAg?oppAg.fx-16.5:hero.position.x+2.2
+   const oppZ=oppAg?oppAg.fy-10.5:hero.position.z
+   const layout=resolveDebateStageLayout(hero.position.x,hero.position.z,oppX,oppZ)
+   debateStage={
+    npcId:cfg.npcId,
+    leftPos:layout.leftPos,
+    rightPos:layout.rightPos,
+    centerX:layout.centerX,
+    centerZ:layout.centerZ,
+    enemyBubble:cfg.enemyBubble??null,
+    enemyBubbleSeq:cfg.enemyBubbleSeq??0,
+    playerBubble:cfg.playerBubble??null,
+   }
+  }else{
+   debateStage.enemyBubble=cfg.enemyBubble??null
+   debateStage.enemyBubbleSeq=cfg.enemyBubbleSeq??debateStage.enemyBubbleSeq
+   debateStage.playerBubble=cfg.playerBubble??null
+  }
+  if(cfg.playerBubble&&cfg.playerBubbleSeq&&cfg.playerBubbleSeq!==debateLastPlayerBubbleSeq){
+   debateLastPlayerBubbleSeq=cfg.playerBubbleSeq
+   debatePlayerBubbleTimer=4.8
   }
  },
  cancelWalk(){clearClickMove(false)},

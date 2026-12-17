@@ -32,6 +32,14 @@ import { gameRule, rewardMoney } from './gameRules'
 import { squadMates } from './squads'
 import { rollBreakdown, sumParts } from './rollParts'
 import { ensureWorldBossQuests, isWorldBossQuest } from './worldBoss'
+import {
+  assignBoardCategories,
+  questExtraGoldBonus,
+  questExtraMeritBonus,
+  questRealmReputationBonus,
+  questSupplyBonusItem,
+  resolveQuestCategory,
+} from './questBoardMeta'
 import { nurseryRefusal } from './children'
 
 export { INN_CC_PER_PERSON } from './rest'
@@ -249,9 +257,12 @@ export function guildQuests(state: GameState): Quest[] {
   const boardKey = `guild_board:${state.location}`
   const posted = Number(state.flags[boardKey] ?? 0)
   // 功績與等級夠了：公會發晉升考核（不會被委託板的更新撤下）
-  postExam(state)
+  const postedExam = postExam(state)
+  if (postedExam && !postedExam.rewardCategory) postedExam.rewardCategory = 'guild_merit'
   // 世界 Boss 信物委託：所屬城鎮委託欄必定常駐出現，不因換日撤下（即使提前擊殺也能接取交付）
-  ensureWorldBossQuests(state, state.location)
+  for (const wbq of ensureWorldBossQuests(state, state.location)) {
+    if (!wbq.rewardCategory) wbq.rewardCategory = 'special_curio'
+  }
   if (posted && state.time.day - posted < townQuestsRefreshDays) {
     return boardQuests(state)
   }
@@ -262,6 +273,7 @@ export function guildQuests(state: GameState): Quest[] {
   state.quests = state.quests.filter((q) => !expired.has(q.id))
   for (const n of state.negotiations ?? []) if (n.quest && expired.has(n.quest)) n.status = 'done'
   state.flags[boardKey] = state.time.day
+  const newlyPosted: Quest[] = []
   withRng(state, (rng) => {
     // 嚴格校驗城鎮實際存在的設施／店鋪：沒有的設施（例如無藥鋪、無旅店、無酒館）絕不胡亂生成對應委託
     const spots = settlementSpotNames(locationById(state.location))
@@ -274,7 +286,7 @@ export function guildQuests(state: GameState): Quest[] {
       const tpl = pool.splice(rng.int(0, pool.length - 1), 1)[0]!
       const lm = tpl.landmark ? rng.pick(landmarksFor(state, state.location, tpl.landmark)) : undefined
       const spotLabel = spotDisplayName(state.location, tpl.spot, spots)
-      state.quests.push({
+      const q: Quest = {
         id: `q-${state.location}-${state.time.day}-${tpl.id}`,
         title: townText(tpl.title, state.location)
           .split('{landmark}').join(lm?.name ?? '')
@@ -284,7 +296,9 @@ export function guildQuests(state: GameState): Quest[] {
         giver: state.location, target: state.location, goal: 1, progress: 0,
         reward_cc: rng.int(tpl.reward_cc[0], tpl.reward_cc[1]),
         status: 'available',
-      })
+      }
+      state.quests.push(q)
+      newlyPosted.push(q)
     }
     const targets = Object.keys(dungeonEncounters).filter((id) => {
       const path = shortestPath(state.location, id, openFor(state))
@@ -297,17 +311,23 @@ export function guildQuests(state: GameState): Quest[] {
       const { layer, rank } = rng.pick(layers)
       const goal = rng.int(1, 3)
       const [lo, hi] = rewardRange(rank)
-      state.quests.push({
+      const q: Quest = {
         id: `q-${state.location}-${state.time.day}-${target}`,
         title: `清剿${locationById(target).name}${layerName(layer)}的魔物（${goal} 次）`,
         rank, kind: 'clear_dungeon', area: 'dungeon', layer,
         giver: state.location, target, goal, progress: 0,
         reward_cc: Math.round(rng.int(lo, hi) * (1 + (goal - 1) * 0.5)),
         status: 'available',
-      })
+      }
+      state.quests.push(q)
+      newlyPosted.push(q)
     }
-    state.quests.push(...postWildQuests(state, rng), ...postDungeonQuests(state, rng, targets))
+    const extraQuests = [...postWildQuests(state, rng), ...postDungeonQuests(state, rng, targets)]
+    state.quests.push(...extraQuests)
+    newlyPosted.push(...extraQuests)
   })
+  // 依獎勵分類標註當日新刷出的委託（不消耗 RNG，保證有國家勢力的城鎮至少 2 張藍色聲望委託且色系錯落）
+  assignBoardCategories(state, newlyPosted)
   return boardQuests(state)
 }
 
@@ -394,20 +414,28 @@ export function turnInQuest(state: GameState, questId: string, count?: number): 
   const most = material ? deliverable(state, quest) : quest.goal
   const n = material ? Math.max(quest.goal, Math.min(most, Math.round(count ?? most))) : quest.goal
   if (material && n > most) throw new Error('數量不夠')
-  const pay = rewardMoney(state, material ? rewardFor(quest, n) : quest.reward_cc)
+  const category = resolveQuestCategory(state, quest)
+  const basePay = material ? rewardFor(quest, n) : quest.reward_cc
+  const extraGold = category === 'bounty_gold' ? questExtraGoldBonus(quest, basePay) : 0
+  const pay = rewardMoney(state, basePay + extraGold)
+  const realmRep = questRealmReputationBonus(state, quest)
+  const supplyBonus = category === 'supply_craft' ? questSupplyBonusItem(state, quest) : null
   quest.status = 'completed'
   if (material) quest.delivered = n
   const report = baseReport(state, 'quest', 0.5)
   report.location.scene = `${locationById(state.location).name}的冒險者公會`
   report.quest = { id: quest.id, title: quest.title, rank: quest.rank, status: 'completed' }
   const extra = n > quest.goal ? `（多交了 ${n - quest.goal} ${isCollectQuest(quest) ? '份' : '次'}）` : ''
-  report.outcome.summary = `交付委託「${quest.title}」${extra}，獲得報酬 ${formatMoney(pay)}。`
+  const goldNote = extraGold > 0 ? `（含重金懸賞加碼 +${formatMoney(rewardMoney(state, extraGold))}）` : ''
+  report.outcome.summary = `交付委託「${quest.title}」${extra}，獲得報酬 ${formatMoney(pay)}${goldNote}。`
   const tpl = questTemplate(quest)
-  // 報酬模板：金錢、聲望、交付物品，加上範本額外的報酬（物品、親密度、夥伴……）
+  // 報酬模板：金錢、聲望（公會 + 國家勢力）、交付物品與民生補給附贈，加上範本額外的報酬（物品、親密度、夥伴……）
   const effects: RewardEffect[] = [
     { type: 'money', amount: pay },
     ...(isCollectQuest(quest) && quest.item ? [{ type: 'item' as const, name: quest.item, qty: -n }] : []),
     { type: 'reputation', faction: 'guild', delta: RANK_ORDER.indexOf(quest.rank) + 1 },
+    ...(realmRep ? [{ type: 'reputation' as const, faction: realmRep.faction, delta: realmRep.amount }] : []),
+    ...(supplyBonus ? [{ type: 'item' as const, name: supplyBonus.name, qty: supplyBonus.qty }] : []),
     ...(tpl?.item ? [{ type: 'item' as const, name: tpl.item, qty: -(tpl.qty ?? 1) }] : []),
     ...(tpl?.rewards ?? []),
   ]
@@ -416,6 +444,12 @@ export function turnInQuest(state: GameState, questId: string, count?: number): 
   if (xp > 0) effects.push({ type: 'xp', amount: xp })
   const notes = applyEffects(state, report, effects)
   if (notes.length) report.outcome.summary += notes.join('；')
+  if (realmRep) {
+    report.outcome.summary += `獲得${realmRep.factionName}聲望 +${realmRep.amount}。`
+  }
+  if (supplyBonus) {
+    report.outcome.summary += `另贈補給【${supplyBonus.name}】×${supplyBonus.qty}。`
+  }
   if (isExam(quest)) {
     // 通過晉升考核：升階
     const from = playerRank(state)
@@ -423,8 +457,12 @@ export function turnInQuest(state: GameState, questId: string, count?: number): 
     report.outcome.summary += `通過晉升考核，成為 ${quest.rank} 級冒險者。`
     report.outcome.tags = [...(report.outcome.tags ?? []), '晉升']
   } else {
-    report.changes.merit = questMerit(quest.rank)
-    report.outcome.summary += `公會功績 +${report.changes.merit}。`
+    const baseMerit = questMerit(quest.rank)
+    const extraMerit = category === 'guild_merit' ? questExtraMeritBonus(quest) : 0
+    report.changes.merit = baseMerit + extraMerit
+    report.outcome.summary += extraMerit > 0
+      ? `公會功績 +${report.changes.merit}（含功績委託加碼 +${extraMerit}）。`
+      : `公會功績 +${report.changes.merit}。`
   }
   report.lore_keys!.push('冒險者公會')
   // Phase 4 行為熟練度：交付公會委託累積「老練冒險者」熟練度

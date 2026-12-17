@@ -23,6 +23,7 @@ import RestPanel from '../RestPanel.vue'
 import RoadPanel from '../RoadPanel.vue'
 import CampActivityOverlay from '../camp/CampActivityOverlay.vue'
 import CampRestTheatre from '../camp/CampRestTheatre.vue'
+import GuildQuestBoard3D from '../guild/GuildQuestBoard3D.vue'
 import TabletopNpcLocator from '../tabletop/TabletopNpcLocator.vue'
 import { eventDialogOpen, openEvents } from '../events/eventQueue'
 import GameIcon from '../ui/GameIcon.vue'
@@ -250,9 +251,9 @@ watch(inCombat, (on) => {
 watch(storyVisible, (on) => {
   if (on) logOpen.value = false
 })
-// 3D 街道點擊委託公告欄時自動展開設施抽屜顯示公會委託板；收起抽屜時清掉 guildDialog
-watch(() => game.guildDialog, (v) => { if (v && !sheet.value) sheet.value = 'place' })
-watch(sheet, (v) => { if (!v && game.guildDialog) game.guildDialog = null })
+// 3D 街道點擊公會櫃檯時展開設施抽屜；委託公告欄走全螢幕 3D 物理木板（GuildQuestBoard3D），不拉出底部抽屜
+watch(() => game.guildDialog, (v) => { if (v === 'desk' && !sheet.value) sheet.value = 'place' })
+watch(sheet, (v) => { if (!v && game.guildDialog === 'desk') game.guildDialog = null })
 
 const nearby = computed(() => {
   const px = s.value.position?.x ?? 0
@@ -511,6 +512,9 @@ onBeforeUnmount(() => {
 
     <!-- 長休營地夜話 Galgame 劇場與安然入睡過場（與電腦版完全同步） -->
     <CampRestTheatre />
+
+    <!-- 全螢幕 3D 物理木製冒險者公會委託公告欄 -->
+    <GuildQuestBoard3D />
 
     <BottomSheet :open="!!sheet" :title="sheetTitle" @close="sheet = null">
       <!-- 這裡：身邊的人、進行中的事（談判、特殊任務、委託）、行動備註；走在街上也看得到 -->

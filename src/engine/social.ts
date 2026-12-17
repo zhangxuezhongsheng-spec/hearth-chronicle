@@ -7,6 +7,16 @@
 // 說明見 docs/RELATIONSHIP_MEMORY.md。
 
 import { bondPersonalityRule, bondPromptLine } from './bondStyle'
+import {
+  applyMemoryToBonds,
+  BOND_TYPE_META,
+  classifyMemoryTag,
+  ensureAllBondStates,
+  ensureBondState,
+  syncHostileBondFromAffinity,
+  type BondMemoryTag,
+  type RelationshipBondState,
+} from './bondWeb'
 import { newsOf, newsText } from './npcLife'
 import { affinityStage } from './character'
 import { genderName, locationById, npcs, progression, type NpcDef } from './data'
@@ -36,6 +46,8 @@ export interface Relationship {
   faction?: string
   firstMet?: { time: GameTime; location: string }
   lastSeen?: { time: GameTime; location: string }
+  /** 記憶驅動羈絆關係網狀態（bondWeb.ts） */
+  bond?: RelationshipBondState
 }
 
 export interface Memory {
@@ -54,6 +66,14 @@ export interface Memory {
   report?: string
   /** 合併了幾筆舊記憶 */
   merged?: number
+  /** 記憶對應的羈絆分類標籤（bondWeb.ts） */
+  bondTag?: BondMemoryTag
+  /** 不可磨滅記憶（救命、特殊任務完成、婚禮定情、重度背叛、釘選或重要度 3 等） */
+  indelible?: boolean
+  /** 淺層日常記憶因久未聯繫已自然淡忘塵封（不再進入 AI 上下文） */
+  faded?: boolean
+  /** 記憶對羈絆演化與穩固度的權重 */
+  weight?: number
 }
 
 export interface ContextQuery {
@@ -111,13 +131,14 @@ export function ensureRelationship(state: GameState, who: NpcDef | { id: string;
   return rel
 }
 
-/** 設定親密度，並同步到隊伍中的同一角色。 */
+/** 設定親密度，並同步到隊伍中的同一角色與單向敵意羈絆。 */
 export function setAffinity(state: GameState, id: string, value: number) {
   const v = Math.max(progression.affinity.min, Math.min(progression.affinity.max, Math.round(value)))
   const rel = relationsOf(state)[id]
   if (rel) rel.affinity = v
   const member = state.party.find((m) => m.id === id)
   if (member) member.affinity = v
+  if (rel) syncHostileBondFromAffinity(state, id)
 }
 
 export type RelationshipPatch = Partial<Pick<Relationship, 'appearance' | 'toPlayer' | 'toOthers' | 'aliases' | 'personality'>>
@@ -206,7 +227,11 @@ function eventImportance(report: Report): Memory['importance'] | null {
 }
 
 /** 由報告自動建立記憶（在 commitReport 時呼叫）。 */
-export function recordMemory(state: GameState, report: Report, opts: { compact?: boolean } = {}): Memory | null {
+export function recordMemory(
+  state: GameState,
+  report: Report,
+  opts: { compact?: boolean; silentBonds?: boolean } = {},
+): Memory | null {
   const importance = memoryImportance(report)
   if (importance === null || !report.outcome.summary) return null
   const memory: Memory = {
@@ -220,7 +245,6 @@ export function recordMemory(state: GameState, report: Report, opts: { compact?:
     report: report.report_id,
   }
   ;(state.memories ??= []).push(memory)
-  if (opts.compact !== false) compactMemories(state)
   for (const id of memory.participants) {
     const rel = relationsOf(state)[id]
     // 補記舊報告時，不要蓋掉比較新的「最後見面」
@@ -228,6 +252,20 @@ export function recordMemory(state: GameState, report: Report, opts: { compact?:
       rel.lastSeen = { time: { ...report.time.end }, location: memory.location }
     }
   }
+  const bondTags: string[] = [...(report.outcome.tags ?? [])]
+  if (report.story?.status === 'completed') bondTags.push('特殊任務', '任務完成')
+  else if (report.quest?.status === 'completed') bondTags.push('任務完成')
+  if (report.changes.companions?.some((c) => c.change === 'enslaved')) bondTags.push('奴役')
+
+  if (opts.silentBonds) {
+    const cls = classifyMemoryTag(memory.summary, memory.scene, report.kind, bondTags)
+    memory.bondTag = cls.bondTag
+    memory.indelible = cls.indelible || memory.importance >= 3
+    memory.weight = memory.importance >= 3 ? Math.max(cls.weight, 26) : memory.importance === 2 ? Math.max(cls.weight, 18) : cls.weight
+  } else {
+    applyMemoryToBonds(state, memory, { reportKind: report.kind, tags: bondTags })
+  }
+  if (opts.compact !== false) compactMemories(state)
   return memory
 }
 
@@ -245,29 +283,35 @@ export function backfillEventMemories(state: GameState): number {
   let added = 0
   for (const r of state.reports) {
     if (r.kind !== 'event' || have.has(r.report_id)) continue
-    if (recordMemory(state, r, { compact: false })) added++
+    if (recordMemory(state, r, { compact: false, silentBonds: true })) added++
   }
   state.memories = (state.memories ?? []).map((m, i) => ({ m, i }))
     .sort((a, b) => timeOrder(a.m.time) - timeOrder(b.m.time) || a.i - b.i)
     .map((x) => x.m)
   compactMemories(state)
   state.memoryRules = MEMORY_RULES_VERSION
+  ensureAllBondStates(state)
   return added
 }
 
 export function addMemory(state: GameState, m: Omit<Memory, 'id'>): Memory {
-  const memory = { ...m, id: `m-manual-${Date.now().toString(36)}-${(state.memories ?? []).length}` }
+  const memory: Memory = { ...m, id: `m-manual-${Date.now().toString(36)}-${(state.memories ?? []).length}` }
   ;(state.memories ??= []).push(memory)
+  applyMemoryToBonds(state, memory)
   compactMemories(state)
   return memory
 }
 
-export type MemoryPatch = Partial<Pick<Memory, 'summary' | 'importance' | 'pinned' | 'participants'>>
+export type MemoryPatch = Partial<Pick<Memory, 'summary' | 'importance' | 'pinned' | 'participants' | 'bondTag' | 'indelible' | 'faded'>>
 
 export function editMemory(state: GameState, id: string, patch: MemoryPatch) {
   const m = state.memories?.find((x) => x.id === id)
   if (!m) throw new Error('沒有這段記憶')
   Object.assign(m, patch)
+  if (patch.pinned) {
+    m.faded = false
+    m.indelible = true
+  }
 }
 
 export function deleteMemory(state: GameState, id: string) {
@@ -295,7 +339,7 @@ function mergeMemories(state: GameState, spanDays: number) {
   const cutoff = list.length - KEEP_RECENT
   const groups = new Map<number, Memory[]>()
   list.forEach((m, i) => {
-    if (i >= cutoff || m.pinned || m.importance !== 1) return
+    if (i >= cutoff || m.pinned || m.indelible || m.importance !== 1) return
     const key = Math.floor((m.time.day - 1) / spanDays)
     groups.set(key, [...(groups.get(key) ?? []), m])
   })
@@ -370,7 +414,7 @@ export function selectContext(state: GameState, q: ContextQuery): ContextResult 
 
   const now = q.time ?? state.time
   const scored = (state.memories ?? [])
-    .filter((m) => m.report === undefined || m.report !== q.excludeReport)
+    .filter((m) => !m.faded && (m.report === undefined || m.report !== q.excludeReport))
     .map((m) => {
       const shared = m.participants.filter((p) => p !== 'pc' && people.includes(p)).length
       const sameLocation = q.location !== undefined && m.location === q.location
@@ -437,12 +481,31 @@ export function formatContext(state: GameState, ctx: ContextResult): string {
   if (ctx.relationships.length) {
     const lines = ctx.relationships.map((r) => {
       const others = Object.entries(r.toOthers).map(([id, text]) => `${nameOf(state, id)}：${text}`)
+      const bond = ensureBondState(state, r.id) ?? r.bond
+      const meta = bond ? BOND_TYPE_META[bond.type] : undefined
+      const pastLine =
+        bond && bond.pastBonds.length
+          ? `  過往淵源：曾為${bond.pastBonds.map((b) => BOND_TYPE_META[b].label).join('、')}`
+          : ''
+      const transitionLine = bond?.transition
+        ? (() => {
+            const fromLabel = BOND_TYPE_META[bond.transition.from].label
+            const toLabel = BOND_TYPE_META[bond.transition.to].label
+            const pct = Math.min(100, Math.round((bond.transition.progress / Math.max(1, bond.transition.required)) * 100))
+            const ceremony = bond.transition.awaitingCeremony ? '；情意已滿，待長休夜話或當面表白定情' : ''
+            return `  關係轉變中：正從「${fromLabel}」走向「${toLabel}」（進度 ${pct}%${ceremony}）`
+          })()
+        : ''
       return [
         `- ${r.name}${genderOf(state, r.id) ? `（${genderOf(state, r.id)}）` : ''}｜親密度 ${r.affinity}（${affinityStage(r.affinity)}）｜id: ${r.id}`,
         identityOf(state, r.id) && `  身分：${identityOf(state, r.id)}`,
         appearanceOf(r.id, r.appearance) && `  外貌：${appearanceOf(r.id, r.appearance)}`,
         r.personality && `  性格：${r.personality}`,
         `  與主角：${r.toPlayer}`,
+        bond && meta && `  對方眼中關係：${meta.label}（穩固度 ${bond.solidity}/100，成因：${bond.causeTag}）`,
+        pastLine,
+        transitionLine,
+        bond?.innerView && `  內心看法：${bond.innerView}`,
         // 主僕關係（bondStyle.ts）：名義上的主僕實際上怎麼相處
         bondPromptLine(state, r.id) && `  ${bondPromptLine(state, r.id)}`,
         others.length ? `  與他人：${others.join('；')}` : '',

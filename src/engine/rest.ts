@@ -44,6 +44,7 @@ import { checkParts, rollBreakdown, sumParts } from './rollParts'
 import { hasFlag } from './storyFlags'
 import { bestPartyLifeLevel, gainLifeSkillXp, partyHasLifePerk } from './lifeSkills'
 import { refreshCityCommissions } from './commissions'
+import { activeInnDebateDiscount } from './debateGoals'
 
 /** 奴隸營房的床上或正交相鄰一格。 */
 export function isBarracksBed(state: GameState): boolean {
@@ -60,7 +61,9 @@ export const INN_CC_PER_PERSON = 15
 
 export function innCost(state: GameState): number {
   const mult = isFugitive(state) ? 2 : 1
-  return INN_CC_PER_PERSON * state.party.length * mult
+  const raw = INN_CC_PER_PERSON * state.party.length * mult
+  const disc = activeInnDebateDiscount(state)
+  return disc > 0 ? Math.max(1, Math.round(raw * (1 - disc))) : raw
 }
 
 // ---- 驛站的奴房（成人向，docs/LEWD_STATS.md 第 20 節） ----
