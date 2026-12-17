@@ -121,7 +121,22 @@ function cleanShortPlace(locationId?: string, scene?: string): string {
 }
 
 function pickCoreMemories(state: GameState, npcId: string, limit = 6): BondMemoryEntry[] {
-  const all = listNpcBondMemories(state, npcId).filter((e) => e.role !== 'faded' && !e.memory.faded)
+  const bond = ensureBondState(state, npcId)
+  const bondType: BondType = bond?.type ?? 'acquaintance'
+  const isHostile = bondType === 'enemy' || bondType === 'rival'
+  const isRomantic = bondType === 'lover' || bondType === 'spouse' || bond?.transition?.to === 'lover'
+  const npcName = state.relationships?.[npcId]?.name ?? npcRecord(state, npcId)?.name ?? ''
+
+  const all = listNpcBondMemories(state, npcId).filter((e) => {
+    if (e.role === 'faded' || e.memory.faded) return false
+    // 正面羈絆過濾掉旁觀第三方的背叛記憶（如隊友旁觀處置俘虜），避免誤導 AI 與規則兜底
+    if (!isHostile && e.tag === 'betrayal') return false
+    // 非戀愛關係過濾掉旁觀他人婚禮／表白的浪漫記憶（摘要未提本人且多人參與）
+    if (!isRomantic && e.tag === 'romance' && e.memory.participants.length > 2 && npcName && !(e.memory.summary ?? '').includes(npcName)) {
+      return false
+    }
+    return true
+  })
   if (all.length <= limit) {
     return [...all].sort(
       (a, b) => a.memory.time.day - b.memory.time.day || (a.memory.time.hour ?? 0) - (b.memory.time.hour ?? 0),
@@ -238,10 +253,9 @@ function buildRuleCauseTag(
       ? rev.find((e) => e.tag === 'betrayal')
       : bondType === 'spouse' || bondType === 'lover'
         ? rev.find((e) => e.tag === 'romance')
-        : (rev.find((e) => e.role === 'catalyst')
-          ?? rev.find((e) => e.role === 'core' && (e.memory.indelible || e.memory.importance >= 2))
-          ?? rev.find((e) => e.role === 'indelible')
-          ?? rev.find((e) => e.role === 'core')
+        : (rev.find((e) => e.role === 'catalyst' && e.tag !== 'betrayal')
+          ?? rev.find((e) => e.tag !== 'betrayal' && (e.role === 'core' || (e.role === 'indelible' && e.tag !== 'romance')))
+          ?? rev.find((e) => e.tag !== 'betrayal' && e.tag !== 'romance')
           ?? rev[0])
 
   if (topMem) {
@@ -325,31 +339,42 @@ export function buildRuleBondInsight(state: GameState, npcId: string): BondAiIns
   const nextHint = buildRuleNextHint(bond)
 
   const bondType: BondType = bond?.type ?? 'acquaintance'
-  const meta = BOND_TYPE_META[bondType]
+  const meta = BOND_TYPE_META[bondType] ?? BOND_TYPE_META.acquaintance
   const tier = solidityTier(bond?.solidity ?? 10)
-  const pastText = bond?.pastBonds?.length
-    ? `從昔日的${BOND_TYPE_META[bond.pastBonds[bond.pastBonds.length - 1]!].label}一路走來，`
-    : ''
+  const pastLast = bond?.pastBonds?.length ? BOND_TYPE_META[bond.pastBonds[bond.pastBonds.length - 1]!] : undefined
+  const pastText = pastLast ? `從昔日的${pastLast.label}一路走來，` : ''
   const highlight = [...coreMemories].reverse().find((e) => e.role === 'catalyst' || e.role === 'indelible')
     ?? coreMemories[coreMemories.length - 1]
   const place = highlight ? cleanShortPlace(highlight.memory.location, highlight.memory.scene) : ''
   const placePrefix = place ? `想起在${place}的那段經歷，` : ''
 
   let innerView = ''
-  if (bond?.transition?.awaitingCeremony && bond.transition.to === 'lover') {
+  if (bondType === 'enemy') {
+    const grudge = place ? `在${place}結下的這筆帳，` : '你我之間的這筆血帳，'
+    innerView = `「${pastText}${grudge}此仇不共戴天，再相見絕不會對你留半點情面。」`
+  } else if (bondType === 'rival') {
+    const rift = place ? `在${place}那回鬧得不愉快之後，` : '那道裂痕已經刻在心頭，'
+    innerView = `「${pastText}${rift}我對你始終存著戒心與芥蒂，若無誠意彌補，休想回到從前。」`
+  } else if (bondType === 'acquaintance' && !bond?.transition) {
+    const meetAt = place ? `在${place}有一面之緣，` : '咱們不過初識數面，'
+    innerView = `「${meetAt}目前對你還談不上深交，日後如何還得慢慢看。」`
+  } else if (bond?.transition?.awaitingCeremony && bond.transition.to === 'lover') {
     innerView = `「${pastText}${placePrefix}這份藏在心底的情愫早已滿到再也壓不住了，只盼找個安靜的夜晚，親口把心裡的話全告訴你。」`
   } else if (bond?.transition) {
-    const toLabel = BOND_TYPE_META[bond.transition.to].label
+    const toLabel = (BOND_TYPE_META[bond.transition.to] ?? BOND_TYPE_META.acquaintance).label
     const baseLine = bond.innerView ? bond.innerView.replace(/^[「『]+|[」』]+$/g, '') : ''
     if (baseLine.length >= 24 && baseLine.length <= 72) {
-      innerView = `「${placePrefix}${baseLine}」`
+      const prefix = placePrefix && !baseLine.includes(place) ? placePrefix : ''
+      innerView = `「${prefix}${baseLine}」`
     } else {
       innerView = `「${pastText}${placePrefix}對你的看法正悄悄改變，也許再多幾回相伴，我們之間就不止於${meta.label}，而是真正的${toLabel}了。」`
     }
   } else {
     const baseLine = bond?.innerView ? bond.innerView.replace(/^[「『]+|[」』]+$/g, '') : ''
     if (baseLine && baseLine.length >= 28 && !/\d/.test(baseLine)) {
-      const augmented = `${placePrefix}${pastText}${baseLine}`
+      const p1 = placePrefix && !baseLine.includes(place) ? placePrefix : ''
+      const p2 = pastText && !baseLine.includes(pastText.slice(0, 4)) ? pastText : ''
+      const augmented = `${p1}${p2}${baseLine}`
       innerView = `「${augmented.length <= 78 ? augmented : baseLine}」`
     } else {
       const traitHint = info.personality ? `以我這般性子本不輕易交心，但` : ''
@@ -391,7 +416,8 @@ export function parseBondInsightResponse(raw: string, state: GameState, npcId: s
   const hasView = cleanView.length >= 12
   const hasHint = cleanHint.length >= 4
 
-  if (!hasCause && !hasView && !hasHint) return fallback
+  // 至少要有 AI 產出的 causeTag 或 innerView 才標記為 'ai'，避免僅靠 nextHint 偽稱 AI 成功
+  if (!hasCause && !hasView) return fallback
 
   const causeTag = hasCause ? cleanCause.slice(0, 12) : fallback.causeTag
   const innerView = hasView
@@ -418,11 +444,14 @@ export function applyBondAiInsight(state: GameState, npcId: string, insight: Bon
   const safeView = sanitizeNoAffinityNumbers(insight.innerView).slice(0, 90)
   if (safeCause) bond.causeTag = safeCause
   if (safeView) bond.innerView = safeView
-  bond.aiRefinedDay = state.time.day
+  // 僅真正由 AI 生成的側寫才寫入 aiRefinedDay，離線規則兜底絕不凍結後續規則自動更新
+  if (insight.source === 'ai') {
+    bond.aiRefinedDay = state.time.day
+  }
 
   const curToPlayer = (rel.toPlayer ?? '').trim()
   if (!curToPlayer || curToPlayer === '初次見面。' || curToPlayer === '初次见面。') {
-    const label = BOND_TYPE_META[bond.type].label
+    const label = (BOND_TYPE_META[bond.type] ?? BOND_TYPE_META.acquaintance).label
     const plainView = safeView.replace(/^[「『]+|[」』]+$/g, '').trim()
     const polished = plainView
       ? `${label}（${bond.causeTag}）——${plainView}`

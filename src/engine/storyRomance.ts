@@ -6,6 +6,7 @@
 
 import { npcs as namedNpcs } from './data'
 import { npcRecord } from './npcs'
+import { confirmRomanceBond } from './bondWeb'
 import { ensureRelationship } from './social'
 import type { GameState, Report } from './types'
 
@@ -176,6 +177,9 @@ export function promoteNpcToLover(
       }
     }
   }
+
+  // 同步確立羈絆星圖的戀人／配偶狀態（避免劇情表白後星圖脫節）
+  confirmRomanceBond(state, npcId, rel.romance === 'spouse')
 
   if (wasLover) return { changed: false, npcId, npcName: name }
   return {

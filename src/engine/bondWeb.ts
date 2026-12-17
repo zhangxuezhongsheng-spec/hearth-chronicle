@@ -387,8 +387,8 @@ export function solidityTier(solidity: number): BondSolidityTier {
 
 // ---- 記憶分類器 ----
 
-const HEAVY_BETRAYAL_TAGS = new Set(['背叛', '偷襲', '敵對', '奴役', '處決', '強迫', '非自願', '犯罪', '勒索', '威懾'])
-const LIGHT_BETRAYAL_TAGS = new Set(['偷竊失敗', '驅離', '解僱', '衝突'])
+const HEAVY_BETRAYAL_TAGS = new Set(['背叛', '奴役', '刻印奴隸', '處決', '侵犯'])
+const LIGHT_BETRAYAL_TAGS = new Set(['偷竊失敗'])
 const ROMANCE_INDELIBLE_TAGS = new Set(['表白', '告白', '戀人', '婚禮', '結婚', '定情', '求婚'])
 const ROMANCE_TAGS = new Set(['親密', '浪漫', '約會', '曖昧'])
 const RESCUE_TAGS = new Set(['救命', '瀕死救援', '救援', '隊員倒下'])
@@ -401,8 +401,9 @@ const COMBAT_TAGS = new Set(['戰鬥', '討伐', '首領', '頭目', '地下城'
 const HEART_TALK_TAGS = new Set(['聊天', '送禮', '談心', '夜話', '陪伴', '安撫', '長休'])
 const QUEST_DONE_TAGS = new Set(['特殊任務', '任務完成', 'story_completed'])
 
-const RE_HEAVY_BETRAYAL = /背叛|出賣|出卖|舉報委託人|举报委托人|舉報|举报|偷竊.*(?:發現|抓|逮)|行竊.*(?:發現|抓|逮)|竊盜被逮|被抓包|強行奴役|强行奴役|收為奴隸|收为奴隶|強制刻印|强制刻印|侵犯|強迫|强迫|威懾壓服|威慑压服|勒索|處決|处决|襲擊了|袭击了|動手攻擊|动手攻击|打成敵對|打成敌对|徹底決裂|彻底决裂|毒害|誣陷|诬陷|洗劫|搶劫|抢劫|偷襲.*(?:夥伴|隊友|居民|貴族|商人|衛兵|店主)/
-const RE_LIGHT_BETRAYAL = /反目|翻臉|翻脸|毀約|毁约|趕出|赶出|請.*搬出|请.*搬出|逐出|開除|开除|遣散.*被利用|覺得被利用|撕破臉|撕破脸|爭執|争执|欺騙被拆穿|逃單|拒付|打傷|打伤|威脅|威胁|偷竊|偷窃|行竊|行窃/
+const RE_BETRAYAL_NEGATION = /不會背叛|不会背叛|不背叛|絕不背叛|绝不背叛|沒有背叛|没有背叛|拒絕偷竊|拒绝偷窃/
+const RE_HEAVY_BETRAYAL = /臨時委託反水|临时委托反水|舉報委託人|举报委托人|出賣委託人|出卖委托人|背叛並偷襲|背叛并偷袭|偷竊.*(?:發現|抓|逮)|行竊.*(?:發現|抓|逮)|竊盜被逮|當場抓住了你的手|当场抓住了你的手|強行奴役|强行奴役|收為奴隸|收为奴隶|強制刻印|强制刻印|強行刻印為奴隸|强行刻印为奴隶|強行侵犯|强行侵犯|強行佔有|强行占有|處決了被制伏|处决了被制伏|動手攻擊了|动手攻击了|打成敵對|打成敌对|徹底決裂|彻底决裂|徹底撕破臉|彻底撕破脸|構陷偷襲|构陷偷袭|不共戴天之仇|偷襲.*(?:夥伴|隊友|居民|貴族|商人|衛兵|店主)/
+const RE_LIGHT_BETRAYAL = /反目成仇|徹底翻臉|彻底翻脸|激烈爭執翻臉|激烈争执翻脸|請.+搬出|请.+搬出|才入隊沒幾天就被遣散|覺得被利用|觉得被利用|撕破臉|撕破脸|欺騙被拆穿|欺骗被拆穿|逃單|逃单|拒付|偷竊失敗|偷窃失败|察覺你想偷|察觉你想偷/
 const RE_ROMANCE_INDELIBLE = /婚禮|婚礼|結婚|结婚|結為配偶|结为配偶|結髮|结发|成婚|求婚|定情|表白|告白|互訴心意|互诉心意|確認戀人|确认恋人|成為戀人|成为恋人|私定終身|私定终身|白首之約|白首之约/
 const RE_ROMANCE_LIGHT = /戀人|恋人|擁吻|拥吻|親吻|亲吻|吻了|纏綿|缠绵|同床共枕|傾慕|爱慕|愛慕|訴說愛意|诉说爱意|曖昧|暧昧|約會|约会|牽手|牵手|情愫|心跳加速|情話|情话/
 const RE_RESCUE = /救命|救下|救出|解救|搭救|拯救|力挽狂瀾|死裡逃生|死里逃生|重傷脫險|重伤脱险|瀕死|濒死|捨身相救|舍身相救|護住|护住|擋下致命|挡下致命|從鬼門關|從死神|救了一命|相救|營救|营救|拉回一命|生死與共|生死与共/
@@ -425,7 +426,7 @@ export function classifyMemoryTag(
   scene?: string,
   reportKind?: string,
   tags?: readonly string[],
-): { bondTag: BondMemoryTag; indelible: boolean; weight: number } {
+): { bondTag: BondMemoryTag; indelible: boolean; weight: number; betrayalLevel?: 'heavy' | 'light' } {
   const text = `${summary ?? ''} ${scene ?? ''}`.trim()
   const tagList = tags ?? []
   const hasTag = (set: ReadonlySet<string>) => tagList.some((t) => set.has(t))
@@ -441,14 +442,15 @@ export function classifyMemoryTag(
     weight: specialQuestDone ? Math.max(weight, 26) : weight,
   })
 
-  // 1. 背叛／重度衝突優先（避免一般魔物戰鬥誤觸）
+  // 1. 背叛／重度衝突優先（排除一般魔物戰鬥、否定句與已完成的正向任務）
   const isNormalMonsterCombat =
     reportKind === 'combat' && !hasTag(HEAVY_BETRAYAL_TAGS) && !hasTag(LIGHT_BETRAYAL_TAGS)
-  if (hasTag(HEAVY_BETRAYAL_TAGS) || (!isNormalMonsterCombat && RE_HEAVY_BETRAYAL.test(text))) {
-    return { bondTag: 'betrayal', indelible: true, weight: 32 }
+  const negated = RE_BETRAYAL_NEGATION.test(text)
+  if (hasTag(HEAVY_BETRAYAL_TAGS) || (!isNormalMonsterCombat && !negated && RE_HEAVY_BETRAYAL.test(text))) {
+    return { bondTag: 'betrayal', indelible: true, weight: 32, betrayalLevel: 'heavy' }
   }
-  if (hasTag(LIGHT_BETRAYAL_TAGS) || (!isNormalMonsterCombat && RE_LIGHT_BETRAYAL.test(text))) {
-    return { bondTag: 'betrayal', indelible: false, weight: 16 }
+  if (hasTag(LIGHT_BETRAYAL_TAGS) || (!isNormalMonsterCombat && !negated && RE_LIGHT_BETRAYAL.test(text))) {
+    return { bondTag: 'betrayal', indelible: false, weight: 16, betrayalLevel: 'light' }
   }
 
   // 2. 婚禮／定情／表白／情愫
@@ -808,38 +810,87 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
   // 若已建立過 bond，補全必要欄位並同步硬狀態（已結婚／已確認戀人／敵對旗標）
   if (rel.bond) {
     const bond = rel.bond
+    // 防禦非法舊值（如歷史 typo 'friend'）避免 UI 查表崩潰
+    if (!BOND_TYPE_META[bond.type]) {
+      bond.type = rel.affinity >= 35 ? 'confidant' : 'acquaintance'
+    }
     bond.solidity = clampSolidity(bond.solidity ?? 10)
-    bond.pastBonds ??= []
+    bond.pastBonds = (bond.pastBonds ?? []).filter((b) => !!BOND_TYPE_META[b])
     bond.lastDeepenedDay ??= rel.lastSeen?.time.day ?? state.time.day
+
+    const isSpouseHard =
+      rel.romance === 'spouse' ||
+      !!state.flags?.[`camp:spouse:${npcId}`] ||
+      !!state.marriages?.some((m) => m.npcId === npcId)
+    const isLoverHard = rel.romance === 'lover' || !!state.flags?.[`camp:lover:${npcId}`]
 
     if (storedNpc?.hostile && bond.type !== 'enemy') {
       pushPastBond(bond.pastBonds, bond.type)
       bond.type = 'enemy'
       bond.transition = null
       bond.solidity = Math.max(bond.solidity, 55)
+      delete bond.aiRefinedDay
       bond.causeTag = deriveCauseTag(state, rel, 'enemy', relatedMemories)
       bond.innerView = deriveInnerView('enemy', bond.solidity, null)
-    } else if (
-      (rel.romance === 'spouse' || !!state.flags?.[`camp:spouse:${npcId}`]) &&
-      bond.type !== 'spouse' &&
-      !isHostileBond(bond.type)
-    ) {
+    } else if (isHostileBond(bond.type) && !storedNpc?.hostile && rel.affinity >= 10) {
+      // 舊存檔自癒：修復曾因俘虜處置廣播、劇情／委託文本正則誤觸等原因，
+      // 導致高好感且無敵意旗標的隊友／好友／戀人被誤標為仇敵或嫌隙的壞檔狀態。
+      const pm =
+        state.party.find((m) => m.id === npcId && !m.isPlayer) ??
+        (state.campReserve ?? []).find((m) => m.id === npcId && !m.isPlayer)
+      const isCaptiveOrSlave = pm?.bond === 'captive' || pm?.bond === 'slave'
+      const isFriendlyAlly =
+        !isCaptiveOrSlave &&
+        (pm?.bond === 'voluntary' ||
+          pm?.bond === 'hired' ||
+          pm?.bond === 'ally' ||
+          isLoverHard ||
+          isSpouseHard ||
+          rel.affinity >= 20)
+      const npcName = rel.name || npcRec?.name || ''
+      const betrayalMems = relatedMemories.filter(
+        (m) => !m.faded && (m.bondTag === 'betrayal' || classifyMemoryTag(m.summary, m.scene).bondTag === 'betrayal'),
+      )
+      // 只有真正針對該 NPC 本人的「背叛／偷襲／奴役／侵犯」才算直接血仇；
+      // 針對俘虜／被制伏者或普通劇情描述（高好感下）不應鎖死仇敵。
+      const hasHardDirectBetrayal = betrayalMems.some((m) => {
+        const s = m.summary ?? ''
+        if (/俘虜|隨隊俘虜|被制伏/.test(s) && pm?.bond !== 'captive' && pm?.bond !== 'slave') return false
+        if (RE_BETRAYAL_NEGATION.test(s)) return false
+        return /背叛並偷襲|強行奴役|強行刻印為奴隸|強行侵犯了對方|偷竊.*(?:發現|抓|逮)|打成敵對|徹底決裂|徹底撕破臉|構陷偷襲|不共戴天之仇/.test(s)
+          && (!npcName || s.includes(npcName))
+      })
+      if (isFriendlyAlly && !hasHardDirectBetrayal) {
+        const restored = [...bond.pastBonds].reverse().find((b) => !isHostileBond(b) && !!BOND_TYPE_META[b])
+        const fallbackType: BondType = isSpouseHard
+          ? 'spouse'
+          : isLoverHard
+            ? 'lover'
+            : (restored ?? (pm?.bond === 'voluntary' || pm?.bond === 'hired' || pm?.bond === 'ally' ? 'comrade' : rel.affinity >= 35 ? 'confidant' : 'acquaintance'))
+        bond.type = fallbackType
+        bond.pastBonds = bond.pastBonds.filter((b) => b !== bond.type)
+        // 不繼承敵對態的仇恨穩固度，改以當前好感與正面關係重建合理穩固度
+        bond.solidity = clampSolidity(Math.max(24, Math.min(78, Math.round(rel.affinity * 0.85))))
+        delete bond.aiRefinedDay
+        bond.causeTag = deriveCauseTag(state, rel, bond.type, relatedMemories)
+        bond.innerView = deriveInnerView(bond.type, bond.solidity, bond.transition)
+      }
+    }
+
+    if (isSpouseHard && bond.type !== 'spouse' && !isHostileBond(bond.type)) {
       pushPastBond(bond.pastBonds, bond.type)
       bond.type = 'spouse'
       bond.transition = null
       bond.solidity = Math.max(bond.solidity, 78)
+      delete bond.aiRefinedDay
       bond.causeTag = deriveCauseTag(state, rel, 'spouse', relatedMemories)
       bond.innerView = deriveInnerView('spouse', bond.solidity, null)
-    } else if (
-      (rel.romance === 'lover' || !!state.flags?.[`camp:lover:${npcId}`]) &&
-      bond.type !== 'lover' &&
-      bond.type !== 'spouse' &&
-      !isHostileBond(bond.type)
-    ) {
+    } else if (isLoverHard && bond.type !== 'lover' && bond.type !== 'spouse' && !isHostileBond(bond.type)) {
       pushPastBond(bond.pastBonds, bond.type)
       bond.type = 'lover'
       bond.transition = null
       bond.solidity = Math.max(bond.solidity, 58)
+      delete bond.aiRefinedDay
       bond.causeTag = deriveCauseTag(state, rel, 'lover', relatedMemories)
       bond.innerView = deriveInnerView('lover', bond.solidity, null)
     }
@@ -877,10 +928,10 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
     !!state.marriages?.some((m) => m.npcId === npcId)
   const isLoverFlag = rel.romance === 'lover' || !!state.flags?.[`camp:lover:${npcId}`]
 
-  // 單向敵意最優先：敵對旗標或好感 <= -25 → enemy；-10 ~ -24 → rival
+  // 單向敵意最優先：敵對旗標或好感 <= -25 → enemy；-12 ~ -24 → rival（與 syncHostileBondFromAffinity 一致）
   if (storedNpc?.hostile || rel.affinity <= -25) {
     type = 'enemy'
-  } else if (rel.affinity <= -10) {
+  } else if (rel.affinity <= -12) {
     type = 'rival'
   } else if (isSpouseFlag) {
     type = 'spouse'
@@ -992,17 +1043,38 @@ export function ensureAllBondStates(state: GameState): void {
 
 // ---- 記憶驅動羈絆演化 ----
 
+export interface ApplyMemoryBondOptions {
+  reportKind?: string
+  tags?: readonly string[]
+  betrayalSeverity?: 1 | 2 | 3
+  /** 本次事件的直接互動／受影響目標 NPC（用於一對一戀愛／舌戰歸因，不等於背叛受害者） */
+  targetNpcIds?: readonly string[]
+  /** 本次事件中實際好感度上升的 NPC（正向好感事件絕不誤傷為背叛） */
+  positiveAffinityIds?: readonly string[]
+  /** 本次事件中實際好感度下降的 NPC */
+  negativeAffinityIds?: readonly string[]
+  /** 本次事件中各 NPC 實際好感跌幅（負數） */
+  negativeAffinityDeltas?: Readonly<Record<string, number>>
+  /** 本次事件中被奴役或綁架為俘虜的 NPC */
+  enslavedIds?: readonly string[]
+  /** 顯式禁止此記憶觸發背叛／仇敵懲罰（如正面任務完成、AI 劇情總結、手動筆記、委託交付） */
+  allowBetrayal?: boolean
+}
+
 export function applyMemoryToBonds(
   state: GameState,
   memory: Memory,
-  opts?: { reportKind?: string; tags?: readonly string[]; betrayalSeverity?: 1 | 2 | 3 },
+  opts?: ApplyMemoryBondOptions,
 ): BondMemoryEvent[] {
+  const hadExplicitBetrayalTag = memory.bondTag === 'betrayal'
   const cls = classifyMemoryTag(memory.summary, memory.scene, opts?.reportKind, opts?.tags)
-  if (!memory.bondTag) memory.bondTag = cls.bondTag
+  if (!memory.bondTag) {
+    memory.bondTag = opts?.allowBetrayal === false && cls.bondTag === 'betrayal' ? 'meet' : cls.bondTag
+  }
   if (memory.importance >= 3 || memory.pinned) {
     memory.indelible = true
   } else if (memory.indelible === undefined) {
-    memory.indelible = cls.indelible
+    memory.indelible = opts?.allowBetrayal === false && cls.bondTag === 'betrayal' ? false : cls.indelible
   }
   if (memory.weight === undefined) {
     memory.weight = memory.importance >= 3 ? Math.max(cls.weight, 26) : memory.importance === 2 ? Math.max(cls.weight, 18) : cls.weight
@@ -1016,6 +1088,18 @@ export function applyMemoryToBonds(
   const day = memory.time?.day ?? state.time.day
   const gain = calcMemoryGain(memory, cls.weight)
   const uniqueParticipants = [...new Set(memory.participants)]
+  const nonPcParticipants = uniqueParticipants.filter((id) => id !== 'pc')
+
+  const hasExplicitTargets = (opts?.targetNpcIds?.length ?? 0) > 0
+  const targetSet = new Set(opts?.targetNpcIds ?? [])
+  const positiveAffinitySet = new Set(opts?.positiveAffinityIds ?? [])
+  const negativeAffinitySet = new Set(opts?.negativeAffinityIds ?? [])
+  const enslavedSet = new Set(opts?.enslavedIds ?? [])
+  const negDeltas = opts?.negativeAffinityDeltas ?? {}
+  const tagList = opts?.tags ?? []
+  const isCaptiveAction =
+    tagList.some((t) => t === '俘虜' || t === '隨隊俘虜' || t === '刻印奴隸' || t === '處決' || t === '劫財' || t === '劫色') ||
+    /隨隊俘虜|被制伏的|戰後綁走|收為奴隸|處決了被制伏/.test(memory.summary ?? '')
 
   for (const npcId of uniqueParticipants) {
     if (npcId === 'pc') continue
@@ -1024,21 +1108,59 @@ export function applyMemoryToBonds(
     const bond = ensureBondState(state, npcId)
     if (!bond) continue
 
+    const partyMember =
+      state.party.find((m) => m.id === npcId && !m.isPlayer) ??
+      (state.campReserve ?? []).find((m) => m.id === npcId && !m.isPlayer)
+    const isVoluntaryAlly = partyMember?.bond === 'voluntary'
+    const storedNpc = state.npcs?.[npcId]
+
+    // 一對一私人／定向記憶（戀愛表白、舌戰）：若事件已有明確目標，不廣播給同隊旁觀隊友
+    if ((bondTag === 'romance' || bondTag === 'debate') && hasExplicitTargets && !targetSet.has(npcId)) {
+      continue
+    }
+
     const relatedMemories = (state.memories ?? []).filter((m) => m.participants.includes(npcId))
 
-    // ---- 規則 A：背叛與衝突（單向生效，重度直接崩斷正面轉變）----
+    // ---- 規則 A：背叛與衝突（嚴格依據真實敵意證據，杜絕純文本正則誤傷無辜／正向隊友）----
     if (bondTag === 'betrayal' || opts?.betrayalSeverity !== undefined) {
+      if (opts?.allowBetrayal === false) continue
+      // 紅線 1：本事件明確給該角色漲了正親密度，絕不可判為背叛
+      if (positiveAffinitySet.has(npcId) && opts?.betrayalSeverity === undefined) continue
+      // 紅線 2：俘虜處置事件中，非俘虜且非奴隸的自願隊友若沒掉好感且沒被敵對化，絕不誤傷
+      if (isCaptiveAction && isVoluntaryAlly && !enslavedSet.has(npcId) && !negativeAffinitySet.has(npcId) && !storedNpc?.hostile) {
+        continue
+      }
+
+      const isSingleManualBetrayal =
+        opts === undefined && hadExplicitBetrayalTag && nonPcParticipants.length === 1
+      const hasRealHostileEvidence =
+        opts?.betrayalSeverity !== undefined ||
+        enslavedSet.has(npcId) ||
+        negativeAffinitySet.has(npcId) ||
+        !!storedNpc?.hostile ||
+        isSingleManualBetrayal
+
+      // 紅線 3：無任何真實敵意證據（僅文本關鍵字命中，如接任務、劇情摘要、AI 總結、夢境、聊天談及舊事）→ 一律不降級！
+      if (!hasRealHostileEvidence) {
+        continue
+      }
+
+      const negDelta = negDeltas[npcId] ?? 0
+      const isHeavyText = cls.betrayalLevel === 'heavy' || hadExplicitBetrayalTag
       const severity: 1 | 2 | 3 =
         opts?.betrayalSeverity ??
-        (memory.importance >= 3 || memory.indelible || rel.affinity <= -25
+        (enslavedSet.has(npcId) ||
+        !!storedNpc?.hostile ||
+        rel.affinity <= -25 ||
+        (isHeavyText && (negDelta <= -15 || isSingleManualBetrayal))
           ? 3
-          : memory.importance === 2 || rel.affinity <= -15
+          : negDelta <= -8 || rel.affinity <= -15 || (isHeavyText && negDelta < 0)
             ? 2
             : 1)
 
       const from = bond.type
 
-      if (severity === 3 || memory.importance >= 3 || rel.affinity <= -25) {
+      if (severity === 3 || rel.affinity <= -25) {
         // 立刻崩斷任何進行中的正面轉變軌道
         bond.transition = null
         bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
@@ -1048,6 +1170,7 @@ export function applyMemoryToBonds(
           pushPastBond(bond.pastBonds, from)
           bond.type = 'rival'
           bond.solidity = clampSolidity(Math.max(20, Math.round(bond.solidity * 0.4)))
+          delete bond.aiRefinedDay
           bond.causeTag = deriveCauseTag(state, rel, 'rival', relatedMemories, memory)
           bond.innerView = deriveInnerView('rival', bond.solidity, null)
           events.push({ npcId, event: 'shattered_to_hostile', from, to: 'rival' })
@@ -1055,6 +1178,7 @@ export function applyMemoryToBonds(
           pushPastBond(bond.pastBonds, from)
           bond.type = 'enemy'
           bond.solidity = clampSolidity(from === 'enemy' ? bond.solidity + 15 : Math.max(55, Math.abs(rel.affinity)))
+          if (from !== 'enemy') delete bond.aiRefinedDay
           bond.causeTag = deriveCauseTag(state, rel, 'enemy', relatedMemories, memory)
           bond.innerView = deriveInnerView('enemy', bond.solidity, null)
           if (from !== 'enemy') {
@@ -1062,7 +1186,7 @@ export function applyMemoryToBonds(
           }
         }
       } else {
-        // 輕中度摩擦（importance <= 2）
+        // 輕中度摩擦
         bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
         if (bond.type === 'enemy') {
           bond.solidity = clampSolidity(bond.solidity + 8)
@@ -1071,6 +1195,7 @@ export function applyMemoryToBonds(
           if (rel.affinity <= -30) {
             bond.type = 'enemy'
             bond.solidity = clampSolidity(Math.max(50, bond.solidity))
+            delete bond.aiRefinedDay
             bond.causeTag = deriveCauseTag(state, rel, 'enemy', relatedMemories, memory)
             bond.innerView = deriveInnerView('enemy', bond.solidity, null)
             events.push({ npcId, event: 'shattered_to_hostile', from: 'rival', to: 'enemy' })
@@ -1086,6 +1211,7 @@ export function applyMemoryToBonds(
             bond.transition = null
             bond.type = 'enemy'
             bond.solidity = clampSolidity(Math.max(45, bond.solidity))
+            delete bond.aiRefinedDay
             bond.causeTag = deriveCauseTag(state, rel, 'enemy', relatedMemories, memory)
             bond.innerView = deriveInnerView('enemy', bond.solidity, null)
             events.push({ npcId, event: 'shattered_to_hostile', from, to: 'enemy' })
@@ -1094,6 +1220,7 @@ export function applyMemoryToBonds(
             bond.transition = null
             bond.type = 'rival'
             bond.solidity = clampSolidity(Math.max(24, Math.min(50, bond.solidity)))
+            delete bond.aiRefinedDay
             bond.causeTag = deriveCauseTag(state, rel, 'rival', relatedMemories, memory)
             bond.innerView = deriveInnerView('rival', bond.solidity, null)
             events.push({ npcId, event: 'shattered_to_hostile', from, to: 'rival' })
@@ -1130,12 +1257,35 @@ export function applyMemoryToBonds(
       continue
     }
 
-    // 敵對狀態不因普通正面記憶直接洗白（除非極高恩義救命且好感已回溫）
+    // 敵對狀態冰釋出口（非 hostile 硬敵對且好感回溫／危難相救時逐步消融）
     if (isHostileBond(bond.type)) {
-      if (bond.type === 'rival' && (bondTag === 'rescue' || rel.affinity >= 10)) {
-        bond.solidity = clampSolidity(bond.solidity - Math.round(gain * 0.6))
-        bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
-        if (!bond.aiRefinedDay) bond.innerView = deriveInnerView(bond.type, bond.solidity, null)
+      if (!storedNpc?.hostile) {
+        if (bond.type === 'rival' && (bondTag === 'rescue' || rel.affinity >= 10)) {
+          bond.solidity = clampSolidity(bond.solidity - Math.round(gain * (bondTag === 'rescue' ? 1.2 : 0.75)))
+          bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
+          if (bond.solidity <= 5 || (rel.affinity >= 20 && bondTag === 'rescue')) {
+            const restored = [...bond.pastBonds].reverse().find((b) => !isHostileBond(b) && !!BOND_TYPE_META[b])
+            const nextType: BondType = bondTag === 'rescue' ? 'benefactor' : (restored ?? 'acquaintance')
+            pushPastBond(bond.pastBonds, 'rival')
+            bond.type = nextType
+            bond.solidity = clampSolidity(Math.max(16, Math.min(40, rel.affinity)))
+            delete bond.aiRefinedDay
+            bond.causeTag = deriveCauseTag(state, rel, nextType, relatedMemories, memory)
+            bond.innerView = deriveInnerView(nextType, bond.solidity, null)
+            events.push({ npcId, event: 'established', from: 'rival', to: nextType })
+          } else if (!bond.aiRefinedDay) {
+            bond.innerView = deriveInnerView(bond.type, bond.solidity, null)
+          }
+        } else if (bond.type === 'enemy' && (bondTag === 'rescue' || rel.affinity >= 15)) {
+          // 危難相救或好感回正後，先由死敵鬆動降為嫌隙宿怨，讓雙方有機會冰釋
+          pushPastBond(bond.pastBonds, 'enemy')
+          bond.type = 'rival'
+          bond.solidity = clampSolidity(bondTag === 'rescue' ? 18 : 28)
+          bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
+          delete bond.aiRefinedDay
+          bond.causeTag = deriveCauseTag(state, rel, 'rival', relatedMemories, memory)
+          bond.innerView = deriveInnerView('rival', bond.solidity, null)
+        }
       }
       continue
     }
@@ -1148,6 +1298,14 @@ export function applyMemoryToBonds(
       if (!bond.aiRefinedDay) {
         bond.innerView = deriveInnerView(bond.type, bond.solidity, null)
       }
+      continue
+    }
+
+    // 若玩家先前已明確拒絕該角色的戀愛表白，不再自動重新開啟「走向戀人」軌道
+    const confessionDeclined =
+      rel.romance === 'declined' || !!state.flags?.[`camp:confess_declined:${npcId}`]
+    if (targetBond === 'lover' && confessionDeclined) {
+      bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
       continue
     }
 
@@ -1300,17 +1458,83 @@ export function applyMemoryToBonds(
   return events
 }
 
-// ---- 戀人定情／婚禮確立 & 中止轉變 ----
+// ---- 戀人定情／婚禮確立、和解冰釋 & 中止轉變 ----
 
-export function confirmRomanceBond(state: GameState, npcId: string, toSpouse = false): void {
+/** 顯式和解／感化解除敵對（俘虜說服自願入隊、奴隸獲釋轉正、劇情和解時呼叫） */
+export function reconcileHostileBond(
+  state: GameState,
+  npcId: string,
+  targetType: BondType = 'comrade',
+  causeTag?: string,
+): RelationshipBondState | null {
+  const rel = state.relationships?.[npcId]
+  if (!rel) return null
+  const wasHostile = !!rel.bond && isHostileBond(rel.bond.type)
+  const stored = state.npcs?.[npcId]
+  if (stored?.hostile) delete stored.hostile
+  const bond = ensureBondState(state, npcId)
+  if (!bond) return null
+  if (!wasHostile && !isHostileBond(bond.type) && bond.type !== 'acquaintance') return bond
+
+  const safeTarget: BondType = BOND_TYPE_META[targetType] && !isHostileBond(targetType) ? targetType : 'acquaintance'
+  if (bond.type !== safeTarget) pushPastBond(bond.pastBonds, bond.type)
+  bond.type = safeTarget
+  bond.transition = null
+  bond.solidity = clampSolidity(Math.max(20, Math.min(48, Math.round(Math.max(0, rel.affinity) * 0.75 + 18))))
+  bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, state.time.day)
+  delete bond.aiRefinedDay
+  const relatedMemories = (state.memories ?? []).filter((m) => m.participants.includes(npcId))
+  bond.causeTag = causeTag?.trim()
+    ? clampCauseTag(causeTag.trim())
+    : deriveCauseTag(state, rel, safeTarget, relatedMemories)
+  bond.innerView = deriveInnerView(safeTarget, bond.solidity, null)
+  return bond
+}
+
+/** 記憶被玩家刪除或編輯後刷新相關 NPC 的羈絆與催化記憶引用 */
+export function recomputeBondOnMemoryChange(state: GameState, npcId: string, deletedMemoryId?: string): void {
+  const rel = state.relationships?.[npcId]
+  if (!rel?.bond) return
+  const bond = rel.bond
+  if (deletedMemoryId && bond.transition?.catalystMemoryIds?.length) {
+    bond.transition.catalystMemoryIds = bond.transition.catalystMemoryIds.filter((id) => id !== deletedMemoryId)
+  }
+  const stored = state.npcs?.[npcId]
+  const relatedMemories = (state.memories ?? []).filter((m) => m.participants.includes(npcId) && !m.faded)
+  const remainingBetrayals = relatedMemories.filter(
+    (m) => (m.bondTag ?? classifyMemoryTag(m.summary, m.scene).bondTag) === 'betrayal',
+  )
+  // 若玩家刪掉或修正了唯一／全部誤判背叛記憶，且角色無敵對旗標、好感未達負門檻，立刻解除敵意並重算
+  if (isHostileBond(bond.type) && !stored?.hostile && rel.affinity > -12 && remainingBetrayals.length === 0) {
+    delete rel.bond
+    ensureBondState(state, npcId)
+    return
+  }
+  if (!bond.aiRefinedDay) {
+    bond.causeTag = deriveCauseTag(state, rel, bond.type, relatedMemories)
+    bond.innerView = deriveInnerView(bond.type, bond.solidity, bond.transition)
+  }
+}
+
+export function confirmRomanceBond(
+  state: GameState,
+  npcId: string,
+  toSpouse = false,
+  ceremonyMemoryId?: string,
+): void {
   const rel = state.relationships?.[npcId]
   if (!rel) return
+  // 先擷取現有轉變軌道的催化記憶，避免 ensureBondState 因 rel.romance 提前清空 transition
+  const existingCatalysts = new Set(rel.bond?.transition?.catalystMemoryIds ?? [])
+  const prevType = rel.bond?.type
+  const prevSolidity = rel.bond?.solidity
+
   const bond = ensureBondState(state, npcId)
   if (!bond) return
 
   const target: BondType = toSpouse ? 'spouse' : 'lover'
-  const from = bond.type
-  const catalystIds = new Set(bond.transition?.catalystMemoryIds ?? [])
+  const from = prevType ?? bond.type
+  const catalystIds = new Set([...existingCatalysts, ...(bond.transition?.catalystMemoryIds ?? [])])
 
   if (from !== target) {
     pushPastBond(bond.pastBonds, from)
@@ -1318,42 +1542,66 @@ export function confirmRomanceBond(state: GameState, npcId: string, toSpouse = f
 
   bond.type = target
   bond.transition = null
+  const baseSol = prevSolidity ?? bond.solidity
   bond.solidity = toSpouse
-    ? clampSolidity(Math.max(78, bond.solidity + 25))
-    : clampSolidity(Math.max(58, bond.solidity + 20))
+    ? clampSolidity(Math.max(78, Math.min(96, baseSol + 20)))
+    : clampSolidity(Math.max(58, Math.min(82, baseSol + 16)))
   bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, state.time.day)
+  delete bond.aiRefinedDay
 
+  state.flags ??= {}
+  delete state.flags[`camp:confess_declined:${npcId}`]
   if (toSpouse) {
     rel.romance = 'spouse'
+    state.flags[`camp:spouse:${npcId}`] = true
+    state.flags[`camp:lover:${npcId}`] = true
   } else if (rel.romance !== 'spouse') {
     rel.romance = 'lover'
+    state.flags[`camp:lover:${npcId}`] = true
   }
 
-  // 將催化記憶與近期定情／戀愛記憶標記為不可磨滅
+  // 僅將催化記憶、既有戀愛記憶或指定的儀式記憶標記為不可磨滅（絕不盲改當天無關戰鬥／交易記憶）
   const relatedMemories = (state.memories ?? []).filter((m) => m.participants.includes(npcId))
-  let latestToday: Memory | undefined
+  let ceremonyMem: Memory | undefined
   for (const m of relatedMemories) {
-    if (catalystIds.has(m.id) || m.bondTag === 'romance') {
+    if (catalystIds.has(m.id) || m.bondTag === 'romance' || m.id === ceremonyMemoryId) {
       m.indelible = true
       m.faded = false
     }
-    if (m.time.day === state.time.day) latestToday = m
-  }
-  if (latestToday) {
-    latestToday.bondTag = 'romance'
-    latestToday.indelible = true
-    latestToday.faded = false
+    if (m.id === ceremonyMemoryId) {
+      m.bondTag = 'romance'
+      ceremonyMem = m
+    } else if (
+      !ceremonyMem &&
+      m.time.day === state.time.day &&
+      (m.bondTag === 'romance' || RE_ROMANCE_INDELIBLE.test(m.summary ?? ''))
+    ) {
+      m.bondTag = 'romance'
+      m.indelible = true
+      m.faded = false
+      ceremonyMem = m
+    }
   }
 
-  bond.causeTag = deriveCauseTag(state, rel, target, relatedMemories, latestToday)
+  bond.causeTag = deriveCauseTag(state, rel, target, relatedMemories, ceremonyMem)
   bond.innerView = deriveInnerView(target, bond.solidity, null)
 }
 
 export function cancelBondTransition(state: GameState, npcId: string): boolean {
   const rel = state.relationships?.[npcId]
   if (!rel?.bond?.transition) return false
+  const wasLover = rel.bond.transition.to === 'lover'
   rel.bond.transition = null
+  delete rel.bond.aiRefinedDay
   rel.bond.innerView = deriveInnerView(rel.bond.type, rel.bond.solidity, null)
+  // 若中止的是戀人轉變，同步消費營地夜話佇列中尚未結算的表白事件，避免當晚長休仍彈表白
+  if (wasLover && state.campLog?.length) {
+    for (const item of state.campLog) {
+      if (item.kind === 'confession' && item.npcId === npcId && !item.consumed) {
+        item.consumed = true
+      }
+    }
+  }
   return true
 }
 
@@ -1392,9 +1640,18 @@ export function bondDailyDecay(
   let fadedMemories = 0
   let decayedTransitions = 0
 
-  // 1. 淺層記憶自然消退：非不可磨滅、未釘選、日常（importance 1）、超過 10 天，且所有非 pc 參與者仍停在萍水相逢且久未深化／見面
+  // 收集所有進行中轉變軌道的催化記憶 ID（絕不淡忘正在催化轉變的記憶）
+  const activeCatalystIds = new Set<string>()
+  for (const rel of Object.values(state.relationships ?? {})) {
+    for (const mid of rel.bond?.transition?.catalystMemoryIds ?? []) {
+      activeCatalystIds.add(mid)
+    }
+  }
+
+  // 1. 淺層記憶自然消退：非不可磨滅、未釘選、非催化記憶、日常（importance 1）、超過 10 天，且所有非 pc 參與者仍停在萍水相逢且久未深化／見面
   for (const m of state.memories ?? []) {
     if (m.faded || m.indelible || m.pinned || m.importance !== 1) continue
+    if (activeCatalystIds.has(m.id)) continue
     if (toDay - m.time.day < 10) continue
 
     const others = m.participants.filter((id) => id !== 'pc')
@@ -1404,7 +1661,7 @@ export function bondDailyDecay(
       const rel = state.relationships?.[id]
       if (!rel) return true
       const bond = ensureBondState(state, id)
-      if (!bond || bond.type !== 'acquaintance') return false
+      if (!bond || bond.type !== 'acquaintance' || bond.transition?.awaitingCeremony) return false
       const lastTouch = Math.max(bond.lastDeepenedDay, rel.lastSeen?.time.day ?? 0)
       return toDay - lastTouch >= 10
     })
@@ -1429,6 +1686,7 @@ export function bondDailyDecay(
 
     if (t.progress <= 0) {
       bond.transition = null
+      delete bond.aiRefinedDay
       bond.innerView = deriveInnerView(bond.type, bond.solidity, null)
     } else {
       bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
@@ -1450,12 +1708,23 @@ export function syncHostileBondFromAffinity(state: GameState, npcId: string): vo
   const relatedMemories = (state.memories ?? []).filter((m) => m.participants.includes(npcId))
 
   if (rel.affinity <= -25) {
-    if (bond.type !== 'enemy') {
+    if (isFormalPositiveBond(bond.type) && bond.solidity >= 75) {
+      // 與規則 A 對齊：高堅硬度正面關係（>= 75）首次跌穿 -25 先裂解為嫌隙宿怨並削弱護盾，避免一步跳級秒成死敵
+      pushPastBond(bond.pastBonds, bond.type)
+      bond.type = 'rival'
+      bond.transition = null
+      bond.solidity = clampSolidity(Math.max(25, Math.round(bond.solidity * 0.4)))
+      bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, state.time.day)
+      delete bond.aiRefinedDay
+      bond.causeTag = deriveCauseTag(state, rel, 'rival', relatedMemories)
+      bond.innerView = deriveInnerView('rival', bond.solidity, null)
+    } else if (bond.type !== 'enemy') {
       pushPastBond(bond.pastBonds, bond.type)
       bond.type = 'enemy'
       bond.transition = null
       bond.solidity = clampSolidity(Math.max(45, Math.abs(rel.affinity) * 0.9))
       bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, state.time.day)
+      delete bond.aiRefinedDay
       bond.causeTag = deriveCauseTag(state, rel, 'enemy', relatedMemories)
       bond.innerView = deriveInnerView('enemy', bond.solidity, null)
     } else {
@@ -1472,6 +1741,7 @@ export function syncHostileBondFromAffinity(state: GameState, npcId: string): vo
     bond.transition = null
     bond.solidity = clampSolidity(Math.max(20, Math.min(55, Math.abs(rel.affinity) * 1.5)))
     bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, state.time.day)
+    delete bond.aiRefinedDay
     bond.causeTag = deriveCauseTag(state, rel, 'rival', relatedMemories)
     bond.innerView = deriveInnerView('rival', bond.solidity, null)
   }

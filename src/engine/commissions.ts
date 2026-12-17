@@ -882,13 +882,18 @@ export function completeCommission(
     const giverRec = npcRecord(state, c.giverId)
     const rel = ensureRelationship(state, giverRec ? { id: giverRec.id, name: giverRec.name } : { id: c.giverId, name: c.giverName })
     setAffinity(state, c.giverId, rel.affinity + affinity)
-    addMemory(state, {
-      time: { ...state.time },
-      location: state.location,
-      participants: ['pc', c.giverId],
-      summary: `替${c.giverName}完成了臨時委託「${c.title}」${opts?.resolution ? `（${opts.resolution.slice(0, 40)}）` : ''}`,
-      importance: 2,
-    })
+    addMemory(
+      state,
+      {
+        time: { ...state.time },
+        location: state.location,
+        participants: ['pc', c.giverId],
+        summary: `替${c.giverName}完成了臨時委託「${c.title}」${opts?.resolution ? `（${opts.resolution.slice(0, 40)}）` : ''}`,
+        importance: 2,
+        bondTag: 'trade',
+      },
+      { allowBetrayal: false, targetNpcIds: [c.giverId] },
+    )
   }
 
   c.status = 'completed'

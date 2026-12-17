@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { newGame } from '@/engine/state'
-import { addMemory, editMemory, ensureRelationship, formatContext, selectContext, setAffinity } from '@/engine/social'
+import { addMemory, compactMemories, deleteMemory, editMemory, ensureRelationship, formatContext, recordMemory, selectContext, setAffinity } from '@/engine/social'
 import {
   bondDailyDecay,
   buildBondGraphData,
@@ -12,12 +12,14 @@ import {
   ensureAllBondStates,
   ensureBondState,
   listNpcBondMemories,
+  reconcileHostileBond,
   solidityTier,
 } from '@/engine/bondWeb'
 import { campLogActive, canPlayerConfess, syncCampLogMilestones } from '@/engine/campEvents'
 import { guildQuests } from '@/engine/town'
 import { npcRecord } from '@/engine/npcs'
-import { joinParty } from '@/engine/party'
+import { freeSlave, joinParty } from '@/engine/party'
+import { enslaveAbductedCompanion, persuadeAbductedCompanion, violateAbductedCompanion } from '@/engine/captives'
 import { applyBondAiInsight, buildRuleBondInsight, parseBondInsightResponse } from '@/narrator/bondAi'
 import { parseSaveFile } from '@/stores/saves'
 import type { NpcRecord } from '@/engine/types'
@@ -610,5 +612,170 @@ describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi�
       const parsed = parseSaveFile(readFileSync(outPath, 'utf-8'))
       expect(Object.keys(parsed.state.relationships ?? {}).length).toBeGreaterThanOrEqual(18)
     }
+  })
+
+  it('8. 對隨隊俘虜進行侵犯／刻印奴隸時，絕不誤傷同隊旁觀的自願隊友，並支援舊檔假仇敵自癒', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', birthplace: 'rivervale', seed: 4008 })
+    // 1) 加入親近信任的自願隊友蕾婭
+    const leia = addNpc(s, { id: 'npc_leia_test', name: '蕾婭', role: 'guard', class: 'fighter', level: 5 })
+    joinParty(s, leia, 'voluntary')
+    const leiaRel = ensureRelationship(s, leia)
+    setAffinity(s, leia.id, 65)
+    const leiaBond = ensureBondState(s, leia.id)!
+    leiaBond.type = 'confidant'
+    leiaBond.solidity = 60
+
+    // 2) 加入一名隨隊俘虜
+    const captive = addNpc(s, { id: 'npc_bandit_cap', name: '山賊頭目', class: 'rogue', level: 3 })
+    joinParty(s, captive, 'captive')
+    ensureRelationship(s, captive)
+
+    // 3) 連續對俘虜執行侵犯與刻印奴隸
+    violateAbductedCompanion(s, captive.id)
+    enslaveAbductedCompanion(s, captive.id)
+
+    // 俘虜本人應受到背叛／敵意懲罰
+    expect(['rival', 'enemy']).toContain(ensureBondState(s, captive.id)!.type)
+    // 同隊旁觀的自願隊友蕾婭必須毫髮無傷！
+    expect(ensureBondState(s, leia.id)!.type).toBe('confidant')
+    expect(ensureBondState(s, leia.id)!.solidity).toBe(60)
+    expect(leiaRel.affinity).toBe(65)
+
+    // 4) 模擬已被 v0.7.3 舊 Bug 誤傷成仇敵的存檔（好感 65、無敵對標記、僅有針對俘虜的背叛記憶）
+    const corrupted = ensureBondState(s, leia.id)!
+    corrupted.pastBonds = ['comrade']
+    corrupted.type = 'enemy'
+    corrupted.solidity = 55
+    corrupted.causeTag = '深仇大恨不共戴天'
+    // 重新確保狀態時自動自癒回 comrade
+    const healed = ensureBondState(s, leia.id)!
+    expect(healed.type).toBe('comrade')
+    expect(healed.solidity).toBeGreaterThanOrEqual(45)
+  })
+
+  it('9. 劇情／委託／夢境／AI 總結敏感詞絕不誤傷隊友與友方，且支援俘虜轉正和解、護盾防秒殺、刪記憶重算、安全合併與正確離線側寫', () => {
+    const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', birthplace: 'rivervale', seed: 4009 })
+    const mate = addNpc(s, { id: 'npc_isadora_t', name: '伊莎朵拉', class: 'wizard', level: 5 })
+    joinParty(s, mate, 'voluntary')
+    const rel = ensureRelationship(s, mate)
+    setAffinity(s, mate.id, 60)
+    const bond = ensureBondState(s, mate.id)!
+    bond.type = 'confidant'
+    bond.solidity = 80
+
+    // A) 劇情私奔完成（importance 3 + 含「趕出」+ 正好感）絕不能把伊莎朵拉打成仇敵或嫌隙
+    recordMemory(s, {
+      schema_version: '0.1',
+      report_id: 'rep-elope',
+      kind: 'event',
+      time: { start: { ...s.time }, end: { ...s.time } },
+      location: { at: s.location, region: 'central' },
+      party: [{ id: 'pc', name: '林恩', race: 'human', class: 'fighter', level: 5, hp: 30, max_hp: 30, status: [] }, { id: mate.id, name: mate.name, race: 'human', class: 'mage', level: 5, hp: 25, max_hp: 25, status: [] }],
+      others: [{ id: mate.id, name: mate.name, role: 'npc' }],
+      story: { id: 'isadora_elope', node: 'vow', status: 'completed' },
+      timeline: [],
+      outcome: { result: 'success', summary: '侯爵把你們趕出了大門。伊莎朵拉卻笑了：走，我們私奔！', tags: ['特殊任務'] },
+      changes: { affinity: [{ npc: mate.id, delta: 20, after: 80 }] },
+    })
+    expect(ensureBondState(s, mate.id)!.type).toBe('confidant')
+
+    // B) 接取含「襲擊了／勒索」摘要的任務、夢境「強迫自己醒過來」、否定句「不會背叛」全都不誤傷全隊
+    addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      participants: ['pc', mate.id],
+      summary: '飛龍襲擊了朝聖隊伍，有人拿信來勒索她，她發誓絕不會背叛，你強迫自己醒過來。',
+      importance: 3,
+    })
+    expect(ensureBondState(s, mate.id)!.type).toBe('confidant')
+
+    // C) 俘虜先變仇敵 → 刷好感後透過 reconcileHostileBond / 說服轉正 → 正式脫離仇敵成為戰友
+    const cap = addNpc(s, { id: 'npc_cap_reconcile', name: '雪刃', class: 'rogue', level: 4 })
+    joinParty(s, cap, 'captive')
+    ensureRelationship(s, cap)
+    setAffinity(s, cap.id, -35)
+    expect(ensureBondState(s, cap.id)!.type).toBe('enemy')
+    setAffinity(s, cap.id, 20)
+    reconcileHostileBond(s, cap.id, 'comrade', '戰後冰釋並肩同行')
+    expect(ensureBondState(s, cap.id)!.type).toBe('comrade')
+
+    // D) 敵對角色的離線規則側寫絕不寫出深情台詞，且離線兜底不寫 aiRefinedDay
+    const foe = addNpc(s, { id: 'npc_true_foe', name: '惡棍布蘭', class: 'rogue', level: 3 })
+    ensureRelationship(s, foe)
+    setAffinity(s, foe.id, -50)
+    const foeBond = ensureBondState(s, foe.id)!
+    expect(foeBond.type).toBe('enemy')
+    const ruleInsight = buildRuleBondInsight(s, foe.id)
+    expect(ruleInsight.innerView).not.toContain('這份情分')
+    applyBondAiInsight(s, foe.id, ruleInsight)
+    expect(foeBond.aiRefinedDay).toBeUndefined()
+
+    // E) 高堅硬度（>= 75）正面好友好感跌穿 -25 時，護盾生效：先裂解為 rival 而非一步秒成 enemy
+    const shieldPal = addNpc(s, { id: 'npc_shield_pal', name: '鐵盾霍克', class: 'fighter', level: 6 })
+    ensureRelationship(s, shieldPal)
+    const spBond = ensureBondState(s, shieldPal.id)!
+    spBond.type = 'comrade'
+    spBond.solidity = 85
+    setAffinity(s, shieldPal.id, -30)
+    expect(ensureBondState(s, shieldPal.id)!.type).toBe('rival')
+
+    // F) 刪除誤判背叛記憶後自動解除假仇敵；取消釘選能正常取消 indelible
+    const pal2 = addNpc(s, { id: 'npc_del_mem', name: '書記官艾拉', class: 'wizard', level: 2 })
+    ensureRelationship(s, pal2)
+    setAffinity(s, pal2.id, 5)
+    const badMem = addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      participants: ['pc', pal2.id],
+      summary: '背叛並偷襲傷害了對方。',
+      importance: 3,
+      bondTag: 'betrayal',
+    })
+    expect(['rival', 'enemy']).toContain(ensureBondState(s, pal2.id)!.type)
+    deleteMemory(s, badMem.id)
+    expect(ensureBondState(s, pal2.id)!.type).toBe('acquaintance')
+
+    const pinMem = addMemory(s, {
+      time: { ...s.time },
+      location: s.location,
+      participants: ['pc', pal2.id],
+      summary: '在廣場打招呼閒聊。',
+      importance: 1,
+    })
+    editMemory(s, pinMem.id, { pinned: true })
+    expect(pinMem.indelible).toBe(true)
+    editMemory(s, pinMem.id, { pinned: false })
+    expect(pinMem.indelible).toBe(false)
+
+    // G) compactMemories 絕不跨人物拼接不同 NPC 的日常記憶
+    s.memories = []
+    for (let i = 0; i < 35; i++) {
+      s.memories.push({
+        id: `m-a-${i}`,
+        time: { day: 1, hour: 8, minute: i },
+        location: s.location,
+        participants: ['pc', mate.id],
+        summary: `與伊莎朵拉日常對話 ${i}`,
+        importance: 1,
+        bondTag: 'heart_talk',
+      })
+      s.memories.push({
+        id: `m-b-${i}`,
+        time: { day: 1, hour: 9, minute: i },
+        location: s.location,
+        participants: ['pc', pal2.id],
+        summary: `與艾拉日常對話 ${i}`,
+        importance: 1,
+        bondTag: 'meet',
+      })
+    }
+    compactMemories(s, 30)
+    for (const m of s.memories) {
+      expect(m.participants.includes(mate.id) && m.participants.includes(pal2.id)).toBe(false)
+    }
+
+    // 確認 freeSlave / persuadeAbductedCompanion 類型引用無誤
+    expect(typeof freeSlave).toBe('function')
+    expect(typeof persuadeAbductedCompanion).toBe('function')
   })
 })

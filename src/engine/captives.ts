@@ -26,6 +26,7 @@ import { currentArea, getArea } from './grid'
 import { clearNpcMotion, npcRecord, registerNpc } from './npcs'
 import { addAffinity, isEnslaved, joinParty, partyRoom, pcOf } from './party'
 import { alertLevel, consequences, isWanted, securityRules } from './security'
+import { reconcileHostileBond } from './bondWeb'
 import { ensureRelationship } from './social'
 import { addHours, commitReport, newReportId, withRng } from './state'
 import { failStoriesOnDeath, refreshStoryMarkers } from './story'
@@ -164,10 +165,13 @@ export function persuadeAbductedCompanion(state: GameState, id: string): Report 
     if (storedNpc) delete storedNpc.hostile
     const rel = ensureRelationship(state, rec)
     rel.toPlayer = '從俘虜轉為自願同行的夥伴。'
+    reconcileHostileBond(state, id, 'comrade', '放下芥蒂自願同行')
   }
   const delta = degree === 'critical' ? 5 : degree === 'success' ? 2 : degree === 'partial' ? 0 : degree === 'fumble' ? -5 : -2
   if (delta) addAffinity(state, r, rec.id, delta, success ? '被說服自願同行' : '說服俘虜同行')
-  member.affinity = state.relationships?.[rec.id]?.affinity ?? member.affinity
+  const afterAffinity = r.changes.affinity?.find((a) => a.npc === rec.id)?.after
+  if (afterAffinity !== undefined) member.affinity = afterAffinity
+  else member.affinity = state.relationships?.[rec.id]?.affinity ?? member.affinity
   const i = r.party.findIndex((x) => x.id === id)
   if (i >= 0) r.party[i] = snapshot(member, undefined, pc)
   r.outcome = { result: success ? 'success' : degree === 'partial' ? 'neutral' : 'failure', summary: `${rec.name}：${DEGREE_NAME[degree]}（${success ? '成為自願隊友，可參與戰鬥' : '仍是非戰鬥俘虜'}；親密度 ${delta >= 0 ? '+' : ''}${delta}）`, tags: ['說服', DEGREE_NAME[degree]] }
@@ -316,7 +320,10 @@ export function recruitDefeatedCaptive(
     member.hp = Math.max(1, Math.ceil(member.maxHp * 0.55))
     const bonusAff = degree === 'critical' ? 20 : 12
     addAffinity(state, r, rec.id, bonusAff, '戰敗後被真誠說服加入隊伍')
-    member.affinity = state.relationships?.[rec.id]?.affinity ?? member.affinity
+    reconcileHostileBond(state, rec.id, 'comrade', '戰後冰釋並肩同行')
+    const afterAff = r.changes.affinity?.find((a) => a.npc === rec.id)?.after
+    if (afterAff !== undefined) member.affinity = afterAff
+    else member.affinity = state.relationships?.[rec.id]?.affinity ?? member.affinity
     const idx = r.party.findIndex((x) => x.id === member.id)
     if (idx >= 0) r.party[idx] = snapshot(member, undefined, pc)
     c.npcs = c.npcs.filter((x) => x !== id)
@@ -389,13 +396,22 @@ export function resolveCaptive(state: GameState, id: string, choice: CaptiveChoi
   }
   // 處置
   if (choice === 'release') {
-    stored.hostile = true
-    ;(state.avoided ??= {})[rec.id] = state.time.day
-    lines.push(`${todo.length ? '最後' : ''}放過了${rec.name}。`)
-    // 對方攔路在先，你卻饒了他：欠你一份情（主角偷襲的話不算）
-    if (c.aggressor === 'npc') {
+    // 對方攔路在先且未遭劫財／劫色，主角仁慈放過一馬：清掉敵對並欠你一份情；否則標記敵對
+    if (c.aggressor === 'npc' && todo.length === 0) {
+      delete stored.hostile
+      ;(state.avoided ??= {})[rec.id] = state.time.day
+      lines.push(`放過了${rec.name}。`)
       ensureRelationship(state, rec)
       addAffinity(state, r, rec.id, rules.release_affinity, '戰敗後被放過一馬')
+      reconcileHostileBond(state, rec.id, 'acquaintance', '戰後寬赦結下人情')
+    } else {
+      stored.hostile = true
+      ;(state.avoided ??= {})[rec.id] = state.time.day
+      lines.push(`${todo.length ? '最後' : ''}放過了${rec.name}。`)
+      if (c.aggressor === 'npc') {
+        ensureRelationship(state, rec)
+        addAffinity(state, r, rec.id, rules.release_affinity, '戰敗後被放過一馬')
+      }
     }
   } else if (choice === 'execute') {
     stored.dead = true

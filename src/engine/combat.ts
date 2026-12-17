@@ -5148,7 +5148,10 @@ function settleNpcFoes(state: GameState, combat: CombatState, foes: Combatant[],
       delete stored.at
       for (const r of Object.values(state.rosters ?? {})) r.members = r.members.filter((id) => id !== rec.id)
     } else {
-      stored.hostile = true
+      // 劇情必敗／安全敗北／競技場切磋不應將活著的具名 NPC 永久釘死為敵對
+      if (!combat.safeDefeat && !combat.scriptedDefeat && !combat.arena) {
+        stored.hostile = true
+      }
       // 撤退或戰敗：今天不會馬上又打起來
       if (!victory) (state.avoided ??= {})[rec.id] = state.time.day
     }

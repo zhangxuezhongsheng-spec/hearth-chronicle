@@ -927,13 +927,17 @@ function applyWorldOps(state: GameState, report: Report, ops: readonly WorldOp[]
         const rec = npcRecord(state, op.npc)
         if (rec) {
           ensureRelationship(state, { id: rec.id, name: rec.name })
-          addMemory(state, {
-            time: { ...state.time },
-            location: state.location,
-            participants: ['pc', rec.id],
-            summary: `${rec.name}：${op.note}`,
-            importance: 2,
-          })
+          addMemory(
+            state,
+            {
+              time: { ...state.time },
+              location: state.location,
+              participants: ['pc', rec.id],
+              summary: `${rec.name}：${op.note}`,
+              importance: 2,
+            },
+            { allowBetrayal: false, targetNpcIds: [rec.id] },
+          )
         }
         break
       }

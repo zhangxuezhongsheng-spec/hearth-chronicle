@@ -478,7 +478,7 @@ describe('嘴炮系統（爐火舌戰）完整核心引擎驗證', () => {
 
     const settled = settleDebateSession(s, sess)
     expect(settled.goalExecution?.needsFreeAiFulfill).toBe(true)
-    expect((s.memories ?? []).some((m) => m.scene === '舌戰口頭約定' && m.importance >= 4)).toBe(true)
+    expect((s.memories ?? []).some((m) => m.scene === '舌戰口頭約定' && m.importance >= 3 && m.indelible)).toBe(true)
 
     // 測試 AI 妄圖回傳 999999 白鶴＋不存在的神器 → 必須被安全白名單硬封頂攔截！
     const beforeMoney = s.money_cc

@@ -203,10 +203,6 @@ export function askToLeave(state: GameState, id: string): Report {
   moveOut(state, rec)
   const report = homeReport(state, 'social', 0.5, home.name)
   addAffinity(state, report, rec.id, rules().kick_affinity, '被請出家門')
-  addMemory(state, {
-    time: { ...state.time }, location: home.location, scene: home.name, participants: ['pc', rec.id], importance: 2,
-    summary: `${pcOf(state).name}請${rec.name}搬出「${home.name}」。`,
-  })
   report.outcome = { result: 'neutral', summary: `你請${rec.name}搬出「${home.name}」。${rec.name}收拾好東西離開了。`, tags: ['同居', '搬走'] }
   return commitReport(state, report)
 }

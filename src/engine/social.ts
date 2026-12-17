@@ -13,7 +13,9 @@ import {
   classifyMemoryTag,
   ensureAllBondStates,
   ensureBondState,
+  recomputeBondOnMemoryChange,
   syncHostileBondFromAffinity,
+  type ApplyMemoryBondOptions,
   type BondMemoryTag,
   type RelationshipBondState,
 } from './bondWeb'
@@ -131,13 +133,15 @@ export function ensureRelationship(state: GameState, who: NpcDef | { id: string;
   return rel
 }
 
-/** 設定親密度，並同步到隊伍中的同一角色與單向敵意羈絆。 */
+/** 設定親密度，並同步到隊伍／營地後勤中的同一角色與單向敵意羈絆。 */
 export function setAffinity(state: GameState, id: string, value: number) {
   const v = Math.max(progression.affinity.min, Math.min(progression.affinity.max, Math.round(value)))
   const rel = relationsOf(state)[id]
   if (rel) rel.affinity = v
   const member = state.party.find((m) => m.id === id)
   if (member) member.affinity = v
+  const reserve = (state.campReserve ?? []).find((m) => m.id === id)
+  if (reserve) reserve.affinity = v
   if (rel) syncHostileBondFromAffinity(state, id)
 }
 
@@ -147,7 +151,17 @@ export type RelationshipPatch = Partial<Pick<Relationship, 'appearance' | 'toPla
 export function editRelationship(state: GameState, id: string, patch: RelationshipPatch) {
   const rel = relationsOf(state)[id]
   if (!rel) throw new Error('沒有這個人際關係條目')
-  if (patch.appearance !== undefined) rel.appearance = patch.appearance
+  if (patch.appearance !== undefined) {
+    rel.appearance = patch.appearance
+    // 同步至 NPC 檔案，使「這裡的人」與對話卡能立即反映修改後的外貌
+    const stored = state.npcs?.[id]
+    if (stored) {
+      stored.appearance = patch.appearance
+    } else if (patch.appearance.trim()) {
+      const def = npcRecord(state, id)
+      if (def) registerNpc(state, { ...(JSON.parse(JSON.stringify(def)) as typeof def), appearance: patch.appearance })
+    }
+  }
   if (patch.toPlayer !== undefined) rel.toPlayer = patch.toPlayer
   if (patch.aliases !== undefined) rel.aliases = patch.aliases.filter(Boolean)
   // 性格：空白時不改（AI 一定要有東西演）。判定、經過、形象圖讀的是 NPC 自己的資料與隊伍裡的角色，一起改；
@@ -157,6 +171,8 @@ export function editRelationship(state: GameState, id: string, patch: Relationsh
     rel.personality = personality
     const member = state.party.find((m) => m.id === id)
     if (member) member.personality = personality
+    const reserve = (state.campReserve ?? []).find((m) => m.id === id)
+    if (reserve) reserve.personality = personality
     const stored = state.npcs?.[id]
     if (stored) {
       stored.personality = personality
@@ -199,7 +215,9 @@ function memoryImportance(report: Report): Memory['importance'] | null {
       if (!report.check) return null
       return report.check.degree === 'critical' || report.check.degree === 'fumble' ? 2 : 1
     case 'rest':
-      return report.changes.companions?.length ? 2 : null
+      if (report.changes.companions?.length) return 2
+      if (report.outcome.tags?.some((t) => t === '長休夜話' || t === '夜話' || t === '表白' || t === '談心')) return 1
+      return null
     case 'event':
       return eventImportance(report)
     default:
@@ -255,15 +273,71 @@ export function recordMemory(
   const bondTags: string[] = [...(report.outcome.tags ?? [])]
   if (report.story?.status === 'completed') bondTags.push('特殊任務', '任務完成')
   else if (report.quest?.status === 'completed') bondTags.push('任務完成')
-  if (report.changes.companions?.some((c) => c.change === 'enslaved')) bondTags.push('奴役')
+  // 僅當「主角奴役了某位 NPC」才貼奴役標籤；主角自己開局／戰敗淪為奴隸時絕不給前隊友與主人貼奴役標籤
+  if (report.changes.companions?.some((c) => c.npc !== 'pc' && (c.change === 'enslaved' || c.bond === 'slave'))) {
+    bondTags.push('奴役')
+  }
+
+  // 精準區分「直接互動目標」「正向加好感者」「負向掉好感者」與「被奴役／綁架對象」
+  const targetSet = new Set<string>()
+  const positiveAffinitySet = new Set<string>()
+  const negativeAffinitySet = new Set<string>()
+  const negativeAffinityDeltas: Record<string, number> = {}
+  const enslavedSet = new Set<string>()
+  for (const o of report.others ?? []) {
+    if (o.id && o.id !== 'pc') targetSet.add(o.id)
+  }
+  for (const a of report.changes.affinity ?? []) {
+    if (a.npc && a.npc !== 'pc') {
+      targetSet.add(a.npc)
+      if (a.delta > 0) {
+        positiveAffinitySet.add(a.npc)
+      } else if (a.delta < 0) {
+        negativeAffinitySet.add(a.npc)
+        negativeAffinityDeltas[a.npc] = (negativeAffinityDeltas[a.npc] ?? 0) + a.delta
+      }
+    }
+  }
+  for (const c of report.changes.companions ?? []) {
+    if (c.npc && c.npc !== 'pc') {
+      if (c.change === 'enslaved' || c.bond === 'slave' || c.bond === 'captive') {
+        targetSet.add(c.npc)
+        enslavedSet.add(c.npc)
+      }
+    }
+  }
+  for (const step of report.timeline ?? []) {
+    if (
+      step.target &&
+      step.target !== 'pc' &&
+      (state.relationships?.[step.target] || state.npcs?.[step.target] || npcRecord(state, step.target) || state.party.some((m) => m.id === step.target))
+    ) {
+      targetSet.add(step.target)
+    }
+  }
+
+  // 已完成的正面任務／特殊劇情若無任何負向好感或奴役，禁止純文本關鍵字誤觸為背叛
+  const isPurePositiveCompletion =
+    (report.story?.status === 'completed' || report.quest?.status === 'completed') &&
+    negativeAffinitySet.size === 0 &&
+    enslavedSet.size === 0
 
   if (opts.silentBonds) {
     const cls = classifyMemoryTag(memory.summary, memory.scene, report.kind, bondTags)
-    memory.bondTag = cls.bondTag
-    memory.indelible = cls.indelible || memory.importance >= 3
+    memory.bondTag = isPurePositiveCompletion && cls.bondTag === 'betrayal' ? 'meet' : cls.bondTag
+    memory.indelible = (isPurePositiveCompletion && cls.bondTag === 'betrayal' ? false : cls.indelible) || memory.importance >= 3
     memory.weight = memory.importance >= 3 ? Math.max(cls.weight, 26) : memory.importance === 2 ? Math.max(cls.weight, 18) : cls.weight
   } else {
-    applyMemoryToBonds(state, memory, { reportKind: report.kind, tags: bondTags })
+    applyMemoryToBonds(state, memory, {
+      reportKind: report.kind,
+      tags: bondTags,
+      targetNpcIds: [...targetSet],
+      positiveAffinityIds: [...positiveAffinitySet],
+      negativeAffinityIds: [...negativeAffinitySet],
+      negativeAffinityDeltas,
+      enslavedIds: [...enslavedSet],
+      ...(isPurePositiveCompletion ? { allowBetrayal: false } : {}),
+    })
   }
   if (opts.compact !== false) compactMemories(state)
   return memory
@@ -294,10 +368,14 @@ export function backfillEventMemories(state: GameState): number {
   return added
 }
 
-export function addMemory(state: GameState, m: Omit<Memory, 'id'>): Memory {
+export function addMemory(
+  state: GameState,
+  m: Omit<Memory, 'id'>,
+  opts?: ApplyMemoryBondOptions,
+): Memory {
   const memory: Memory = { ...m, id: `m-manual-${Date.now().toString(36)}-${(state.memories ?? []).length}` }
   ;(state.memories ??= []).push(memory)
-  applyMemoryToBonds(state, memory)
+  applyMemoryToBonds(state, memory, opts)
   compactMemories(state)
   return memory
 }
@@ -307,20 +385,41 @@ export type MemoryPatch = Partial<Pick<Memory, 'summary' | 'importance' | 'pinne
 export function editMemory(state: GameState, id: string, patch: MemoryPatch) {
   const m = state.memories?.find((x) => x.id === id)
   if (!m) throw new Error('沒有這段記憶')
+  const prevParticipants = [...m.participants]
   Object.assign(m, patch)
-  if (patch.pinned) {
+  // 若改了摘要且未手動指定 bondTag，重算分類與權重；若改了釘選或重要度，同步重算 indelible
+  const cls = classifyMemoryTag(m.summary, m.scene)
+  if (patch.summary !== undefined && patch.bondTag === undefined) {
+    m.bondTag = cls.bondTag
+    m.weight = m.importance >= 3 ? Math.max(cls.weight, 26) : m.importance === 2 ? Math.max(cls.weight, 18) : cls.weight
+  }
+  if (patch.pinned === true) {
     m.faded = false
     m.indelible = true
+  } else if (patch.pinned === false || patch.importance !== undefined || patch.summary !== undefined) {
+    if (patch.indelible === undefined) {
+      m.indelible = !!m.pinned || m.importance >= 3 || cls.indelible
+    }
+  }
+  const affected = new Set([...prevParticipants, ...m.participants])
+  for (const pid of affected) {
+    if (pid !== 'pc') recomputeBondOnMemoryChange(state, pid)
   }
 }
 
 export function deleteMemory(state: GameState, id: string) {
+  const target = state.memories?.find((m) => m.id === id)
   state.memories = (state.memories ?? []).filter((m) => m.id !== id)
+  if (target) {
+    for (const pid of target.participants) {
+      if (pid !== 'pc') recomputeBondOnMemoryChange(state, pid, id)
+    }
+  }
 }
 
 /**
- * 記憶超過 MEMORY_CAP 筆時，把較舊的日常記憶（重要程度 1、未釘選）合併：
- * 先依「同一天」合併成一筆摘要；還是太多就依「10 天」為一段再合併。最近 KEEP_RECENT 筆不動。
+ * 記憶超過 MEMORY_CAP 筆時，把較舊的日常記憶（重要程度 1、未釘選、非背叛、未淡忘、非催化記憶）
+ * 依「同一天／10 天 + 相同非主角參與者集合」合併，絕不跨無關角色拼接或污染羈絆標籤。
  * 回傳合併掉的筆數。
  */
 export function compactMemories(state: GameState, cap = MEMORY_CAP): number {
@@ -337,30 +436,51 @@ export function compactMemories(state: GameState, cap = MEMORY_CAP): number {
 function mergeMemories(state: GameState, spanDays: number) {
   const list = state.memories ?? []
   const cutoff = list.length - KEEP_RECENT
-  const groups = new Map<number, Memory[]>()
+  // 收集正被轉變軌道引用的催化記憶 ID，絕不合併換掉其 ID
+  const catalystIds = new Set<string>()
+  for (const rel of Object.values(state.relationships ?? {})) {
+    for (const mid of rel.bond?.transition?.catalystMemoryIds ?? []) catalystIds.add(mid)
+  }
+  const groups = new Map<string, { bucket: number; items: Memory[] }>()
   list.forEach((m, i) => {
-    if (i >= cutoff || m.pinned || m.indelible || m.importance !== 1) return
-    const key = Math.floor((m.time.day - 1) / spanDays)
-    groups.set(key, [...(groups.get(key) ?? []), m])
+    if (i >= cutoff || m.pinned || m.indelible || m.faded || m.importance !== 1) return
+    if (catalystIds.has(m.id)) return
+    const tag = m.bondTag ?? classifyMemoryTag(m.summary, m.scene).bondTag
+    // 背叛記憶絕不與普通日常合併，避免跨角色污染
+    if (tag === 'betrayal') return
+    const bucket = Math.floor((m.time.day - 1) / spanDays)
+    const partyKey = [...new Set(m.participants.filter((id) => id !== 'pc'))].sort().join(',')
+    const key = `${bucket}|${partyKey}`
+    const g = groups.get(key)
+    if (g) g.items.push(m)
+    else groups.set(key, { bucket, items: [m] })
   })
   const removed = new Set<string>()
   const merged: Memory[] = []
-  for (const [key, ms] of groups) {
+  for (const [, { bucket, items: ms }] of groups) {
     if (ms.length < 2) continue
     for (const m of ms) removed.add(m.id)
     const counts = new Map<string, number>()
-    for (const m of ms) counts.set(m.location, (counts.get(m.location) ?? 0) + 1)
+    const tagCounts = new Map<BondMemoryTag, number>()
+    for (const m of ms) {
+      counts.set(m.location, (counts.get(m.location) ?? 0) + 1)
+      const t = m.bondTag ?? classifyMemoryTag(m.summary, m.scene).bondTag
+      if (t !== 'betrayal') tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1)
+    }
     const location = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0]
-    const days = spanDays === 1 ? `第 ${ms[0]!.time.day} 天` : `第 ${key * spanDays + 1}～${(key + 1) * spanDays} 天`
+    const dominantTag: BondMemoryTag =
+      [...tagCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'meet'
+    const days = spanDays === 1 ? `第 ${ms[0]!.time.day} 天` : `第 ${bucket * spanDays + 1}～${(bucket + 1) * spanDays} 天`
     let summary = `${days}的日常：${ms.map((m) => m.summary.replace(/。$/, '')).join('；')}。`
     if (summary.length > MERGED_SUMMARY_CHARS) summary = `${summary.slice(0, MERGED_SUMMARY_CHARS - 1)}…`
     merged.push({
-      id: `m-merged-${spanDays}-${key}-${ms[0]!.id}`,
+      id: `m-merged-${spanDays}-${bucket}-${ms[0]!.id}`,
       time: { ...ms[0]!.time },
       location,
       participants: [...new Set(ms.flatMap((m) => m.participants))],
       summary,
       importance: 1,
+      bondTag: dominantTag,
       merged: ms.reduce((n, m) => n + (m.merged ?? 1), 0),
     })
   }

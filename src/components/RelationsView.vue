@@ -19,6 +19,7 @@ import {
 } from '@/engine/bondWeb'
 import type { CharOutfitContext } from '@/engine/charOutfits'
 import { isLover, isSpouse } from '@/engine/campEvents'
+import { hasStoryConfession } from '@/engine/storyRomance'
 import { locationById, locationName } from '@/engine/data'
 import { awayCompanions, awayLabel } from '@/engine/away'
 import { isFollowed, newsOf } from '@/engine/npcLife'
@@ -335,13 +336,14 @@ function shieldNote(b: RelationshipBondState): string {
 }
 
 function canConfessTo(id: string): boolean {
+  if (hasStoryConfession(id)) return false
   const rel = s.value.relationships?.[id]
   const b = rel ? bondOf(rel) : null
   if (!b?.transition?.awaitingCeremony || b.transition.to !== 'lover') return false
   if (isLover(s.value, id) || isSpouse(s.value, id)) return false
   const stored = s.value.npcs?.[id]
   if (stored?.dead || stored?.hostile) return false
-  if (b.type === 'enemy') return false
+  if (b.type === 'enemy' || b.type === 'rival') return false
   const mem = s.value.party.find((m) => m.id === id && !m.isPlayer)
   if (mem && (mem.bond === 'slave' || mem.bond === 'captive' || mem.bond === 'guest')) return false
   return true
@@ -362,8 +364,9 @@ async function refineSelectedWithAi(id: string) {
 function confirmConfession(id: string, name: string) {
   if (!canConfessTo(id)) return
   if (!confirm(`要向「${name}」當面表白心意、正式定情成為戀人嗎？`)) return
-  game.confirmBondConfession(id)
-  playBondTransitionChime(0)
+  if (game.confirmBondConfession(id)) {
+    playBondTransitionChime(0)
+  }
 }
 
 function cancelTransition(id: string, name: string, toLabel: string) {
@@ -519,13 +522,16 @@ const newMemory = reactive({
 })
 function addMemory() {
   if (!newMemory.summary.trim()) return
-  game.addMemory({
-    time: { ...s.value.time },
-    location: s.value.location,
-    participants: ['pc', ...newMemory.participants],
-    summary: newMemory.summary.trim(),
-    importance: newMemory.importance,
-  })
+  game.addMemory(
+    {
+      time: { ...s.value.time },
+      location: s.value.location,
+      participants: ['pc', ...newMemory.participants],
+      summary: newMemory.summary.trim(),
+      importance: newMemory.importance,
+    },
+    { allowBetrayal: false },
+  )
   newMemory.summary = ''
   newMemory.participants = []
 }
@@ -790,7 +796,10 @@ function addMemory() {
               <!-- 戀人 100% 等待儀式：浪漫玫瑰金橫幅 -->
               <div v-if="selectedTransition.awaitingCeremony" class="dtr-ceremony">
                 <div class="dtr-ceremony-msg">
-                  <template v-if="inParty(selectedRel.id)">
+                  <template v-if="hasStoryConfession(selectedRel.id)">
+                    📖 該角色擁有專屬個人劇情表白，請透過其角色劇情完成定情。
+                  </template>
+                  <template v-else-if="inParty(selectedRel.id)">
                     🌙 今晚營地長休夜話將觸發心意表白！
                   </template>
                   <template v-else>
@@ -806,7 +815,7 @@ function addMemory() {
                 </button>
               </div>
 
-              <div v-else class="dtr-cancel-row">
+              <div class="dtr-cancel-row">
                 <button
                   class="small dtr-cancel-btn"
                   @click="cancelTransition(selectedRel.id, selectedRel.name, selectedTransition.toMeta.label)"

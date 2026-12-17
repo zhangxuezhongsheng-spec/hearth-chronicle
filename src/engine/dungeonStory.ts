@@ -359,7 +359,7 @@ function applyStoryMemoryWriteback(s:GameState, q:DungeonStory, data:Record<stri
       participants,
       summary,
       importance:2,
-    })
+    },{allowBetrayal:false})
   }
 }
 

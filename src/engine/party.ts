@@ -6,7 +6,7 @@ import { snapshot } from './character'
 import { attrName, classes, combatRules, companionRules, locationById, npcs as namedNpcs, slaveryRules, lockedByThing, type AttrId, type Bond } from './data'
 import { characterFor, clearNpcMotion, npcRecord, registerNpc } from './npcs'
 import { startCrafts } from './crafting'
-import { dampenAffinityDeltaBySolidity } from './bondWeb'
+import { dampenAffinityDeltaBySolidity, reconcileHostileBond } from './bondWeb'
 import { ensureRelationship, setAffinity } from './social'
 import { reachable } from './world'
 import { tavernSpot } from './grid'
@@ -198,11 +198,11 @@ export function leaderGroup(state: GameState): Character[] {
   return leader ? state.party.filter((m) => m.id === leader.id || m.group === leader.id) : []
 }
 
-const BETRAYAL_AFFINITY_REASON_RE = /背叛|偷竊|偷窃|強行|强行|侵犯|奴隸|奴隶|襲擊|袭击|處決|处决|搜刮|請出家門|请出家门|逐出|趕出|赶出|受罰|受罚/
+const BETRAYAL_AFFINITY_REASON_RE = /背叛|偷竊|偷窃|強行|强行|侵犯|刻印為奴|收為奴隸|強行奴役|襲擊|袭击|處決|处决|搜刮|請出家門|请出家门|逐出|趕出|赶出|受罰|受罚/
 
 /**
  * 在報告裡記一筆親密度變化（提交報告時才寫入）。同一份報告對同一人的多次變化會累加。
- * 當關係堅硬程度已達穩固以上（≥ 40）且為非重度背叛的日常負面摩擦（|delta| ≥ 3）時，自動柔化扣減幅度。
+ * 當關係堅硬程度已達 30 以上且為非重度背叛的日常負面摩擦（|delta| ≥ 3）時，自動柔化扣減幅度。
  */
 export function addAffinity(state: GameState, report: Report, npc: string, delta: number, reason?: string) {
   const rel = state.relationships?.[npc]
@@ -210,10 +210,7 @@ export function addAffinity(state: GameState, report: Report, npc: string, delta
   let effectiveDelta = Math.round(delta)
   if (effectiveDelta < 0 && Math.abs(effectiveDelta) >= 3) {
     const isBetrayal = !!reason && BETRAYAL_AFFINITY_REASON_RE.test(reason)
-    const solidity = rel.bond?.solidity ?? 0
-    if (!isBetrayal && solidity >= 40) {
-      effectiveDelta = dampenAffinityDeltaBySolidity(state, npc, effectiveDelta, false)
-    }
+    effectiveDelta = dampenAffinityDeltaBySolidity(state, npc, effectiveDelta, isBetrayal)
   }
   const list = (report.changes.affinity ??= [])
   const prev = [...list].reverse().find((a) => a.npc === npc)
@@ -342,6 +339,8 @@ export function freeSlave(state: GameState, id: string, report: Report) {
   if (storedNpc?.tags?.includes('slave')) {
     storedNpc.tags = storedNpc.tags.filter((t) => t !== 'slave')
   }
+  if (storedNpc?.hostile) delete storedNpc.hostile
+  reconcileHostileBond(state, id, 'comrade', '重獲自由化敵為友')
   clearNpcMotion(state, id)
   removeCondition(m, 'slave_mark', report)
   addAffinity(state, report, id, slaveryRules.release_affinity, '解除契約')

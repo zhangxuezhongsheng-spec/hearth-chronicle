@@ -168,7 +168,7 @@ watch(
     return [stateKey(game.state), id ?? '', id ? (rel(id)?.affinity ?? '') : ''] as const
   },
   ([key, id, now], old) => {
-    if (!old || old[0] !== key || !id || old[1] !== id || !old[2] || !now || old[2] === now) return
+    if (!old || old[0] !== key || !id || old[1] !== id || old[2] === '' || now === '' || old[2] === now) return
     const d = Number(now) - Number(old[2])
     const label = d > 0 ? (d >= 8 ? '♥ 心意升溫' : '♥ 羈絆加深') : (d <= -8 ? '💔 心生芥蒂' : '💔 印象轉冷')
     floatText(headEl.value, label, { color: d > 0 ? '#ff8cc8' : '#a89a84' })
@@ -180,8 +180,10 @@ function needsBondSync(id: string): boolean {
   if (!r) return false
   const b = r.bond
   if (!b || !b.causeTag || !b.innerView) return true
-  if (s.value.npcs?.[id]?.hostile && b.type !== 'enemy') return true
+  const hostileFlag = !!s.value.npcs?.[id]?.hostile
+  if (hostileFlag && b.type !== 'enemy') return true
   const isHostileType = b.type === 'enemy' || b.type === 'rival'
+  if (isHostileType && !hostileFlag && r.affinity >= 10) return true
   if ((r.romance === 'spouse' || !!s.value.flags?.[`camp:spouse:${id}`]) && b.type !== 'spouse' && !isHostileType) return true
   if ((r.romance === 'lover' || !!s.value.flags?.[`camp:lover:${id}`]) && b.type !== 'lover' && b.type !== 'spouse' && !isHostileType) return true
   return false
@@ -644,8 +646,12 @@ function inviteStaff(p: PresentNpc) {
   text[p.rec.id] = ''
 }
 
-const canAskCohabit = (rec: NpcRecord) =>
-  hasHomeHere.value && !bound.value && !rec.cohabit && !rec.staff && (s.value.relationships?.[rec.id]?.affinity ?? 0) >= homeRules.cohabit.min_affinity
+const canAskCohabit = (rec: NpcRecord) => {
+  const r = s.value.relationships?.[rec.id]
+  const bt = r?.bond?.type
+  if (rec.hostile || bt === 'enemy' || bt === 'rival') return false
+  return hasHomeHere.value && !bound.value && !rec.cohabit && !rec.staff && (r?.affinity ?? 0) >= homeRules.cohabit.min_affinity
+}
 
 function inviteCohabit(p: PresentNpc) {
   void game.perform({ kind: 'cohabit_invite', target: p.rec.id, text: text[p.rec.id] ?? '' })

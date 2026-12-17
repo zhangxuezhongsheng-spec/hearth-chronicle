@@ -242,6 +242,8 @@ export function joinCampReserveAdventurer(state: GameState, rec: NpcRecord, bond
   if (isInAnyRoster(state, rec.id)) throw new Error(`${rec.name}已經在隊伍或營地裡了`)
   if (campReserveRoom(state) < 1) throw new Error(`營地備戰席已滿（最多 ${MAX_CAMP_RESERVE} 人）`)
   const rel = ensureRelationship(state, rec)
+  const stored = state.npcs?.[rec.id]
+  if (stored?.hostile) delete stored.hostile
   if ((rel.affinity ?? 0) < companionRules.initial_affinity[bond]) {
     setAffinity(state, rec.id, companionRules.initial_affinity[bond])
   }

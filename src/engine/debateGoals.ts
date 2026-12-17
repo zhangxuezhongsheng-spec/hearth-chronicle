@@ -16,6 +16,7 @@ import { NOBLE_RANK_ORDER, resolveNpcProfession } from './npcProfessions'
 import { addAffinity, isBound, partyRoom } from './party'
 import { isUnhireable } from './population'
 import { alertLevel, palaceNeedsPersuading, raiseAlert, settlePalacePersuasion } from './security'
+import { reconcileHostileBond } from './bondWeb'
 import { addMemory, ensureRelationship } from './social'
 import { applyStaffInvite, inviteHome, jobName, staffInviteRefusal } from './staff'
 import { addItem } from './state'
@@ -765,7 +766,10 @@ export function executeDebateGoalOnVictory(
         const rel = ensureRelationship(state, npc)
         rel.toPlayer = '在舌戰交鋒中被你打動心防，從俘虜轉為自願並肩的夥伴。'
         addAffinity(state, report, npc.id, 10, '舌戰攻心成功，放下芥蒂自願同行')
-        member.affinity = state.relationships?.[npc.id]?.affinity ?? member.affinity
+        reconcileHostileBond(state, npc.id, 'comrade', '舌戰攻心化敵為友')
+        const afterAff = report.changes.affinity?.find((a) => a.npc === npc.id)?.after
+        if (afterAff !== undefined) member.affinity = afterAff
+        else member.affinity = state.relationships?.[npc.id]?.affinity ?? member.affinity
         return {
           executed: true,
           headline: `⛓️ ${npc.name}解除俘虜身分，成為自願戰鬥隊友！`,
@@ -795,14 +799,20 @@ export function executeDebateGoalOnVictory(
     default: {
       // 自由目的：先立即落地一條高重要度的「口頭承諾記憶」，讓後續所有 AI 對話／自由行動都會認帳！
       const promiseNote = `${npc.name}在舌戰中輸給了你，當面答應履行約定：「${goal.goalText.slice(0, 48)}」。`
-      addMemory(state, {
-        time: { ...state.time },
-        location: state.location,
-        scene: '舌戰口頭約定',
-        participants: ['pc', npc.id],
-        summary: promiseNote,
-        importance: 4,
-      })
+      addMemory(
+        state,
+        {
+          time: { ...state.time },
+          location: state.location,
+          scene: '舌戰口頭約定',
+          participants: ['pc', npc.id],
+          summary: promiseNote,
+          importance: 3,
+          bondTag: 'debate',
+          indelible: true,
+        },
+        { allowBetrayal: false, targetNpcIds: [npc.id] },
+      )
       const rel = ensureRelationship(state, npc)
       rel.toPlayer = `${rel.toPlayer ? `${rel.toPlayer.slice(0, 60)} ` : ''}（曾於舌戰中答應：${goal.goalText.slice(0, 26)}）`
       return {
@@ -921,14 +931,20 @@ export function applyFreeDebateFulfillment(
         }
       }
     } else if (eff.type === 'promise' && eff.summary.trim()) {
-      addMemory(state, {
-        time: { ...state.time },
-        location: state.location,
-        scene: '舌戰承諾補充',
-        participants: ['pc', npc.id],
-        summary: eff.summary.trim().slice(0, 80),
-        importance: 4,
-      })
+      addMemory(
+        state,
+        {
+          time: { ...state.time },
+          location: state.location,
+          scene: '舌戰承諾補充',
+          participants: ['pc', npc.id],
+          summary: eff.summary.trim().slice(0, 80),
+          importance: 3,
+          bondTag: 'debate',
+          indelible: true,
+        },
+        { allowBetrayal: false, targetNpcIds: [npc.id] },
+      )
       appliedNotes.push(`📌 約定成真：${eff.summary.trim().slice(0, 40)}`)
       appliedCount++
     } else if (eff.type === 'adult_scene' && winType === 'charm' && eff.label.trim()) {

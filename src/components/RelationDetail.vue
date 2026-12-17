@@ -11,6 +11,7 @@ import {
 } from '@/engine/bondWeb'
 import { evaluateNpcAge, MAX_EDITABLE_AGE, MIN_EDITABLE_AGE, npcAgeTooltip } from '@/engine/age'
 import { isLover, isSpouse } from '@/engine/campEvents'
+import { hasStoryConfession } from '@/engine/storyRomance'
 import { genderName, GENDER_IDS, locationName, raceName } from '@/engine/data'
 import { formatTime } from '@/engine/state'
 import { nameOf as npcName } from '@/engine/social'
@@ -73,13 +74,14 @@ const bond = computed<RelationshipBondState | null>(() => {
   if (!props.id || !r.value) return null
   return r.value.bond ?? ensureBondState(s.value, props.id)
 })
-const bondMeta = computed<BondTypeMeta | null>(() => (bond.value ? BOND_TYPE_META[bond.value.type] : null))
+const bondMeta = computed<BondTypeMeta | null>(() => (bond.value ? (BOND_TYPE_META[bond.value.type] ?? BOND_TYPE_META.acquaintance) : null))
 const bondTier = computed(() => (bond.value ? solidityTier(bond.value.solidity) : null))
 const pastBondMetas = computed<BondTypeMeta[]>(() => {
   if (!bond.value) return []
   return bond.value.pastBonds
     .filter((bt) => bt !== bond.value!.type)
     .map((bt) => BOND_TYPE_META[bt])
+    .filter((m): m is BondTypeMeta => !!m)
 })
 
 const transitionInfo = computed(() => {
@@ -153,29 +155,33 @@ watch(
     tab.value = initTab ?? 'info'
     editing.value = false
     swapping.value = false
+    moreOpen.value = false
   },
 )
 
 // ---- 羈絆操作：AI 深度解讀、當面表白定情、保持距離中止轉變 ----
-const refiningAi = ref(false)
+const refiningAiId = ref<string | null>(null)
+const refiningAi = computed(() => !!props.id && refiningAiId.value === props.id)
 async function onRefineBondWithAi() {
-  if (!props.id || refiningAi.value) return
-  refiningAi.value = true
+  const targetId = props.id
+  if (!targetId || refiningAiId.value) return
+  refiningAiId.value = targetId
   try {
-    const res = await game.refineBondWithAi(props.id)
+    const res = await game.refineBondWithAi(targetId)
     if (res.ok) playBondTransitionChime(0)
   } finally {
-    refiningAi.value = false
+    if (refiningAiId.value === targetId) refiningAiId.value = null
   }
 }
 
 const canConfess = computed(() => {
   if (!props.id || !transitionInfo.value?.awaitingCeremony) return false
   if (transitionInfo.value.tr.to !== 'lover') return false
+  if (hasStoryConfession(props.id)) return false
   if (isLover(s.value, props.id) || isSpouse(s.value, props.id)) return false
   const stored = s.value.npcs?.[props.id]
   if (stored?.dead || stored?.hostile) return false
-  if (bond.value?.type === 'enemy') return false
+  if (bond.value?.type === 'enemy' || bond.value?.type === 'rival') return false
   const mem = member.value
   if (mem && (mem.bond === 'slave' || mem.bond === 'captive' || mem.bond === 'guest')) return false
   return true
@@ -184,8 +190,9 @@ const canConfess = computed(() => {
 function onConfirmConfession() {
   if (!props.id || !r.value || !canConfess.value) return
   if (!confirm(`要向「${r.value.name}」當面表白心意、正式定情成為戀人嗎？`)) return
-  game.confirmBondConfession(props.id)
-  playBondTransitionChime(0)
+  if (game.confirmBondConfession(props.id)) {
+    playBondTransitionChime(0)
+  }
 }
 
 function onCancelTransition() {
@@ -303,7 +310,15 @@ function startEdit() {
   draft.personality = personality.value
   draft.toPlayer = r.value.toPlayer
   draft.aliases = (r.value.aliases ?? []).join('、')
-  draft.others = Object.entries(r.value.toOthers).map(([id, text]) => ({ id, text }))
+  draft.others = Object.entries(r.value.toOthers ?? {}).map(([id, text]) => ({ id, text }))
+}
+const nextAvailableOtherId = computed(() => {
+  const used = new Set(draft.others.map((o) => o.id))
+  return others.value.find((x) => !used.has(x.id))?.id ?? null
+})
+function addOtherRelation() {
+  if (!nextAvailableOtherId.value) return
+  draft.others.push({ id: nextAvailableOtherId.value, text: '' })
 }
 function saveEdit() {
   if (!props.id) return
@@ -534,7 +549,10 @@ const showLife = computed(
               <!-- 戀人進度滿 100%：浪漫玫瑰金橫幅 -->
               <div v-if="transitionInfo.awaitingCeremony" class="ceremony-banner">
                 <div class="ceremony-text">
-                  <template v-if="inParty">
+                  <template v-if="id && hasStoryConfession(id)">
+                    📖 該角色擁有專屬個人劇情表白，請透過其角色劇情完成定情。
+                  </template>
+                  <template v-else-if="inParty">
                     🌙 今晚營地長休夜話將觸發心意表白！
                   </template>
                   <template v-else>
@@ -548,7 +566,7 @@ const showLife = computed(
                 </div>
               </div>
 
-              <div v-else class="tr-footer">
+              <div class="tr-footer">
                 <button class="small keep-dist-btn" @click="onCancelTransition">
                   保持距離（中止此次轉變）
                 </button>
@@ -620,10 +638,10 @@ const showLife = computed(
               <dt>外貌</dt><dd>{{ r.appearance || '—' }}</dd>
               <dt>性格</dt><dd>{{ personality || '—' }}</dd>
               <dt>與{{ pcName }}</dt><dd>{{ r.toPlayer || '—' }}</dd>
-              <template v-if="Object.keys(r.toOthers).length">
+              <template v-if="Object.keys(r.toOthers ?? {}).length">
                 <dt>與他人</dt>
                 <dd>
-                  <div v-for="(text, oid) in r.toOthers" :key="oid">{{ nameOf(String(oid)) }}：{{ text }}</div>
+                  <div v-for="(text, oid) in (r.toOthers ?? {})" :key="oid">{{ nameOf(String(oid)) }}：{{ text }}</div>
                 </dd>
               </template>
               <template v-if="r.aliases?.length"><dt>別名</dt><dd>{{ r.aliases.join('、') }}</dd></template>
@@ -648,13 +666,18 @@ const showLife = computed(
               <div>與他人的關係</div>
               <div v-for="(o, i) in draft.others" :key="i" class="row">
                 <select v-model="o.id">
-                  <option v-for="other in others" :key="other.id" :value="other.id">{{ other.name }}</option>
+                  <option
+                    v-for="other in others"
+                    :key="other.id"
+                    :value="other.id"
+                    :disabled="other.id !== o.id && draft.others.some((x) => x.id === other.id)"
+                  >{{ other.name }}</option>
                   <option v-if="!others.some((x) => x.id === o.id)" :value="o.id">{{ nameOf(o.id) }}</option>
                 </select>
                 <input v-model="o.text" style="flex: 1" />
                 <button type="button" class="small" @click="draft.others.splice(i, 1)">刪除</button>
               </div>
-              <button v-if="others.length" type="button" class="small" @click="draft.others.push({ id: others[0]!.id, text: '' })">
+              <button v-if="nextAvailableOtherId" type="button" class="small" @click="addOtherRelation">
                 ＋ 新增關係
               </button>
               <div class="row">

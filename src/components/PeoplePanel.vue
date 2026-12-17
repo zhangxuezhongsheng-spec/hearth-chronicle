@@ -148,8 +148,10 @@ function needsBondSync(id: string): boolean {
   if (!r) return false
   const b = r.bond
   if (!b || !b.causeTag || !b.innerView) return true
-  if (s.value.npcs?.[id]?.hostile && b.type !== 'enemy') return true
+  const hostileFlag = !!s.value.npcs?.[id]?.hostile
+  if (hostileFlag && b.type !== 'enemy') return true
   const isHostileType = b.type === 'enemy' || b.type === 'rival'
+  if (isHostileType && !hostileFlag && r.affinity >= 10) return true
   if ((r.romance === 'spouse' || !!s.value.flags?.[`camp:spouse:${id}`]) && b.type !== 'spouse' && !isHostileType) return true
   if ((r.romance === 'lover' || !!s.value.flags?.[`camp:lover:${id}`]) && b.type !== 'lover' && b.type !== 'spouse' && !isHostileType) return true
   return false
@@ -346,8 +348,13 @@ function inviteStaff(p: PresentNpc) {
   void game.perform({ kind: 'staff_invite', target: `${p.rec.id}:${staffJob[p.rec.id] ?? 'maid'}`, text: text[p.rec.id] ?? '' })
   text[p.rec.id] = ''
 }
-// 請親密度很高的人搬進來同居（cohabit.ts）：親密度到門檻、這座城有自己的房子才列
-const canAskCohabit = (rec: NpcRecord) => hasHomeHere.value && !bound.value && !rec.cohabit && !rec.staff && (s.value.relationships?.[rec.id]?.affinity ?? 0) >= homeRules.cohabit.min_affinity
+// 請親密度很高且非敵對／嫌隙的人搬進來同居（cohabit.ts）：親密度到門檻、這座城有自己的房子才列
+const canAskCohabit = (rec: NpcRecord) => {
+  const r = s.value.relationships?.[rec.id]
+  const bt = r?.bond?.type
+  if (rec.hostile || bt === 'enemy' || bt === 'rival') return false
+  return hasHomeHere.value && !bound.value && !rec.cohabit && !rec.staff && (r?.affinity ?? 0) >= homeRules.cohabit.min_affinity
+}
 function inviteCohabit(p: PresentNpc) {
   void game.perform({ kind: 'cohabit_invite', target: p.rec.id, text: text[p.rec.id] ?? '' })
   text[p.rec.id] = ''

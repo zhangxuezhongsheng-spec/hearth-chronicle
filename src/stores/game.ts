@@ -100,7 +100,7 @@ import * as commissions from '@/engine/commissions'
 import * as storyRomance from '@/engine/storyRomance'
 import * as npcLife from '@/engine/npcLife'
 import * as sexRecord from '@/engine/sexRecord'
-import { editProfile, spendAttrPoint, type ProfilePatch } from '@/engine/character'
+import { editProfile, snapshot as actorSnapshot, spendAttrPoint, type ProfilePatch } from '@/engine/character'
 import type { Attrs, AttrId, BondStyle, StaffJob } from '@/engine/data'
 import type { NewGameOptions } from '@/engine/state'
 import * as town from '@/engine/town'
@@ -640,6 +640,12 @@ export const useGame = defineStore('game', () => {
     if (!report) {
       const loc = locationById(s.location)
       const now = { ...s.time }
+      const pc = partyEngine.pcOf(s)
+      const participantIds = new Set((opts.participants ?? []).map((p) => p.id).filter(Boolean))
+      // 帶入主角與本次過場實際在場的隊友快照，避免 Galgame 與長休夜話寫成無參與者的孤兒記憶
+      const activeParty = s.party
+        .filter((m) => m.isPlayer || participantIds.size === 0 || participantIds.has(m.id))
+        .map((m) => actorSnapshot(m, undefined, pc))
       const others = (opts.participants ?? [])
         .filter((p) => p.id && p.id !== 'pc' && !s.party.some((m) => m.id === p.id))
         .map((p) => ({
@@ -653,7 +659,7 @@ export const useGame = defineStore('game', () => {
         kind: opts.kind ?? 'social',
         time: { start: now, end: now },
         location: { at: s.location, region: loc.region, scene: opts.sceneTitle },
-        party: [],
+        party: activeParty,
         ...(others.length ? { others } : {}),
         timeline: [
           {
@@ -3100,21 +3106,31 @@ export const useGame = defineStore('game', () => {
   }
 
   /** 定情確立戀人：支援在隊同伴當面告白，以及非隨隊但戀人轉變進度已滿（awaitingCeremony）的 NPC 定情 */
-  function confirmBondConfession(npcId: string): void {
+  function confirmBondConfession(npcId: string): boolean {
     const s = state.value
-    if (!s || !npcId || npcId === 'pc') return
+    if (!s || !npcId || npcId === 'pc') return false
+    if (s.combat) {
+      flash('戰鬥中無法進行定情表白，請先結束戰鬥。', 3200)
+      return false
+    }
+    if (storyRomance.hasStoryConfession(npcId)) {
+      flash('該角色擁有專屬個人劇情表白事件，請透過其角色劇情完成定情。', 3600)
+      return false
+    }
 
     const stored = s.npcs?.[npcId]
-    if (stored?.dead || stored?.hostile) return
+    if (stored?.dead || stored?.hostile) return false
 
     const member = s.party.find((m) => m.id === npcId && !m.isPlayer)
     if (member) {
-      if (member.bond === 'slave' || member.bond === 'captive' || member.bond === 'guest') return
+      if (member.bond === 'slave' || member.bond === 'captive' || member.bond === 'guest') return false
+      const bond = bondWeb.ensureBondState(s, npcId)
+      if (bond && (bond.type === 'enemy' || bond.type === 'rival')) return false
       if (campEvents.isLover(s, npcId)) {
         bondWeb.confirmRomanceBond(s, npcId, campEvents.isSpouse(s, npcId))
         stepTick.value++
         save()
-        return
+        return true
       }
       const outcome = campEvents.resolveConfession(s, npcId, true, 'player')
       if (outcome.changed) {
@@ -3122,20 +3138,23 @@ export const useGame = defineStore('game', () => {
         hereTick.value++
         save()
         flash(outcome.banner, 4800)
+        return true
       }
-      return
+      return false
     }
 
     const rec = npcRecord(s, npcId)
     const rel = s.relationships?.[npcId] ?? (rec ? social.ensureRelationship(s, rec) : null)
-    if (!rel) return
+    if (!rel) return false
     const bond = bondWeb.ensureBondState(s, npcId)
-    if (bond?.type === 'enemy') return
+    if (!bond || bond.type === 'enemy' || bond.type === 'rival') return false
+    if (!(bond.transition?.to === 'lover' && bond.transition.awaitingCeremony)) return false
+
+    const reserveMember = (s.campReserve ?? []).find((m) => m.id === npcId && !m.isPlayer)
+    if (reserveMember && reserveMember.bond === 'hired') reserveMember.bond = 'voluntary'
 
     const flags = (s.flags ??= {})
     const alreadySpouse = campEvents.isSpouse(s, npcId)
-    if (!alreadySpouse) rel.romance = 'lover'
-    flags[`camp:lover:${npcId}`] = true
     delete flags[`camp:confess_declined:${npcId}`]
     if (!rel.toPlayer || !/戀人|恋人|情侶|情侣|伴侶|伴侣|配偶/.test(rel.toPlayer)) {
       rel.toPlayer = '彼此心意相通的戀人，已在長久的相伴與傾訴中互許深情。'
@@ -3146,20 +3165,25 @@ export const useGame = defineStore('game', () => {
         e.consumed = true
       }
     }
-    social.addMemory(s, {
-      time: { ...s.time },
-      location: s.location,
-      participants: ['pc', npcId],
-      summary: `${partyEngine.pcOf(s).name}與${rel.name}敞開心扉互訴衷腸，正式定情確立戀人關係。`,
-      importance: 3,
-      bondTag: 'romance',
-      indelible: true,
-    })
-    bondWeb.confirmRomanceBond(s, npcId, alreadySpouse)
+    const mem = social.addMemory(
+      s,
+      {
+        time: { ...s.time },
+        location: s.location,
+        participants: ['pc', npcId],
+        summary: `${partyEngine.pcOf(s).name}與${rel.name}敞開心扉互訴衷腸，正式定情確立戀人關係。`,
+        importance: 3,
+        bondTag: 'romance',
+        indelible: true,
+      },
+      { allowBetrayal: false, targetNpcIds: [npcId] },
+    )
+    bondWeb.confirmRomanceBond(s, npcId, alreadySpouse, mem.id)
     stepTick.value++
     hereTick.value++
     save()
     flash(`♥ 你與 ${rel.name} 正式定情成為戀人！`, 4800)
+    return true
   }
 
   /** 刷新全量 NPC 羈絆狀態（供關係網 UI 開啟或手動重算時呼叫） */
@@ -3955,6 +3979,7 @@ export const useGame = defineStore('game', () => {
         }
       }
 
+      if (myCtrl.signal.aborted || state.value !== s || campNightSession.value !== cur) return
       let outcome: campEvents.CampRelationOutcome | null = null
       const npcId = cur.drama.decisionNpcId
       if (npcId) {
@@ -4070,6 +4095,7 @@ export const useGame = defineStore('game', () => {
           firstTokenMs: snap?.firstTokenMs ?? null,
         }
       }
+      if (myCtrl.signal.aborted || state.value !== s || campNightSession.value !== cur) return
       // 玩家主動展開後續自由互動時，收起先前結算橫幅讓畫面更清爽
       cur.outcomeBanner = undefined
       cur.outcomeDetail = undefined
@@ -4312,6 +4338,8 @@ export const useGame = defineStore('game', () => {
       if (!s || !campEvents.canPlayerConfess(s, npcId)) return null
       const outcome = campEvents.resolveConfession(s, npcId, true, 'player')
       if (outcome.changed) {
+        stepTick.value++
+        hereTick.value++
         save()
         flash(`${outcome.banner}（「${playerWords.slice(0, 28)}」）`, 5200)
       }
@@ -4797,7 +4825,8 @@ export const useGame = defineStore('game', () => {
       if (report && state.value) void usePortraits().retire(state.value, id).catch(() => undefined)
       return report
     },
-    addMemory: (m: Omit<social.Memory, 'id'>) => run((s) => social.addMemory(s, m)),
+    addMemory: (m: Omit<social.Memory, 'id'>, opts?: bondWeb.ApplyMemoryBondOptions) =>
+      run((s) => social.addMemory(s, m, opts)),
     editMemory: (id: string, patch: social.MemoryPatch) => run((s) => social.editMemory(s, id, patch)),
     deleteMemory: (id: string) => run((s) => social.deleteMemory(s, id)),
     dismissCutscene: () => { if (state.value) { state.value.pendingCutscene = null; stepTick.value++; save() } },

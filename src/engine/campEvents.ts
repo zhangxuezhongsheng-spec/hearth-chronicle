@@ -61,23 +61,30 @@ function flagsOf(state: GameState): Record<string, boolean | number | string> {
 }
 
 export function isSpouse(state: GameState, npcId: string): boolean {
-  return state.relationships?.[npcId]?.romance === 'spouse' || !!state.flags?.[`camp:spouse:${npcId}`]
+  return (
+    state.relationships?.[npcId]?.romance === 'spouse' ||
+    !!state.flags?.[`camp:spouse:${npcId}`] ||
+    !!state.marriages?.some((m) => m.npcId === npcId)
+  )
 }
 
 export function isLover(state: GameState, npcId: string): boolean {
   const r = state.relationships?.[npcId]?.romance
-  return r === 'lover' || r === 'spouse' || !!state.flags?.[`camp:lover:${npcId}`] || !!state.flags?.[`camp:spouse:${npcId}`]
+  return r === 'lover' || r === 'spouse' || !!state.flags?.[`camp:lover:${npcId}`] || isSpouse(state, npcId)
 }
 
-/** 隊內 NPC 是否符合「玩家白天／營地主動告白成為情侶」條件（戀人轉變進度已滿或好感 ≥ 80、非奴隸／俘虜、尚非戀人、且不在專屬故事表白名單中） */
+/** 隊內 NPC 是否符合「玩家白天／營地主動告白成為情侶」條件（戀人轉變進度已滿或好感 ≥ 80、非奴隸／俘虜／敵對、尚非戀人、且不在專屬故事表白名單中） */
 export function canPlayerConfess(state: GameState, npcId: string): boolean {
   const m = state.party.find((c) => c.id === npcId && !c.isPlayer)
   if (!m) return false
   if (m.bond === 'slave' || m.bond === 'captive' || m.bond === 'guest') return false
   if (isLover(state, npcId)) return false
   if (hasStoryConfession(npcId)) return false
+  const stored = state.npcs?.[npcId]
+  if (stored?.dead || stored?.hostile) return false
   const rel = state.relationships?.[npcId]
   const bond = rel?.bond
+  if (bond && (bond.type === 'enemy' || bond.type === 'rival')) return false
   if (bond?.transition?.to === 'lover' && bond.transition.awaitingCeremony === true) return true
   const aff = rel?.affinity ?? m.affinity ?? 0
   return aff >= ROMANCE_AFFINITY_THRESHOLD
@@ -496,10 +503,8 @@ export function resolveConfession(
 
   if (accept) {
     if (member.bond === 'hired') member.bond = 'voluntary'
-    rel.romance = 'lover'
     rel.toPlayer = '彼此心意相通的戀人與最親密的冒險伴侶，願與你共赴未來的每一段旅程。'
     setAffinity(state, member.id, Math.min(100, (rel.affinity ?? member.affinity ?? 80) + 6))
-    flags[`camp:lover:${member.id}`] = true
     flags[`camp:partner:${member.id}`] = true
     delete flags[`camp:confess_declined:${member.id}`]
     // 同步標記待演的表白事件已結算（避免白天剛告白完、晚上又重複演一次）
@@ -508,18 +513,23 @@ export function resolveConfession(
         e.consumed = true
       }
     }
-    addMemory(state, {
-      time: { ...state.time },
-      location: state.location,
-      participants: ['pc', member.id],
-      summary: initiator === 'player'
-        ? `${pcOf(state).name}向${member.name}真誠傾訴心意，兩人互許深情、正式確立戀人關係。`
-        : `${member.name}在營火夜色下鼓起勇氣向${pcOf(state).name}表明心意，兩人互許深情、正式確立戀人關係。`,
-      importance: 3,
-      bondTag: 'romance',
-      indelible: true,
-    })
-    confirmRomanceBond(state, member.id, false)
+    // 先保留既有催化記憶並寫入定情記憶，再由 confirmRomanceBond 統一定格關係與穩固度，避免二次暴漲與清空催化清單
+    const mem = addMemory(
+      state,
+      {
+        time: { ...state.time },
+        location: state.location,
+        participants: ['pc', member.id],
+        summary: initiator === 'player'
+          ? `${pcOf(state).name}向${member.name}真誠傾訴心意，兩人互許深情、正式確立戀人關係。`
+          : `${member.name}在營火夜色下鼓起勇氣向${pcOf(state).name}表明心意，兩人互許深情、正式確立戀人關係。`,
+        importance: 3,
+        bondTag: 'romance',
+        indelible: true,
+      },
+      { allowBetrayal: false, targetNpcIds: [member.id] },
+    )
+    confirmRomanceBond(state, member.id, false, mem.id)
     return {
       changed: true,
       banner: `♥ 你與 ${member.name} 正式成為情侶！`,

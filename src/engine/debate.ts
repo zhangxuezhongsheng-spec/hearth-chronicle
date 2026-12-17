@@ -1861,17 +1861,25 @@ export function settleDebateSession(
   report.outcome.summary = outcomeLine
   const committed = commitReport(state, report)
 
-  // 寫入 NPC 長期記憶（零 Token、讓 NPC 之後真的記得這場舌戰！）
-  addMemory(state, {
-    time: { ...state.time },
-    location: area.location,
-    scene: `${area.name}・舌戰`,
-    participants: ['pc', session.npcId],
-    summary: session.status === 'victory'
-      ? `與${session.npcName}圍繞「${session.playerGoal.slice(0, 18)}」舌戰，以${session.winType === 'logic' ? '邏輯' : session.winType === 'intimidate' ? '威懾' : '魅惑'}勝出並達成目的。`
-      : `與${session.npcName}圍繞「${session.playerGoal.slice(0, 18)}」舌戰未能得手。`,
-    importance: session.socialTier >= 2 ? 3 : 2,
-  })
+  // commitReport 已為本場舌戰自動寫入一條記憶（含目標與好感歸因），此處僅在無對應記憶時兜底補寫，避免重複寫兩條記憶
+  const alreadyRecorded = (state.memories ?? []).some((m) => m.report === committed.report_id)
+  if (!alreadyRecorded) {
+    addMemory(
+      state,
+      {
+        time: { ...state.time },
+        location: area.location,
+        scene: `${area.name}・舌戰`,
+        participants: ['pc', session.npcId],
+        summary: session.status === 'victory'
+          ? `與${session.npcName}圍繞「${session.playerGoal.slice(0, 18)}」舌戰，以${session.winType === 'logic' ? '邏輯' : session.winType === 'intimidate' ? '威懾' : '魅惑'}勝出並達成目的。`
+          : `與${session.npcName}圍繞「${session.playerGoal.slice(0, 18)}」舌戰未能得手。`,
+        importance: session.socialTier >= 2 ? 3 : 2,
+        bondTag: 'debate',
+      },
+      { allowBetrayal: false, targetNpcIds: [session.npcId] },
+    )
+  }
 
   const insightChoices = session.status === 'victory' ? rollDebateInsightChoices(state, session) : []
   session.insightChoices = insightChoices

@@ -70,6 +70,7 @@ export function canMarry(state: GameState, npcId: string): { ok: boolean; reason
   const rec = npcRecord(state, npcId)
   if (!member && !rec) return { ok: false, reason: '找不到這位角色' }
   if (rec?.dead) return { ok: false, reason: '對方已不在人世' }
+  if (rec?.hostile) return { ok: false, reason: '對方目前與你處於敵對狀態，無法求婚' }
   if (member && (member.bond === 'slave' || member.bond === 'captive' || member.bond === 'guest')) {
     return { ok: false, reason: '須先解除奴隸／俘虜身分才能求婚' }
   }
@@ -77,6 +78,9 @@ export function canMarry(state: GameState, npcId: string): { ok: boolean; reason
     return { ok: false, reason: '須先告白成為戀人後才能求婚結婚' }
   }
   const rel = state.relationships?.[npcId]
+  if (rel?.bond && (rel.bond.type === 'enemy' || rel.bond.type === 'rival')) {
+    return { ok: false, reason: '彼此仍有深重裂痕，須先冰釋前嫌才能談婚論嫁' }
+  }
   const aff = rel?.affinity ?? member?.affinity ?? 0
   if (aff < MARRIAGE_AFFINITY_THRESHOLD) {
     return { ok: false, reason: `親密度須達 ${MARRIAGE_AFFINITY_THRESHOLD} 以上（目前 ${aff}）` }
@@ -96,7 +100,7 @@ export function marriageCandidates(state: GameState): { id: string; name: string
     out.push({ id: m.id, name: m.name, affinity: aff, inParty: true })
   }
   for (const [id, rel] of Object.entries(state.relationships ?? {})) {
-    if (seen.has(id) || rel.romance !== 'lover') continue
+    if (seen.has(id) || !isLover(state, id)) continue
     if (!canMarry(state, id).ok) continue
     seen.add(id)
     out.push({ id, name: rel.name || id, affinity: rel.affinity ?? 0, inParty: false })

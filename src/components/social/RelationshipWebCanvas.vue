@@ -140,8 +140,8 @@ interface ParsedTransition {
 function parseTransition(bond: RelationshipBondState): ParsedTransition | null {
   const tr = bond.transition
   if (!tr) return null
-  const fromMeta = BOND_TYPE_META[tr.from] ?? BOND_TYPE_META[bond.type]
-  const toMeta = BOND_TYPE_META[tr.to]
+  const fromMeta = BOND_TYPE_META[tr.from] ?? BOND_TYPE_META[bond.type] ?? BOND_TYPE_META.acquaintance
+  const toMeta = BOND_TYPE_META[tr.to] ?? BOND_TYPE_META.acquaintance
   const awaitingCeremony = tr.awaitingCeremony === true
   const rawPct = tr.required > 0 ? Math.round((tr.progress / tr.required) * 100) : 0
   const pct = awaitingCeremony ? 100 : Math.max(0, Math.min(100, rawPct))
@@ -156,7 +156,7 @@ function parseTransition(bond: RelationshipBondState): ParsedTransition | null {
 function matchesGroup(node: WebNodeInput, group: BondWebGroup): boolean {
   if (group === 'all') return true
   if (group === 'transitioning') return !!node.bond.transition
-  const meta = BOND_TYPE_META[node.bond.type]
+  const meta = BOND_TYPE_META[node.bond.type] ?? BOND_TYPE_META.acquaintance
   if (group === 'noble') return meta.group === 'noble' || !!node.isNoble
   return meta.group === group
 }
@@ -219,7 +219,7 @@ interface PlacedNode {
 const layoutData = computed(() => {
   const buckets: Record<1 | 2 | 3, WebNodeInput[]> = { 1: [], 2: [], 3: [] }
   for (const node of props.nodes) {
-    const ring = BOND_TYPE_META[node.bond.type].ring
+    const ring = (BOND_TYPE_META[node.bond.type] ?? BOND_TYPE_META.acquaintance).ring
     buckets[ring].push(node)
   }
 
@@ -324,7 +324,7 @@ const layoutData = computed(() => {
     const off = customOffsets[p.node.id]
     const x = p.x + (off?.dx ?? 0)
     const y = p.y + (off?.dy ?? 0)
-    const meta = BOND_TYPE_META[p.node.bond.type]
+    const meta = BOND_TYPE_META[p.node.bond.type] ?? BOND_TYPE_META.acquaintance
     const tier = solidityTier(p.node.bond.solidity)
     const cause = (p.node.bond.causeTag ?? '').trim()
     const innerView = (p.node.bond.innerView ?? '').trim()
@@ -332,6 +332,7 @@ const layoutData = computed(() => {
       .filter((bt) => bt !== p.node.bond.type)
       .slice(-3)
       .map((bt) => BOND_TYPE_META[bt])
+      .filter((m): m is NonNullable<typeof m> => !!m)
     const transition = parseTransition(p.node.bond)
     const styleKind = edgeStyleKindOf(p.node.bond.type)
     const matched = matchesGroup(p.node, props.activeGroup)
@@ -723,13 +724,15 @@ const computedPeerEdges = computed<ComputedPeerEdge[]>(() => {
 
     const mx = (a.x + b.x) / 2
     const my = (a.y + b.y) / 2
-    const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1
-    const mLen = Math.hypot(mx, my) || 1
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const dist = Math.hypot(dx, dy) || 1
+    const mLen = Math.hypot(mx, my)
     const bow = Math.min(72, Math.max(24, dist * 0.22))
-    const ctrl: Point = {
-      x: mx + (mx / mLen) * bow,
-      y: my + (my / mLen) * bow,
-    }
+    // 兩節點關於原點對稱時，中點落在 (0,0) 會穿過主角中央徽章；改沿邊法向量彎曲以避開中心遮擋
+    const ctrl: Point = mLen < 12
+      ? { x: mx + (-dy / dist) * Math.max(bow, 68), y: my + (dx / dist) * Math.max(bow, 68) }
+      : { x: mx + (mx / mLen) * bow, y: my + (my / mLen) * bow }
     const p0: Point = { x: a.x, y: a.y }
     const p1: Point = { x: b.x, y: b.y }
     const path = `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} Q ${ctrl.x.toFixed(1)} ${ctrl.y.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`
@@ -1025,6 +1028,10 @@ function onNodePointerDown(e: PointerEvent, placed: PlacedNode): void {
   if (e.button !== 0 && e.pointerType === 'mouse') return
   e.stopPropagation()
   cancelCameraAnim()
+  if (resetOffsetsRaf !== null) {
+    cancelAnimationFrame(resetOffsetsRaf)
+    resetOffsetsRaf = null
+  }
   dragPointerId = e.pointerId
   dragNodeId = placed.node.id
   dragStartClient = { x: e.clientX, y: e.clientY }
@@ -1032,13 +1039,19 @@ function onNodePointerDown(e: PointerEvent, placed: PlacedNode): void {
   dragStartOffset = { x: cur?.dx ?? 0, y: cur?.dy ?? 0 }
   dragMoved = false
   try {
-    ;(e.currentTarget as Element | null)?.setPointerCapture?.(e.pointerId)
+    // 綁定捕獲在穩定的舞台容器上，避免拖曳觸發 orderedNodes DOM 重排時失去 pointer capture 造成節點黏在游標上
+    stageRef.value?.setPointerCapture?.(e.pointerId)
   } catch {
     // 靜默略過
   }
 }
 
 function onStagePointerMove(e: PointerEvent): void {
+  // 滑鼠按鍵已在視窗外放開時自動收尾拖曳／平移狀態
+  if (e.pointerType === 'mouse' && e.buttons === 0 && (dragPointerId !== null || panPointerId !== null)) {
+    onStagePointerUp(e)
+    return
+  }
   if (activePointers.has(e.pointerId)) {
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   }
@@ -1221,6 +1234,7 @@ const ringLabelPaths = computed(() => {
     @pointermove="onStagePointerMove"
     @pointerup="onStagePointerUp"
     @pointercancel="onStagePointerUp"
+    @lostpointercapture="onStagePointerUp"
     @keydown="onKeyDown"
   >
     <!-- 古卷四角燙金紋飾 -->
@@ -1500,6 +1514,7 @@ const ringLabelPaths = computed(() => {
               transitioning: edge.transitionPct !== null,
               ceremony: edge.isCeremony,
             }"
+            @pointerdown.stop
             @pointerenter="onEdgeHover(edge)"
             @pointerleave="onEdgeLeave(edge.id)"
             @click.stop="onEdgeClick(edge)"
@@ -1753,6 +1768,7 @@ const ringLabelPaths = computed(() => {
               ceremony: edge.isCeremony,
             }"
             :transform="`translate(${edge.mid.x.toFixed(1)} ${edge.mid.y.toFixed(1)})`"
+            @pointerdown.stop
             @pointerenter="onEdgeHover(edge)"
             @pointerleave="onEdgeLeave(edge.id)"
             @click.stop="onEdgeClick(edge)"
@@ -1818,7 +1834,7 @@ const ringLabelPaths = computed(() => {
         </g>
 
         <!-- 層 5：主角鎏金大徽章（穩居星圖中央 0, 0） -->
-        <g class="pc-center-medallion" @click.stop="emit('select', null)">
+        <g class="pc-center-medallion" @pointerdown.stop @click.stop="emit('select', null)">
           <circle cx="0" cy="0" :r="PC_RADIUS + 26" :fill="`url(#${uid}-pc-aura)`" pointer-events="none" />
           <circle
             class="pc-orbit-ring"
@@ -2396,16 +2412,16 @@ const ringLabelPaths = computed(() => {
   cursor: grabbing;
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.78));
 }
-.npc-node.hovered,
-.npc-node.selected {
-  opacity: 1;
-  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.72));
-}
 .npc-node.dimmed {
   opacity: 0.17;
 }
 .npc-node.peer-linked {
   opacity: 0.92;
+}
+.npc-node.hovered,
+.npc-node.selected {
+  opacity: 1;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.72));
 }
 
 .node-focus-ring {
