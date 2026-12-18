@@ -31,6 +31,9 @@ import { startCrafts } from './crafting'
 import { createLifeSkillsState, ensurePartyLifeSkills } from './lifeSkills'
 import { occupationFor } from './npcs'
 import { syncWorldAges } from './age'
+import { addWorldFame, applyCappedReputationDelta } from './nobility'
+import { ensureCurrentNewspaperIssue } from './newspaper'
+import { recordPlayerAntic, syncMonthlyWorld } from './worldEvents'
 
 /** 同步此存檔的 AI 自由烹飪料理狀態定義（cook_cond_*）到執行期 companionRules.conditions */
 export function syncCookedConditions(conds?: Record<string, import('./data').ConditionDef>) {
@@ -114,8 +117,8 @@ export function newGame(opts: NewGameOptions): GameState {
   const gender = clip(opts.gender, 20)
   const body = opts.body && BODIES.includes(opts.body) ? opts.body : undefined
   const look = body || opts.look ? sanitizeLook(opts.look, body ?? bodyOf(opts.race, genderId(opts.gender)), opts.race, opts.gender) : {}
-  const appearance = clip(lookAppearance(look, clip(opts.appearance, 400)), 600)
-  const background = clip(opts.background, 800)
+  const appearance = clip(lookAppearance(look, clip(opts.appearance, 1000)), 1200)
+  const background = clip(opts.background, 3000)
   // 建角時挑的裝備：不合法時（例如預算不夠）丟錯，畫面上會先擋下來
   // 存檔規則「額外飾品欄的格數」：開新遊戲一律用預設的格數（建角畫面也是），進遊戲後再到設定調整
   setExtraSlotCount(gameRule(null, 'extraSlots'))
@@ -179,6 +182,11 @@ export function newGame(opts: NewGameOptions): GameState {
     ...(opts.origin ? { origin: opts.origin } : {}),
   }
   syncWorldAges(state)
+  // 開局靜默生成第 1 期《白鸛月報》創刊號；若處於無用之人序章或有過場動畫，不彈送達提示打擾沉浸演出
+  ensureCurrentNewspaperIssue(state)
+  if ((opts.origin === 'deprived' || state.pendingCutscene) && state.worldNews) {
+    state.worldNews.unnotifiedIssueId = undefined
+  }
   return state
 }
 
@@ -794,6 +802,11 @@ export function migrate(state: GameState): GameState {
   for (const c of state.party) refundSpareAttrPoints(c, state)
   syncWorldAges(state)
   ensureAllBondStates(state)
+  // 舊存檔無痛相容：缺少 worldNews 時懶生成當期《白鸛月報》且靜默不彈通知
+  if (!state.worldNews) {
+    ensureCurrentNewspaperIssue(state)
+    if (state.worldNews) state.worldNews.unnotifiedIssueId = undefined
+  }
   return state
 }
 
@@ -876,7 +889,10 @@ export function advanceTime(state: GameState, hours: number, frozenIds?: Readonl
   lewdDaily(state, prevDay, state.time.day)
   bondDailyDecay(state, prevDay, state.time.day)
   staffDaily(state, prevDay, state.time.day)
-  if (state.time.day !== prevDay) syncWorldAges(state)
+  if (state.time.day !== prevDay) {
+    syncWorldAges(state)
+    syncMonthlyWorld(state, prevDay, state.time.day)
+  }
   familyTick(state)
   const curMin = Math.floor(((state.time.day - 1) * 24 + (state.time.hour ?? 0)) * 60 + (state.time.minute ?? 0))
   if (curMin !== prevMin) {
@@ -956,7 +972,10 @@ export function commitReport(state: GameState, report: Report): Report {
   lewdDaily(state, prevDay, state.time.day)
   bondDailyDecay(state, prevDay, state.time.day)
   staffDaily(state, prevDay, state.time.day)
-  if (state.time.day !== prevDay) syncWorldAges(state)
+  if (state.time.day !== prevDay) {
+    syncWorldAges(state)
+    syncMonthlyWorld(state, prevDay, state.time.day)
+  }
   noteAdultScene(state, report)
   if (report.kind === 'travel' && report.outcome.result === 'arrived' && report.location.to) {
     locationById(report.location.to)
@@ -981,8 +1000,12 @@ export function commitReport(state: GameState, report: Report): Report {
   for (const item of c.items_gained ?? []) addItem(state.inventory, item.name, item.qty, item.quality)
   for (const item of c.items_lost ?? []) removeItem(state.inventory, item.name, item.qty)
   for (const a of c.affinity ?? []) setAffinity(state, a.npc, a.after)
+  const fameNotes: string[] = []
   for (const r of c.reputation ?? []) {
-    state.reputation[r.faction] = (state.reputation[r.faction] ?? 0) + r.delta
+    const res = applyCappedReputationDelta(state, r.faction, r.delta)
+    if (res.capped && res.nextRank && res.cap !== null) {
+      fameNotes.push(`（本國聲望已達當前爵位上限 ${res.cap}，請取得貴族引薦並受封為【${res.nextRank.label}】以解鎖更高上限！）`)
+    }
     const repPerks = checkFactionReputationPerks(state, r.faction, report)
     if (repPerks.length) {
       report.outcome.summary = [report.outcome.summary, ...repPerks].filter(Boolean).join(' ')
@@ -1000,6 +1023,65 @@ export function commitReport(state: GameState, report: Report): Report {
     if (promo.note) {
       report.outcome.summary = [report.outcome.summary, promo.note].filter(Boolean).join(' ')
     }
+    const GUILD_FAME: Record<string, number> = { E: 8, D: 14, C: 22, B: 35, A: 55, S: 90 }
+    const gFame = GUILD_FAME[c.rank_up.to] ?? 10
+    const fr = addWorldFame(state, { delta: gFame, title: `冒險者公會晉升至 ${c.rank_up.to} 級`, category: 'guild' })
+    if (fr.rankUp) fameNotes.push(`【世界名聲揚名】你的事蹟傳遍四方，世界名聲晉升為「${fr.rankUp.title}」！`)
+  }
+  // 主線／角色線任務完章與擊殺層主／世界首領自動累積跨國世界名聲
+  if (report.story?.status === 'completed') {
+    const fr = addWorldFame(state, {
+      delta: 12,
+      title: (report.outcome.summary || '完成重要傳奇篇章').slice(0, 40),
+      category: 'story',
+    })
+    if (fr.rankUp) fameNotes.push(`【世界名聲揚名】你的事蹟傳遍四方，世界名聲晉升為「${fr.rankUp.title}」！`)
+  } else if (report.kind === 'combat') {
+    const combatText = `${report.outcome.summary ?? ''} ${(report.outcome.tags ?? []).join(' ')}`
+    const isBoss = /世界首領|神話|魔龍|魔王|層主|頭目|首領|BOSS/i.test(combatText)
+    const foeName =
+      report.others?.find((o) => o?.name)?.name
+      || combatText.match(/(?:挑戰|對陣|遭遇|討伐|面對|敗於|敗給|不敵)「?([^」，。、！!?\s]{2,14})」?/)?.[1]
+      || (isBoss ? '強大首領' : '兇悍魔物')
+    const atLoc = report.location.at ?? report.location.to ?? state.location
+
+    if (report.outcome.result === 'victory' && isBoss) {
+      const delta = /世界首領|神話|魔龍|魔王/.test(combatText) ? 32 : 18
+      const fr = addWorldFame(state, {
+        delta,
+        title: (report.outcome.summary || '討伐強大首領').slice(0, 40),
+        category: 'boss',
+      })
+      if (fr.rankUp) fameNotes.push(`【世界名聲揚名】你的戰績傳遍大陸，世界名聲晉升為「${fr.rankUp.title}」！`)
+      recordPlayerAntic(state, 'boss_victory', (report.outcome.summary || `擊敗了${foeName}`).slice(0, 60), atLoc, foeName)
+    } else if (report.outcome.result === 'defeat') {
+      recordPlayerAntic(
+        state,
+        isBoss ? 'boss_defeat' : 'combat_defeat',
+        (report.outcome.summary || `挑戰${foeName}時慘遭擊潰`).slice(0, 60),
+        atLoc,
+        foeName,
+      )
+    } else if (report.outcome.result === 'fled') {
+      recordPlayerAntic(
+        state,
+        'combat_fled',
+        (report.outcome.summary || `遭遇${foeName}時果斷撤退`).slice(0, 60),
+        atLoc,
+        foeName,
+      )
+    }
+  }
+  if (report.outcome.tags?.some((t) => /通緝|罰款|拘捕|越獄/.test(t))) {
+    recordPlayerAntic(
+      state,
+      'wanted',
+      (report.outcome.summary || '在城內鬧出動靜被衛兵盯上').slice(0, 60),
+      report.location.at ?? state.location,
+    )
+  }
+  if (fameNotes.length) {
+    report.outcome.summary = [report.outcome.summary, ...fameNotes].filter(Boolean).join(' ')
   }
   // 主角的階級是公會給的（隊友依等級換算）
   const pcSnap = report.party.find((p) => p.id === player(state).id)

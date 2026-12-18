@@ -260,6 +260,8 @@ async function submitFreeReply() {
     replyInput.value = ''
     // 停在追加續寫的第一幀，讓玩家逐句點閱完角色最新旁白與對白
     beatIndex.value = Math.min(prevLen, Math.max(0, beats.value.length - 1))
+  } catch (e) {
+    game.error = `長休夜話回應發生異常：${e instanceof Error ? e.message : String(e)}（可點擊下方「跳過此對話」直接返回營地）`
   } finally {
     sendingReply.value = false
   }
@@ -364,12 +366,13 @@ function enterCampSpace() {
                 🎨 立繪調整
               </button>
               <button
-                v-if="!needsFreeReply && !theatre.tutorial"
+                v-if="!theatre.tutorial"
                 type="button"
                 class="gal-skip-btn"
+                :title="needsFreeReply ? '略過本次長休夜話表態，直接返回營地地圖' : '結束本次長休夜話，前往營地地圖'"
                 @click="enterCampSpace"
               >
-                {{ game.inCampMap ? '返回營地繼續休整 →' : '直接進入營地地圖 →' }}
+                {{ needsFreeReply ? '跳過此夜話 →' : game.inCampMap ? '返回營地繼續休整 →' : '直接進入營地地圖 →' }}
               </button>
             </div>
           </header>
@@ -579,14 +582,26 @@ function enterCampSpace() {
                   <span>重搖整場夜話</span>
                 </button>
               </div>
-              <div v-if="!needsFreeReply" class="ctrl-right-group">
-                <button v-if="!isLastBeat" type="button" class="ctrl-btn primary" @click="nextBeat">
-                  下一句 →
-                </button>
-                <button v-else type="button" class="ctrl-btn camp-enter" @click="enterCampSpace">
-                  <GameIcon name="users" :size="15" />
-                  <span>{{ theatre.tutorial === 'rune_dice' ? '🎲 和魯恩玩一局 →' : theatre.tutorial === 'rune_result' ? '返回營地休息 →' : game.inCampMap ? `返回${bgInfo.placeName}繼續休整 →` : `進入${bgInfo.placeName}地圖（與隊友自由聊天）→` }}</span>
-                </button>
+              <div class="ctrl-right-group">
+                <template v-if="needsFreeReply && !theatre.tutorial">
+                  <button
+                    type="button"
+                    class="ctrl-btn ghost"
+                    title="不想表態或遇到 API 異常時，可隨時跳過這段對話直接返回營地（不會消耗 token）"
+                    @click="enterCampSpace"
+                  >
+                    <span>⏭️ 跳過並回營地 →</span>
+                  </button>
+                </template>
+                <template v-else-if="!needsFreeReply">
+                  <button v-if="!isLastBeat" type="button" class="ctrl-btn primary" @click="nextBeat">
+                    下一句 →
+                  </button>
+                  <button v-else type="button" class="ctrl-btn camp-enter" @click="enterCampSpace">
+                    <GameIcon name="users" :size="15" />
+                    <span>{{ theatre.tutorial === 'rune_dice' ? '🎲 和魯恩玩一局 →' : theatre.tutorial === 'rune_result' ? '返回營地休息 →' : game.inCampMap ? `返回${bgInfo.placeName}繼續休整 →` : `進入${bgInfo.placeName}地圖（與隊友自由聊天）→` }}</span>
+                  </button>
+                </template>
               </div>
             </div>
           </footer>

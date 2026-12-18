@@ -39,6 +39,18 @@ export interface BoardView {
 
 export const DEFAULT_BOARD_VIEW: BoardView = { onlyOpen: true, area: '', group: '', sort: 'board' }
 
+/** 判斷是否為《白鸛月報》見報紅榜懸賞 */
+export function isNewspaperQuest(q: Pick<Quest, 'flags'> | undefined): boolean {
+  return !!q?.flags?.newspaperIssue
+}
+
+/** 取得《白鸛月報》紅榜懸賞顯示標籤（非見報懸賞回傳 null） */
+export function newspaperQuestTag(q: Pick<Quest, 'flags'> | undefined): string | null {
+  const issue = q?.flags?.newspaperIssue
+  if (!issue) return null
+  return typeof issue === 'number' && Number.isFinite(issue) ? `📰 白鸛月報第 ${issue} 期紅榜` : '📰 白鸛月報紅榜'
+}
+
 /** 這個主角接不了的委託（階級不足）：還沒接、不是晉升考核、階級太高 */
 export function rankTooLow(state: GameState, q: Quest): boolean {
   return q.status === 'available' && !canAcceptRank(state, q.rank, q)
@@ -46,7 +58,7 @@ export function rankTooLow(state: GameState, q: Quest): boolean {
 
 /**
  * 依篩選與排序整理委託板：
- * - shown：要列出來的。已接、可交付的固定在最上面（晉升考核再排在最前），其餘照選的排序。
+ * - shown：要列出來的。已接、可交付的固定在最上面（晉升考核、世界 Boss、月報紅榜依序置頂），其餘照選的排序。
  * - hidden：「只看可以接的」時收起來的階級不足委託（同樣照篩選與排序），玩家點了才展開。
  */
 export function arrangeBoard(state: GameState, quests: Quest[], view: BoardView): { shown: Quest[]; hidden: Quest[] } {
@@ -61,19 +73,21 @@ export function arrangeBoard(state: GameState, quests: Quest[], view: BoardView)
   const pinned = [
     ...taken.filter(isExam),
     ...taken.filter((q) => !isExam(q) && isWorldBossQuest(q)),
-    ...taken.filter((q) => !isExam(q) && !isWorldBossQuest(q)),
+    ...taken.filter((q) => !isExam(q) && !isWorldBossQuest(q) && isNewspaperQuest(q)),
+    ...taken.filter((q) => !isExam(q) && !isWorldBossQuest(q) && !isNewspaperQuest(q)),
   ]
   if (!view.onlyOpen) return { shown: [...pinned, ...open], hidden: [] }
   return { shown: [...pinned, ...open.filter((q) => !rankTooLow(state, q))], hidden: open.filter((q) => rankTooLow(state, q)) }
 }
 
 function sortQuests(state: GameState, list: Quest[], sort: BoardSort): Quest[] {
-  // 晉升考核與世界 Boss 信物委託在「公會的順序」裡置頂；其他排序照數值排
+  // 晉升考核、世界 Boss 信物與《白鸛月報》紅榜懸賞在「公會的順序」裡置頂；其他排序照數值排
   if (sort === 'board') {
     return [
       ...list.filter(isExam),
       ...list.filter((q) => !isExam(q) && isWorldBossQuest(q)),
-      ...list.filter((q) => !isExam(q) && !isWorldBossQuest(q)),
+      ...list.filter((q) => !isExam(q) && !isWorldBossQuest(q) && isNewspaperQuest(q)),
+      ...list.filter((q) => !isExam(q) && !isWorldBossQuest(q) && !isNewspaperQuest(q)),
     ]
   }
   const key = (q: Quest): number => {

@@ -90,6 +90,7 @@ const CaveBossIntroCutscene = asyncModal(() => import('@/components/opening/Cave
 const CaveExitFarewellCutscene = asyncModal(() => import('@/components/opening/CaveExitFarewellCutscene.vue'), '洞窟過場')
 const InventoryView = asyncModal(() => import('@/components/items/InventoryView.vue'), '行囊')
 const RelationsView = asyncModal(() => import('@/components/RelationsView.vue'), '人際關係')
+const NobilityPanel = asyncModal(() => import('@/components/nobility/NobilityPanel.vue'), '爵位與世界名聲')
 const NotebookView = asyncModal(() => import('@/components/NotebookView.vue'), '冒險筆記')
 const CraftDialog = asyncModal(() => import('@/components/CraftDialog.vue'), '工藝')
 const ContractDialog = asyncModal(() => import('@/components/ContractDialog.vue'), '奴隸契約')
@@ -103,6 +104,8 @@ const DiceAchievementDialog = asyncModal(() => import('@/components/DiceAchievem
 const LifeSkillsDialog = asyncModal(() => import('@/components/LifeSkillsDialog.vue'), '生活技藝與小遊戲')
 const CookingMinigameModal = asyncModal(() => import('@/components/cooking/CookingMinigameModal.vue'), '平底鐵鍋自由烹飪')
 const SmithingMinigameModal = asyncModal(() => import('@/components/smithing/SmithingMinigameModal.vue'), '爐火打鐵工坊')
+const NewspaperModal = asyncModal(() => import('@/components/newspaper/NewspaperModal.vue'), '白鸛月報')
+const NewspaperToast = asyncModal(() => import('@/components/newspaper/NewspaperToast.vue'), '白鸛月報送達通知')
 
 const game = useGame()
 // 成人向開關變更時重畫遊戲畫面（娼館／按摩店等名稱）
@@ -244,6 +247,8 @@ async function goHome() {
 }
 function closeDialogs() {
   charOpen.value = showParty.value = showInventory.value = showRelations.value = showNotebook.value = showCraft.value = showContract.value = showSlaves.value = showSaves.value = showSettings.value = false
+  game.closeNobilityPanel()
+  game.closeNewspaper()
 }
 
 const showSettings = ref(false)
@@ -624,6 +629,7 @@ onBeforeUnmount(() => {
   <AppDialog :open="showRelations" title="人際關係網與冒險記憶" icon="heart" width="1320px" fixed @close="showRelations = false">
     <RelationsView />
   </AppDialog>
+  <NobilityPanel v-if="game.state" />
   <AppDialog :open="showNotebook" title="冒險筆記" icon="notebook" width="900px" @close="showNotebook = false">
     <NotebookView />
   </AppDialog>
@@ -650,6 +656,8 @@ onBeforeUnmount(() => {
   <CookingMinigameModal :open="game.cookingMinigameOpen" @close="game.closeCookingMinigame()" />
   <SmithingMinigameModal :open="game.smithingMinigameOpen" :preset="game.smithingMinigamePreset" @close="game.closeSmithingMinigame()" />
   <AchievementToast />
+  <NewspaperModal v-if="game.state" />
+  <NewspaperToast v-if="game.state" />
   <EventCenter v-if="game.state" @open-party="onOpenParty" @open-relations="tab = 'adventure'; showRelations = true" />
   <div v-if="openingReveal !== 'none'" class="opening-fade-in-veil" :class="openingReveal" aria-hidden="true" />
 </template>

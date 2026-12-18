@@ -2,7 +2,7 @@
 import { grantedAbilities } from '@/engine/grantedAbilities'
 import { computed, reactive, ref, watch } from 'vue'
 import {
-  abilityQuality, apMaxFor, attrsOf, carriedAbilities, castingAttr, countsForLoadout, evadeFloor, gearAffinities, hasRerollPool, isCantrip, loadoutCapsOf, luckyThreshold, mod, proficiency, rerollsLeft, weaponFor, xpToNext,
+  abilityQuality, apMaxFor, attrsOf, carriedAbilities, castingAttr, countsForLoadout, evadeFloor, gearAffinities, hasRerollPool, isCantrip, loadoutCapsOf, luckyThreshold, mod, PROFILE_APPEARANCE_MAX, PROFILE_BACKGROUND_MAX, proficiency, rerollsLeft, weaponFor, xpToNext,
 } from '@/engine/character'
 import { currentStamina, maxStamina, staminaCheckBonus, staminaXpMultiplier } from '@/engine/stamina'
 import { fieldCombatBonuses, lustMaxFor } from '@/engine/combat'
@@ -493,8 +493,24 @@ const perkMasteryShown = computed(() => {
                 </label>
                 <span class="fig"><BodyFigure :body="profile.body || characterBody({ race: m.race, gender: profile.gender })" /></span>
               </div>
-              <label>外貌<textarea v-model="profile.appearance" rows="3" maxlength="600" /></label>
-              <label>背景<textarea v-model="profile.background" rows="4" maxlength="800" /></label>
+              <label>
+                <span class="field-head">
+                  <span>外貌</span>
+                  <span class="char-count" :class="{ warn: profile.appearance.length >= PROFILE_APPEARANCE_MAX * 0.9, full: profile.appearance.length >= PROFILE_APPEARANCE_MAX }">
+                    {{ profile.appearance.length }} / {{ PROFILE_APPEARANCE_MAX }}{{ profile.appearance.length >= PROFILE_APPEARANCE_MAX ? '（已達上限）' : '' }}
+                  </span>
+                </span>
+                <textarea v-model="profile.appearance" rows="3" :maxlength="PROFILE_APPEARANCE_MAX" />
+              </label>
+              <label>
+                <span class="field-head">
+                  <span>背景</span>
+                  <span class="char-count" :class="{ warn: profile.background.length >= PROFILE_BACKGROUND_MAX * 0.9, full: profile.background.length >= PROFILE_BACKGROUND_MAX }">
+                    {{ profile.background.length }} / {{ PROFILE_BACKGROUND_MAX }}{{ profile.background.length >= PROFILE_BACKGROUND_MAX ? '（已達上限）' : '' }}
+                  </span>
+                </span>
+                <textarea v-model="profile.background" rows="5" :maxlength="PROFILE_BACKGROUND_MAX" />
+              </label>
               <div class="row"><button class="small primary" type="submit">儲存</button><button class="small" type="button" @click="editingProfile = false">取消</button></div>
             </form>
           </div>
@@ -716,6 +732,10 @@ const perkMasteryShown = computed(() => {
 .edit { display: grid; gap: 6px; }
 .edit label { display: grid; gap: 2px; }
 .edit textarea { width: 100%; }
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.char-count { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.char-count.warn { color: var(--accent); font-weight: 600; }
+.char-count.full { color: var(--danger); font-weight: 700; }
 @media (max-width: 900px) { .pane.two, .profile { grid-template-columns: minmax(0, 1fr); } }
 .body-pick { display: flex; gap: 10px; align-items: center; }
 .body-pick .fig { width: 44px; flex: none; }

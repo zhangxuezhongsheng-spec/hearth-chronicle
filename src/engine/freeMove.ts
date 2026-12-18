@@ -10,6 +10,37 @@ import type { HeroDirection } from '@/components/ui/heroSprites'
 import { enemies, type EncounterGroup } from './data'
 import { cellAt, cellName, walkable, type Area, type CellKind } from './grid'
 import { pickChatBubble, pickNpcBubble, type NpcBubbleRole } from './npcBubbles'
+import type { GameState } from './types'
+import { getActiveNewsBubbles } from './worldModifiers'
+
+export interface NewsBubblePool {
+  general?: readonly string[]
+  chat?: readonly string[]
+}
+
+let cachedNewsBubbleKey = ''
+let cachedNewsBubbles: { general: readonly string[]; chat: readonly string[] } = { general: [], chat: [] }
+
+/** 按城鎮與最新期《白鸛月報》輕量快取街頭時事氣泡池（絕不在 60fps 幀迴圈中重複分配） */
+export function syncWorldNewsBubblePool(
+  state: Pick<GameState, 'location' | 'time' | 'worldNews'> | null | undefined,
+  locationId?: string,
+): { general: readonly string[]; chat: readonly string[] } {
+  const wn = state?.worldNews
+  const loc = locationId ?? state?.location ?? ''
+  const latest = wn?.issues?.[wn.issues.length - 1]
+  const evSig = wn?.activeEvents?.length ? wn.activeEvents.map((e) => `${e.uid}:${e.stage}`).join(',') : ''
+  const key = `${loc}|${latest?.id ?? ''}|${latest?.polishStatus ?? ''}|${evSig}`
+  if (key === cachedNewsBubbleKey) return cachedNewsBubbles
+  cachedNewsBubbleKey = key
+  if (!wn) {
+    cachedNewsBubbles = { general: [], chat: [] }
+    return cachedNewsBubbles
+  }
+  const got = getActiveNewsBubbles(state, loc)
+  cachedNewsBubbles = { general: got.general, chat: got.chat }
+  return cachedNewsBubbles
+}
 
 export interface Vec2 {
   x: number
@@ -1268,9 +1299,14 @@ export function tickNpcAgents(
   pcMoving = false,
   clockDrivenIds?: Set<string>,
   pathBudget?: { left: number },
+  newsBubbles?: NewsBubblePool,
 ): void {
   const dt = Math.min(0.1, Math.max(0, dtSec))
   if (dt <= 0) return
+
+  const civicArea = area.kind === 'settlement' || area.kind === 'home' || !!area.indoor
+  const newsGeneralPool = civicArea ? (newsBubbles?.general ?? cachedNewsBubbles.general) : undefined
+  const newsChatPool = civicArea ? (newsBubbles?.chat ?? cachedNewsBubbles.chat) : undefined
 
   const list = [...agents.values()]
   const purposeSpots = collectAreaPurposeSpots(area)
@@ -1478,6 +1514,7 @@ export function tickNpcAgents(
                 lastBubble: a.lastBubble,
                 indoor: area.indoor,
                 areaKind: area.kind,
+                newsPool: newsGeneralPool,
               }, () => nextRand(a))
               a.bubble = line
               a.lastBubble = line
@@ -1501,6 +1538,7 @@ export function tickNpcAgents(
                 lastBubble: a.lastBubble,
                 indoor: area.indoor,
                 areaKind: area.kind,
+                newsPool: newsGeneralPool,
               }, () => nextRand(a))
               a.bubble = line
               a.lastBubble = line
@@ -1584,6 +1622,7 @@ export function tickNpcAgents(
             lastBubble: a.lastBubble,
             indoor: area.indoor,
             areaKind: area.kind,
+            newsPool: newsGeneralPool,
           }, () => nextRand(a))
           a.bubble = line
           a.lastBubble = line
@@ -1617,6 +1656,7 @@ export function tickNpcAgents(
           lastBubble: a.lastBubble,
           indoor: area.indoor,
           areaKind: area.kind,
+          newsPool: newsGeneralPool,
         }, () => nextRand(a))
         a.bubble = line
         a.lastBubble = line
@@ -1641,7 +1681,7 @@ export function tickNpcAgents(
         a.chatPartnerId = partner.id
         a.timer = dur
         a.dir = dirFromVector(partner.fx - a.fx, partner.fy - a.fy, a.dir)
-        const line = pickChatBubble(() => nextRand(a), a.lastBubble)
+        const line = pickChatBubble(() => nextRand(a), a.lastBubble, newsChatPool)
         a.bubble = line
         a.lastBubble = line
         a.bubbleTimer = 3.0
@@ -1707,6 +1747,7 @@ export function tickNpcAgents(
           lastBubble: a.lastBubble,
           indoor: area.indoor,
           areaKind: area.kind,
+          newsPool: newsGeneralPool,
         }, () => nextRand(a))
         a.bubble = line
         a.lastBubble = line
@@ -1760,6 +1801,7 @@ export function tickNpcAgents(
         lastBubble: a.lastBubble,
         indoor: area.indoor,
         areaKind: area.kind,
+        newsPool: newsGeneralPool,
       }, () => nextRand(a))
       a.bubble = line
       a.lastBubble = line
@@ -2000,6 +2042,8 @@ export interface EcosystemTickOpts {
   maxPathfinds?: number
   /** 超出此半徑（格）且未處於交戰／追擊狀態的遠處野外怪物暫停漫遊運算 */
   simRadius?: number
+  /** 可選覆寫當月新聞街頭短句池（省略時自動沿用輕量快取） */
+  newsBubbles?: NewsBubblePool
 }
 
 export function tickWorldEcosystem(
@@ -2459,7 +2503,7 @@ export function tickWorldEcosystem(
   }
 
   // 6) 其餘處於日常狀態的 NPC 正常執行自由漫步／聊天／面對主角轉身
-  tickNpcAgents(area, npcAgents, dt, pcPos, pcMoving, clockDrivenIds, pathBudget)
+  tickNpcAgents(area, npcAgents, dt, pcPos, pcMoving, clockDrivenIds, pathBudget, opts?.newsBubbles)
 }
 
 export interface DebateStageSignal {

@@ -271,6 +271,8 @@ type MoreItem = { icon: IconName; label: string; open?: MobileOpen; run?: () => 
 const moreItems = computed<MoreItem[]>(() => [
   { icon: 'search', label: '查找', run: () => { sheet.value = 'locate' } },
   { icon: 'heart', label: '關係', open: 'relations', badge: props.badges.relations },
+  { icon: 'crown', label: '爵位與名聲', run: () => game.openNobilityPanel() },
+  { icon: 'book', label: '白鸛月報', run: () => game.openNewspaper(), badge: game.unreadNewspaperCount || undefined },
   { icon: 'notebook', label: '筆記', open: 'notebook', badge: props.badges.notebook },
   { icon: 'tools', label: '工藝', open: 'craft' },
   { icon: 'sparkle', label: '生活技藝', run: () => game.openLifeSkillsDialog('skills') },

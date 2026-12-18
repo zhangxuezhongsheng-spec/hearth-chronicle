@@ -5,6 +5,15 @@
 import { geography, landmarks, locationById } from './data'
 import { landmarkHidden, palaceName, zonesOf } from './grid'
 import { alertLevel, factionName, isWanted, meetsReputation, reputationOf, securityRules, wantedFine } from './security'
+import {
+  checkNobilityPromotion,
+  hasKnightPalaceAccess,
+  NOBLE_TIER_MAP,
+  playerNobleRank,
+  reputationCapForFaction,
+  supportsNobilityFaction,
+  type PlayerNobleRankId,
+} from './nobility'
 import { visitedTown } from './storyBoard'
 import { tattooShop } from './tattooShop'
 import type { GameState } from './types'
@@ -15,6 +24,11 @@ export interface FactionEntry {
   id: string
   name: string
   rep: number
+  repCap: number | null
+  nobleRank: PlayerNobleRankId | null
+  nobleLabel: string | null
+  nextRankLabel: string | null
+  canPromote: boolean
   band: { buy: number; sell: number; fine: number }
   /** 主角現在在這個勢力的城裡 */
   here: boolean
@@ -43,7 +57,18 @@ export function factionBoard(state: GameState): FactionEntry[] {
     const towns = locs.map((l) => ({ id: l.id, name: l.name, capital: f.capital === l.id || l.type === 'capital', alert: alertLevel(state, l.id), visited: visitedTown(state, l.id) }))
     const unlocks: FactionUnlock[] = []
     const ok = (n: number) => meetsReputation(state, f.id, n)
-    for (const l of locs) if (zonesOf(l).includes('palace')) unlocks.push({ name: `${l.name}的${palaceName(l)}`, need: securityRules.palace_reputation, ok: ok(securityRules.palace_reputation) })
+    const nobleRank = supportsNobilityFaction(f.id) ? playerNobleRank(state, f.id) : null
+    const repCap = reputationCapForFaction(state, f.id)
+    const promo = supportsNobilityFaction(f.id) ? checkNobilityPromotion(state, f.id) : null
+    for (const l of locs) {
+      if (zonesOf(l).includes('palace')) {
+        unlocks.push({
+          name: `${l.name}的${palaceName(l)}（受封騎士或聲望達標）`,
+          need: securityRules.palace_reputation,
+          ok: hasKnightPalaceAccess(state, f.id) || ok(securityRules.palace_reputation),
+        })
+      }
+    }
     for (const lm of Object.values(landmarks)) {
       const need = lm.open?.min_reputation
       if (!need || !locs.some((l) => l.id === lm.location) || landmarkHidden(state, lm)) continue
@@ -53,7 +78,12 @@ export function factionBoard(state: GameState): FactionEntry[] {
     const wanted = isWanted(state, f.id)
     const capital = f.capital ? geography.locations.find((l) => l.id === f.capital)?.name : undefined
     return {
-      id: f.id, name: factionName(f.id), rep, band: bandOf(rep), here: here === f.id, wanted,
+      id: f.id, name: factionName(f.id), rep, repCap,
+      nobleRank,
+      nobleLabel: nobleRank ? NOBLE_TIER_MAP[nobleRank].label : null,
+      nextRankLabel: promo?.nextMeta?.label ?? null,
+      canPromote: !!promo?.canPromote,
+      band: bandOf(rep), here: here === f.id, wanted,
       ...(wanted ? { fine: wantedFine(state, f.id) } : {}), ...(capital ? { capital } : {}),
       towns, unlocks, met: f.id === 'guild' || rep !== 0 || wanted || towns.some((t) => t.visited || t.alert > 0),
     }

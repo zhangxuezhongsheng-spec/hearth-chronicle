@@ -16,6 +16,7 @@ import type { Rng } from './rng'
 import { addHours, addItem, commitReport, newReportId, player, removeItem, withRng } from './state'
 import { locationMult } from './trade'
 import { formatMoney } from './money'
+import { manorPurchaseBlockReason } from './nobility'
 import { cribRefusal } from './children'
 import { resolveMasterHome } from './homeResolver'
 import { storageInUse, storedItems } from './storage'
@@ -347,6 +348,8 @@ export function buyHome(state: GameState, lotId: string, name?: string): Report 
   const lot = lotById(state, lotId)
   if (!lot || lot.location !== state.location) throw new Error('這裡沒有這塊空地')
   if (homeOnLot(state, lot.id)) throw new Error('這塊地已經是你的了')
+  const manorBlock = manorPurchaseBlockReason(state, lot.location, lot.district)
+  if (manorBlock) throw new Error(manorBlock)
   const price = lotPrice(state, lot)
   if (state.money_cc < price) throw new Error(`錢不夠（需要 ${formatMoney(price)}）`)
   const def = homeRules.districts[lot.district]

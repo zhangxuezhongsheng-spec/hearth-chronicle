@@ -58,6 +58,10 @@ import * as gearSets from '@/engine/gearSets'
 import * as masterTool from '@/engine/masterTool'
 import * as bondStyle from '@/engine/bondStyle'
 import * as bondWeb from '@/engine/bondWeb'
+import * as nobility from '@/engine/nobility'
+import * as newspaper from '@/engine/newspaper'
+import * as newspaperActions from '@/engine/newspaperActions'
+import * as newspaperAi from '@/narrator/newspaperAi'
 import * as bondAi from '@/narrator/bondAi'
 import * as slaveEvents from '@/engine/slaveEvents'
 import * as ownerTraining from '@/engine/ownerTraining'
@@ -80,7 +84,7 @@ import { askAround } from '@/engine/askAround'
 import { swapNpcGender } from '@/engine/genderSwap'
 import { takeParasiteNotice } from '@/engine/parasites'
 import * as grid from '@/engine/grid'
-import { ACTOR_RADIUS, nearestWalkablePoint } from '@/engine/freeMove'
+import { ACTOR_RADIUS, nearestWalkablePoint, syncWorldNewsBubblePool } from '@/engine/freeMove'
 import { followsLeader } from '@/engine/squads'
 import * as specialMaps from '@/engine/specialMaps'
 import * as masterHome from '@/engine/masterHome'
@@ -347,6 +351,7 @@ function load(s: GameState): GameState {
   campEvents.syncCampLogMilestones(s)
   // 「條件成立時自動開始」的特殊任務：舊存檔讀進來時條件已經成立的（例如史詩的指引）
   if (!s.combat) story.startAutoStories(s)
+  syncWorldNewsBubblePool(s)
   return s
 }
 
@@ -1145,6 +1150,8 @@ export const useGame = defineStore('game', () => {
         }
         lived = npcLife.tickNpcLife(state.value)
         story.forgetStoryWaits(state.value)
+        newspaperActions.syncNewspaperBindingsStatus(state.value)
+        syncWorldNewsBubblePool(state.value)
         archiveOldReports(state.value, useSettings().logKeepLimit(), narrations.value, usage.value)
       }
       stepTick.value++
@@ -1156,6 +1163,12 @@ export const useGame = defineStore('game', () => {
       else if (firstNewReport(state.value, lastReport) && turnStart) recordTurn(turnStart, lastReport)
       saveSoon(opts.saveDelayMs ?? (opts.fastWalk ? 2800 : 0))
       const settings = useSettings()
+      if (!lightWalkStep) {
+        const latestIssue = state.value.worldNews?.issues.at(-1)
+        if (latestIssue && (latestIssue.polishStatus === 'offline' || latestIssue.polishStatus === 'pending') && settings.ready('life')) {
+          void polishNewspaperIssueWithAi(latestIssue.id)
+        }
+      }
       // 第一次產生關係的人：插圖設定開了自動畫時，排隊畫他的形象圖（已經有的不畫）
       const relKeys = Object.keys(state.value.relationships ?? {})
       if (relKeys.length > beforeRelCount) {
@@ -1668,6 +1681,17 @@ export const useGame = defineStore('game', () => {
   const debateLoadingMeta = ref<DebateLoadingMeta | null>(null)
   const debateInterjecting = ref(false)
   const debateDeckDialogOpen = ref(false)
+  const nobilityPanelOpen = ref(false)
+  const newspaperModalOpen = ref(false)
+  const newspaperTargetIssueId = ref<string | null>(null)
+  const pendingWorldMapFocusLoc = ref<string | null>(null)
+  const polishingNewspaperIds = new Set<string>()
+  const unreadNewspaperCount = computed(() => {
+    void stepTick.value
+    const issues = state.value?.worldNews?.issues
+    if (!issues?.length) return 0
+    return issues.filter((i) => !i.read).length
+  })
   const debatePlayerBubble = ref<string | null>(null)
   const debateEnemyBubble = ref<string | null>(null)
   /** 從功能性建築駐守 NPC 對話面板點進場所服務時指定的設施格型（避免玩家離建築 1~2 格時場所面板只顯示空地） */
@@ -1695,6 +1719,7 @@ export const useGame = defineStore('game', () => {
     () => {
       const s = state.value
       if (!s) return
+      syncWorldNewsBubblePool(s)
       if (!reconciledTradeStates.has(s) && s.npcs && Object.keys(s.npcs).length > 0) {
         reconciledTradeStates.add(s)
         try {
@@ -2118,6 +2143,9 @@ export const useGame = defineStore('game', () => {
     clearUndo()
     stopWalk()
     resetCampUiTransient()
+    newspaperModalOpen.value = false
+    newspaperTargetIssueId.value = null
+    pendingWorldMapFocusLoc.value = null
     save()
     await flushed()
     const finished = Object.fromEntries(Object.entries(narrations.value).filter(([, n]) => n.status === 'done'))
@@ -2285,13 +2313,16 @@ export const useGame = defineStore('game', () => {
     grid.enterLocation(state.value)
     population.syncWorldNpcMovement(state.value)
     if (profile.slave) slavery.startAsSlave(state.value, profile.slave)
-    if (profile.origin === 'deprived') initDeprivedPrologue(state.value)
-    else {
+    if (profile.origin === 'deprived') {
+      initDeprivedPrologue(state.value)
+      if (state.value.worldNews) state.value.worldNews.unnotifiedIssueId = undefined
+    } else {
       // 開新檔在城鎮起步時先產出首日臨時委託，讓玩家踏進河谷鎮即可見到 NPC 右上角的白色「！」氣泡
       const initLoc = state.value.location
       commissions.refreshCityCommissions(state.value, initLoc)
       void flavorCityCommissions(initLoc)
     }
+    syncWorldNewsBubblePool(state.value)
     narrations.value = {}
     usage.value = {}
     error.value = null
@@ -3195,6 +3226,218 @@ export const useGame = defineStore('game', () => {
     saveSoon(120)
   }
 
+  /** 開啟／關閉「爵位與世界名聲」總覽面板 */
+  function openNobilityPanel(): void {
+    nobilityPanelOpen.value = true
+  }
+  function closeNobilityPanel(): void {
+    nobilityPanelOpen.value = false
+  }
+
+  /** 開啟《白鸛月報》報紙彈窗（確保當期已出刊並同步所有實景紅戳狀態、標記已讀與解鎖隱語暗號） */
+  function openNewspaper(issueId?: string): void {
+    const s = state.value
+    if (!s) return
+    const latest = newspaper.ensureCurrentNewspaperIssue(s)
+    newspaperActions.syncNewspaperBindingsStatus(s)
+    const target = (issueId ? s.worldNews?.issues.find((i) => i.id === issueId) : undefined) ?? latest
+    newspaperTargetIssueId.value = target.id
+    newspaperModalOpen.value = true
+    const readRes = newspaperActions.markIssueRead(s, target.id)
+    if (readRes.unlockedCodes.length > 0) {
+      flash(`🗝️ 已記下《白鸛月報》隱語暗號（找事主套話 DC −3）！`, 3600)
+    }
+    syncWorldNewsBubblePool(s)
+    stepTick.value++
+    saveSoon(300)
+    if ((target.polishStatus === 'offline' || target.polishStatus === 'pending') && useSettings().ready('life')) {
+      void polishNewspaperIssueWithAi(target.id)
+    }
+  }
+
+  function closeNewspaper(): void {
+    newspaperModalOpen.value = false
+  }
+
+  /** 關閉左下角「新刊送達」輕提示（標記該期已通知，不重複彈出） */
+  function dismissNewspaperToast(): void {
+    const s = state.value
+    if (!s?.worldNews) return
+    s.worldNews.unnotifiedIssueId = undefined
+    stepTick.value++
+    saveSoon(300)
+  }
+
+  /** 一鍵追蹤／取消追蹤《白鸛月報》實景新聞（秘境線索同步寫入冒險筆記與地圖） */
+  function trackNewspaperArticle(issueId: string, articleId: string): ReturnType<typeof newspaperActions.trackNewspaperArticle> {
+    const s = state.value
+    if (!s) return { ok: false, tracked: false, intelAdded: false }
+    const res = newspaperActions.trackNewspaperArticle(s, issueId, articleId)
+    if (res.ok) {
+      stepTick.value++
+      save()
+      if (res.tracked) {
+        flash(res.intelAdded ? '📌 已追蹤月報線索並標記至冒險筆記與地圖！' : '📌 已追蹤《白鸛月報》線索！', 2800)
+      } else {
+        flash('已取消追蹤該則月報線索。', 2200)
+      }
+    }
+    return res
+  }
+
+  /** 一鍵剪報收藏／取消收藏至永久剪報簿 */
+  function toggleNewspaperClipping(issueId: string, articleId: string): ReturnType<typeof newspaperActions.toggleClipping> {
+    const s = state.value
+    if (!s) return { ok: false, saved: false }
+    const res = newspaperActions.toggleClipping(s, issueId, articleId)
+    if (res.ok) {
+      stepTick.value++
+      save()
+      flash(res.saved ? '✂️ 已剪報收藏至永久剪報簿！' : '已從剪報簿移除該則剪報。', 2400)
+    }
+    return res
+  }
+
+  /** 開通或續訂白鸛信鷹年度自動訂閱 */
+  function subscribeNewspaper(): ReturnType<typeof newspaperActions.subscribeNewspaper> {
+    const s = state.value
+    if (!s) {
+      return {
+        ok: false,
+        costCc: newspaperActions.NEWSPAPER_SUBSCRIPTION_COST_CC,
+        message: '尚未開始遊戲',
+      }
+    }
+    const res = newspaperActions.subscribeNewspaper(s)
+    if (res.ok) {
+      stepTick.value++
+      save()
+    }
+    flash(res.ok ? `🦅 ${res.message}` : res.message, 3600)
+    return res
+  }
+
+  /** 關閉《白鸛月報》並切入 3D 世界輿圖飛躍至指定城邦 */
+  function flyToWorldLocation(locationId: string): void {
+    newspaperModalOpen.value = false
+    pendingWorldMapFocusLoc.value = locationId
+  }
+
+  /** 非阻塞背景 AI 自由原創導演與《白鸛月報》潤色（同步安全回寫動態大事件、時局摘要與街邊氣泡池，失敗靜默回退離線原文） */
+  async function polishNewspaperIssueWithAi(issueId: string): Promise<boolean> {
+    const capturedState = state.value
+    if (!capturedState?.worldNews) return false
+    const issue = capturedState.worldNews.issues.find((i) => i.id === issueId)
+    if (!issue || issue.polishStatus === 'done') return false
+    const guardKey = `${capturedState.seed}:${issue.id}`
+    if (polishingNewspaperIds.has(guardKey)) return false
+    const settings = useSettings()
+    if (!settings.ready('life')) return false
+
+    polishingNewspaperIds.add(guardKey)
+    issue.polishStatus = 'pending'
+    try {
+      const src = settings.sourceFor('life')
+      const prompt = newspaperAi.buildNewspaperPolishPrompt(capturedState, issue, settings.uiLanguage)
+      const { completeText } = await import('@/narrator/providers')
+      const raw = await completeText(
+        src.provider,
+        src.config,
+        prompt,
+        undefined,
+        (u) => addUsage(OTHER_USAGE, u, originOf('life', src)),
+      )
+      if (state.value !== capturedState) return false
+      const parsed = newspaperAi.parseNewspaperPolishResponse(raw)
+      const applied = newspaperAi.applyNewspaperAiPolish(issue, parsed, capturedState)
+      if (applied) {
+        syncWorldNewsBubblePool(capturedState)
+        stepTick.value++
+        saveSoon(800)
+      }
+      return applied
+    } catch {
+      if (state.value === capturedState) {
+        issue.polishStatus = 'failed'
+      }
+      return false
+    } finally {
+      polishingNewspaperIds.delete(guardKey)
+    }
+  }
+
+  /** 向當前對話中的高階貴族 NPC 懇請簽發爵位引薦信 */
+  function requestNobleEndorsement(npcId: string): { ok: boolean; reason?: string; endorsement?: import('@/engine/types').NobleEndorsement } {
+    const s = state.value
+    if (!s) return { ok: false, reason: '尚未開始遊戲' }
+    const npc = npcRecord(s, npcId)
+    if (!npc) return { ok: false, reason: '找不到這位人物' }
+    const check = nobility.evaluateSponsorRequest(s, npc)
+    if (!check.canRequest) {
+      const msg = check.reason ?? '對方暫時不願為你具名引薦。'
+      flash(`📜 ${msg}`, 3400)
+      return { ok: false, reason: msg }
+    }
+    const granted = nobility.grantNobleEndorsement(s, npc, check.factionId, 'relation')
+    if (!granted.ok || !granted.endorsement) {
+      const msg = granted.reason ?? '簽發引薦信失敗。'
+      flash(`📜 ${msg}`, 3200)
+      return { ok: false, reason: msg }
+    }
+    const fid = check.factionId ?? granted.endorsement.factionId
+    const fidLabel = nobility.factionLabelOf(fid)
+    social.addMemory(
+      s,
+      {
+        time: { ...s.time },
+        location: s.location,
+        participants: ['pc', npcId],
+        summary: `${npc.name}為${partyEngine.pcOf(s).name}親筆簽發了${fidLabel}爵位引薦信，蓋下家族火漆印章。`,
+        importance: 3,
+        indelible: true,
+      },
+      { allowBetrayal: false, targetNpcIds: [npcId] },
+    )
+    stepTick.value++
+    hereTick.value++
+    save()
+    flash(`📜 ${npc.name} 親筆簽發了【${fidLabel}】貴族引薦信！（保舉效力 T${granted.endorsement.sponsorTier}）`, 4800)
+    return { ok: true, endorsement: granted.endorsement }
+  }
+
+  /** 在指定勢力正式舉行授勳儀式，晉升至下一爵階 */
+  function promoteNobility(factionId: string): nobility.InvestitureResult {
+    const s = state.value
+    if (!s) return { ok: false, error: '尚未開始遊戲' }
+    const res = nobility.performInvestiture(s, factionId)
+    if (res.ok && res.rank) {
+      stepTick.value++
+      hereTick.value++
+      save()
+      const fname = res.factionName ?? nobility.factionLabelOf(factionId)
+      flash(`👑 授勳大典禮成！你受封為【${fname}・${res.rank.label}】（世界名聲 +${res.fameGained ?? 0}）`, 5600)
+    } else if (res.error) {
+      flash(`👑 ${res.error}`, 3400)
+    }
+    return res
+  }
+
+  /** 領取指定勢力每 30 天的貴族領地俸祿 */
+  function claimNobilityStipend(factionId: string): ReturnType<typeof nobility.claimNobilityStipend> {
+    const s = state.value
+    if (!s) return { ok: false, error: '尚未開始遊戲' }
+    const res = nobility.claimNobilityStipend(s, factionId)
+    if (res.ok) {
+      stepTick.value++
+      save()
+      const fname = nobility.factionLabelOf(factionId)
+      flash(`💰 已領取【${fname}】貴族領地俸祿 ${formatMoney(res.amountCc ?? 0)}！`, 3600)
+    } else if (res.error) {
+      flash(`💰 ${res.error}`, 3000)
+    }
+    return res
+  }
+
   function finalizeDebateIfEnded() {
     const s = state.value
     const sess = activeDebate.value
@@ -3979,7 +4222,7 @@ export const useGame = defineStore('game', () => {
         }
       }
 
-      if (myCtrl.signal.aborted || state.value !== s || campNightSession.value !== cur) return
+      if (myCtrl.signal.aborted || state.value !== s || campTheatre.value !== cur) return
       let outcome: campEvents.CampRelationOutcome | null = null
       const npcId = cur.drama.decisionNpcId
       if (npcId) {
@@ -4095,7 +4338,7 @@ export const useGame = defineStore('game', () => {
           firstTokenMs: snap?.firstTokenMs ?? null,
         }
       }
-      if (myCtrl.signal.aborted || state.value !== s || campNightSession.value !== cur) return
+      if (myCtrl.signal.aborted || state.value !== s || campTheatre.value !== cur) return
       // 玩家主動展開後續自由互動時，收起先前結算橫幅讓畫面更清爽
       cur.outcomeBanner = undefined
       cur.outcomeDetail = undefined
@@ -4186,7 +4429,7 @@ export const useGame = defineStore('game', () => {
       } finally {
         stopCampApiWatch(true)
       }
-      if (myCtrl.signal.aborted) return
+      if (myCtrl.signal.aborted || state.value !== s || campTheatre.value !== cur) return
       cur.lastTurn = { mode: last.mode, playerText: last.playerText, prevBeatCount: trimmedBeats.length }
       cur.drama = {
         ...cur.drama,
@@ -4209,6 +4452,8 @@ export const useGame = defineStore('game', () => {
     },
     /** 結束長休 Galgame 正文演繹，返回長休營地地圖繼續自由整備或直接入睡 */
     enterCampAfterDrama: () => {
+      campChatAbortCtrl?.abort()
+      stopCampApiWatch(true)
       const s = state.value
       const cur = campTheatre.value
       if (!s || !cur) {
@@ -5010,6 +5255,14 @@ export const useGame = defineStore('game', () => {
         panSummary: opts.panSummary,
         venueFeeCc: opts.venueFeeCc,
       })
+      if (rollInfo.degree === 'fail' || rollInfo.degree === 'fumble') {
+        newspaperActions.recordPlayerAntic(s, {
+          kind: 'cook_fail',
+          detail: `在灶台料理「${res.dishName}」時失手翻車`,
+          locationId: s.location,
+          targetName: res.dishName,
+        })
+      }
       if (adj.notes.length) res.extraNotes.unshift(...adj.notes)
       stepTick.value++
       save()
@@ -5051,6 +5304,18 @@ export const useGame = defineStore('game', () => {
       if (!s) return undefined
       try {
         const res = fishing.castFishingLine(s, opts)
+        if (!res.caughtName) {
+          const alreadyLoggedToday = (s.worldNews?.playerAntics ?? []).some(
+            (a) => a.kind === 'fishing_fail' && a.day === s.time.day,
+          )
+          if (!alreadyLoggedToday) {
+            newspaperActions.recordPlayerAntic(s, {
+              kind: 'fishing_fail',
+              detail: '在水畔苦等半晌連半條魚都沒釣著',
+              locationId: s.location,
+            })
+          }
+        }
         const readyAfterFish = commissions.syncCommissionPhysicalProgress(s)
         stepTick.value++
         save()
@@ -5119,13 +5384,17 @@ export const useGame = defineStore('game', () => {
       if (!s) return
       const c = commissions.npcGiverCommission(s, npcId)
       if (!c || c.visibility !== 'hidden' || c.status !== 'offered') return
-      const probeText = (customText ?? '').trim() || `你壓低聲音靠近${c.giverName}，點破對方方才欲言又止的神態，試探他究竟想暗中託付什麼事。`
+      const knownCode = s.worldNews?.knownCodePhrases?.[c.id]
+      const defaultProbe = knownCode
+        ? `你壓低聲音靠近${c.giverName}，順口報出《白鸛月報》夾縫廣告上的暗號「${knownCode}」，試探對方究竟想暗中託付什麼事。`
+        : `你壓低聲音靠近${c.giverName}，點破對方方才欲言又止的神態，試探他究竟想暗中託付什麼事。`
+      const probeText = (customText ?? '').trim() || defaultProbe
       await perform({
         kind: 'free',
         target: npcId,
         text: probeText,
         overrideAttr: c.revealCheck?.attr ?? 'cha',
-        overrideDc: c.revealCheck?.dc ?? 12,
+        overrideDc: commissions.effectiveRevealDc(s, c),
       })
     },
     /** 手動刷新指定城鎮臨時委託（並觸發 AI 批次潤色） */
@@ -5145,6 +5414,26 @@ export const useGame = defineStore('game', () => {
     cancelBondTransition,
     confirmBondConfession,
     syncAllBonds,
+    // 爵位與世界名聲系統
+    nobilityPanelOpen,
+    openNobilityPanel,
+    closeNobilityPanel,
+    requestNobleEndorsement,
+    promoteNobility,
+    claimNobilityStipend,
+    // 月度大事件與《白鸛月報》
+    newspaperModalOpen,
+    newspaperTargetIssueId,
+    pendingWorldMapFocusLoc,
+    unreadNewspaperCount,
+    openNewspaper,
+    closeNewspaper,
+    dismissNewspaperToast,
+    trackNewspaperArticle,
+    toggleNewspaperClipping,
+    subscribeNewspaper,
+    flyToWorldLocation,
+    polishNewspaperIssueWithAi,
     // 嘴炮系統（爐火舌戰）
     activeDebate,
     debateLoading,

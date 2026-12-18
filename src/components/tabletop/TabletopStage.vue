@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { combatProjectionKey, type CombatProjection } from './combatProjection'
 import { computeTabletopHudScale } from './hudScale'
 import mapUrl from '../../../assets/map/elondia-map.webp'
@@ -53,6 +53,9 @@ import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonMod
 import { useFastTravelController } from '@/components/worldmap/useFastTravelController'
 import { seedWorldNpcJourneys, worldNpcTravelers } from '@/engine/worldNpcTravel'
 import { storyMarks } from '@/engine/story'
+import { checkNobilityPromotion, supportsNobilityFaction } from '@/engine/nobility'
+import { activeWorldEvents } from '@/engine/worldModifiers'
+import { getTrackedNewspaperArticle } from '@/engine/newspaperActions'
 import type { CharTab } from '@/components/party/memberInfo'
 
 const props = defineProps<{
@@ -88,6 +91,12 @@ const emit = defineEmits<{
 }>()
 
 const game = useGame()
+const nobilityCanPromote = computed(() => {
+  void game.stepTick
+  const st = game.state
+  if (!st) return false
+  return geography.factions.some((f) => supportsNobilityFaction(f.id) && checkNobilityPromotion(st, f.id)?.canPromote)
+})
 const villageFlat = ref(false)
 const streetKey = computed(() => {
   if (game.area.key.startsWith('camp/')) return `${game.area.key}-${game.state?.campSession?.layoutSeed ?? 0}`
@@ -140,6 +149,37 @@ provide(combatProjectionKey, combatProjection)
 const loc = computed(() => locationById(s.value.location))
 /** 有任務點在地點牌上的地點（近郊／地下城／官道／特殊地圖）：世界地圖的地點牌會亮 ★ */
 const storyLocations = computed(() => (s.value ? [...storyMarks(s.value).locations] : []))
+/** 當前活躍月度大事件事發城邦與已追蹤《白鸛月報》實景新聞目標城邦（世界輿圖節點旁渲染暗紅火漆 📰 標） */
+const newsLocations = computed<{ id: string; tag: string; headline: string; major: boolean }[]>(() => {
+  void game.stepTick
+  const st = s.value
+  if (!st?.worldNews) return []
+  const byId = new Map<string, { id: string; tag: string; headline: string; major: boolean }>()
+  for (const ev of activeWorldEvents(st)) {
+    const tag = ev.tier === 'black_swan' ? '特大異變' : ev.tier === 'unexpected' ? '突發變局' : '大陸時局'
+    for (const lid of ev.locationIds) {
+      if (!byId.has(lid)) {
+        byId.set(lid, { id: lid, tag, headline: ev.title, major: true })
+      }
+    }
+  }
+  const tracked = getTrackedNewspaperArticle(st)
+  if (tracked) {
+    const art = tracked.article
+    const lid = art.locationId ?? (art.binding && 'locationId' in art.binding ? art.binding.locationId : undefined)
+    if (lid) {
+      const headline = art.aiHeadline?.trim() || art.headline
+      const prev = byId.get(lid)
+      byId.set(lid, {
+        id: lid,
+        tag: prev ? `${prev.tag}・追蹤中` : `追蹤・${art.tag}`,
+        headline: prev ? `${headline}（${prev.headline}）` : headline,
+        major: prev?.major ?? false,
+      })
+    }
+  }
+  return [...byId.values()]
+})
 const regionName = computed(() => geography.regions.find((r) => r.id === loc.value.region)?.name ?? '')
 const pos = computed(() => position(s.value))
 
@@ -572,6 +612,20 @@ watch(atlasPhase, (phase) => {
     scene3dRef.value?.atlasFlyToNode(id, true)
   }
 })
+watch(
+  () => game.pendingWorldMapFocusLoc,
+  async (locId) => {
+    if (!locId) return
+    game.pendingWorldMapFocusLoc = null
+    pendingWorldFocusNode.value = locId
+    openWorldMap()
+    await nextTick()
+    if (atlasPhase.value === 'open') {
+      scene3dRef.value?.atlasFlyToNode(locId, true)
+      pendingWorldFocusNode.value = null
+    }
+  },
+)
 function onWorldMapTravelled() {
   // 啟程後保持在 3D 大世界地圖，直接啟動類《天國：拯救》角色自動移動！
   worldMapMode.value = true
@@ -766,6 +820,7 @@ onBeforeUnmount(() => {
       :realm-labels="atlasFrame.realmLabels"
       :npc-traveler-labels="atlasFrame.npcTravelerLabels"
       :story-locations="storyLocations"
+      :news-locations="newsLocations"
       :active-diorama-node="atlasFrame.activeDioramaNode"
       :cam-dist="atlasFrame.camDist"
       :cam-yaw="atlasFrame.camYaw"
@@ -1246,6 +1301,26 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
+        class="vtr-btn nob"
+        :class="{ 'can-promote': nobilityCanPromote }"
+        :title="nobilityCanPromote ? '爵位可晉升！點擊開啟爵位與世界名聲面板' : '開啟爵位與世界名聲面板'"
+        @click="game.openNobilityPanel()"
+      >
+        <GameIcon name="crown" :size="14" /><span>爵位</span>
+        <b v-if="nobilityCanPromote" class="vtr-badge nob-dot">升</b>
+      </button>
+      <button
+        type="button"
+        class="vtr-btn news"
+        :class="{ 'has-unread': game.unreadNewspaperCount > 0 }"
+        :title="game.unreadNewspaperCount > 0 ? `有 ${game.unreadNewspaperCount} 期未讀《白鸛月報》！點擊翻閱` : '點擊翻閱本月《白鸛月報》'"
+        @click="game.openNewspaper()"
+      >
+        <span aria-hidden="true">📰</span><span>月報</span>
+        <b v-if="game.unreadNewspaperCount > 0" class="vtr-badge news-dot">新</b>
+      </button>
+      <button
+        type="button"
         class="vtr-btn ai"
         :class="{ on: aiFloatOpen, active: settings.aiNarration || settings.aiJudge }"
         title="展開／收起 AI 判定與敘事懸浮開關"
@@ -1270,6 +1345,30 @@ onBeforeUnmount(() => {
         <span class="edge-ico"><GameIcon name="heart" :size="20" /></span>
         <span class="edge-label">人際<br />關係</span>
         <b v-if="suggestionCount" class="edge-badge">{{ suggestionCount }}</b>
+      </button>
+
+      <button
+        type="button"
+        class="edge-dock-btn nob-btn"
+        :class="{ 'can-promote': nobilityCanPromote }"
+        :title="nobilityCanPromote ? '爵位條件已齊備！點擊舉行授勳典禮' : '開啟爵位與世界名聲面板'"
+        @click="game.openNobilityPanel()"
+      >
+        <span class="edge-ico"><GameIcon name="crown" :size="20" /></span>
+        <span class="edge-label">爵位<br />名聲</span>
+        <b v-if="nobilityCanPromote" class="edge-badge nob-badge">升</b>
+      </button>
+
+      <button
+        type="button"
+        class="edge-dock-btn news-btn"
+        :class="{ 'has-unread': game.unreadNewspaperCount > 0 }"
+        :title="game.unreadNewspaperCount > 0 ? `有 ${game.unreadNewspaperCount} 期未讀《白鸛月報》！點擊翻閱` : '點擊翻閱本月《白鸛月報》'"
+        @click="game.openNewspaper()"
+      >
+        <span class="edge-ico" aria-hidden="true">📰</span>
+        <span class="edge-label">白鸛<br />月報</span>
+        <b v-if="game.unreadNewspaperCount > 0" class="edge-badge news-badge">新</b>
       </button>
 
       <button
@@ -1698,6 +1797,63 @@ onBeforeUnmount(() => {
   background: radial-gradient(circle at 35% 30%, #ff9ea6, #b83344);
   border-color: #ffd8dc;
   color: #fff5f6;
+}
+.edge-dock-btn.nob-btn {
+  border-color: #d9a742;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 224, 130, 0.05) 0 4px, transparent 4px 10px),
+    linear-gradient(180deg, #4b3112 0%, #2f1d09 65%, #1d1105 100%);
+}
+.edge-dock-btn.nob-btn.can-promote {
+  border-color: #ffe27a;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 18px rgba(255, 214, 92, 0.56),
+    inset 0 0 0 1px rgba(255, 240, 180, 0.5);
+}
+.edge-dock-btn.nob-btn .edge-ico {
+  background: radial-gradient(circle at 35% 30%, #ffe699, #b57c16);
+  border-color: #fff6d2;
+  color: #2b1604;
+}
+.vtr-btn.nob.can-promote {
+  border-color: rgba(255, 216, 102, 0.85);
+  color: #ffe69a;
+  box-shadow: 0 0 12px rgba(245, 198, 86, 0.4);
+}
+.vtr-badge.nob-dot,
+.edge-badge.nob-badge {
+  background: linear-gradient(180deg, #ffd866, #d99116);
+  color: #261404;
+}
+.vtr-btn.news.has-unread {
+  border-color: rgba(236, 112, 88, 0.8);
+  color: #ffe8d6;
+  box-shadow: 0 0 10px rgba(208, 66, 48, 0.36);
+}
+.vtr-badge.news-dot,
+.edge-badge.news-badge {
+  background: linear-gradient(180deg, #e04a38, #9c1f16);
+  color: #fff6ee;
+  box-shadow: 0 0 8px rgba(224, 74, 56, 0.55);
+}
+.edge-dock-btn.news-btn {
+  border-color: #c88d52;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 224, 178, 0.05) 0 4px, transparent 4px 10px),
+    linear-gradient(180deg, #4b241c 0%, #30140f 65%, #1d0b08 100%);
+}
+.edge-dock-btn.news-btn.has-unread {
+  border-color: #f08a6a;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 16px rgba(214, 72, 50, 0.48),
+    inset 0 0 0 1px rgba(255, 214, 186, 0.45);
+}
+.edge-dock-btn.news-btn .edge-ico {
+  background: radial-gradient(circle at 35% 30%, #f8e5c4, #b87e42);
+  border-color: #fff2d8;
+  font-size: 1.05rem;
 }
 .edge-label {
   font-size: 0.88rem;

@@ -43,6 +43,7 @@ import { closeOut, enterSpecial } from './specialMaps'
 import travelEventsJson from '@data/rules/travel_events.json'
 import { gameRule } from './gameRules'
 import { formatMoney } from './money'
+import { getWorldEventRoadMod } from './worldModifiers'
 
 // ---- 資料 ----
 
@@ -231,10 +232,11 @@ export function startJourney(state: GameState, destination: string, intent?: str
       throw new Error(g.reason)
     }
   }
-  // 主角的身分（水手）可能讓船資便宜一點；船資在出發時就付清（路上、船上的事件只能花剩下的錢）
-  const seaFare = Math.round(path.legs.reduce((sum, l) => sum + legFare(l), 0) * state.party.length * pcTagMult(pcOf(state), 'fare_mult'))
-  if (seaFare > state.money_cc) throw new Error(`船資全隊要 ${seaFare} 白鸛，錢不夠`)
+  // 主角的身分（水手）與世界大事件（戰事／風暴）可能影響船資；船資在出發時就付清（路上、船上的事件只能花剩下的錢）
   const from = state.location
+  const journeyWorldMod = getWorldEventRoadMod(state, from, destination)
+  const seaFare = Math.round(path.legs.reduce((sum, l) => sum + legFare(l), 0) * state.party.length * pcTagMult(pcOf(state), 'fare_mult') * journeyWorldMod.fareMult)
+  if (seaFare > state.money_cc) throw new Error(`船資全隊要 ${seaFare} 白鸛，錢不夠`)
   const area = withRng(state, (rng) => buildRoad(state, from, destination, path.legs, rng))
   state.money_cc -= seaFare
   const fromName = locationById(from).name
@@ -250,12 +252,15 @@ export function startJourney(state: GameState, destination: string, intent?: str
     hpBefore: Object.fromEntries(state.party.map((m) => [m.id, m.hp])),
     ...(intent ? { intent } : {}),
   }
+  const departDetails: string[] = []
+  if (seaFare) departDetails.push(`已付清船資 ${formatMoney(seaFare)}`)
+  if (journeyWorldMod.notes.length) departDetails.push(`時局影響：${journeyWorldMod.notes.slice(0, 2).join('、')}`)
   appendRoadLog(state, {
     category: 'depart',
     badge: '啟程',
     title: `${fromName} → ${toName}`,
     summary: `自${fromName}啟程前往${toName}（${modeSummary}）。`,
-    ...(seaFare ? { detail: `已付清船資 ${formatMoney(seaFare)}` } : {}),
+    ...(departDetails.length ? { detail: departDetails.join('｜') } : {}),
     result: 'none',
   })
   delete state.roadEvent
@@ -280,8 +285,11 @@ function weighted<T extends string>(rng: Rng, weights: Partial<Record<T, number>
 
 function buildRoad(state: GameState, from: string, to: string, legs: { from: string; to: string; mode: RouteMode; days: [number, number] }[], rng: Rng): Area {
   const cells: Cell[] = [{ kind: 'road', town: from }]
+  const legMods = legs.map((leg) => getWorldEventRoadMod(state, leg.from, leg.to))
   legs.forEach((leg, li) => {
-    const days = rollLegDays(rng, leg.days)
+    const legMod = legMods[li]!
+    const rolledDays = rollLegDays(rng, leg.days)
+    const days = legMod.daysDelta ? Math.max(0.5, rolledDays + legMod.daysDelta) : rolledDays
     const n = Math.max(1, Math.ceil(days))
     const hours = Math.round(daysToHours(days) / n)
     for (let i = 0; i < n; i++) cells.push({ kind: 'road', road: { leg: li, hours } })
@@ -291,13 +299,18 @@ function buildRoad(state: GameState, from: string, to: string, legs: { from: str
   const region = locationById(to).region
   for (const i of dayCells) {
     const cell = cells[i]!
-    const mode = legs[cell.road!.leg]!.mode
-    // 每日計算一次正式事件觸發：基礎機率固定為每日 10%（仍受存檔規則 travelEventMult 倍率影響）
+    const legIdx = cell.road!.leg
+    const mode = legs[legIdx]!.mode
+    const legMod = legMods[legIdx]!
+    // 每日計算一次正式事件觸發：基礎機率固定為每日 10%（受存檔規則 travelEventMult 與世界大事件遇敵倍率影響，溫和封頂防死鎖）
     const dailyChance = (travelEvents.chance[mode] ?? 0) > 0 ? DAILY_ROAD_EVENT_CHANCE : 0
-    if (!rng.chance(Math.min(1, dailyChance * gameRule(state, 'travelEventMult')))) continue
+    const effectiveChance = legMod.encounterMult === 1
+      ? Math.min(1, dailyChance * gameRule(state, 'travelEventMult'))
+      : Math.min(0.65, dailyChance * gameRule(state, 'travelEventMult') * legMod.encounterMult)
+    if (!rng.chance(effectiveChance)) continue
     // 成人向的旅途事件：內容篩選、主角的體型（和城鎮事件一樣）
     // 地區：這一段路要去的地區（旅途事件在規劃路線時就決定）。海路兩端的地區都算（遠洋的海上不屬於哪一邊，去程回程都會遇到）
-    const leg = legs[cell.road!.leg]!
+    const leg = legs[legIdx]!
     const legRegion = mode === 'sea' ? [locationById(leg.to).region, locationById(leg.from).region] : locationById(leg.to).region
     const fits = (t: RoadTemplate) => roadEventFits(state, t, mode, legRegion)
     const checks = travelEvents.templates.filter((t) => t.tier === 'normal' && t.kind === 'check' && fits(t))
@@ -306,7 +319,7 @@ function buildRoad(state: GameState, from: string, to: string, legs: { from: str
     const w = travelEvents.weights
     const kind = weighted(rng, {
       auto: w.auto, choice: choices.length ? w.choice : 0, advanced: advanced.length ? w.advanced : 0,
-      combat: travelEvents.combat_modes.includes(mode) ? w.combat : 0,
+      combat: travelEvents.combat_modes.includes(mode) ? w.combat * legMod.encounterMult : 0,
     })
     const roll = rng.int(1, 20)
     if (kind === 'combat') {
@@ -503,8 +516,10 @@ function triggerEvent(state: GameState, road: RoadState, area: Area, x: number, 
       })
       return {}
     }
-    // 求生檢定：出發時擲好的骰子，失敗時全隊受傷
-    const r = roll(state, { attr: 'str', dc: e.dc }, ev.roll ?? 10)
+    // 求生檢定：出發時擲好的骰子，失敗時全隊受傷（疊加世界大事件旅途危險度修正）
+    const hazardMod = getWorldEventRoadMod(state, road.from, road.to)
+    const hazardDc = Math.max(6, e.dc + hazardMod.dangerDelta)
+    const r = roll(state, { attr: 'str', dc: hazardDc }, ev.roll ?? 10)
     const report = eventReport(state, e.action)
     const effects: NonNullable<TimelineEntry['effects']> = [{ type: 'note', text: r.ok ? e.text : e.failText ?? e.text }]
     if (!r.ok && e.failDamage) {

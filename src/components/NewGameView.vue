@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { DEFEAT_LOOT_NAME } from '@/engine/expedition'
 import type { CustomDifficulty, DefeatLoot, Difficulty, GearSlot } from '@/engine/types'
-import { apMaxFor, apRegenFor, baseAttrs, luckyThreshold, maxHpFor, mod, slotMaxFor } from '@/engine/character'
+import { apMaxFor, apRegenFor, baseAttrs, luckyThreshold, maxHpFor, mod, PROFILE_APPEARANCE_MAX, PROFILE_BACKGROUND_MAX, slotMaxFor } from '@/engine/character'
 import { abilities, ATTR_IDS, attributeRules, combatClasses as classes, geography, isSettlement, locationById, progression, type AttrId, type NpcKind } from '@/engine/data'
 import { GENDER_IDS, genderName, raceName, slaveryRules, tagDef } from '@/engine/data'
 import { npcTitle } from '@/engine/npcs'
@@ -529,12 +529,22 @@ const dateText = (t: number) => new Date(t).toLocaleString('zh-TW', { month: 'nu
       <LookPicker v-model:body="body" v-model:look="look" :race="race" :gender="gender" />
       <div class="profile">
         <label>
-          外貌細節（選填）
-          <textarea v-model="appearance" rows="3" maxlength="400" placeholder="例如：左眉有一道舊疤，總是穿著洗到褪色的旅行斗篷。" />
+          <span class="field-head">
+            <span>外貌細節（選填）</span>
+            <span class="char-count" :class="{ warn: appearance.length >= PROFILE_APPEARANCE_MAX * 0.9, full: appearance.length >= PROFILE_APPEARANCE_MAX }">
+              {{ appearance.length }} / {{ PROFILE_APPEARANCE_MAX }}{{ appearance.length >= PROFILE_APPEARANCE_MAX ? '（已達上限）' : '' }}
+            </span>
+          </span>
+          <textarea v-model="appearance" rows="3" :maxlength="PROFILE_APPEARANCE_MAX" placeholder="例如：左眉有一道舊疤，總是穿著洗到褪色的旅行斗篷。" />
         </label>
         <label>
-          背景（選填）
-          <textarea v-model="background" rows="3" maxlength="800" placeholder="例如：河谷鎮鐵匠的次子，為了尋找失蹤的哥哥而成為冒險者；不太會說謊，對魔族有說不出口的心結。" />
+          <span class="field-head">
+            <span>背景（選填）</span>
+            <span class="char-count" :class="{ warn: background.length >= PROFILE_BACKGROUND_MAX * 0.9, full: background.length >= PROFILE_BACKGROUND_MAX }">
+              {{ background.length }} / {{ PROFILE_BACKGROUND_MAX }}{{ background.length >= PROFILE_BACKGROUND_MAX ? '（已達上限）' : '' }}
+            </span>
+          </span>
+          <textarea v-model="background" rows="4" :maxlength="PROFILE_BACKGROUND_MAX" placeholder="例如：河谷鎮鐵匠的次子，為了尋找失蹤的哥哥而成為冒險者；不太會說謊，對魔族有說不出口的心結。" />
         </label>
         <div v-if="settings.sexRecords" class="experience">
           <label class="check"><input v-model="experienced" type="checkbox" /> 已經有性經驗 <Hint text="成人向（docs/LEWD_STATS.md 第 29 節）。沒勾時主角從處子開始；之後每次親密場景，AI 會記下發生過關係與性侍奉的人數、次數、初體驗與最喜歡的人，記錄在角色詳情裡，也可以自己改。" /></label>
@@ -748,6 +758,10 @@ button :deep(.game-icon) { vertical-align: -0.2em; }
 .gear .name { display: flex; align-items: center; gap: 6px; font-weight: 700; white-space: nowrap; }
 .gear .item-tile { width: 24px; height: 24px; }
 .over { color: var(--danger); }
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.char-count { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.char-count.warn { color: var(--accent); font-weight: 600; }
+.char-count.full { color: var(--danger); font-weight: 700; }
 .slave label.check, .form label.check { display: inline-flex; gap: 4px; align-items: center; margin-right: 10px; }
 .masters { display: grid; gap: 6px; }
 .masters-table tbody tr { cursor: pointer; }

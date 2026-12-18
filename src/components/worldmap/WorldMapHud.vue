@@ -26,6 +26,8 @@ const props = defineProps<{
   npcTravelerLabels?: NpcTravelerScreenLabel[]
   /** 有進行中任務點（近郊／地下城／官道／特殊地圖）的地點 id：這些點沒有格子可標，只能標在地點牌上 */
   storyLocations?: string[]
+  /** 當前活躍月度大事件或已追蹤《白鸛月報》新聞所在的城邦清單（在節點旁顯示暗紅火漆 📰 標） */
+  newsLocations?: { id: string; tag: string; headline: string; major: boolean }[]
   activeDioramaNode: WorldNode | null
   camDist: number
   camYaw: number
@@ -65,6 +67,11 @@ const emit = defineEmits<{
 
 const game = useGame()
 const { nodes, routes, nodeMap } = buildWorldGraph()
+const newsLocationMap = computed(() => {
+  const m = new Map<string, { id: string; tag: string; headline: string; major: boolean }>()
+  for (const item of props.newsLocations ?? []) m.set(item.id, item)
+  return m
+})
 
 const hereNode = computed<WorldNode>(() => {
   const direct = nodeMap.get(props.here)
@@ -226,6 +233,12 @@ function onLabelClick(node: WorldNode) {
           <i class="pin-dot" />
           <span v-if="storyLocations?.includes(lb.id)" class="story-star" title="這裡有進行中的任務目標">★</span>
           <span>{{ lb.name }}</span>
+          <span
+            v-if="newsLocationMap.get(lb.id)"
+            class="news-seal"
+            :class="{ major: newsLocationMap.get(lb.id)!.major }"
+            :title="`【${newsLocationMap.get(lb.id)!.tag}】${newsLocationMap.get(lb.id)!.headline}`"
+          >📰</span>
           <em v-if="lb.isHere" class="here-pill">當前</em>
         </button>
 
@@ -562,6 +575,25 @@ function onLabelClick(node: WorldNode) {
 @keyframes story-star-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
+}
+
+.news-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  height: 16px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #b82f24, #6f150f);
+  border: 1px solid rgba(255, 206, 168, 0.72);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65), 0 0 6px rgba(184, 47, 36, 0.55);
+  font-size: 0.62rem;
+  line-height: 1;
+}
+.news-seal.major {
+  background: radial-gradient(circle at 35% 30%, #d93b2b, #851810);
+  border-color: #ffd59e;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.7), 0 0 8px rgba(226, 68, 48, 0.72);
 }
 
 .here-pill {

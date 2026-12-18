@@ -204,11 +204,11 @@ watch(() => image.configs.comfyui.baseURL, () => {
       <p v-if="image.portraitAuto && !status(image.service).ok" class="small warn-text">{{ imageServiceInfo(image.service).name }} 還沒設定好：不會自動畫。</p>
       <div class="grid2">
         <label>
-          <span>日誌插圖 <Hint warn :width="320" text="每一張圖都要花錢：先用「插圖提示詞預處理」的模型整理分鏡（花 token），再送一次生圖（ChatGPT、NovelAI 依張數計費）。正文第一次寫完時畫；續寫之後替續寫的段落再畫一張（插在最後，原本的插圖照舊）。沒有正文的日誌不畫，重寫經過不會重畫，按 ♥ 記下性經歷之後也不會自動畫（變成成人場景時，要畫按日誌底下的插圖按鈕）。生圖服務或預處理的模型來源沒設定好時不會自動畫。" /></span>
+          <span>日誌插圖 <Hint warn :width="340" text="每一張圖都要花錢：先用「插圖提示詞預處理」的模型整理分鏡（花 token），再送一次生圖（ChatGPT、NovelAI 依張數計費）。正文第一次寫完時畫；續寫之後替續寫的段落再畫一張（插在最後，原本的插圖照舊）。為避免浪費額度，開寶箱／翻找／採集／買賣／釣魚／烹飪／鍛造／普通趕路與休息等瑣碎日誌不會自動畫（觸發詛咒、寶箱怪、特殊任務或成人場景例外），需要時仍可按日誌底下的插圖按鈕手動生成。沒有正文的日誌不畫，重寫經過不會重畫，生圖服務或預處理的模型來源沒設定好時不會自動畫。" /></span>
           <select v-model="image.sceneAuto">
             <option value="off">不自動畫</option>
             <option value="adult">只畫成人場景</option>
-            <option value="all">每一則（有正文的日誌）</option>
+            <option value="all">重要劇情與戰鬥（略過開箱／採集／買賣等瑣事）</option>
           </select>
         </label>
         <label>

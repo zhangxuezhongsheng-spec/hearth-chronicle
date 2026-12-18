@@ -1140,8 +1140,8 @@ export interface Quest {
   deadline?: GameTime
   /** 委託獎勵分類（決定 3D 公告欄紙色與交付額外加成；舊存檔缺省時自動推導） */
   rewardCategory?: 'realm_reputation' | 'guild_merit' | 'bounty_gold' | 'supply_craft' | 'special_curio'
-  /** 任務旗標（談判、事件的結果），例如 lead：委託檢定 +5 */
-  flags?: Record<string, unknown>
+  /** 任務旗標（談判、事件與月報紅榜的結果），例如 lead：委託檢定 +5 */
+  flags?: { newspaperIssue?: number; pinnedUntilDay?: number; [key: string]: unknown }
 }
 
 export interface InventoryItem {
@@ -1228,6 +1228,10 @@ export interface TemporaryCommission {
   resolution?: string
   /** 是否已完成 AI 潤飾出題 */
   aiGenerated?: boolean
+  /** 來源：城鎮長休刷新（city）或《白鸛月報》整月特約（newspaper） */
+  source?: 'city' | 'newspaper'
+  /** 《白鸛月報》隱語分類廣告暗號（讀報後自動解鎖，套話減免 DC） */
+  codePhrase?: string
 }
 
 /** 玩家買下的房子（見 engine/homes.ts） */
@@ -1567,8 +1571,8 @@ export interface GameState {
   pendingChainOffer?: PendingChainOffer
   /** 冒險筆記收藏的特殊任務（id，照收藏的順序；完成、失敗、放棄之後照樣留著，只是不列在收藏頁） */
   pinnedStories?: string[]
-  /** 玩家主動追蹤中的委託或特殊任務（顯示於頂部桌屏與 HUD；完成／放棄後自動切換或清空） */
-  trackedTask?: { kind: 'quest' | 'story'; id: string }
+  /** 玩家主動追蹤中的委託、特殊任務或《白鸛月報》實景新聞（顯示於頂部桌屏與 HUD；完成／放棄後自動切換或清空） */
+  trackedTask?: { kind: 'quest' | 'story' | 'news'; id: string }
   /** 旅途中（road.ts）：走在單行道的臨時地圖上，抵達時才產生旅行報告 */
   road?: RoadState
   /** 旅途上等待回應的事件（選擇、高階事件） */
@@ -1729,6 +1733,56 @@ export interface GameState {
   campSession?: CampSessionState | null
   /** 入隊角色自選外觀裝束（角色 ID → 裝束模式，例如 npc_anastasia: 'royal' | 'traveler'；缺省或 'auto' 為依場景自動切換） */
   charOutfits?: Record<string, string>
+  /** 玩家於各國／勢力受封的貴族爵位與高階貴族引薦信（見 engine/nobility.ts） */
+  nobility?: NobilityState
+  /** 玩家跨國通用的「世界名聲」分數與傳奇事蹟編年史（與各國地區聲望分離，見 engine/nobility.ts） */
+  worldFame?: WorldFameState
+  /** 月度大事件與《白鸛月報》四版實景新聞子狀態（見 engine/worldNewsTypes.ts） */
+  worldNews?: import('./worldNewsTypes').WorldNewsState
+}
+
+export type PlayerNobleRankId = 'knight' | 'baron' | 'viscount' | 'earl' | 'duke'
+
+export interface NobleEndorsement {
+  npcId: string
+  npcName: string
+  factionId: string
+  /** 引薦人有效貴族階位（1=騎士, 2=男爵, 3=子爵, 4=伯爵, 5=公爵, 6=王室／執政／大主教） */
+  sponsorTier: number
+  sponsorTitle: string
+  day: number
+  source: 'relation' | 'debate' | 'story'
+}
+
+export interface FactionNobilityRecord {
+  rank: PlayerNobleRankId
+  grantedDay: number
+  grantedAt: string
+  sponsorId?: string
+  sponsorName?: string
+  /** 上次領取領地俸祿／歲貢的遊戲日 */
+  lastStipendDay?: number
+}
+
+export interface NobilityState {
+  byFaction: Record<string, FactionNobilityRecord>
+  endorsements: Record<string, NobleEndorsement>
+}
+
+export type WorldFameCategory = 'boss' | 'nobility' | 'quest' | 'debate' | 'story' | 'guild' | 'other'
+
+export interface WorldFameDeed {
+  id: string
+  day: number
+  location: string
+  title: string
+  delta: number
+  category: WorldFameCategory
+}
+
+export interface WorldFameState {
+  score: number
+  deeds: WorldFameDeed[]
 }
 
 /** 長休記事本事件類型 */

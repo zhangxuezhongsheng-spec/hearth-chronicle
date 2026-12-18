@@ -32,6 +32,7 @@ import { gameRule, rewardMoney } from './gameRules'
 import { squadMates } from './squads'
 import { rollBreakdown, sumParts } from './rollParts'
 import { ensureWorldBossQuests, isWorldBossQuest } from './worldBoss'
+import { getWorldEventQuestRewardMult } from './worldModifiers'
 import {
   assignBoardCategories,
   questExtraGoldBonus,
@@ -266,14 +267,18 @@ export function guildQuests(state: GameState): Quest[] {
   if (posted && state.time.day - posted < townQuestsRefreshDays) {
     return boardQuests(state)
   }
-  // 委託板更新：沒人接的舊委託撤下（談過報酬、晉升考核與世界 Boss 委託保留），談到一半的談判也一併結束
+  // 委託板更新：沒人接的舊委託撤下（談過報酬、晉升考核、世界 Boss 委託與見報鎖保紅榜保留），談到一半的談判也一併結束
+  const isNewspaperPinned = (q: Quest) => !!(q.flags?.pinnedUntilDay && state.time.day <= Number(q.flags.pinnedUntilDay))
   const expired = new Set(
-    state.quests.filter((q) => q.giver === state.location && q.status === 'available' && q.flags?.negotiated === undefined && !isExam(q) && !isWorldBossQuest(q)).map((q) => q.id),
+    state.quests
+      .filter((q) => q.giver === state.location && q.status === 'available' && q.flags?.negotiated === undefined && !isExam(q) && !isWorldBossQuest(q) && !isNewspaperPinned(q))
+      .map((q) => q.id),
   )
   state.quests = state.quests.filter((q) => !expired.has(q.id))
   for (const n of state.negotiations ?? []) if (n.quest && expired.has(n.quest)) n.status = 'done'
   state.flags[boardKey] = state.time.day
   const newlyPosted: Quest[] = []
+  const newsRewardMult = getWorldEventQuestRewardMult(state, state.location)
   withRng(state, (rng) => {
     // 嚴格校驗城鎮實際存在的設施／店鋪：沒有的設施（例如無藥鋪、無旅店、無酒館）絕不胡亂生成對應委託
     const spots = settlementSpotNames(locationById(state.location))
@@ -294,7 +299,7 @@ export function guildQuests(state: GameState): Quest[] {
         rank: 'F', kind: tpl.kind, area: tpl.area, template: tpl.id,
         ...(lm ? { landmark: lm.id } : {}),
         giver: state.location, target: state.location, goal: 1, progress: 0,
-        reward_cc: rng.int(tpl.reward_cc[0], tpl.reward_cc[1]),
+        reward_cc: Math.max(1, Math.round(rng.int(tpl.reward_cc[0], tpl.reward_cc[1]) * newsRewardMult)),
         status: 'available',
       }
       state.quests.push(q)
@@ -316,7 +321,7 @@ export function guildQuests(state: GameState): Quest[] {
         title: `清剿${locationById(target).name}${layerName(layer)}的魔物（${goal} 次）`,
         rank, kind: 'clear_dungeon', area: 'dungeon', layer,
         giver: state.location, target, goal, progress: 0,
-        reward_cc: Math.round(rng.int(lo, hi) * (1 + (goal - 1) * 0.5)),
+        reward_cc: Math.max(1, Math.round(rng.int(lo, hi) * (1 + (goal - 1) * 0.5) * newsRewardMult)),
         status: 'available',
       }
       state.quests.push(q)

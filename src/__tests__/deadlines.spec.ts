@@ -42,6 +42,7 @@ describe('quest deadlines', () => {
 
   it('fails accepted quests past the deadline, but not ones whose goal is done', () => {
     const state = game()
+    state.quests = []
     const late = quest(state, 'town')
     const done = quest(state, 'outskirts')
     acceptQuest(state, late.id)

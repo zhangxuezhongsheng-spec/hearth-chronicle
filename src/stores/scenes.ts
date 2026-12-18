@@ -296,11 +296,34 @@ export const useScenes = defineStore('scenes', () => {
     await generate(state, report)
   }
 
+  /**
+   * 判斷這則日誌是否適合「自動生成插圖」：
+   * - 成人／親密場景：只要開啟 adult 或 all 一律放行；
+   * - 一般場景（all）：排除開箱／遺物、翻找、採集、買賣、釣魚、烹飪、鍛造、煉金、普通趕路與休息等瑣碎日誌，
+   *   避免開個寶箱或買瓶藥就白白消耗分鏡 token 與生圖額度（但開出詛咒、寶箱怪、特殊任務或特質領悟時仍會放行；且任何日誌都可隨時手動點「生成插圖」）。
+   */
+  const AUTO_SCENE_SKIP_TAGS = new Set([
+    '寶箱', '遺物', '翻找', '搜索', '採集', '釣魚', '烹飪', '料理',
+    '鍛造', '煉金', '製作', '打鐵', '營地骰子', '賭骰', '報紙', '爵位俸祿', '罰金', '繳費',
+  ])
+  const AUTO_SCENE_FORCE_TAGS = new Set(['詛咒', '寶箱怪', '特質領悟', 'BOSS戰'])
+
+  function isAutoSceneEligible(report: Report): boolean {
+    if (adultScene(report)) return true
+    if (report.story) return true
+    const tags = report.outcome.tags ?? []
+    if (tags.some((t) => AUTO_SCENE_FORCE_TAGS.has(t))) return true
+    if (report.kind === 'trade' || report.kind === 'rest' || report.kind === 'travel') return false
+    if (tags.some((t) => AUTO_SCENE_SKIP_TAGS.has(t))) return false
+    return true
+  }
+
   /** 自動生成的設定與服務都好了嗎（這則是不是成人場景會影響要不要畫、用哪個服務） */
   function autoAllowed(report: Report): boolean {
     const image = useImageSettings()
     const adult = adultScene(report)
     if (image.sceneAuto === 'off' || (image.sceneAuto === 'adult' && !adult)) return false
+    if (!isAutoSceneEligible(report)) return false
     const service = image.sceneService(adult)
     // 成人場景 ChatGPT 畫不出來：沒指定成人場景用的服務時不自動畫，免得白花整理分鏡的 token
     if (adult && service === 'openai') return false

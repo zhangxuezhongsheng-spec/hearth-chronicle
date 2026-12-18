@@ -6,6 +6,17 @@ import { className, companionRules, conditionName, conditionTone, progression, r
 import { formatMoney } from '@/engine/money'
 import { isNoncombatant } from '@/engine/party'
 import { currentStamina, maxStamina, staminaCheckBonus, staminaXpMultiplier } from '@/engine/stamina'
+import {
+  checkNobilityPromotion,
+  currentLocationFaction,
+  factionLabelOf,
+  highestPlayerNobility,
+  NOBLE_TIER_MAP,
+  playerNobleRank,
+  supportsNobilityFaction,
+  worldFameRankOf,
+  worldFameScore,
+} from '@/engine/nobility'
 import { useGame } from '@/stores/game'
 import Avatar from '@/components/ui/Avatar.vue'
 import GameIcon from '@/components/ui/GameIcon.vue'
@@ -59,6 +70,44 @@ const memberAgeEval = computed(() => {
   return m.isPlayer ? evaluatePlayerAge(cur, m) : evaluateNpcAge(cur, m.id)
 })
 const memberAgeTitle = computed(() => (memberAgeEval.value ? npcAgeTooltip(memberAgeEval.value) : ''))
+
+const heroNobilityBadge = computed(() => {
+  void game.stepTick
+  const cur = s.value
+  if (!cur || !member.value?.isPlayer) return null
+  const localFid = currentLocationFaction(cur)
+  const localRank = localFid && supportsNobilityFaction(localFid) ? playerNobleRank(cur, localFid) : null
+  const highest = highestPlayerNobility(cur)
+  const fame = worldFameRankOf(cur)
+  const famePts = worldFameScore(cur)
+  const canPromo = localFid && supportsNobilityFaction(localFid) ? !!checkNobilityPromotion(cur, localFid)?.canPromote : false
+  if (localRank && localFid) {
+    const meta = NOBLE_TIER_MAP[localRank]
+    return {
+      icon: meta.icon,
+      label: meta.label,
+      color: meta.color,
+      canPromo,
+      title: `本國爵位：${factionLabelOf(localFid)}・${meta.label}｜世界名聲：${fame.title}（${famePts} 點）\n點擊開啟爵位與世界名聲面板`,
+    }
+  }
+  if (highest) {
+    return {
+      icon: highest.meta.icon,
+      label: highest.meta.label,
+      color: highest.meta.color,
+      canPromo,
+      title: `最高爵位：${highest.factionName}・${highest.meta.label}｜世界名聲：${fame.title}（${famePts} 點）\n點擊開啟爵位與世界名聲面板`,
+    }
+  }
+  return {
+    icon: fame.icon,
+    label: fame.title,
+    color: fame.color,
+    canPromo,
+    title: `尚未受封爵位｜世界名聲：${fame.title}（${famePts} 點）\n點擊檢視授勳條件與世界名聲`,
+  }
+})
 
 const clampPct = (cur: number, max: number) => `${Math.max(0, Math.min(100, (cur / Math.max(1, max)) * 100)).toFixed(1)}%`
 
@@ -193,6 +242,19 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
           <div class="name-line">
             <strong class="hero-name">{{ member.name }}</strong>
             <span class="lv-tag">Lv.{{ member.level }}</span>
+            <span
+              v-if="heroNobilityBadge"
+              role="button"
+              tabindex="0"
+              class="nob-pill"
+              :class="{ promo: heroNobilityBadge.canPromo }"
+              :style="{ '--nob-c': heroNobilityBadge.color }"
+              :title="heroNobilityBadge.title"
+              @click.stop="game.openNobilityPanel()"
+              @keydown.enter.stop="game.openNobilityPanel()"
+            >
+              {{ heroNobilityBadge.icon }} {{ heroNobilityBadge.label }}
+            </span>
           </div>
           <span class="hero-sub" :title="memberAgeTitle">
             {{ raceName(member.race) }}・{{ className(member.class) }}<template v-if="memberAgeEval">・{{ memberAgeEval.age }}歲</template>
@@ -824,4 +886,29 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
 .pop-row.bad b { color: #ff9c8e; }
 .pop-row.good b { color: #8ee6aa; }
 .pop-row.ok b { color: #8ee3a8; }
+
+.nob-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: var(--nob-c, #f3d284);
+  background: rgba(212, 166, 86, 0.14);
+  border: 1px solid rgba(212, 166, 86, 0.42);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+.nob-pill:hover {
+  background: rgba(212, 166, 86, 0.28);
+  box-shadow: 0 0 8px rgba(240, 198, 96, 0.35);
+  transform: translateY(-1px);
+}
+.nob-pill.promo {
+  border-color: #ffe078;
+  box-shadow: 0 0 10px rgba(255, 214, 92, 0.45);
+}
 </style>

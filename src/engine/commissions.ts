@@ -431,8 +431,10 @@ export function refreshCityCommissions(
       kept.push(c)
       continue
     }
-    // offered / revealed：只保留「其他城市尚未過期」的，本城的全部隨本次長休刷新換新！
-    if (c.location !== locId && day <= c.expireDay) {
+    // offered / revealed：保留「白鸛月報整月鎖保委託」與「其他城市尚未過期」的，本城一般委託隨長休換新！
+    const isNewspaperPinned = c.source === 'newspaper' && day <= c.expireDay
+    if ((isNewspaperPinned || c.location !== locId) && day <= c.expireDay) {
+      if (isNewspaperPinned && c.location === locId) activeGiverIds.add(c.giverId)
       kept.push(c)
     }
   }
@@ -760,6 +762,14 @@ export function nudgeHiddenCommissionClue(state: GameState, commissionId: string
   c.revealCheck.dcBonus = Math.min(6, (c.revealCheck.dcBonus ?? 0) + 3)
 }
 
+/** 計算隱藏臨時委託的實際套話檢定 DC（若玩家讀過《白鸛月報》解鎖對應暗號，自動減免 3 點 DC） */
+export function effectiveRevealDc(state: GameState, c: TemporaryCommission): number {
+  const base = c.revealCheck?.dc ?? 12
+  const bonus = c.revealCheck?.dcBonus ?? 0
+  const codeReduction = state.worldNews?.knownCodePhrases?.[c.id] ? 3 : 0
+  return Math.max(6, base - bonus - codeReduction)
+}
+
 export function acceptCommission(state: GameState, commissionId: string): { ok: true; commission: TemporaryCommission } | { ok: false; error: string } {
   const c = state.commissions?.find((x) => x.id === commissionId)
   if (!c) return { ok: false, error: '找不到這份臨時委託' }
@@ -1038,8 +1048,11 @@ export function buildCommissionJudgeContext(state: GameState, targetNpcId?: stri
       : targetNpcId && targetNpcId === c.targetNpcId
         ? '【本次對象正是委託目標人物！】'
         : ''
+    const knownCode = state.worldNews?.knownCodePhrases?.[c.id]
+    const effDc = effectiveRevealDc(state, c)
+    const codeNote = knownCode ? `（玩家讀過《白鸛月報》已記下暗號「${knownCode}」，DC 自動減免 3 點！）` : ''
     const hiddenHint = c.visibility === 'hidden' && c.status === 'offered'
-      ? `｜★隱藏委託（尚未吐露！建議檢定 ${attrName(c.revealCheck?.attr ?? 'cha')} DC ${Math.max(8, (c.revealCheck?.dc ?? 12) - (c.revealCheck?.dcBonus ?? 0))}；初見敷衍：「${c.revealCheck?.surfaceLine ?? ''}」；若玩家本次主動試探／套話達標，請在 world_ops 回傳 {"op":"commission_reveal","id":"${c.id}"} 並在正文讓對方壓低聲音說出真實請託！）`
+      ? `｜★隱藏委託（尚未吐露！建議檢定 ${attrName(c.revealCheck?.attr ?? 'cha')} DC ${effDc}${codeNote}；初見敷衍：「${c.revealCheck?.surfaceLine ?? ''}」；若玩家本次主動試探／套話達標，請在 world_ops 回傳 {"op":"commission_reveal","id":"${c.id}"} 並在正文讓對方壓低聲音說出真實請託！）`
       : ''
     const progress = c.progressNotes.length ? `｜已推進：${c.progressNotes.join('；')}` : ''
     const targetInfo = c.targetNpcId

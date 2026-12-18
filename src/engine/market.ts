@@ -4,6 +4,7 @@ import { Rng } from './rng'
 import { gearRules, monsterLootItems } from './gear'
 import type { ItemUse } from './data'
 import type { GameState, GearSpec } from './types'
+import { getWorldEventPriceMult } from './worldModifiers'
 
 // 貿易（docs/TRADE.md 3.1 節）：商品的貿易類別、城鎮的固定標籤，以及兩者合起來的類別倍率
 
@@ -189,17 +190,37 @@ export function townStates(state: Pick<GameState, 'seed' | 'time'>, locationId: 
 export interface MarketPart { label: string; x: number; kind: 'tag' | 'state'; desc: string; daysLeft?: number }
 export interface MarketMult { category?: TradeCategory; x: number; parts: MarketPart[] }
 
-/** 這類商品在這座聚落的類別倍率：固定標籤與今天的動態狀態相乘，夾在 mult_range 之間 */
-export function categoryMult(state: Pick<GameState, 'seed' | 'time'>, locationId: string | undefined, category: TradeCategory | undefined): MarketMult {
-  if (!locationId || !category) return { category, x: 1, parts: [] }
+/** 這類商品在這座聚落的類別倍率：固定標籤、動態狀態與月度大事件／《白鸛月報》特約收購相乘，夾在 mult_range 之間 */
+export function categoryMult(
+  state: Pick<GameState, 'seed' | 'time' | 'worldNews'>,
+  locationId: string | undefined,
+  category: TradeCategory | undefined,
+  itemName?: string,
+): MarketMult {
+  if (!locationId || (!category && !itemName)) return { category, x: 1, parts: [] }
   const parts: MarketPart[] = []
-  for (const t of townTags(locationId)) {
-    const x = t.def.mult[category]
-    if (x !== undefined && x !== 1) parts.push({ label: t.def.name, x, kind: 'tag', desc: t.def.desc })
+  if (category) {
+    for (const t of townTags(locationId)) {
+      const x = t.def.mult[category]
+      if (x !== undefined && x !== 1) parts.push({ label: t.def.name, x, kind: 'tag', desc: t.def.desc })
+    }
+    for (const st of townStates(state, locationId)) {
+      const x = st.def.mult[category]
+      if (x !== undefined && x !== 1) parts.push({ label: st.def.name, x, kind: 'state', desc: st.def.desc, daysLeft: st.end - state.time.day })
+    }
   }
-  for (const st of townStates(state, locationId)) {
-    const x = st.def.mult[category]
-    if (x !== undefined && x !== 1) parts.push({ label: st.def.name, x, kind: 'state', desc: st.def.desc, daysLeft: st.end - state.time.day })
+  const evPrice = getWorldEventPriceMult(state, locationId, category, itemName)
+  if (evPrice.mult !== 1) {
+    const isPin = evPrice.reasons.some((r) => r.includes('白鸛特約'))
+    const label = isPin
+      ? '📰 白鸛月報特約收購'
+      : (evPrice.reasons[0] ? `📰 ${evPrice.reasons[0]}` : '📰 大陸時局行情')
+    parts.push({
+      label,
+      x: evPrice.mult,
+      kind: 'state',
+      desc: evPrice.reasons.join('；') || '受本月大陸時局與《白鸛月報》特約商情影響',
+    })
   }
   const [lo, hi] = marketRules.mult_range
   const raw = parts.reduce((a, p) => a * p.x, 1)
@@ -207,8 +228,8 @@ export function categoryMult(state: Pick<GameState, 'seed' | 'time'>, locationId
 }
 
 /** 一件商品在這座聚落的類別倍率（買入與賣出都乘這個） */
-export function marketMult(state: Pick<GameState, 'customItems' | 'seed' | 'time'>, locationId: string | undefined, name: string): MarketMult {
-  return categoryMult(state, locationId, tradeCategory(state, name))
+export function marketMult(state: Pick<GameState, 'customItems' | 'seed' | 'time' | 'worldNews'>, locationId: string | undefined, name: string): MarketMult {
+  return categoryMult(state, locationId, tradeCategory(state, name), name)
 }
 
 /** 標籤效果的文字：「礦石與金屬 −50%」 */

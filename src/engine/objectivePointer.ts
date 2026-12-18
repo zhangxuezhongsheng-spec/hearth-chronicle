@@ -5,6 +5,7 @@ import { questPortalCoordsInArea } from './buildingLocator'
 import { landmarkDef, npcs as namedNpcs, specialMaps } from './data'
 import { currentArea, effectiveKind, isRevealed, position } from './grid'
 import type { Area, Cell } from './grid'
+import { getTrackedNewspaperArticle } from './newspaperActions'
 import { npcRecord } from './npcs'
 import { peopleHere, type PresentNpc } from './population'
 import { activeNodes, landmarkForSpecialMap, placeText } from './story'
@@ -155,6 +156,39 @@ function questCell(state: GameState, area: Area, p: { x: number; y: number }, q:
   return findSpotCell(area, spot) ?? nearestPortalCoord(questPortalCoordsInArea(state, new Set([spot]), false), p)
 }
 
+/** 在本區或同城其他街區尋找指定活人 NPC 所在位置（共用邏輯：劇情節點與月報活人委託指針） */
+function findNpcCellInTown(
+  state: GameState,
+  area: Area,
+  p: { x: number; y: number },
+  npcId: string,
+  people?: PresentNpc[],
+): { x: number; y: number } | undefined {
+  const list = people ?? peopleHere(state)
+  const hit = list.find((item) => item.rec.id === npcId)
+  if (hit) return { x: hit.x, y: hit.y }
+  if (area.kind !== 'settlement') return undefined
+  const rec = npcRecord(state, npcId)
+  const npcAreas = new Set<string>()
+  const addArea = (a?: string) => {
+    if (a && a.startsWith(`${state.location}/`) && a !== area.key) npcAreas.add(a)
+  }
+  addArea(rec?.at?.area)
+  addArea(rec?.fixed?.area)
+  addArea(rec?.stationAnchor?.area)
+  addArea(rec?.homeArea)
+  const move = state.npcMovement?.[npcId]
+  addArea(move?.position.area)
+  const def = namedNpcs.find((x) => x.id === npcId)
+  const npcSpots = new Set<string>()
+  if (def?.landmark) npcSpots.add(def.landmark)
+  if (rec?.spot) npcSpots.add(rec.spot)
+  if (npcAreas.size || npcSpots.size) {
+    return nearestPortalCoord(questPortalCoordsInArea(state, npcSpots, false, undefined, npcAreas), p)
+  }
+  return undefined
+}
+
 function storyNodeCell(
   state: GameState,
   area: Area,
@@ -196,23 +230,7 @@ function storyNodeCell(
   }
   // 7. 找固定 NPC 的任務點：先在本區找人，不在本區則指向同城對應街區／地標入口
   if (!cell && at.where === 'npc' && at.npc && (!at.location || at.location === state.location)) {
-    const list = people ?? peopleHere(state)
-    const hit = list.find((item) => item.rec.id === at.npc)
-    if (hit) {
-      cell = { x: hit.x, y: hit.y }
-    } else if (area.kind === 'settlement') {
-      const rec = npcRecord(state, at.npc)
-      const npcAreas = new Set<string>()
-      if (rec?.at?.area && rec.at.area.startsWith(`${state.location}/`) && rec.at.area !== area.key) {
-        npcAreas.add(rec.at.area)
-      }
-      const def = namedNpcs.find((x) => x.id === at.npc)
-      const npcSpots = new Set<string>()
-      if (def?.landmark) npcSpots.add(def.landmark)
-      if (npcAreas.size || npcSpots.size) {
-        cell = nearestPortalCoord(questPortalCoordsInArea(state, npcSpots, false, undefined, npcAreas), p)
-      }
-    }
+    cell = findNpcCellInTown(state, area, p, at.npc, people)
   }
   return cell
 }
@@ -245,6 +263,48 @@ export function objectivePointer(state: GameState, people?: PresentNpc[]): Objec
     }
     if (!cell && candidates[0]) {
       where = placeText(candidates[0].node, state)
+    }
+  } else if (tracked.kind === 'news') {
+    const newsHit = getTrackedNewspaperArticle(state)
+    const b = newsHit?.article.binding
+    if (b) {
+      const targetLoc = 'locationId' in b ? b.locationId : undefined
+      if (targetLoc && targetLoc !== state.location) {
+        // 異城目標：留空 cell，交由下方箭頭分支沿城門／出口指引前往目標城鎮
+      } else if (b.kind === 'guild_quest') {
+        const q = (state.quests ?? []).find((x) => x.id === b.questId)
+        if (q && (q.status === 'accepted' || q.status === 'ready')) {
+          cell = q.status === 'ready'
+            ? (findSpotCell(area, 'guild') ?? nearestPortalCoord(questPortalCoordsInArea(state, new Set(['guild']), false), p))
+            : questCell(state, area, p, q)
+        } else if (area.kind === 'settlement') {
+          cell = findSpotCell(area, 'guild') ?? nearestPortalCoord(questPortalCoordsInArea(state, new Set(['guild']), false), p)
+        }
+      } else if (b.kind === 'npc_commission') {
+        cell = findNpcCellInTown(state, area, p, b.giverId, people)
+      } else if (b.kind === 'intel_lead') {
+        cell = findCell(area, (c) => !c.done && c.intel === b.leadId)
+        if (!cell && area.kind === 'settlement') {
+          cell = findSpotCell(area, 'gate') ?? nearestPortalCoord(questPortalCoordsInArea(state, new Set(), true), p)
+        }
+      } else if (b.kind === 'market_opportunity') {
+        if (area.kind === 'settlement') {
+          cell =
+            findSpotCell(area, 'shop')
+            ?? findSpotCell(area, 'general')
+            ?? findSpotCell(area, 'plaza')
+            ?? nearestPortalCoord(questPortalCoordsInArea(state, new Set(['shop', 'general', 'smithy', 'alchemy']), false), p)
+        }
+      } else if (b.kind === 'major_event') {
+        if (b.npcId) cell = findNpcCellInTown(state, area, p, b.npcId, people)
+        if (!cell && area.kind === 'settlement') {
+          cell =
+            findSpotCell(area, 'guild')
+            ?? findSpotCell(area, 'plaza')
+            ?? findSpotCell(area, 'tavern')
+            ?? nearestPortalCoord(questPortalCoordsInArea(state, new Set(['guild', 'tavern', 'gate']), false), p)
+        }
+      }
     }
   } else {
     const quest = (state.quests ?? []).find((q) => q.id === tracked.ref.id)

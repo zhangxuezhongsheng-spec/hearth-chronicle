@@ -10,6 +10,8 @@ import { abilities, locationById, regionById } from './data'
 import { currentArea } from './grid'
 import { gainLifeSkillXp, lifeSkillLevel } from './lifeSkills'
 import { npcRecord } from './npcs'
+import { addWorldFame } from './nobility'
+import { recordPlayerAntic } from './newspaperActions'
 import { NOBLE_RANK_ORDER, resolveNpcProfession } from './npcProfessions'
 import { addAffinity, pcOf } from './party'
 import { Rng } from './rng'
@@ -1773,8 +1775,23 @@ export function settleDebateSession(
 
   // 記錄同日防刷冷卻
   profile.cooldowns[session.npcId] = state.time.day
-  if (session.status === 'victory') profile.wins += 1
-  else profile.losses += 1
+  if (session.status === 'victory') {
+    profile.wins += 1
+    recordPlayerAntic(state, {
+      kind: 'debate_win',
+      detail: `在${loc.name}與${session.npcName}當街舌戰大獲全勝`,
+      locationId: area.location,
+      targetName: session.npcName,
+    })
+  } else {
+    profile.losses += 1
+    recordPlayerAntic(state, {
+      kind: 'debate_loss',
+      detail: `在${loc.name}與${session.npcName}舌戰交鋒時啞口無言敗下陣來`,
+      locationId: area.location,
+      targetName: session.npcName,
+    })
+  }
 
   const start = { ...state.time }
   const end = addHours(start, 20 / 60)
@@ -1860,6 +1877,16 @@ export function settleDebateSession(
 
   report.outcome.summary = outcomeLine
   const committed = commitReport(state, report)
+
+  // 舌戰擊敗 T2~T4 權貴／王室時，自動傳頌並提升全大陸世界名聲
+  if (session.status === 'victory' && session.socialTier >= 2) {
+    const fameDelta = session.socialTier >= 4 ? 16 : session.socialTier === 3 ? 10 : 6
+    addWorldFame(state, {
+      delta: fameDelta,
+      title: `舌戰折服${session.npcName}（${SOCIAL_TIER_META[session.socialTier].label}）`,
+      category: 'debate',
+    })
+  }
 
   // commitReport 已為本場舌戰自動寫入一條記憶（含目標與好感歸因），此處僅在無對應記憶時兜底補寫，避免重複寫兩條記憶
   const alreadyRecorded = (state.memories ?? []).some((m) => m.report === committed.report_id)

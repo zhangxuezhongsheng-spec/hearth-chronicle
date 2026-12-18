@@ -548,6 +548,8 @@ export interface BubblePickContext {
   lastBubble?: string | null
   indoor?: boolean
   areaKind?: string
+  /** 當月《白鸛月報》與世界大事件的街頭議論短句池（單人氣泡約 18% 機率混入） */
+  newsPool?: readonly string[]
 }
 
 function pickFromPool(pool: readonly string[], rand: () => number, avoid?: string | null): string {
@@ -562,6 +564,11 @@ function pickFromPool(pool: readonly string[], rand: () => number, avoid?: strin
 
 /** 依 NPC 精細職業與身分抽取專屬台詞／小動作氣泡（並盡量避開與上一條重複） */
 export function pickNpcBubble(ctx: BubblePickContext, rand: () => number): string {
+  // 0) 若當月有時事與《白鸛月報》街頭短句，非孩童 NPC 約 18% 機率穿插議論當月八卦
+  if (ctx.newsPool?.length && ctx.role !== 'child' && rand() < 0.18) {
+    return pickFromPool(ctx.newsPool, rand, ctx.lastBubble)
+  }
+
   // 1) 吟遊詩人最高優先：幾乎總是展現彈唱／寫詩／調弦等招牌魅力
   if (ctx.isBard || ctx.classId === 'bard') {
     const pool = (ctx.areaKind === 'settlement' || ctx.indoor) && rand() < 0.85
@@ -586,7 +593,10 @@ export function pickNpcBubble(ctx: BubblePickContext, rand: () => number): strin
   return pickFromPool(pool, rand, ctx.lastBubble)
 }
 
-/** 抽取一條不重複的偶遇聊天台詞 */
-export function pickChatBubble(rand: () => number, avoid?: string | null): string {
+/** 抽取一條不重複的偶遇聊天台詞（若有當月八卦池，約 28% 機率聊當月新聞） */
+export function pickChatBubble(rand: () => number, avoid?: string | null, newsChatPool?: readonly string[]): string {
+  if (newsChatPool?.length && rand() < 0.28) {
+    return pickFromPool(newsChatPool, rand, avoid)
+  }
   return pickFromPool(CHAT_LINES, rand, avoid)
 }

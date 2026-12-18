@@ -769,6 +769,9 @@ export function protagonistText(c: Character, birthplaceName?: string): string {
   return lines.filter(Boolean).join('\n')
 }
 
+export const PROFILE_APPEARANCE_MAX = 1000
+export const PROFILE_BACKGROUND_MAX = 3000
+
 export type ProfilePatch = Partial<Pick<Character, 'gender' | 'appearance' | 'background'>> & {
   /** 體型（裝備欄、刺青的人形圖）；空字串＝依種族與性別 */
   body?: Character['body'] | ''
@@ -783,7 +786,7 @@ export function editProfile(c: Character, patch: ProfilePatch) {
   for (const k of ['gender', 'appearance', 'background'] as const) {
     const v = patch[k]
     if (v === undefined) continue
-    const t = v.trim().slice(0, k === 'background' ? 800 : k === 'appearance' ? 600 : 20)
+    const t = v.trim().slice(0, k === 'background' ? PROFILE_BACKGROUND_MAX : k === 'appearance' ? PROFILE_APPEARANCE_MAX : 20)
     if (t) c[k] = t
     else delete c[k]
   }

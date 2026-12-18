@@ -24,6 +24,8 @@ import { affinityStage } from './character'
 import { genderName, locationById, npcs, progression, type NpcDef } from './data'
 import { appearanceOf, npcIdentity, npcRecord, registerNpc } from './npcs'
 import { markNpcMetPlayer } from './age'
+import { formatNobilityPromptContext } from './nobility'
+import { formatWorldNewsPromptContext } from './worldModifiers'
 import type { GameState, GameTime, Report } from './types'
 
 export interface Relationship {
@@ -596,8 +598,18 @@ function recentNews(state: GameState, r: Relationship): string {
   return list.length ? `  近況（上次見面之後）：${list.map((n) => `第 ${n.day} 天 ${newsText(n)}`).join('；')}` : ''
 }
 
-export function formatContext(state: GameState, ctx: ContextResult): string {
+export function formatContext(state: GameState, ctx: ContextResult, includeWorldNews = true): string {
   const parts: string[] = []
+  const nobilityLine = formatNobilityPromptContext(state)
+  if (nobilityLine && (state.nobility?.byFaction && Object.keys(state.nobility.byFaction).length > 0 || (state.worldFame?.score ?? 0) >= 15)) {
+    parts.push(`<reputation_and_nobility>\n${nobilityLine}\n</reputation_and_nobility>`)
+  }
+  if (includeWorldNews) {
+    const worldNewsLine = formatWorldNewsPromptContext(state, { locationId: state.location, maxChars: 120 })
+    if (worldNewsLine) {
+      parts.push(`<world_news>\n${worldNewsLine}\n</world_news>`)
+    }
+  }
   if (ctx.relationships.length) {
     const lines = ctx.relationships.map((r) => {
       const others = Object.entries(r.toOthers).map(([id, text]) => `${nameOf(state, id)}：${text}`)

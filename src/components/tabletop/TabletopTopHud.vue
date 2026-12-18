@@ -242,7 +242,12 @@ function memberTitle(m: Character): string {
         </div>
         <div
           class="clock-date"
-          :title="`${calendar.fullLabel}（總第 ${s.time.day} 天・${calendar.daysPerYear}天/年・${calendar.monthsPerYear}個月）｜${calendar.seasonDesc}`"
+          role="button"
+          tabindex="0"
+          :title="`點擊翻閱本月《白鸛月報》｜${calendar.fullLabel}（總第 ${s.time.day} 天・${calendar.daysPerYear}天/年・${calendar.monthsPerYear}個月）｜${calendar.seasonDesc}`"
+          @click="game.openNewspaper()"
+          @keydown.enter.prevent="game.openNewspaper()"
+          @keydown.space.prevent="game.openNewspaper()"
         >
           <span class="season-chip" :class="calendar.season">{{ calendar.seasonIcon }}{{ calendar.seasonShort }}</span>
           第{{ calendar.year }}年{{ calendar.month }}月{{ calendar.dayOfMonth }}日・{{ loc.name }}
@@ -522,6 +527,11 @@ function memberTitle(m: Character): string {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+.clock-date:hover {
+  color: #f3d79b;
 }
 .crime-pill {
   margin-left: auto;

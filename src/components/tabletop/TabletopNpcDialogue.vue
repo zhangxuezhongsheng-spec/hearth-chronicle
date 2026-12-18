@@ -49,6 +49,8 @@ import {
 } from '@/engine/npcProfessions'
 import { debateCooldownBlocked } from '@/engine/debate'
 import { listDebateGoalsForNpc, type DebateGoalOption } from '@/engine/debateGoals'
+import { evaluateSponsorRequest } from '@/engine/nobility'
+import { playWaxSealStamp } from '@/fx/nobilitySfx'
 import {
   buyFromSpecialtyFoodNpc,
   buyFromStallVendor,
@@ -562,6 +564,17 @@ function launchDebate(npc: PresentNpc) {
     commissionId: picked?.payload?.commissionId,
     contextKind: 'npc_talk',
   })
+}
+
+const nobleSponsorCheck = computed(() => {
+  void game.stepTick
+  if (!targetNpc.value) return null
+  return evaluateSponsorRequest(s.value, targetNpc.value.rec)
+})
+function requestNobleSponsorFromTarget() {
+  if (!targetNpc.value || busy.value) return
+  const res = game.requestNobleEndorsement(targetNpc.value.rec.id)
+  if (res.ok) playWaxSealStamp()
 }
 const partyFull = computed(() => partyRoom(s.value) < 1)
 
@@ -1140,6 +1153,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   @click="debateOpen = !debateOpen"
                 >
                   🗣️ {{ debateCooldownBlocked(s, targetNpc.rec.id) ? '舌戰（明日）' : (debateOpen ? '收起舌戰' : '舌戰交涉') }}
+                </button>
+                <button
+                  v-if="nobleSponsorCheck?.eligibleNpc"
+                  type="button"
+                  class="act-btn noble-sponsor-btn"
+                  :class="{ endorsed: nobleSponsorCheck.alreadyEndorsed, ready: nobleSponsorCheck.canRequest }"
+                  :disabled="busy || !nobleSponsorCheck.canRequest"
+                  :title="
+                    nobleSponsorCheck.alreadyEndorsed
+                      ? `${nobleSponsorCheck.sponsorTitle} 已為你簽發引薦信，可至爵位面板查看`
+                      : nobleSponsorCheck.canRequest
+                        ? `向 ${nobleSponsorCheck.sponsorTitle} 懇請親筆貴族引薦信（保舉效力 T${nobleSponsorCheck.sponsorTier}）`
+                        : (nobleSponsorCheck.reason ?? '對方暫時不願簽發引薦信')
+                  "
+                  @click="requestNobleSponsorFromTarget"
+                >
+                  <template v-if="nobleSponsorCheck.alreadyEndorsed">✓ 已獲引薦信</template>
+                  <template v-else>📜 懇請貴族引薦</template>
                 </button>
                 <button
                   type="button"
@@ -2526,6 +2557,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   background: rgba(255, 252, 244, 0.95);
   color: #2b1d11;
   font-size: 12px;
+}
+.act-btn.noble-sponsor-btn.ready {
+  border-color: #c9922c;
+  background: linear-gradient(180deg, #fff1c2, #e8c36a);
+  color: #3a1f05;
+  font-weight: 800;
+  box-shadow: 0 2px 10px rgba(212, 158, 52, 0.35);
+}
+.act-btn.noble-sponsor-btn.endorsed {
+  border-color: rgba(45, 118, 66, 0.5);
+  background: rgba(45, 118, 66, 0.12);
+  color: #205c32;
 }
 
 @media (prefers-reduced-motion: reduce) {

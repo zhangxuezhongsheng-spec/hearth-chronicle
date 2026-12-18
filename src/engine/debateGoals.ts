@@ -17,6 +17,7 @@ import { addAffinity, isBound, partyRoom } from './party'
 import { isUnhireable } from './population'
 import { alertLevel, palaceNeedsPersuading, raiseAlert, settlePalacePersuasion } from './security'
 import { reconcileHostileBond } from './bondWeb'
+import { grantNobleEndorsement, reputationCapForFaction } from './nobility'
 import { addMemory, ensureRelationship } from './social'
 import { applyStaffInvite, inviteHome, jobName, staffInviteRefusal } from './staff'
 import { addItem } from './state'
@@ -523,12 +524,16 @@ export function resolveDebateGoalSpec(
   }
 }
 
-/** 幫當前城邦所屬勢力加減聲望（並同步寫入 report.changes.reputation） */
+/** 幫當前城邦所屬勢力加減聲望（透過 report.changes.reputation 交由 commitReport 統一受爵位封頂並落盤） */
 function adjustLocalReputation(state: GameState, report: Report, delta: number): string {
   const loc = locationById(state.location)
   if (!loc.faction || !delta) return ''
-  state.reputation[loc.faction] = (state.reputation[loc.faction] ?? 0) + delta
   ;(report.changes.reputation ??= []).push({ faction: loc.faction, delta })
+  const cur = state.reputation[loc.faction] ?? 0
+  const cap = reputationCapForFaction(state, loc.faction)
+  if (delta > 0 && cap !== null && cur >= cap) {
+    return `${loc.name}勢力聲望已達當前爵位上限（${cap}）`
+  }
   return `${loc.name}勢力聲望 ${delta > 0 ? '+' : ''}${delta}`
 }
 
@@ -787,10 +792,14 @@ export function executeDebateGoalOnVictory(
       const flagKey = `noble_endorsed:${npc.id}`
       state.flags[flagKey] = state.time.day
       ;(report.changes.flags ??= {})[flagKey] = state.time.day
+      const endRes = grantNobleEndorsement(state, npc, undefined, 'debate')
+      const letterNote = endRes.ok && endRes.endorsement
+        ? `並親筆簽發【${endRes.endorsement.sponsorTitle}】晉爵書面引薦信！`
+        : '並願在宮廷上流圈為你美言引薦！'
       return {
         executed: true,
-        headline: `👑 贏得權貴青睞，${repNote || '上流圈美譽大增'}！`,
-        detail: `${npc.name}對你刮目相看並願為你美言引薦（${repNote || '聲望提升'}，親密度額外 +6）！`,
+        headline: endRes.ok ? `📜 贏得貴族書面引薦信，${repNote || '聲望大增'}！` : `👑 贏得權貴青睞，${repNote || '上流圈美譽大增'}！`,
+        detail: `${npc.name}對你刮目相看，${letterNote}（${repNote || '聲望提升'}，親密度額外 +6）`,
         tags: ['權貴引薦'],
       }
     }

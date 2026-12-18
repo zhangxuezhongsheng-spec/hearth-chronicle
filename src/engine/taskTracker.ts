@@ -1,7 +1,7 @@
 // 委託與特殊任務追蹤系統：
 // 玩家可在冒險筆記或頂部桌屏左卡指定追蹤某一條進行中的委託或特殊任務（存於 GameState.trackedTask，隨存檔保存）。
 // 若尚未手動指定，或追蹤中的項目已完成／放棄，則自動優先顯示可交付委託 → 進行中委託 → 收藏中的特殊任務 → 進行中特殊任務。
-import { landmarkDef, locationById } from './data'
+import { findLocation, landmarkDef, locationById } from './data'
 import { deadlineText, hoursLeft, storyDeadline } from './deadlines'
 import { cellName, type CellKind } from './grid'
 import { examsFirst } from './guild'
@@ -10,11 +10,11 @@ import { activeNodes, placeText, storyDef, storyHints, storyPaused } from './sto
 import { questScene, questSpot, questTemplate } from './town'
 import type { GameState, Quest } from './types'
 
-export type TrackedTaskRef = { kind: 'quest' | 'story'; id: string }
+export type TrackedTaskRef = { kind: 'quest' | 'story' | 'news'; id: string }
 
 export interface TrackedTaskView {
   ref: TrackedTaskRef
-  kind: 'quest' | 'story'
+  kind: 'quest' | 'story' | 'news'
   title: string
   rank?: string
   /** 一行進度或目前目標說明 */
@@ -112,6 +112,52 @@ export function activeTrackableTasks(state: GameState): TrackedTaskView[] {
     }
   }
 
+  // 3. 追蹤中的《白鸛月報》實景新聞線索
+  const issues = state.worldNews?.issues
+  if (issues?.length) {
+    for (const issue of issues) {
+      for (const article of issue.articles) {
+        if (!article.tracked) continue
+        if (article.status === 'done' || article.status === 'expired' || article.status === 'invalidated') continue
+        const ref: TrackedTaskRef = { kind: 'news', id: `${issue.id}:${article.id}` }
+        const headline = article.aiHeadline?.trim() || article.headline
+        const bindingLocId =
+          article.locationId
+          ?? (article.binding && 'locationId' in article.binding ? article.binding.locationId : undefined)
+        const locName = article.locationName ?? (bindingLocId ? findLocation(bindingLocId)?.name : undefined) ?? '埃隆迪亞'
+        let progress = article.statusNote || article.subhead || article.tag
+        let where = locName
+        const b = article.binding
+        if (b?.kind === 'guild_quest') {
+          where = `${locName}・冒險者公會`
+        } else if (b?.kind === 'npc_commission') {
+          where = `${locName}・尋找「${b.giverName}」`
+          if (!article.statusNote) {
+            progress = b.visibility === 'hidden' && b.codePhrase
+              ? `暗號「${b.codePhrase}」找${b.giverName}`
+              : `前往會見委託人${b.giverName}`
+          }
+        } else if (b?.kind === 'intel_lead') {
+          where = `${locName}・秘境線索`
+        } else if (b?.kind === 'market_opportunity') {
+          where = `${locName}・市集商行`
+        } else if (b?.kind === 'major_event') {
+          where = `${locName}・時局現場`
+        }
+        list.push({
+          ref,
+          kind: 'news',
+          title: `📰 ${headline}`,
+          rank: article.tag,
+          progress,
+          where,
+          ready: false,
+          manual: isSameRef(state.trackedTask, ref),
+        })
+      }
+    }
+  }
+
   return list
 }
 
@@ -123,6 +169,52 @@ export function resolveTrackedTask(state: GameState): TrackedTaskView | null {
     const hit = list.find((t) => isSameRef(state.trackedTask, t.ref))
     if (hit) return hit
   }
+  // 3. 追蹤中的《白鸛月報》實景新聞線索
+  const issues = state.worldNews?.issues
+  if (issues?.length) {
+    for (const issue of issues) {
+      for (const article of issue.articles) {
+        if (!article.tracked) continue
+        if (article.status === 'done' || article.status === 'expired' || article.status === 'invalidated') continue
+        const ref: TrackedTaskRef = { kind: 'news', id: `${issue.id}:${article.id}` }
+        const headline = article.aiHeadline?.trim() || article.headline
+        const bindingLocId =
+          article.locationId
+          ?? (article.binding && 'locationId' in article.binding ? article.binding.locationId : undefined)
+        const locName = article.locationName ?? (bindingLocId ? findLocation(bindingLocId)?.name : undefined) ?? '埃隆迪亞'
+        let progress = article.statusNote || article.subhead || article.tag
+        let where = locName
+        const b = article.binding
+        if (b?.kind === 'guild_quest') {
+          where = `${locName}・冒險者公會`
+        } else if (b?.kind === 'npc_commission') {
+          where = `${locName}・尋找「${b.giverName}」`
+          if (!article.statusNote) {
+            progress = b.visibility === 'hidden' && b.codePhrase
+              ? `暗號「${b.codePhrase}」找${b.giverName}`
+              : `前往會見委託人${b.giverName}`
+          }
+        } else if (b?.kind === 'intel_lead') {
+          where = `${locName}・秘境線索`
+        } else if (b?.kind === 'market_opportunity') {
+          where = `${locName}・市集商行`
+        } else if (b?.kind === 'major_event') {
+          where = `${locName}・時局現場`
+        }
+        list.push({
+          ref,
+          kind: 'news',
+          title: `📰 ${headline}`,
+          rank: article.tag,
+          progress,
+          where,
+          ready: false,
+          manual: isSameRef(state.trackedTask, ref),
+        })
+      }
+    }
+  }
+
   return list[0]!
 }
 

@@ -2,6 +2,8 @@
 // 1. 開場摘要（buildDebateOpeningPrompt / parseDebateOpeningResponse）：僅傳精簡摘要，產出核心辯題、雙方論點、推薦流派與 5 檔優劣勢；
 // 2. 自由插嘴（buildDebateInterjectionPrompt / parseDebateInterjectionResponse）：嚴格注入當前局勢與白名單枚舉，AI 只定性與分檔，數值由 debate.ts 程式碼硬仲裁，杜絕作弊秒殺。
 
+import { formatNobilityPromptContext } from '@/engine/nobility'
+import { formatWorldNewsPromptContext } from '@/engine/worldModifiers'
 import { locationById } from '@/engine/data'
 import {
   buildRuleDebateOpening,
@@ -74,7 +76,8 @@ export function buildDebateOpeningPrompt(
   const archetype = inferDebateArchetype(npc)
   const rep = loc.faction ? (state.reputation[loc.faction] ?? 0) : 0
   const aff = state.relationships?.[npc.id]?.affinity ?? 0
-  const mem = social.formatContext(state, social.selectContext(state, { participants: ['pc', npc.id], location: state.location })).trim().slice(0, 320)
+  const mem = social.formatContext(state, social.selectContext(state, { participants: ['pc', npc.id], location: state.location }), false).trim().slice(0, 320)
+  const worldNewsSummary = formatWorldNewsPromptContext(state, { locationId: state.location, maxChars: 90 })
 
   const system = [
     '你是奇幻 RPG《埃隆迪亞》的「舌戰裁判」。請根據玩家與 NPC 的交涉背景，快速判斷這場爭論的核心辯題、雙方核心論點、本場推薦打牌流派，以及開局優劣勢。',
@@ -90,7 +93,7 @@ export function buildDebateOpeningPrompt(
 
   const user = JSON.stringify({
     地點: loc.name,
-    玩家: { 姓名: pc.name, 等級: pc.level, 當地聲望: rep },
+    玩家: { 姓名: pc.name, 等級: pc.level, 當地聲望: rep, 爵位與世界名聲: formatNobilityPromptContext(state) },
     對手: {
       姓名: npc.name,
       身分: npc.occupation || SOCIAL_TIER_META[tier].label,
@@ -101,6 +104,7 @@ export function buildDebateOpeningPrompt(
       親密度: aff,
     },
     過往記憶: mem || '初見或無特殊過節',
+    ...(worldNewsSummary ? { 本月時局: worldNewsSummary } : {}),
     玩家本次目的: playerGoal.trim().slice(0, 100),
   })
 

@@ -4,6 +4,7 @@ import securityJson from '@data/rules/security.json'
 import { snapshot } from './character'
 import { economy, geography, locationById, regionById, skillName, type AttrId, type SkillId } from './data'
 import { formatMoney } from './money'
+import { hasKnightPalaceAccess } from './nobility'
 import { pcOf } from './party'
 import { roll, withBonus } from './rng'
 import { addHours, commitReport, newReportId, withRng } from './state'
@@ -11,6 +12,7 @@ import type { GameState, Report } from './types'
 import { gameRule } from './gameRules'
 import { pcTagEffect } from './pcTags'
 import { checkParts, rollBreakdown, sumParts } from './rollParts'
+import { getWorldEventAlertMod } from './worldModifiers'
 
 /** 偷竊偷到的物品：池子、身分對池子（security.json 的 steal.items） */
 export interface StealPool { categories?: string[]; shops?: string[]; names?: string[] }
@@ -55,11 +57,19 @@ export function reputationBand(state: GameState, locId = state.location) {
 
 // ---- 警戒與通緝 ----
 
-/** 地點目前的警戒（最後一次犯案後每 decay_days 天降 1） */
-export function alertLevel(state: GameState, locId = state.location): number {
+/** 玩家個人在該地點的犯案警戒（不含世界大事件臨時修正；用於 raiseAlert 避免污染 wanted 通緝） */
+function personalAlertLevel(state: GameState, locId = state.location): number {
   const a = state.alerts?.[locId]
   if (!a) return 0
   return Math.max(0, a.level - Math.floor((state.time.day - a.day) / gameRule(state, 'alertDecayDays')))
+}
+
+/** 地點目前的警戒（最後一次犯案後每 decay_days 天降 1，另疊加活躍世界大事件的臨時戒嚴修正；不影響通緝清單） */
+export function alertLevel(state: GameState, locId = state.location): number {
+  const base = personalAlertLevel(state, locId)
+  const mod = getWorldEventAlertMod(state, locId).delta
+  if (!mod) return base
+  return Math.max(0, Math.min(securityRules.alert.max, base + mod))
 }
 
 export function isWanted(state: GameState, faction: string | null | undefined): boolean {
@@ -70,7 +80,7 @@ export function isWanted(state: GameState, faction: string | null | undefined): 
 export function raiseAlert(state: GameState, locId: string, n: number): string {
   const loc = locationById(locId)
   if (loc.type === 'dungeon' || n <= 0) return ''
-  const level = Math.min(securityRules.alert.max, alertLevel(state, locId) + n)
+  const level = Math.min(securityRules.alert.max, personalAlertLevel(state, locId) + n)
   ;(state.alerts ??= {})[locId] = { level, day: state.time.day }
   delete state.gatePass?.[locId]
   if (level >= securityRules.alert.max && loc.faction && !isWanted(state, loc.faction)) {
@@ -138,6 +148,7 @@ export function payFine(state: GameState): Report {
   if (due.wanted) delete state.wanted![loc.faction!]
   delete state.alerts?.[loc.id]
   delete state.gateBlock?.[loc.id]
+  ;(state.gatePass ??= {})[loc.id] = state.time.day
   return commitReport(state, report)
 }
 
@@ -208,11 +219,19 @@ export function gateCheck(state: GameState, locId = state.location): GateResult 
     ok ? `${loc.name}的衛兵盤查了一番，你${way.success}。` : `${loc.name}的衛兵認出了你，把你攔了下來。`,
     ok ? 'success' : 'failure',
   )
+  const alertMod = getWorldEventAlertMod(state, locId)
+  const dcParts = [
+    { label: '基礎', value: securityRules.alert.gate_dc_base },
+    {
+      label: alertMod.delta && alertMod.reason ? `警戒 ${level}（含時局：${alertMod.reason}）` : `警戒 ${level}`,
+      value: securityRules.alert.gate_dc_per_level * level,
+    },
+  ]
   report.timeline = [{
     seq: 1, time: report.time.start, actor: 'pc', action: `${skillName(way.skill)}檢定（${attr === 'dex' ? '靈巧' : '魅力'}）・城門盤查（警戒 ${level}）`,
     roll: {
       dice, value: r.total, dc,
-      ...rollBreakdown(r.rolls[0]!, way.parts, { dcParts: [{ label: '基礎', value: securityRules.alert.gate_dc_base }, { label: `警戒 ${level}`, value: securityRules.alert.gate_dc_per_level * level }] }),
+      ...rollBreakdown(r.rolls[0]!, way.parts, { dcParts }),
     },
     result: ok ? 'success' : 'fail',
   }]
@@ -231,15 +250,16 @@ export function zoneEntryBlock(state: GameState, zone: string | undefined, summo
   if (zone === 'palace' && !summoned && palaceNeedsPersuading(state)) {
     return state.palaceBlock?.[loc.id] === state.time.day
       ? '王城的衛兵今天不會再聽你說了。'
-      : `王城的衛兵擋住了你：需要${loc.faction ? factionName(loc.faction) : '這裡'}的聲望達到 ${securityRules.palace_reputation}，或是得到許可；也可以試著說服衛兵。`
+      : `王城的衛兵擋住了你：需受封為【${loc.faction ? `${factionName(loc.faction)}・騎士` : '騎士'}】（或聲望達到 ${securityRules.palace_reputation}／持有通行許可）；亦可試著說服衛兵。`
   }
   return null
 }
 
-/** 聲望不夠、沒有許可，今天也還沒說服衛兵：進王城要先說服（主角是皇族時不用）。
+/** 尚未受封騎士、聲望不夠、沒有許可且今天也還沒說服衛兵：進王城要先說服（騎士以上爵位或主角是皇族時直接免檢放行）。
  *  許可：程式的 palace_permit:<聚落>，或特殊任務設的劇情旗標 palace_permit_<聚落>（例如宮裡的人給的腰牌） */
 export function palaceNeedsPersuading(state: GameState): boolean {
   const loc = locationById(state.location)
+  if (hasKnightPalaceAccess(state, loc.faction)) return false
   return !meetsReputation(state, loc.faction, securityRules.palace_reputation)
     && !state.flags[`palace_permit:${loc.id}`] && !state.flags[`story:palace_permit_${loc.id}`]
     && state.palacePass?.[loc.id] !== state.time.day

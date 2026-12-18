@@ -6,6 +6,7 @@ import { conditionName, craftRules, genderName, homeRules, itemDef, itemRules, l
 import {
   comfortOf, comfortTier, describeHome, setProgress, furnitureIn, hasBed, homeOfArea, lotHere, lotPrice, ownHomeOfArea, PLACE_NAME, placeOf, residents, stayRefusal,
 } from '@/engine/homes'
+import { manorPurchaseBlockReason } from '@/engine/nobility'
 import { cropStatus, plotPlace, seedsFor } from '@/engine/garden'
 import { depositRefusal, homeMoney, storageSlots, storageSpec, storedItems, storedMoney } from '@/engine/storage'
 import { candidates, CHORE_JOBS, choreRefusal, hireRefusal, jobDef, jobName, owedDays, owedWage, staffCap, staffOf, wageHere } from '@/engine/staff'
@@ -52,6 +53,7 @@ const furnCell = computed(() => resolveFurnitureAnchor(area.value, pos.value.x, 
 const lot = computed(() => lotHere(s.value, area.value, cell.value))
 const lotDef = computed(() => (lot.value ? homeRules.districts[lot.value.district] : undefined))
 const price = computed(() => (lot.value ? lotPrice(s.value, lot.value) : 0))
+const lotNobilityBlock = computed(() => (lot.value ? manorPurchaseBlockReason(s.value, lot.value.location, lot.value.district) : undefined))
 const newName = ref('')
 function buy() {
   if (!lot.value || !confirm(`用 ${formatMoney(price.value)} 買下這棟${lotDef.value!.name}？`)) return
@@ -244,9 +246,13 @@ function rename() {
       <Hint text="買下後可以擺家具（床讓你在家長休、高階工作台讓你做第四、五級的工藝），也能讓夥伴留在家裡看家（不算離隊，不佔隊伍人數）。" />
     </h3>
     <p>{{ lotDef.name }}：{{ describeHome(lot) }}，每層 {{ lotDef.size[0] - 2 }} × {{ lotDef.size[1] - 2 }} 格，隔成 {{ lotDef.rooms[0] }}～{{ lotDef.rooms[1] }} 間。</p>
+    <p v-if="lotNobilityBlock" class="warn-note">
+      👑 {{ lotNobilityBlock }}
+      <button type="button" class="small ghost" style="margin-left: 6px" @click="game.openNobilityPanel()">查看爵位</button>
+    </p>
     <div class="row">
-      <input v-model="newName" maxlength="16" placeholder="房子的名字（選填）" />
-      <button class="primary small" :disabled="s.money_cc < price" @click="buy">買下（{{ formatMoney(price) }}）</button>
+      <input v-model="newName" maxlength="16" placeholder="房子的名字（選填）" :disabled="!!lotNobilityBlock" />
+      <button class="primary small" :disabled="s.money_cc < price || !!lotNobilityBlock" :title="lotNobilityBlock ?? ''" @click="buy">買下（{{ formatMoney(price) }}）</button>
     </div>
   </section>
 

@@ -165,8 +165,44 @@ describe('scene auto-generation', () => {
     const wrapper = mount(ReportCard, { props: { report: t.report } })
     const tools = wrapper.findAll('.tools button').map((b) => b.attributes('aria-label'))
     // 最新一則有經過的日誌另外有「續寫」
-    expect(tools).toEqual(['重新寫出經過', '玩家的行動與要求', '記下性經歷', '續寫', '生成插圖', '手動分段插圖'])
+    expect(tools).toEqual(['重新寫出經過', '玩家的行動與要求', '記下性經歷', '續寫', '生成插圖', '手動分段插圖', '收藏這段正文'])
     expect(wrapper.find('.menu-list').text()).not.toContain('插圖')
     expect(wrapper.find('.menu-list').text()).not.toContain('經過')
+  })
+
+  it('skips trivial logs like opening chests, trading, resting, and plain travel in auto mode, while allowing cursed chests and manual generation', async () => {
+    const t = setup('all')
+    // 普通開寶箱：不自動觸發 AI 生圖
+    const chestReport: Report = {
+      ...t.report,
+      report_id: 'r-chest-plain',
+      kind: 'event',
+      outcome: { result: 'success', summary: '打開一個寶箱：50 白鸛。', tags: ['寶箱'] },
+    }
+    t.game.state!.reports.push(chestReport)
+    await t.game.narrate(chestReport)
+    await flush()
+    expect(t.scenes.jobs[sceneKey(t.game.state!, chestReport.report_id)]).toBeUndefined()
+
+    // 買賣、普通休息、普通趕路：不自動觸發 AI 生圖
+    for (const kind of ['trade', 'rest', 'travel'] as const) {
+      const r: Report = { ...t.report, report_id: `r-${kind}`, kind }
+      t.game.state!.reports.push(r)
+      await t.game.narrate(r)
+      await flush()
+      expect(t.scenes.jobs[sceneKey(t.game.state!, r.report_id)]).toBeUndefined()
+    }
+
+    // 開寶箱觸發詛咒具：有戲劇張力，自動生圖照常放行
+    const cursedChest: Report = {
+      ...t.report,
+      report_id: 'r-chest-cursed',
+      kind: 'event',
+      outcome: { result: 'success', summary: '打開寶箱時詛咒項圈扣了上來。', tags: ['寶箱', '詛咒'] },
+    }
+    t.game.state!.reports.push(cursedChest)
+    await t.game.narrate(cursedChest)
+    await flush()
+    expect(t.scenes.jobs[sceneKey(t.game.state!, cursedChest.report_id)]?.error).toContain('測試不送出')
   })
 })
