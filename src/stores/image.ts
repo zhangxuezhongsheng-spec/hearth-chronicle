@@ -18,6 +18,44 @@ const KEY = 'elondia.image'
 export const SCENE_AUTO = ['off', 'adult', 'all'] as const
 export type SceneAuto = (typeof SCENE_AUTO)[number]
 
+/** 生圖前確認與微調：單個角色的獨立提示詞（NovelAI V4+ 多角色場景） */
+export interface PromptReviewCharItem {
+  name?: string
+  prompt: string
+  x: number
+  y: number
+}
+
+/** 生圖前確認與微調：單張圖片的可編輯提示詞項目 */
+export interface PromptReviewItem {
+  id: string
+  label: string
+  meta?: string
+  prompt: string
+  negative?: string
+  supportsNegative: boolean
+  characters?: PromptReviewCharItem[]
+}
+
+/** 生圖前確認與微調對話框的輸入 */
+export interface PromptReviewDraft {
+  title: string
+  subtitle?: string
+  service: ImageServiceId
+  serviceName: string
+  items: PromptReviewItem[]
+}
+
+/** 玩家確認送出後的結果 */
+export interface PromptReviewResult {
+  items: {
+    id: string
+    prompt: string
+    negative?: string
+    characters?: PromptReviewCharItem[]
+  }[]
+}
+
 interface SavedImageSettings {
   /** 形象插圖用的服務（也是日誌插圖沒有另外指定時用的） */
   service: ImageServiceId
@@ -43,6 +81,8 @@ interface SavedImageSettings {
   sceneCount: SceneCount
   /** 第一次和 NPC 產生關係（人際關係多了這個人）時，自動畫他的形象圖（他已經有形象圖時不畫） */
   portraitAuto: boolean
+  /** 手動生圖前是否先顯示提示詞，讓玩家確認或微調後再送給生圖 AI */
+  confirmPromptBeforeGenerate?: boolean
 }
 
 function defaultConfigs(): Record<ImageServiceId, ImageServiceConfig> {
@@ -64,6 +104,7 @@ function defaults(): SavedImageSettings {
     sceneAuto: 'off',
     sceneCount: '1',
     portraitAuto: false,
+    confirmPromptBeforeGenerate: true,
   }
 }
 
@@ -97,6 +138,7 @@ function load(): SavedImageSettings {
       sceneAuto: SCENE_AUTO.includes(saved.sceneAuto as SceneAuto) ? saved.sceneAuto! : 'off',
       sceneCount: SCENE_COUNTS.includes(saved.sceneCount as SceneCount) ? saved.sceneCount! : '1',
       portraitAuto: saved.portraitAuto === true,
+      confirmPromptBeforeGenerate: saved.confirmPromptBeforeGenerate !== false,
       // 沒改過的舊預設模板（構圖寫死 upper body）：換成新的預設
       template: typeof saved.template === 'string' && !LEGACY_PORTRAIT_TEMPLATES.includes(saved.template) ? saved.template : base.template,
       configs,
@@ -167,17 +209,100 @@ export const useImageSettings = defineStore('image', () => {
   const sceneAuto = ref<SceneAuto>(initial.sceneAuto)
   const sceneCount = ref<SceneCount>(initial.sceneCount)
   const portraitAuto = ref(initial.portraitAuto)
+  const confirmPromptBeforeGenerate = ref(initial.confirmPromptBeforeGenerate !== false)
   /** 從 ComfyUI 讀到的清單（不保存，每次開啟設定時再讀） */
   const comfyOptions = ref<ComfyOptions | null>(null)
   const comfyLoading = ref(false)
   const comfyError = ref<string | null>(null)
 
-  watch([service, configs, preprocess, preprocessors, template, style, comfyPresets, comfyActive, sceneGeneralService, sceneAdultService, sceneAuto, sceneCount, portraitAuto], () => {
+  // ---- 生圖前提示詞確認與微調（FIFO 佇列） ----
+  interface QueuedPromptReview {
+    draft: PromptReviewDraft
+    resolve: (res: PromptReviewResult | null) => void
+    signal?: AbortSignal
+    onAbort?: () => void
+  }
+  const pendingPromptReview = ref<PromptReviewDraft | null>(null)
+  const reviewQueue: QueuedPromptReview[] = []
+  let activeReview: QueuedPromptReview | null = null
+
+  function cloneReviewDraft(draft: PromptReviewDraft): PromptReviewDraft {
+    return {
+      ...draft,
+      items: draft.items.map((item) => ({
+        ...item,
+        ...(item.characters ? { characters: item.characters.map((c) => ({ ...c })) } : {}),
+      })),
+    }
+  }
+
+  function pumpReviewQueue() {
+    if (activeReview) return
+    const next = reviewQueue.shift() ?? null
+    activeReview = next
+    pendingPromptReview.value = next ? next.draft : null
+  }
+
+  function finishActiveReview(result: PromptReviewResult | null) {
+    const cur = activeReview
+    if (!cur) return
+    activeReview = null
+    if (cur.signal && cur.onAbort) cur.signal.removeEventListener('abort', cur.onAbort)
+    cur.resolve(result)
+    pumpReviewQueue()
+  }
+
+  function requestPromptReview(draft: PromptReviewDraft, signal?: AbortSignal): Promise<PromptReviewResult | null> {
+    if (signal?.aborted) return Promise.resolve(null)
+    return new Promise((resolve) => {
+      const entry: QueuedPromptReview = {
+        draft: cloneReviewDraft(draft),
+        resolve,
+        signal,
+      }
+      if (signal) {
+        const onAbort = () => {
+          if (activeReview === entry) {
+            finishActiveReview(null)
+          } else {
+            const idx = reviewQueue.indexOf(entry)
+            if (idx >= 0) {
+              reviewQueue.splice(idx, 1)
+              signal.removeEventListener('abort', onAbort)
+              resolve(null)
+            }
+          }
+        }
+        entry.onAbort = onAbort
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
+      reviewQueue.push(entry)
+      pumpReviewQueue()
+    })
+  }
+
+  function confirmPromptReview(result: PromptReviewResult) {
+    finishActiveReview({
+      items: result.items.map((item) => ({
+        ...item,
+        prompt: item.prompt.trim(),
+        ...(item.negative !== undefined ? { negative: item.negative.trim() } : {}),
+        ...(item.characters ? { characters: item.characters.map((c) => ({ ...c, prompt: c.prompt.trim() })) } : {}),
+      })),
+    })
+  }
+
+  function cancelPromptReview() {
+    finishActiveReview(null)
+  }
+
+  watch([service, configs, preprocess, preprocessors, template, style, comfyPresets, comfyActive, sceneGeneralService, sceneAdultService, sceneAuto, sceneCount, portraitAuto, confirmPromptBeforeGenerate], () => {
     const data: SavedImageSettings = {
       service: service.value, configs: configs.value, preprocess: preprocess.value, preprocessors: preprocessors.value,
       template: template.value, style: style.value,
       comfyPresets: comfyPresets.value, comfyActive: comfyActive.value, sceneGeneralService: sceneGeneralService.value, sceneAdultService: sceneAdultService.value, sceneAuto: sceneAuto.value, sceneCount: sceneCount.value,
       portraitAuto: portraitAuto.value,
+      confirmPromptBeforeGenerate: confirmPromptBeforeGenerate.value,
     }
     try {
       localStorage.setItem(KEY, JSON.stringify(data))
@@ -341,6 +466,7 @@ export const useImageSettings = defineStore('image', () => {
   return {
     service, configs, preprocess, preprocessors, template, style, config, ready, resetService, sizeFor, negativeFor,
     sceneGeneralService, sceneAdultService, sceneService, usedServices, sceneAuto, sceneCount, portraitAuto,
+    confirmPromptBeforeGenerate, pendingPromptReview, requestPromptReview, confirmPromptReview, cancelPromptReview,
     allPreprocessors, preprocessorFor, addPreprocessor, removePreprocessor,
     comfyPresets, comfyActive, comfyOptions, comfyLoading, comfyError,
     preset, addPreset, duplicatePreset, removePreset, importPreset, loadComfyOptions,

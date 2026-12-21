@@ -192,6 +192,10 @@ watch(() => image.configs.comfyui.baseURL, () => {
     <details class="block" open>
       <summary><GameIcon name="wand" :size="15" />提示詞怎麼寫</summary>
       <ImagePromptSettings />
+      <label class="check">
+        <input v-model="image.confirmPromptBeforeGenerate" type="checkbox" /> 手動生圖前先顯示提示詞，讓我確認要不要調整
+        <Hint :width="320" text="開啟後，手動點擊「生成插圖 / 手動分段插圖 / 重畫這張 / 生成形象圖 / 微調」送給生圖 AI 前，會先彈出提示詞讓你檢視與微調（含負面提示詞與多角色提示詞）；背景自動生圖不會被中斷。" />
+      </label>
     </details>
 
     <!-- ④ 自動生成 -->

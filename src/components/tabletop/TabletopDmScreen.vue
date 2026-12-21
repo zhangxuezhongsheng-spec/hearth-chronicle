@@ -505,18 +505,26 @@ function doLongRest() {
 .fold-x {
   position: absolute;
   right: 0;
-  top: 0;
-  width: 18px;
-  height: 18px;
+  top: -1px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   min-height: 0;
-  border: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 1px solid transparent;
   background: transparent;
-  color: #c7a060;
-  font-size: 0.72rem;
+  color: #d6b170;
+  font-size: 0.74rem;
+  line-height: 1;
   cursor: pointer;
 }
-.fold-x:hover { color: #ffe39e; }
+.fold-x:hover {
+  color: #fff0c2;
+  background: rgba(182, 122, 42, 0.34);
+  border-color: rgba(243, 208, 133, 0.45);
+}
 
 .wing-paper {
   flex: 1;

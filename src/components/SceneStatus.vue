@@ -11,6 +11,7 @@ const label = computed(() => {
   const j = job.value
   if (!j || j.stage === 'error') return ''
   if (j.stage === 'plan') return '整理分鏡中…'
+  if (j.stage === 'confirm') return '等待確認提示詞…'
   return j.total && j.total > 1 ? `生成插圖中（${Math.min((j.done ?? 0) + 1, j.total)}／${j.total}）…` : '生成插圖中…'
 })
 </script>

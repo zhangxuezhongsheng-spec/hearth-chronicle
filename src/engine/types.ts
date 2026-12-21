@@ -1432,7 +1432,17 @@ export interface LogArchiveEntry {
   tokens?: number
 }
 
-/** 玩家在冒險日誌中收藏的 AI 正文快照（存在 GameState.favoriteLogs） */
+/** 收藏的冒險日誌所附帶的生成插圖快照（存在 IndexedDB `種子:@fav:日誌id#n`） */
+export interface FavoriteLogImage {
+  /** IndexedDB key 後綴（接在 `${seed}:` 後面，例如 `@fav:r-123#0`） */
+  key: string
+  /** 收藏當下的段落索引（用於行內定位顯示） */
+  after?: number
+  /** 收藏當下的段落開頭錨點文字 */
+  anchor?: string
+}
+
+/** 玩家在冒險日誌中收藏的 AI 正文與當下圖片快照（存在 GameState.favoriteLogs） */
 export interface FavoriteLogEntry {
   id: string
   kind: Report['kind']
@@ -1443,6 +1453,10 @@ export interface FavoriteLogEntry {
   summary: string
   /** 收藏當時的 AI 正文全文 */
   story: string
+  /** 收藏當時的生成插圖快照（存在 IndexedDB `@fav:` 命名空間，跟隨匯出／匯入） */
+  images?: FavoriteLogImage[]
+  /** 收藏當時的內建劇情 CG */
+  cg?: Report['cg']
   /** 收藏的真實時間戳（毫秒） */
   savedAt: number
 }

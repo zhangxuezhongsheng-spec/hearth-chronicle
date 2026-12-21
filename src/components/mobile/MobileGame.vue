@@ -232,7 +232,15 @@ watch(
   },
   { flush: 'sync' },
 )
-onBeforeUnmount(() => game.releaseWorldPause(PEOPLE_PAUSE_TOKEN))
+onBeforeUnmount(() => {
+  game.releaseWorldPause(PEOPLE_PAUSE_TOKEN)
+  if (game.dialogueNpcId) game.closeNpcDialogue(false)
+})
+watch(sheet, (next, prev) => {
+  if (prev === 'here' && next !== 'here' && (game.dialogueNpcId || game.focusedNpcId)) {
+    game.closeNpcDialogue(false)
+  }
+})
 // 「這裡的人」的「主動行動」：關掉底部面板，展開懸浮日誌抽屜讓主動行動列直接出現
 const onOpenAction = () => {
   sheet.value = null

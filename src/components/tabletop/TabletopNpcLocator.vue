@@ -427,7 +427,7 @@ function onInputKeydown(e: KeyboardEvent) {
   display: flex;
   flex-direction: column;
   width: 278px;
-  max-height: max(240px, min(440px, calc(100vh - 440px)));
+  max-height: max(180px, min(440px, calc(100vh / var(--hud-scale, 1) - 540px)));
   border-radius: 10px;
   border: 1.5px solid rgba(182, 138, 68, 0.8);
   background: linear-gradient(180deg, rgba(24, 18, 13, 0.97), rgba(14, 10, 8, 0.98));

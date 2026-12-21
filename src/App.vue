@@ -17,6 +17,7 @@ import OpeningGate from '@/components/opening/OpeningGate.vue'
 import type { StoryOriginId } from '@/engine/storyOrigins'
 import AppDialog from '@/components/AppDialog.vue'
 import ToastHost from '@/components/ToastHost.vue'
+import ImagePromptConfirmDialog from '@/components/ImagePromptConfirmDialog.vue'
 import CampApiWatchModal from '@/components/camp/CampApiWatchModal.vue'
 import { canTurnIn } from '@/engine/materialQuests'
 import PartyCards from '@/components/party/PartyCards.vue'
@@ -686,6 +687,7 @@ onBeforeUnmount(() => {
   </AppDialog>
 
   <MakeRoomDialog />
+  <ImagePromptConfirmDialog />
   <UnsavedDialog />
   <DiceAchievementDialog />
   <LifeSkillsDialog v-if="game.lifeSkillsDialogOpen" />

@@ -147,9 +147,13 @@ const targetNpc = computed<PresentNpc | null>(() => {
 })
 
 // 若目標離開區域，自動收起對話面板
-watch(() => [game.dialogueNpcId, targetNpc.value] as const, ([id, npc]) => {
-  if (id && !npc) game.closeNpcDialogue()
-})
+watch(
+  () => [game.dialogueNpcId, targetNpc.value] as const,
+  ([id, npc]) => {
+    if (id && !npc) game.closeNpcDialogue()
+  },
+  { immediate: true },
+)
 
 const busy = computed(() =>
   !game.state
@@ -1620,8 +1624,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   top: 0;
   left: 50%;
   transform: translate3d(-50%, 0, 0);
-  width: min(636px, calc(100vw - 440px));
-  min-width: 520px;
+  width: min(616px, calc(100vw / var(--hud-scale, 1) - 180px));
+  min-width: min(460px, calc(100vw / var(--hud-scale, 1) - 60px));
   z-index: 16;
   pointer-events: auto;
   filter: drop-shadow(0 20px 26px rgba(0, 0, 0, 0.82));
@@ -1885,6 +1889,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px;
+  max-height: min(calc((100vh - 220px * var(--hud-scale, 1)) / var(--hud-scale, 1)), 520px);
+  overflow-y: auto;
   border-radius: 3px;
   background: linear-gradient(175deg, #f5ead0 0%, #e4cfa2 100%);
   border: 1px solid #96723c;

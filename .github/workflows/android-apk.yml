@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version name (e.g. 0.8.0)'
+        description: 'Release version name (e.g. 0.8.1)'
         required: false
-        default: '0.8.0'
+        default: '0.8.1'
       variant:
         description: 'Which APK(s) to build'
         type: choice
@@ -49,7 +49,7 @@ jobs:
           elif [ -n "${{ github.event.release.tag_name }}" ]; then
             RAW="${{ github.event.release.tag_name }}"
           else
-            RAW="0.8.0"
+            RAW="0.8.1"
           fi
           VER="${RAW#v}"
           echo "version=$VER" >> "$GITHUB_OUTPUT"
@@ -176,7 +176,7 @@ jobs:
           elif [ -n "${{ github.event.release.tag_name }}" ]; then
             RAW="${{ github.event.release.tag_name }}"
           else
-            RAW="0.8.0"
+            RAW="0.8.1"
           fi
           VER="${RAW#v}"
           echo "version=$VER" >> "$GITHUB_OUTPUT"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useGame } from '@/stores/game'
+import { useImageSettings } from '@/stores/image'
 import { useScenes } from '@/stores/scenes'
 import GameIcon from './ui/GameIcon.vue'
 
@@ -8,6 +9,7 @@ import GameIcon from './ui/GameIcon.vue'
 // 可以放大、重畫這一張（分鏡照舊、換一個種子）、刪除。stale：正文重寫過，這張是舊的經過畫的
 const props = defineProps<{ imageKey: string; stale?: boolean }>()
 const game = useGame()
+const image = useImageSettings()
 const scenes = useScenes()
 const url = computed(() => scenes.urls[props.imageKey])
 const job = computed(() => scenes.jobs[props.imageKey])
@@ -22,7 +24,7 @@ const zoom = ref(false)
 function redraw() {
   if (!game.state) return
   scenes.clearError(props.imageKey)
-  void scenes.redraw(game.state, props.imageKey)
+  void scenes.redraw(game.state, props.imageKey, { confirmPrompt: image.confirmPromptBeforeGenerate })
 }
 function remove() {
   if (confirm('刪除這張插圖？')) void scenes.remove(props.imageKey)
@@ -35,7 +37,7 @@ const RATING = { general: '一般', suggestive: '暗示', explicit: '成人' }
     <p v-if="stale" class="small muted stale"><GameIcon name="warning" :size="13" /> 這張是舊的經過畫的（正文重寫過，對不上原本的段落）</p>
     <button class="pic" :class="{ dim: job && job.stage !== 'error' }" title="點一下放大" @click="zoom = true"><img :src="url" alt="日誌插圖" /></button>
     <div v-if="job && job.stage !== 'error'" class="small muted row">
-      <GameIcon name="hourglass" :size="13" /> 重畫這張中…
+      <GameIcon name="hourglass" :size="13" /> {{ job.stage === 'confirm' ? '等待確認提示詞…' : '重畫這張中…' }}
       <button class="small" @click="scenes.cancel(imageKey)">取消</button>
     </div>
     <p v-else-if="job?.stage === 'error'" class="small err row">

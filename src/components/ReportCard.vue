@@ -210,7 +210,14 @@ const chips = computed(() => changes.value.map((text) => {
 const showRaw = ref(false)
 const copied = ref(false)
 const favorited = computed(() => !!game.state && game.isFavoriteLog(props.report.report_id))
-const canFavorite = computed(() => favorited.value || (!!narration.value && narration.value.status === 'done' && !!narration.value.text.trim()))
+const hasAnyImage = computed(() => hasScene.value || Boolean(props.report.cg?.length))
+const canFavorite = computed(() => favorited.value || (!!narration.value && narration.value.status === 'done' && !!narration.value.text.trim()) || hasAnyImage.value)
+const favoriteTitle = computed(() => {
+  if (favorited.value) return '取消收藏這篇冒險日誌'
+  return hasAnyImage.value
+    ? '收藏這篇冒險日誌（含當下插圖／CG），可在冒險日誌頂部的「收藏」查看'
+    : '收藏這段 AI 正文，可在冒險日誌頂部的「收藏」查看'
+})
 function toggleFavorite() {
   game.toggleFavoriteLog(props.report)
 }
@@ -233,7 +240,7 @@ function illustrate() {
   const n = scenes.keysOf(scene.value).length
   if (n > 1 && !confirm(`重新交給 AI 分段，會換掉這則日誌的 ${n} 張插圖。要繼續嗎？`)) return
   scenes.clearError(scene.value)
-  void scenes.generate(game.state, props.report)
+  void scenes.generate(game.state, props.report, { confirmPrompt: image.confirmPromptBeforeGenerate })
 }
 // 手動分段：選位置的對話框（已經有、對得上的位置預先勾好）
 const splitOpen = ref(false)
@@ -241,7 +248,7 @@ const splitExisting = computed(() => [...scenes.validSpots(scene.value, storyPar
 function splitDraw(after: number[]) {
   if (!game.state) return
   scenes.clearError(scene.value)
-  void scenes.generate(game.state, props.report, { after })
+  void scenes.generate(game.state, props.report, { after, confirmPrompt: image.confirmPromptBeforeGenerate })
 }
 onMounted(() => {
   if (game.state) void scenes.scan(game.state.seed)
@@ -414,7 +421,7 @@ async function copyPrompt() {
         :class="{ favorited }"
         :aria-pressed="favorited"
         :aria-label="favorited ? '取消收藏這段正文' : '收藏這段正文'"
-        :title="favorited ? '已收藏這段 AI 正文（點一下取消收藏）' : '收藏這段 AI 正文，可在冒險日誌頂部的「收藏」查看'"
+        :title="favoriteTitle"
         @click="toggleFavorite"
       ><GameIcon :name="favorited ? 'starFilled' : 'star'" :size="15" /></button>
     </div>

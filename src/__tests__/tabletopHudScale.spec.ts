@@ -86,4 +86,37 @@ describe('TabletopStage windowed proportional HUD scaling', () => {
     expect(src).toContain('calc((var(--journal-width) + 100px) * var(--hud-scale, 1))')
     expect(src).toContain('right-edge-dock')
   })
+
+  it('prevents village-centered DM/dialogue panels from overlapping village-top-right-bar or left HUD', () => {
+    const viewports = [
+      [1920, 1080],
+      [1600, 940],
+      [1540, 840],
+      [1440, 820],
+      [1366, 768],
+      [1280, 720],
+      [1120, 680],
+      [1024, 640],
+    ] as const
+
+    for (const tomeOpen of [true, false]) {
+      for (const [vw, vh] of viewports) {
+        const s = computeTabletopHudScale(vw, vh, tomeOpen)
+        // village-top-right-bar sits at top: 16*s with height ~38px -> bottom at 54*s
+        const topRightBottom = (16 + 38) * s
+        const villageCenterTop = 62 * s
+        expect(villageCenterTop, `${vw}x${vh} (tome=${tomeOpen}) DM/dialogue below top-right bar`).toBeGreaterThan(topRightBottom)
+
+        // Centered DM screen / NPC dialogue (616*s wide) never collides with left top HUD (18*s..266*s)
+        const leftHudRight = (18 + 248) * s
+        const dmLeft = (vw - 616 * s) / 2
+        expect(dmLeft, `${vw}x${vh} (tome=${tomeOpen}) DM/dialogue clears left HUD`).toBeGreaterThan(leftHudRight)
+      }
+    }
+
+    const stageSrc = readFileSync(resolve(ROOT, 'src/components/tabletop/TabletopStage.vue'), 'utf8')
+    expect(stageSrc).toMatch(/\.table-center\.village-centered[\s\S]*?padding-top:\s*calc\(62px \* var\(--hud-scale, 1\)\)/)
+    expect(stageSrc).not.toMatch(/\.manor-quick-bar\s*\{[^}]*position:\s*fixed/s)
+    expect(stageSrc).toContain('--village-tome-w')
+  })
 })

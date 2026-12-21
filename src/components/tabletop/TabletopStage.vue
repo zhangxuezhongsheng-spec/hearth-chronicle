@@ -593,13 +593,18 @@ const villageTomeW = ref(initTomeSize.w)
 const villageTomeH = ref(initTomeSize.h)
 const villageTomeResizing = ref(false)
 
-const villageTomeStyle = computed(() => {
-  if (!villageView.value) return undefined
+const villageTomeClamped = computed(() => {
   const scale = Math.max(0.5, hudScale.value || 1)
   const maxW = Math.max(340, Math.min(760, Math.floor((vpW.value - 120) / scale)))
   const maxH = Math.max(260, Math.min(800, Math.floor((vpH.value - 110) / scale)))
   const w = Math.max(320, Math.min(maxW, villageTomeW.value))
   const h = Math.max(240, Math.min(maxH, villageTomeH.value))
+  return { w, h }
+})
+
+const villageTomeStyle = computed(() => {
+  if (!villageView.value) return undefined
+  const { w, h } = villageTomeClamped.value
   return { width: `${w}px`, height: `${h}px` }
 })
 
@@ -611,8 +616,11 @@ function resetVillageTomeSize() {
   } catch { /* ignore */ }
 }
 
+let stopTomeResize: (() => void) | null = null
+
 function startVillageTomeResize(edge: 'left' | 'top' | 'corner', ev: PointerEvent) {
   if (!villageView.value) return
+  stopTomeResize?.()
   ev.preventDefault()
   ev.stopPropagation()
   const target = ev.currentTarget as HTMLElement | null
@@ -636,15 +644,20 @@ function startVillageTomeResize(edge: 'left' | 'top' | 'corner', ev: PointerEven
       villageTomeH.value = Math.max(240, Math.min(maxH, nextH))
     }
   }
-  const onUp = () => {
+  const cleanup = () => {
     villageTomeResizing.value = false
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
     window.removeEventListener('pointercancel', onUp)
+    if (stopTomeResize === cleanup) stopTomeResize = null
+  }
+  const onUp = () => {
+    cleanup()
     try {
       localStorage.setItem(VILLAGE_TOME_STORAGE_KEY, JSON.stringify({ w: villageTomeW.value, h: villageTomeH.value }))
     } catch { /* ignore */ }
   }
+  stopTomeResize = cleanup
   window.addEventListener('pointermove', onMove)
   window.addEventListener('pointerup', onUp)
   window.addEventListener('pointercancel', onUp)
@@ -1016,6 +1029,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopTomeResize?.()
   if (atlasPrewarmHandle !== null && typeof window !== 'undefined') {
     const win = window as Window & { cancelIdleCallback?: (id: number) => void }
     if (atlasPrewarmUsedIdle && typeof win.cancelIdleCallback === 'function') {
@@ -1040,7 +1054,7 @@ onBeforeUnmount(() => {
   <div
     class="tabletop-root"
     :class="{ combat: inCombat, 'free-view': isFreeTableView, 'hud-scaled': hudScale < 0.999 }"
-    :style="{ '--hud-scale': String(hudScale), '--dm-raw-h': `${dmRawH}px` }"
+    :style="{ '--hud-scale': String(hudScale), '--dm-raw-h': `${dmRawH}px`, '--village-tome-w': `${villageTomeClamped.w}px` }"
   >
     <!-- 底層真正 3D 建模跑團大木桌（涵蓋全屏底層，支援 3D 賞桌、戰典展開、以及左右推拉隔斷轉場揭示的真 3D 沙盤世界地圖！） -->
     <Tabletop3DScene
@@ -1092,14 +1106,6 @@ onBeforeUnmount(() => {
         :suspended="inWorldMapView"
         @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" @sleep="onBigCampButtonClick" @manor="openManorPanel"
       />
-    </div>
-    <div v-if="inManorArea && !inWorldMapView && !inCombat" class="manor-quick-bar">
-      <button type="button" class="manor-qbtn primary" @click="openManorPanel(currentManorParsed?.cityId || 'dawnlight')">🏛️ 莊園地契</button>
-      <button type="button" class="manor-qbtn primary" @click="leaveManorToHostCity()">🏘️ 返回{{ currentManorCityName }}</button>
-      <button v-if="currentManorParsed?.zone !== 'grounds'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'grounds')">🌳 室外庭院</button>
-      <button v-if="currentManorParsed?.zone !== 'hall_1f'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'hall_1f')">🚪 主宅 1F</button>
-      <button v-if="currentManorParsed?.zone !== 'hall_2f'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'hall_2f')">🛏️ 主宅 2F</button>
-      <button type="button" class="manor-qbtn" @click="openWorldMap()">🗺️ 世界地圖</button>
     </div>
     <ManorEstatePanel
       v-if="manorPanelEval"
@@ -1197,7 +1203,7 @@ onBeforeUnmount(() => {
     <!-- 魔獸爭霸 3 風格鐵鏈吊裝總成：頂部 DM 三欄位＋沙盒世界地圖作為整體，點擊 3D 賞桌或進入戰鬥時由雙鐵鏈垂直拉出畫面，結束／重開時原位垂降歸位 -->
     <div
       v-if="!storyHere && !dungeon3dView" class="table-center wc3-hoist-stage"
-      :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted, 'village-centered': villageView, 'camp-centered': inCampMap }"
+      :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted, 'village-centered': villageView, 'camp-centered': inCampMap, 'has-dialogue': !!game.dialogueNpcId }"
     >
       <div
         class="wc3-hoist-rig"
@@ -1233,6 +1239,15 @@ onBeforeUnmount(() => {
               @open-travel="openWorldMap"
             />
           </div>
+        </div>
+
+        <div v-if="inManorArea && !inWorldMapView && !inCombat && !game.dialogueNpcId" class="manor-quick-bar">
+          <button type="button" class="manor-qbtn primary" @click="openManorPanel(currentManorParsed?.cityId || 'dawnlight')">🏛️ 莊園地契</button>
+          <button type="button" class="manor-qbtn primary" @click="leaveManorToHostCity()">🏘️ 返回{{ currentManorCityName }}</button>
+          <button v-if="currentManorParsed?.zone !== 'grounds'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'grounds')">🌳 室外庭院</button>
+          <button v-if="currentManorParsed?.zone !== 'hall_1f'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'hall_1f')">🚪 主宅 1F</button>
+          <button v-if="currentManorParsed?.zone !== 'hall_2f'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'hall_2f')">🛏️ 主宅 2F</button>
+          <button type="button" class="manor-qbtn" @click="openWorldMap()">🗺️ 世界地圖</button>
         </div>
 
         <!-- 連接頂部三欄與沙盒地圖板的短鐵鏈吊環，確保視覺與運動完全一體 -->
@@ -1347,7 +1362,13 @@ onBeforeUnmount(() => {
       <template v-if="!storyHere && !inCombat && !inWorldMapView">
         <div v-if="mapBoardOpen" class="dock-bar">
           <div class="dock-wing dock-left">
-            <button type="button" class="dock-btn" :class="{ hot: spotInfo.hot, on: drawerTab === 'place' }" @click="onSpotClick">
+            <button
+              type="button"
+              class="dock-btn"
+              :class="{ hot: spotInfo.hot, on: drawerTab === 'place' }"
+              :title="inCampMap && game.cell.kind === 'bed' ? '就寢入睡' : inCampMap ? '營地設施' : spotInfo.label"
+              @click="onSpotClick"
+            >
               <GameIcon :name="inCampMap && game.cell.kind === 'bed' ? 'moon' : spotInfo.action === 'link' ? 'right' : 'door'" :size="14" />
               <span>{{ inCampMap && game.cell.kind === 'bed' ? '就寢入睡' : inCampMap ? '營地設施' : spotInfo.label }}</span>
             </button>
@@ -2242,11 +2263,15 @@ onBeforeUnmount(() => {
   padding-left: calc(324px * var(--hud-scale, 1));
   padding-right: calc((var(--journal-width) + 100px) * var(--hud-scale, 1));
 }
-/* 3D 街道模式：中央安全區左右完全對稱，讓頂部三卡與中軸嚴格全屏置中 */
+/* 3D 街道模式：中央安全區左右完全對稱，頂部預留給右上角功能膠囊列，確保 DM 欄與對話框永不與其碰撞或擋住關閉鈕 */
 .table-center.village-centered,
 .table-center.tome-open.village-centered {
+  padding-top: calc(62px * var(--hud-scale, 1));
   padding-left: calc(86px * var(--hud-scale, 1));
   padding-right: calc(86px * var(--hud-scale, 1));
+}
+.table-center.has-dialogue {
+  z-index: 22;
 }
 
 .table-center.board-closed {
@@ -2824,10 +2849,15 @@ onBeforeUnmount(() => {
   left: 50%;
 }
 .table-center.tome-open.village-centered .dock-bar {
-  left: calc(50% - 108px * var(--hud-scale, 1));
+  left: calc(50% - (var(--village-tome-w, 446px) - 288px) * 0.5 * var(--hud-scale, 1));
 }
 .tabletop-root.hud-scaled .dock-bar {
   transform: translateX(-50%) scale(var(--hud-scale, 1));
+}
+.dock-btn > span {
+  max-width: 152px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dock-btn {
   display: inline-flex;
@@ -3199,11 +3229,10 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 .manor-quick-bar {
-  position: fixed;
-  top: 56px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 18;
+  position: relative;
+  flex: none;
+  z-index: 10;
+  transform-origin: top center;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3213,6 +3242,9 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(212, 168, 83, 0.62);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
   pointer-events: auto;
+}
+.tabletop-root.hud-scaled .manor-quick-bar {
+  transform: scale(var(--hud-scale, 1));
 }
 .manor-qbtn {
   padding: 4px 11px;

@@ -6,7 +6,7 @@ const filter = moduleRef<'can' | 'all'>('can')
 
 <script setup lang="ts">
 import { npcPerksOf, perksOf } from '@/engine/perks'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   BOND_TYPE_META,
   ensureBondState,
@@ -295,8 +295,17 @@ const gift = reactive<Record<string, string>>({})
 const use = ref('')
 const gifts = computed(() => s.value.inventory.filter((i) => i.qty > 0))
 
+let openedDialogueId: string | null = null
+onBeforeUnmount(() => {
+  if (openedDialogueId && game.dialogueNpcId === openedDialogueId) {
+    game.closeNpcDialogue(false)
+  }
+  openedDialogueId = null
+})
+
 function interact(kind: InteractionKind | 'invite' | 'squad_join', p: PresentNpc) {
   const id = p.rec.id
+  if (game.dialogueNpcId !== id) openedDialogueId = id
   game.openNpcDialogue(id)
   const u = parseUse(use.value)
   void game.perform({

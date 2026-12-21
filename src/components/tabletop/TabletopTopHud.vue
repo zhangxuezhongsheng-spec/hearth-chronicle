@@ -610,7 +610,7 @@ function memberTitle(m: Character): string {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: clamp(140px, calc(100vh - 510px), 320px);
+  max-height: clamp(120px, calc(100vh / var(--hud-scale, 1) - 640px), 280px);
   overflow-y: auto;
   padding: 2px 4px 2px 1px;
   scrollbar-width: thin;

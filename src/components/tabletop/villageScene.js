@@ -31,7 +31,7 @@ import {pixelMonsterMapUrl,preloadPixelMonsterSprites} from '../ui/monsterSprite
 import {walkable} from '@/engine/grid'
 import * as T from 'three'
 import {charSpriteUrl, hasCharExtraPose} from '../ui/charSprites'
-export function street(root,{night,getWeather,season,area,start,leader,followers=[],sites:initSites,step,act,enabled,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,onOverlayPositions,resolveHuntQuestGroup,onClockTick,onOverviewChange,onDebateSpectators}){
+export function street(root,{night,getWeather,season,area,start,leader,followers=[],sites:initSites,step,act,enabled,canDismissDialogue,onDismissDialogue,focus,getNpcMovement,getClockKey,getLockedNpcId,isPaused,onTogglePause,onManualMove,onEngageMonster,onOverlayFrame,onOverlayPositions,resolveHuntQuestGroup,onClockTick,onOverviewChange,onDebateSpectators}){
 let sites=initSites||[]
 let leaderSprite=leader||'hero'
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.1,260),r=new T.WebGLRenderer({antialias:area.key.startsWith('manor/')})
@@ -1224,6 +1224,13 @@ function key(e){
   if(!e.repeat)onTogglePause?.()
   return
  }
+ if(!enabled()){
+  if(canDismissDialogue?.()&&/^(Key[WASD]|Arrow(Up|Left|Right|Down))$/.test(e.code)){
+   onDismissDialogue?.()
+  }else{
+   return
+  }
+ }
  if(!enabled())return
  if(!/^(Key[WASDEM]|Arrow(Up|Left|Right|Down))$/.test(e.code))return
  e.preventDefault();keys[e.code]=true
@@ -1439,14 +1446,18 @@ function buildClickRoute(destWx,destWz,targetAct=null,opts={}){
 
 let ptrDown=null
 function onPointerDown(e){
- if((e.pointerType!=='touch'&&e.button!==0)||!enabled()||performance.now()<pinchBlockUntil)return
+ if((e.pointerType!=='touch'&&e.button!==0)||(!enabled()&&!canDismissDialogue?.())||performance.now()<pinchBlockUntil)return
  ptrDown={x:e.clientX,y:e.clientY,t:performance.now(),id:e.pointerId}
 }
 function onPointerUp(e){
- if((e.pointerType!=='touch'&&e.button!==0)||!ptrDown||e.pointerId!==ptrDown.id||!enabled()||performance.now()<pinchBlockUntil){ptrDown=null;return}
+ if((e.pointerType!=='touch'&&e.button!==0)||!ptrDown||e.pointerId!==ptrDown.id||performance.now()<pinchBlockUntil){ptrDown=null;return}
  const moved=Math.hypot(e.clientX-ptrDown.x,e.clientY-ptrDown.y)
  ptrDown=null
  if(moved>14)return
+ if(!enabled()){
+  if(canDismissDialogue?.())onDismissDialogue?.()
+  if(!enabled())return
+ }
  const rect=r.domElement.getBoundingClientRect()
  if(!rect.width||!rect.height)return
  ndc.x=((e.clientX-rect.left)/rect.width)*2-1

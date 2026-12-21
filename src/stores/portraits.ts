@@ -18,7 +18,7 @@
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { cleanPreprocessed, portraitPrompt, portraitSubject, preprocessPrompt, type ImageServiceId } from '@/narrator/imageInfo'
+import { cleanPreprocessed, imageServiceInfo, portraitPrompt, portraitSubject, preprocessPrompt, type ImageServiceId } from '@/narrator/imageInfo'
 import { appendPrompt } from '@/narrator/mossLayout'
 import { renderImage, type ImageInit, type ImageRequest, type ImageResult } from '@/narrator/imageProviders'
 import { fitImage } from '@/narrator/imageUtils'
@@ -59,9 +59,9 @@ export interface PortraitVersion extends PortraitMeta {
   vkey: string
 }
 
-/** 正在生成：預處理提示詞（stage tags）、生成圖片，或出錯 */
+/** 正在生成：預處理提示詞（stage tags）、等待確認提示詞（stage confirm）、生成圖片，或出錯 */
 export interface PortraitJob {
-  stage: 'tags' | 'image' | 'error'
+  stage: 'tags' | 'confirm' | 'image' | 'error'
   error?: string
   semantic?: string
   tags?: string
@@ -426,20 +426,42 @@ export const usePortraits = defineStore('portraits', () => {
   }
 
   /** 生成形象插圖：組成描述 →（選了預處理時）請大語言模型依指示改寫 → 送給生圖服務；成為新的一版與目前的形象圖 */
-  async function generate(state: GameState, id: string) {
+  async function generate(state: GameState, id: string, opts: { confirmPrompt?: boolean } = {}) {
     const key = portraitKey(state, id)
     const image = useImageSettings()
     const service = image.service
     await withJob(key, { stage: 'tags', semantic: describe(state, id) }, async (signal, step) => {
       const semantic = jobs.value[key]!.semantic!
       if (!image.ready(service)) throw new Error('插圖生成還沒設定好（⚙️ 設定 → 🎨 插圖生成）')
-      const prompt = await preprocess(semantic, service, signal)
+      let prompt = await preprocess(semantic, service, signal)
+      let negative: string | undefined = service === 'openai' ? undefined : image.negativeFor(service)
+      if (opts.confirmPrompt) {
+        step({ stage: 'confirm', ...(prompt !== semantic ? { tags: prompt } : {}) })
+        const subjectName = portraitSubject(state, id)?.name ?? '角色形象圖'
+        const reviewed = await image.requestPromptReview({
+          title: '確認角色形象圖提示詞',
+          subtitle: subjectName,
+          service,
+          serviceName: service === 'comfyui' ? `ComfyUI・${image.preset().name}` : imageServiceInfo(service).name,
+          items: [{
+            id: key,
+            label: subjectName,
+            prompt,
+            ...(service !== 'openai' ? { negative: negative ?? '' } : {}),
+            supportsNegative: service !== 'openai',
+          }],
+        }, signal)
+        if (!reviewed) return
+        const edited = reviewed.items[0]!
+        prompt = edited.prompt
+        negative = service === 'openai' ? undefined : edited.negative
+      }
       if (prompt !== semantic) step({ tags: prompt })
       step({ stage: 'image' })
-      const out = await render(service, { prompt, signal })
+      const out = await render(service, { prompt, signal, ...(negative !== undefined ? { negative } : {}) })
       await addVersion(key, {
         blob: out.blob, prompt, ...(prompt !== semantic ? { semantic } : {}), service, ...(out.seed !== undefined ? { seed: out.seed } : {}),
-        from: 'generate', time: Date.now(),
+        ...(negative ? { negative } : {}), from: 'generate', time: Date.now(),
       }, true)
     })
   }
@@ -491,7 +513,7 @@ export const usePortraits = defineStore('portraits', () => {
    * 一般模式的微調：以目前的形象圖為底重畫。preset 是 TWEAKS 的一個；text 是玩家自己寫的想改什麼（中文也可以）。
    * 寫了文字而且有預處理時，把「這次要改的」接在描述後面重新預處理；OpenAI 照文字指示改圖
    */
-  async function tweak(state: GameState, id: string, preset: string, text = '') {
+  async function tweak(state: GameState, id: string, preset: string, text = '', opts: { confirmPrompt?: boolean } = {}) {
     const key = portraitKey(state, id)
     // 自己的圖，沒有時用內建形象圖或通用角色池立繪當底圖
     const rec = await idbGet<PortraitRecord>(key)
@@ -503,7 +525,7 @@ export const usePortraits = defineStore('portraits', () => {
     const p = TWEAKS[preset]
     const change = text.trim()
     const note = [p && preset !== 'variation' ? p.label : '', change].filter(Boolean).join('・') || (p?.label ?? '')
-    await withJob(key, { stage: 'image' }, async (signal, step) => {
+    return await withJob(key, { stage: 'image' }, async (signal, step) => {
       if (!image.ready(service)) throw new Error('插圖生成還沒設定好（⚙️ 設定 → 🎨 插圖生成）')
       let prompt: string
       let semantic: string | undefined
@@ -513,15 +535,44 @@ export const usePortraits = defineStore('portraits', () => {
         step({ stage: 'tags', semantic })
         prompt = await preprocess(semantic, service, signal)
         prompt = appendPrompt(prompt, p?.add)
-        step({ stage: 'image', tags: prompt })
       } else prompt = appendPrompt(rec?.prompt ?? describe(state, id), p?.add, change)
       const strength = change ? TWEAK_TEXT_STRENGTH : p?.strength ?? 0.4
-      const negative = p?.negative ? [image.negativeFor(service), p.negative].filter(Boolean).join(', ') : undefined
-      const out = await render(service, { prompt, signal, init: await initFrom(base, service, strength), ...(negative ? { negative } : {}) })
+      let negative: string | undefined = service === 'openai'
+        ? undefined
+        : p?.negative
+          ? [image.negativeFor(service), p.negative].filter(Boolean).join(', ')
+          : opts.confirmPrompt
+            ? image.negativeFor(service)
+            : undefined
+      if (opts.confirmPrompt) {
+        step({ stage: 'confirm', tags: prompt })
+        const subjectName = portraitSubject(state, id)?.name ?? '角色形象圖'
+        const reviewed = await image.requestPromptReview({
+          title: '確認微調形象圖提示詞',
+          subtitle: note ? `${subjectName}・${note}` : subjectName,
+          service,
+          serviceName: service === 'comfyui' ? `ComfyUI・${image.preset().name}` : imageServiceInfo(service).name,
+          items: [{
+            id: key,
+            label: subjectName,
+            ...(note ? { meta: note } : {}),
+            prompt,
+            ...(service !== 'openai' ? { negative: negative ?? '' } : {}),
+            supportsNegative: service !== 'openai',
+          }],
+        }, signal)
+        if (!reviewed) return false
+        const edited = reviewed.items[0]!
+        prompt = edited.prompt
+        negative = service === 'openai' ? undefined : edited.negative
+      }
+      step({ stage: 'image', tags: prompt })
+      const out = await render(service, { prompt, signal, init: await initFrom(base, service, strength), ...(negative !== undefined ? { negative } : {}) })
       await addVersion(key, {
         blob: out.blob, prompt, ...(semantic ? { semantic } : rec?.semantic ? { semantic: rec.semantic } : {}), service,
         ...(out.seed !== undefined ? { seed: out.seed } : {}), ...(negative ? { negative } : {}), from: 'tweak', note, time: Date.now(),
       }, true)
+      return true
     })
   }
 

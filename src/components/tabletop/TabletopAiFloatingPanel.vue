@@ -257,9 +257,9 @@ onBeforeUnmount(() => {
 .ai-float-window {
   position: fixed;
   top: 64px;
-  right: 84px;
-  width: min(468px, calc(100vw - 104px));
-  max-height: calc(100vh - 96px);
+  right: min(84px, 4vw);
+  width: min(468px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
   z-index: 42;
   display: flex;
   flex-direction: column;

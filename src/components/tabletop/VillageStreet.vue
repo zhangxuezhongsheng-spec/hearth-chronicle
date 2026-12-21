@@ -87,6 +87,15 @@ const river = key.startsWith('rivervale/')
 const city = river || capital
 const enabled = () =>
   !props.suspended && !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && !game.activeDebate && game.area.key === key && !!root.value?.offsetWidth
+const canDismissDialogue = () =>
+  !props.suspended
+  && !props.blocked
+  && !game.guildDialog
+  && game.canFreeMove()
+  && !game.activeDebate
+  && !!game.dialogueNpcId
+  && game.area.key === key
+  && !!root.value?.offsetWidth
 
 // ── 小隊領隊與跟隨陣列（長休營地內所有隊友均作為獨立自主 NPC 散落各處互動，故關閉列隊跟隨）
 const partySprites = computed(() => {
@@ -563,6 +572,7 @@ function onOverlayPositions(list: readonly StreetOverlayPos[]) {
 }
 
 function onOverlayClick(item: StreetOverlayItem) {
+  if (!enabled() && canDismissDialogue()) game.closeNpcDialogue(false)
   if (!enabled() || !view) return
   if (game.worldPaused) game.setWorldPaused(false)
   const liveDist = latestOverlayPos.get(item.id)?.dist ?? item.dist
@@ -704,7 +714,8 @@ function onClockTick(dt: number, _moving: boolean, didCrossCell: boolean) {
 }
 
 function reset() {
-  if (game.area.key !== key || game.state?.combat || game.dialogueNpcId || props.blocked) return
+  if (game.area.key !== key || game.state?.combat || props.blocked) return
+  if (game.dialogueNpcId) game.closeNpcDialogue(false)
   const p = game.resetVillagePosition()
   if (p) {
     focusLabel.value = ''
@@ -985,6 +996,8 @@ onMounted(() => {
       step,
       act,
       enabled,
+      canDismissDialogue,
+      onDismissDialogue: () => game.closeNpcDialogue(false),
       focus: (s: any) => (near.value = s),
       getNpcMovement: () => game.state?.npcMovement,
       getClockKey: () => {

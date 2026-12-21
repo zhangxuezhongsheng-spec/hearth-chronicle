@@ -65,8 +65,10 @@ const tweakText = ref('')
 async function tweak() {
   portraits.clearError(key.value)
   try {
-    await portraits.tweak(s.value, props.id, tweakPick.value, tweakText.value)
-    if (!portraits.jobs[key.value]) {
+    const done = await portraits.tweak(s.value, props.id, tweakPick.value, tweakText.value, {
+      confirmPrompt: image.confirmPromptBeforeGenerate,
+    })
+    if (done && !portraits.jobs[key.value]) {
       tweakOpen.value = false
       tweakText.value = ''
     }
@@ -77,7 +79,7 @@ async function tweak() {
 
 function generate() {
   portraits.clearError(key.value)
-  void portraits.generate(s.value, props.id)
+  void portraits.generate(s.value, props.id, { confirmPrompt: image.confirmPromptBeforeGenerate })
 }
 async function onFile(e: Event) {
   const input = e.target as HTMLInputElement
@@ -96,7 +98,7 @@ function remove() {
   const after = others > 0 ? `會換成${index.value > 0 ? '前一版' : '下一版'}（還剩 ${others} 版）` : builtinPortrait(props.id) ? '這是最後一版，會換回內建形象圖' : '這是最後一版，刪掉之後就沒有形象圖了'
   if (confirm(`刪除這一版形象圖？${after}。`)) void portraits.removeCurrent(key.value).catch((e) => (game.error = String(e instanceof Error ? e.message : e)))
 }
-const STAGE = { tags: '預處理提示詞中…', image: '生成圖片中…', error: '' }
+const STAGE = { tags: '預處理提示詞中…', confirm: '等待確認提示詞…', image: '生成圖片中…', error: '' }
 const name = computed(() => portraitSubject(s.value, props.id)?.name ?? '')
 </script>
 

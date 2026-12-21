@@ -5,7 +5,7 @@
  *   中央沙盒地圖板、底部快捷條與右側日誌書本在任何桌面視窗尺寸下互不重疊、不遮擋按鈕
  */
 export const HUD_DESIGN_W_TOME = 1600
-export const HUD_DESIGN_W_SOLO = 1140
+export const HUD_DESIGN_W_SOLO = 1200
 export const HUD_DESIGN_H = 940
 export const HUD_MIN_SCALE = 0.52
 

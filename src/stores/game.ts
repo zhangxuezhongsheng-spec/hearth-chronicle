@@ -4001,6 +4001,7 @@ export const useGame = defineStore('game', () => {
     activeDebate.value = null
     debatePlayerBubble.value = null
     debateEnemyBubble.value = null
+    if (dialogueNpcId.value) closeNpcDialogue(false)
   }
 
   function syncDebateSpectators(names: string[]) {
@@ -5027,7 +5028,25 @@ export const useGame = defineStore('game', () => {
       const already = isFavoriteLogInState(state.value, report.report_id)
       const entry = narrations.value[report.report_id]
       const story = (!entry?.placeholder && entry?.status === 'done' ? entry.text : '').trim()
-      if (!already && !story) return false
+      const scenes = useScenes()
+      if (already) {
+        const existing = state.value.favoriteLogs?.find((item) => item.id === report.report_id)
+        const saved = toggleFavoriteLogInState(state.value, {
+          id: report.report_id,
+          kind: report.kind,
+          time: report.time.start,
+          scene: existing?.scene ?? `${locationName(report.location.at)}${report.location.to ? ` → ${locationName(report.location.to)}` : ''}`,
+          summary: existing?.summary ?? report.outcome.summary,
+          story: existing?.story ?? story,
+        }, false)
+        void scenes.removeFavoriteImages(state.value.seed, existing?.images, report.report_id)
+        save()
+        flash('已取消收藏')
+        return saved
+      }
+      const prep = scenes.prepareFavoriteImages(state.value, report.report_id)
+      const hasCg = Boolean(report.cg?.length)
+      if (!story && !prep.items.length && !hasCg) return false
       const scene = `${locationName(report.location.at)}${report.location.to ? ` → ${locationName(report.location.to)}` : ''}`
       const saved = toggleFavoriteLogInState(state.value, {
         id: report.report_id,
@@ -5036,15 +5055,21 @@ export const useGame = defineStore('game', () => {
         scene,
         summary: report.outcome.summary,
         story,
-      })
+        ...(prep.items.length ? { images: prep.items } : {}),
+        ...(hasCg ? { cg: report.cg } : {}),
+      }, true)
+      if (saved && prep.copies.length) void scenes.snapshotFavoriteImages(prep.copies)
       save()
-      flash(saved ? '⭐ 已收藏這段 AI 正文' : '已取消收藏')
+      const imgCount = prep.items.length + (report.cg?.length ?? 0)
+      flash(imgCount ? `⭐ 已收藏這篇冒險日誌（含 ${imgCount} 張圖片）` : '⭐ 已收藏這段 AI 正文')
       return saved
     },
     removeFavoriteLog: (reportId: string) => {
       if (!state.value) return false
+      const existing = state.value.favoriteLogs?.find((item) => item.id === reportId)
       const removed = removeFavoriteLogInState(state.value, reportId)
       if (removed) {
+        void useScenes().removeFavoriteImages(state.value.seed, existing?.images, reportId)
         save()
         flash('已從收藏移除')
       }

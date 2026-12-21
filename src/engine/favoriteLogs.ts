@@ -18,6 +18,8 @@ export function toggleFavoriteLog(
 ): boolean {
   const rest = (state.favoriteLogs ?? []).filter((item) => item.id !== entry.id)
   if (on) {
+    const images = entry.images?.length ? entry.images.map((img) => ({ ...img })) : undefined
+    const cg = entry.cg?.length ? entry.cg.map((c) => ({ ...c })) : undefined
     const next: FavoriteLogEntry = {
       id: entry.id,
       kind: entry.kind,
@@ -25,6 +27,8 @@ export function toggleFavoriteLog(
       scene: entry.scene,
       summary: entry.summary,
       story: entry.story,
+      ...(images ? { images } : {}),
+      ...(cg ? { cg } : {}),
       savedAt: entry.savedAt ?? Date.now(),
     }
     state.favoriteLogs = [next, ...rest]
