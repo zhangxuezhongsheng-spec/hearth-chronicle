@@ -8,7 +8,7 @@
 
 import { attrOf, snapshot } from './character'
 import { startCombat } from './combat'
-import { enemies, locationById, regionById, slaveryRules, specialMaps, stories, wildEncounters, type AttrId, type CheckContext, type SkillId, type LocationType, type RouteMode, type StaffJob, type StoryCheck, type StoryCond, type StoryOutcome } from './data'
+import { enemies, isSettlement, locationById, regionById, slaveryRules, specialMaps, stories, wildEncounters, type AttrId, type CheckContext, type SkillId, type LocationType, type RouteMode, type StaffJob, type StoryCheck, type StoryCond, type StoryOutcome } from './data'
 import { affordable, applyEffects } from './effects'
 import {
   assertNoStandoff, clearAreas, currentArea, ensureQuestTargets, findKind, generateSide, layerEncounters, placeAt, placeOutside, position, reveal, storeArea, substituteGroup,
@@ -17,7 +17,7 @@ import {
 import { isBound, pcOf } from './party'
 import { gainPerkMastery } from './perkMastery'
 import { pcTagMult } from './pcTags'
-import { spawnVisitors } from './population'
+import { ensureRoster, spawnVisitors } from './population'
 import type { Rng } from './rng'
 import { assertMasterAllows, maybeMasterEvent } from './slavery'
 import { maybeSlaveEvent, slaveTravelChance } from './slaveEvents'
@@ -207,8 +207,29 @@ export function pruneRoadEvent(state: GameState) {
 }
 
 export const ROAD_KEY = 'road'
-/** 旅途正式事件每日基礎觸發機率：每日 10%（仍支援存檔規則 travelEventMult 倍率調整） */
-export const DAILY_ROAD_EVENT_CHANCE = 0.1
+/** 旅途正式事件每日基礎觸發機率：每日 4%（仍支援存檔規則 travelEventMult 倍率調整） */
+export const DAILY_ROAD_EVENT_CHANCE = 0.04
+/** 單趟旅途一般（非強制劇情／委託）右側彈窗事件上限 */
+export const MAX_REGULAR_ROAD_POPUPS = 2
+/** 兩次非強制右側旅途彈窗之間的最少間隔格數 */
+export const MIN_ROAD_POPUP_CELL_GAP = 3
+
+function isRegularRoadPopupCell(cell: Cell): boolean {
+  if (cell.kind === 'encounter' && !!cell.group?.length) return true
+  if (cell.kind === 'event' && cell.event && (cell.event.tier === 'normal' || cell.event.tier === 'advanced')) return true
+  return false
+}
+
+function isRegularRoadPopupSuppressed(road: RoadState, cellIndex: number): boolean {
+  if ((road.roadPopupsTriggered ?? 0) >= MAX_REGULAR_ROAD_POPUPS) return true
+  if (road.lastPopupCellIndex !== undefined && cellIndex - road.lastPopupCellIndex < MIN_ROAD_POPUP_CELL_GAP) return true
+  return false
+}
+
+function recordRegularRoadPopup(road: RoadState, cellIndex: number): void {
+  road.lastPopupCellIndex = cellIndex
+  road.roadPopupsTriggered = (road.roadPopupsTriggered ?? 0) + 1
+}
 
 // ---- 出發 ----
 
@@ -297,17 +318,22 @@ function buildRoad(state: GameState, from: string, to: string, legs: { from: str
   })
   const dayCells = cells.map((c, i) => (c.kind === 'road' && c.road ? i : -1)).filter((i) => i >= 0)
   const region = locationById(to).region
+  let placedRegularPopups = 0
+  let lastPopupCell: number | undefined
   for (const i of dayCells) {
     const cell = cells[i]!
     const legIdx = cell.road!.leg
     const mode = legs[legIdx]!.mode
     const legMod = legMods[legIdx]!
-    // 每日計算一次正式事件觸發：基礎機率固定為每日 10%（受存檔規則 travelEventMult 與世界大事件遇敵倍率影響，溫和封頂防死鎖）
+    // 每日計算一次正式事件觸發：基礎機率固定為每日 4%（受存檔規則 travelEventMult 與世界大事件遇敵倍率影響，溫和封頂防死鎖）
     const dailyChance = (travelEvents.chance[mode] ?? 0) > 0 ? DAILY_ROAD_EVENT_CHANCE : 0
     const effectiveChance = legMod.encounterMult === 1
       ? Math.min(1, dailyChance * gameRule(state, 'travelEventMult'))
       : Math.min(0.65, dailyChance * gameRule(state, 'travelEventMult') * legMod.encounterMult)
     if (!rng.chance(effectiveChance)) continue
+    const regularPopupAllowed =
+      placedRegularPopups < MAX_REGULAR_ROAD_POPUPS
+      && (lastPopupCell === undefined || i - lastPopupCell >= MIN_ROAD_POPUP_CELL_GAP)
     // 成人向的旅途事件：內容篩選、主角的體型（和城鎮事件一樣）
     // 地區：這一段路要去的地區（旅途事件在規劃路線時就決定）。海路兩端的地區都算（遠洋的海上不屬於哪一邊，去程回程都會遇到）
     const leg = legs[legIdx]!
@@ -323,14 +349,26 @@ function buildRoad(state: GameState, from: string, to: string, legs: { from: str
     })
     const roll = rng.int(1, 20)
     if (kind === 'combat') {
+      if (!regularPopupAllowed) continue
       const table = wildEncounters(locationById(legs[cell.road!.leg]!.to).region)
       cells[i] = { ...cell, kind: 'encounter', group: rng.pick(table) }
+      placedRegularPopups++
+      lastPopupCell = i
     } else if (kind === 'choice') {
+      if (!regularPopupAllowed) continue
       cells[i] = { ...cell, kind: 'event', event: { tier: 'normal', template: rng.pick(choices).id } }
+      placedRegularPopups++
+      lastPopupCell = i
     } else if (kind === 'advanced') {
+      if (!regularPopupAllowed) continue
       cells[i] = { ...cell, kind: 'event', event: { tier: 'advanced', template: rng.pick(advanced).id, roll } }
+      placedRegularPopups++
+      lastPopupCell = i
     } else if (checks.length && rng.chance(0.5)) {
+      if (!regularPopupAllowed) continue
       cells[i] = { ...cell, kind: 'event', event: { tier: 'normal', template: rng.pick(checks).id, roll } }
+      placedRegularPopups++
+      lastPopupCell = i
     } else {
       cells[i] = { ...cell, kind: 'event', event: { tier: 'auto', hazard: { mode, index: rng.int(0, EVENTS[mode].length - 1) }, roll } }
     }
@@ -400,6 +438,13 @@ export function roadMove(state: GameState, dx: number, dy: number): StepResult {
   }
   if (cell.kind === 'arrive') return { report: finishJourney(state) }
   if (cell.done) return {}
+  if (isRegularRoadPopupCell(cell)) {
+    if (isRegularRoadPopupSuppressed(road, x)) {
+      cell.done = true
+      return {}
+    }
+    recordRegularRoadPopup(road, x)
+  }
   if (cell.kind === 'encounter' && cell.group?.length) {
     // 整組怪物都被自訂內容刪掉：換成這段路現在的遭遇
     if (!cell.group.some(([id]) => !!enemies[id])) {
@@ -770,6 +815,7 @@ export function finishJourney(state: GameState, to?: string): Report {
     const res = gainPerkMastery(m, 'pathfinder', 25, report, `長途跋涉抵達${destLoc.name}`)
     if (res?.summaryText) report.outcome.summary += ` ${res.summaryText}`
   }
+  if (isSettlement(destLoc)) ensureRoster(state, dest)
   const committed = commitReport(state, report)
   arrive(state)
   return committed
@@ -928,6 +974,7 @@ export function peekNextRoadEncounter(state: GameState): RoadScoutInfo | null {
   }
 
   if (cell.kind === 'encounter' && cell.group?.length) {
+    if (isRegularRoadPopupSuppressed(road, nextX)) return null
     const valid = cell.group.filter(([id]) => !!enemies[id])
     const preview = (valid.length ? valid : cell.group).map(([id, count]) => `${enemies[id]?.name ?? id} ×${count}`)
     return {
@@ -956,6 +1003,7 @@ export function peekNextRoadEncounter(state: GameState): RoadScoutInfo | null {
       }
     }
     if (ev.tier === 'normal' || ev.tier === 'advanced') {
+      if (isRegularRoadPopupSuppressed(road, nextX)) return null
       const tpl = ev.template ? roadTemplate(ev.template) : undefined
       if (!tpl) return null
       return {
@@ -969,7 +1017,7 @@ export function peekNextRoadEncounter(state: GameState): RoadScoutInfo | null {
     }
   }
 
-  // 一般官道路格：檢查是否與正在同路段跨城旅行的 NPC 相遇（25%~30% 機率觸發偶遇事件）
+  // 一般官道路格：檢查是否與正在同路段跨城旅行的 NPC 相遇（4%~8% 基礎機率觸發偶遇事件）
   // 終點格（arrive）不彈遭遇：以前這裡比對的是不存在的 'destination'，導致最後一格照樣彈偶遇，
   // 選「不參與」會把終點格標成 done 並把位置推上去，卻沒有人呼叫 finishJourney —— 旅途永遠結束不了，進度條卡死
   if (String(cell.kind) !== 'arrive') {
@@ -1015,6 +1063,9 @@ export function bypassRoadEncounter(state: GameState, reason: 'manual' | 'timeou
   spendDay(state, road, cell)
   state.position = { area: area.key, x: nextX, y: 0, prev: { x: p.x, y: 0 } }
   reveal(area, nextX, 0)
+  if (!meeting && isRegularRoadPopupCell(cell)) {
+    recordRegularRoadPopup(road, nextX)
+  }
   cell.done = true
   const summaryText = meeting
     ? (reason === 'timeout'
@@ -1046,13 +1097,14 @@ export function bypassRoadEncounter(state: GameState, reason: 'manual' | 'timeou
   return {}
 }
 
+const ROAD_NPC_SAFE_KINDS = new Set(['floor', 'trail', 'grass', 'plaza', 'carpet', 'yard'])
+
 function pickRoadNpcSpot(area: Area, exit: { x: number; y: number }): { x: number; y: number } {
-  const safeKinds = new Set(['floor', 'trail', 'grass', 'plaza', 'carpet', 'yard'])
   const near: { x: number; y: number; d: number }[] = []
   for (let y = 0; y < area.height; y++) {
     for (let x = 0; x < area.width; x++) {
       const c = area.cells[y * area.width + x]
-      if (!c || !safeKinds.has(c.kind)) continue
+      if (!c || !ROAD_NPC_SAFE_KINDS.has(c.kind)) continue
       const d = Math.abs(x - exit.x) + Math.abs(y - exit.y)
       if (d >= 1 && d <= 5) near.push({ x, y, d })
     }
@@ -1116,6 +1168,7 @@ export function engageRoadEncounter(state: GameState): StepResult {
   }
 
   if (cell.kind === 'encounter' && cell.group?.length) {
+    recordRegularRoadPopup(road, nextX)
     let group = cell.group
     if (!group.some(([id]) => !!enemies[id])) {
       group = substituteGroup(state, area, 'encounter', locationById(road.to).region)
@@ -1152,6 +1205,9 @@ export function engageRoadEncounter(state: GameState): StepResult {
   }
 
   if (cell.event) {
+    if (isRegularRoadPopupCell(cell)) {
+      recordRegularRoadPopup(road, nextX)
+    }
     const storyId = cell.event.tier === 'special' ? cell.event.story : undefined
     const sideTpl = pickEncounterSideTemplate(mode, info?.title, info?.description, cell.event.tier === 'advanced')
     appendRoadLog(state, {

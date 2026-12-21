@@ -24,6 +24,7 @@ import {
 } from './companions'
 import {
   abilities, abilityDef, actionRules, ATTR_IDS, attrName, craftRules, SKILL_IDS, type SkillId, companionRules, geography, itemDef, itemRules, locationById, regionById, saveItems, slaveryRules, type ActionKind, type AttrId, type Degree, type EffectKind, type LewdKey,
+  canonicalReputationFaction,
 } from './data'
 import { applyEffects, type RewardEffect } from './effects'
 import { applyStandoff } from './encounters'
@@ -444,7 +445,8 @@ export function sanitizeJudgment(state: GameState, p: ActionPending, raw: unknow
       case 'reputation': {
         // 只認得遊戲裡的勢力（id 或名稱），亂填的名字不會變成讀不到的新聲望
         const name = clipText(x.faction, 30)
-        const faction = geography.factions.find((f) => f.id === name || f.name === name)?.id
+        const rawFaction = geography.factions.find((f) => f.id === name || f.name === name)?.id
+        const faction = canonicalReputationFaction(rawFaction)
         const delta = num(x.delta)
         if (!faction || Number.isNaN(delta)) break
         const d = clamp(Math.round(delta), -caps.reputation, caps.reputation)

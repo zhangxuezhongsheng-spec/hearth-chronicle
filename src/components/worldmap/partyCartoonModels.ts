@@ -104,22 +104,28 @@ export function partyMemberSignature(member: PartyVisualMember): string {
   ].join('|')
 }
 
-const TRAVEL_POSES: readonly HeroPose[] = [
-  'idle_down',
-  'idle_up',
-  'idle_left',
-  'idle_right',
-  'walk_down',
-  'walk_up',
-  'walk_left',
-  'walk_right',
-  'battle_right',
-  'battle_left',
-]
-
 const spriteTextureCache = new Map<string, THREE.Texture>()
+const loadedSpriteTextures = new WeakSet<THREE.Texture>()
+const pendingSpriteCallbacks = new Map<string, Set<() => void>>()
 let sharedLoader: THREE.TextureLoader | null = null
 let sharedFallbackTex: THREE.DataTexture | null = null
+let sharedShadowGeo: THREE.CircleGeometry | null = null
+let sharedShadowMat: THREE.MeshBasicMaterial | null = null
+
+function getSharedShadowResources(): { geo: THREE.CircleGeometry; mat: THREE.MeshBasicMaterial } {
+  if (!sharedShadowGeo) {
+    sharedShadowGeo = new THREE.CircleGeometry(0.4, 20)
+  }
+  if (!sharedShadowMat) {
+    sharedShadowMat = new THREE.MeshBasicMaterial({
+      color: '#140e08',
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    })
+  }
+  return { geo: sharedShadowGeo, mat: sharedShadowMat }
+}
 
 function getFallbackTexture(): THREE.DataTexture {
   if (!sharedFallbackTex) {
@@ -129,6 +135,7 @@ function getFallbackTexture(): THREE.DataTexture {
     tex.magFilter = THREE.NearestFilter
     tex.minFilter = THREE.NearestFilter
     tex.needsUpdate = true
+    loadedSpriteTextures.add(tex)
     sharedFallbackTex = tex
   }
   return sharedFallbackTex
@@ -138,21 +145,59 @@ function canLoadBrowserTextures(): boolean {
   return typeof window !== 'undefined' && typeof Image !== 'undefined' && !('happyDOM' in window)
 }
 
-function getSpriteTexture(spriteId: string, pose: HeroPose): THREE.Texture {
+function requestSpriteTexture(
+  spriteId: string,
+  pose: HeroPose,
+  onReady?: () => void,
+): { tex: THREE.Texture; ready: boolean } {
   const url = charSpriteUrl(spriteId, pose)
   const cached = spriteTextureCache.get(url)
-  if (cached) return cached
+  if (cached) {
+    if (loadedSpriteTextures.has(cached)) {
+      return { tex: cached, ready: true }
+    }
+    if (onReady) {
+      let cbs = pendingSpriteCallbacks.get(url)
+      if (!cbs) {
+        cbs = new Set()
+        pendingSpriteCallbacks.set(url, cbs)
+      }
+      cbs.add(onReady)
+    }
+    return { tex: cached, ready: false }
+  }
 
   if (!canLoadBrowserTextures()) {
     const fallback = getFallbackTexture()
     spriteTextureCache.set(url, fallback)
-    return fallback
+    return { tex: fallback, ready: true }
   }
 
   if (!sharedLoader) sharedLoader = new THREE.TextureLoader()
-  const tex = sharedLoader.load(url, (loaded) => {
-    loaded.needsUpdate = true
-  })
+  if (onReady) {
+    let cbs = pendingSpriteCallbacks.get(url)
+    if (!cbs) {
+      cbs = new Set()
+      pendingSpriteCallbacks.set(url, cbs)
+    }
+    cbs.add(onReady)
+  }
+  const tex = sharedLoader.load(
+    url,
+    (loaded) => {
+      loaded.needsUpdate = true
+      loadedSpriteTextures.add(loaded)
+      const cbs = pendingSpriteCallbacks.get(url)
+      pendingSpriteCallbacks.delete(url)
+      if (cbs) {
+        for (const cb of cbs) cb()
+      }
+    },
+    undefined,
+    () => {
+      pendingSpriteCallbacks.delete(url)
+    },
+  )
   tex.colorSpace = THREE.SRGBColorSpace
   tex.magFilter = THREE.NearestFilter
   tex.minFilter = THREE.LinearFilter
@@ -160,7 +205,7 @@ function getSpriteTexture(spriteId: string, pose: HeroPose): THREE.Texture {
   tex.wrapS = THREE.ClampToEdgeWrapping
   tex.wrapT = THREE.ClampToEdgeWrapping
   spriteTextureCache.set(url, tex)
-  return tex
+  return { tex, ready: false }
 }
 
 /** 依世界前進朝向 heading 與鏡頭水平偏角 camYaw，換算成螢幕四方向（上／下／左／右） */
@@ -198,36 +243,44 @@ export function createCartoonAdventurer(
       occupation: npc?.occupation,
     })
 
-  // 預先載入四方向待機／行走與警戒差分，切方向零閃爍
-  const poseTextures = {} as Record<HeroPose, THREE.Texture>
-  for (const pose of TRAVEL_POSES) {
-    poseTextures[pose] = getSpriteTexture(spriteId, pose)
-  }
+  // 按需懶載入姿態貼圖：建立時僅載入初始姿態，切方向時首次請求才載入，載入期間維持舊貼圖零閃黑
+  const readyPoseTextures: Partial<Record<HeroPose, THREE.Texture>> = {}
+  const initialPose: HeroPose = 'idle_right'
+  let disposed = false
+  let desiredPose: HeroPose = initialPose
 
   const group = new THREE.Group()
   group.name = `party_sprite_${member.id || member.name}`
 
   const baseSize = member.isPlayer ? 1.72 : 1.62
-  const shadowGeo = new THREE.CircleGeometry(member.isPlayer ? 0.44 : 0.4, 20)
-  const shadowMat = new THREE.MeshBasicMaterial({
-    color: '#140e08',
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-  })
+  const shadowScaleBase = member.isPlayer ? 1.1 : 1.0
+  const { geo: shadowGeo, mat: shadowMat } = getSharedShadowResources()
   const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat)
   shadowDisc.rotation.x = -Math.PI / 2
   shadowDisc.position.y = 0.025
-  shadowDisc.scale.set(1.15, 0.76, 1)
+  shadowDisc.scale.set(1.15 * shadowScaleBase, 0.76 * shadowScaleBase, 1)
   group.add(shadowDisc)
 
   const spriteMat = new THREE.SpriteMaterial({
-    map: poseTextures.idle_right,
+    map: getFallbackTexture(),
     transparent: true,
     alphaTest: 0.25,
     depthTest: true,
     depthWrite: true,
   })
+  const initReq = requestSpriteTexture(spriteId, initialPose, () => {
+    if (disposed) return
+    readyPoseTextures[initialPose] = initReq.tex
+    if (desiredPose === initialPose && spriteMat.map !== initReq.tex) {
+      spriteMat.map = initReq.tex
+      spriteMat.needsUpdate = true
+    }
+  })
+  if (initReq.ready) {
+    readyPoseTextures[initialPose] = initReq.tex
+  }
+  spriteMat.map = initReq.tex
+
   const sprite = new THREE.Sprite(spriteMat)
   // center.y 稍微抬到像素鞋底位置，讓角色腳步穩穩踩在官道與陰影正中央
   sprite.center.set(0.5, 0.09)
@@ -237,15 +290,32 @@ export function createCartoonAdventurer(
   group.add(sprite)
 
   let lastSide: 'left' | 'right' = 'right'
-  let currentPose: HeroPose = 'idle_right'
 
   function setPose(pose: HeroPose) {
-    if (pose === currentPose) return
-    currentPose = pose
-    const nextTex = poseTextures[pose] ?? poseTextures.idle_down
-    if (spriteMat.map !== nextTex) {
-      spriteMat.map = nextTex
-      spriteMat.needsUpdate = true
+    if (pose === desiredPose) return
+    desiredPose = pose
+    const cachedReady = readyPoseTextures[pose]
+    if (cachedReady) {
+      if (spriteMat.map !== cachedReady) {
+        spriteMat.map = cachedReady
+        spriteMat.needsUpdate = true
+      }
+      return
+    }
+    const req = requestSpriteTexture(spriteId, pose, () => {
+      if (disposed) return
+      readyPoseTextures[pose] = req.tex
+      if (desiredPose === pose && spriteMat.map !== req.tex) {
+        spriteMat.map = req.tex
+        spriteMat.needsUpdate = true
+      }
+    })
+    if (req.ready) {
+      readyPoseTextures[pose] = req.tex
+      if (spriteMat.map !== req.tex) {
+        spriteMat.map = req.tex
+        spriteMat.needsUpdate = true
+      }
     }
   }
 
@@ -268,7 +338,7 @@ export function createCartoonAdventurer(
       spriteMat.rotation = 0
       const breath = 1 + pulse * 0.018
       sprite.scale.set(baseSize * breath, baseSize * breath, 1)
-      shadowDisc.scale.set(1.16, 0.76, 1)
+      shadowDisc.scale.set(1.16 * shadowScaleBase, 0.76 * shadowScaleBase, 1)
       return
     }
 
@@ -285,7 +355,7 @@ export function createCartoonAdventurer(
 
       const squash = 1 + Math.abs(stepWave) * 0.032
       sprite.scale.set(baseSize / Math.sqrt(squash), baseSize * squash, 1)
-      const shadowShrink = 1 - hop * 1.1
+      const shadowShrink = (1 - hop * 1.1) * shadowScaleBase
       shadowDisc.scale.set(1.15 * shadowShrink, 0.76 * shadowShrink, 1)
     } else {
       setPose(`idle_${dir}` as HeroPose)
@@ -293,13 +363,12 @@ export function createCartoonAdventurer(
       sprite.position.y = 0.02
       spriteMat.rotation = 0
       sprite.scale.set(baseSize, baseSize * (1 + breath * 0.018), 1)
-      shadowDisc.scale.set(1.15, 0.76, 1)
+      shadowDisc.scale.set(1.15 * shadowScaleBase, 0.76 * shadowScaleBase, 1)
     }
   }
 
   function dispose() {
-    shadowGeo.dispose()
-    shadowMat.dispose()
+    disposed = true
     spriteMat.dispose()
   }
 

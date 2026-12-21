@@ -1,0 +1,2 @@
+const towns=new Set(["ironforge", "bloodplume", "silvermoon", "tidehaven", "canglue", "albena", "shadow_vale", "silent_tomb", "greyrock", "moltenhold", "coral_bay", "coast_ferry", "ashport", "sandcastle", "snowridge", "bone_hills", "windspeak", "mosswhisper", "sunscorch", "stilltide_oasis", "windhammer", "rotmarsh", "longan", "pingjiang", "quanzhou", "qingqiu", "jinzhang", "yinghe"])
+export const worldCity=key=>towns.has(key.split('/')[0])

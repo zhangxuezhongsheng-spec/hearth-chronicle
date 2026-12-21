@@ -8,7 +8,7 @@
 
 import { contentRevision, COSTUME_SHOPS, dungeonDepth, dungeonFirstLayer, enemies, findLocation, geography, npcClassWeight, landmarkDef, landmarkTypes, locationById, namedNpcById, npcs as namedNpcs, npcTags, population, shopRules, specialMaps, tagsExclusive, type EncounterGroup, type Haunt, type Location, type NpcKind, type ShopType } from './data'
 import {
-  areaKeyName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findKind, getArea, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementArea, settlementBlocks, zonesOf, type Area, type CellKind, type Zone,
+  areaKeyName, currentArea, currentCell, DUNGEON_LAYERS, effectiveKind, findKind, getArea, gridLayoutRevision, layerKey, outskirtsKey, outskirtsLayoutArea, position, settlementArea, settlementBlocks, zonesOf, type Area, type CellKind, type SettlementBlockInfo, type Zone,
 } from './grid'
 import { effectiveNpcRecord, flagsSignature, generateNpc, hashString, inLeadEvent, npcKind, npcRecord, npcRecordFast, npcSpot, occupationFor, pickNpcClass, weightedPick } from './npcs'
 import { buildNpcHaunts, createNpcGenBatch, generateWorldNpc, nearbyDungeonsFor, nearbySettlementsForDungeon, pickNpcTags, type NpcGenBatch } from './npcGenerator'
@@ -67,14 +67,58 @@ function absoluteGameDayFromMinute(absMinute: number): number {
   return (absMinute - 1440) / 1440
 }
 
+/** 安全剝除 Vue reactive Proxy（不依賴 vue 模組；與 Vue toRaw 一樣直接讀 __v_raw get trap），統一所有 WeakMap 快取與參考比對 */
+function unwrapRaw<T>(obj: T): T {
+  let cur: unknown = obj
+  while (cur && typeof cur === 'object') {
+    const raw = (cur as { __v_raw?: unknown }).__v_raw
+    if (!raw || raw === cur) break
+    cur = raw
+  }
+  return cur as T
+}
+
+function buildPartyIdSet(state: GameState): Set<string> {
+  const set = new Set<string>()
+  for (let i = 0; i < state.party.length; i++) set.add(state.party[i]!.id)
+  const reserve = state.campReserve
+  if (reserve) {
+    for (let i = 0; i < reserve.length; i++) set.add(reserve[i]!.id)
+  }
+  return set
+}
+
+interface NpcBatchContext {
+  flagsSig: number
+  night: boolean
+  contentRev: number
+  partyIds: ReadonlySet<string>
+  wbTable: Map<string, WbFlowEntry>
+  wbDay: number
+  wbSlot: number
+  npcsCount?: number
+  slaveMasterMemo?: Map<string, NpcRecord | undefined>
+}
+
+function createNpcBatchContext(state: GameState, day = state.time.day): NpcBatchContext {
+  const raw = unwrapRaw(state)
+  const flagsSig = flagsSignature(raw.flags)
+  const night = isNight(state.time)
+  const contentRev = contentRevision()
+  const partyIds = buildPartyIdSet(state)
+  const wbSlot = Math.floor((state.time.hour ?? 0) / 4)
+  const wbTable = worldBossFlowTable(state, day, wbSlot, flagsSig, night, contentRev, partyIds)
+  return { flagsSig, night, contentRev, partyIds, wbTable, wbDay: day, wbSlot }
+}
+
 /** 查詢聚落真實存在的城門格心座標；缺圖、缺城門或不可走時回傳 null，絕不臆造座標。 */
 export function settlementGatePosition(state: GameState, locId: string): NpcTransitPosition | null {
-  const loc = geography.locations.find((l) => l.id === locId && l.type !== 'dungeon')
-  if (!loc) return null
-  const gateBlock = settlementBlocks(loc).find((b) => b.kinds.has('gate'))
-  if (!gateBlock) return null
+  const loc = findLocation(locId)
+  if (!loc || loc.type === 'dungeon') return null
+  const gateBlockKey = getSettlementBuckets(loc).gateBlockKey
+  if (!gateBlockKey) return null
   let area: Area
-  try { area = getArea(state, gateBlock.key) } catch { return null }
+  try { area = getArea(state, gateBlockKey) } catch { return null }
   const gate = findKind(area, 'gate')
   if (!gate) return null
   const pos: NpcTransitPosition = { area: area.key, x: gate.x + 0.5, y: gate.y + 0.5 }
@@ -520,11 +564,31 @@ export function whereToday(rec: Pick<NpcRecord, 'id' | 'haunts' | 'group'>, day:
 }
 
 /** 所有登錄過的 NPC（遊戲中的紀錄優先，加上還沒登場的具名 NPC） */
-export function allNpcs(state: GameState): NpcRecord[] {
+export function allNpcs(
+  state: GameState,
+  flagsSig = flagsSignature(unwrapRaw(state).flags),
+  night = isNight(state.time),
+  contentRev = contentRevision(),
+): NpcRecord[] {
   const seen = new Set<string>()
   const out: NpcRecord[] = []
-  for (const rec of [...Object.values(state.npcs ?? {}), ...namedNpcs.map((n) => npcRecord(state, n.id)!)]) {
-    if (seen.has(rec.id)) continue
+  const npcs = state.npcs
+  if (npcs) {
+    for (const id in npcs) {
+      const rawRec = npcs[id]
+      if (!rawRec || seen.has(rawRec.id)) continue
+      const rec = namedNpcById(rawRec.id)
+        ? (npcRecordFast(state, rawRec.id, flagsSig, night, contentRev) ?? rawRec)
+        : rawRec
+      seen.add(rec.id)
+      out.push(rec)
+    }
+  }
+  for (let i = 0; i < namedNpcs.length; i++) {
+    const id = namedNpcs[i]!.id
+    if (seen.has(id)) continue
+    const rec = npcRecordFast(state, id, flagsSig, night, contentRev)
+    if (!rec || seen.has(rec.id)) continue
     seen.add(rec.id)
     out.push(rec)
   }
@@ -621,7 +685,7 @@ function dungeonOverrideForStaleMovement(
   return activeDungeonAreaFor(state, rec, day)?.areaKey
 }
 
-function pickBlock(rec: Pick<NpcRecord, 'id' | 'kind' | 'tags'>, day: number, blocks: { key: string; indoor?: boolean; kinds: Set<CellKind> }[]): string | undefined {
+function pickBlock(rec: Pick<NpcRecord, 'id' | 'kind' | 'tags'>, day: number, blocks: readonly { key: string; indoor?: boolean; kinds: Set<CellKind> }[]): string | undefined {
   if (!blocks.length) return undefined
   // 有室內區塊的城市：大型主城街區、酒館一樓與公會大廳有高人氣，其餘室內點綴訪客
   if (blocks.some((b) => b.indoor)) {
@@ -644,6 +708,142 @@ function pickBlock(rec: Pick<NpcRecord, 'id' | 'kind' | 'tags'>, day: number, bl
 
 const SHOP_VENUE_KINDS: readonly CellKind[] = ['shop', 'magic', 'jeweler', 'smithy', 'tailor', 'carver', 'adult_shop']
 
+interface PreferredZoneVenueBuckets {
+  readonly all: readonly SettlementBlockInfo[]
+  readonly temple: readonly SettlementBlockInfo[]
+  readonly tavern: readonly SettlementBlockInfo[]
+  readonly shop: readonly SettlementBlockInfo[]
+  readonly outdoorOrAll: readonly SettlementBlockInfo[]
+}
+
+interface SettlementBlockBuckets {
+  readonly rev: number
+  readonly all: readonly SettlementBlockInfo[]
+  readonly keySet: ReadonlySet<string>
+  readonly gateBlockKey: string | undefined
+  readonly preferredSpotBlockKey: ReadonlyMap<string, string>
+  readonly sleepInns: readonly SettlementBlockInfo[]
+  readonly sleepBeds: readonly SettlementBlockInfo[]
+  readonly sleepRestAreaKeys: ReadonlySet<string>
+  readonly townZone: readonly SettlementBlockInfo[]
+  readonly outdoorTown: readonly SettlementBlockInfo[]
+  readonly outdoorAll: readonly SettlementBlockInfo[]
+  readonly outdoorNoblePalace: readonly SettlementBlockInfo[]
+  readonly strollOutdoorBlocks: readonly SettlementBlockInfo[]
+  readonly preferredZone: Record<'noble' | 'palace', PreferredZoneVenueBuckets>
+  readonly guildIndoor: readonly SettlementBlockInfo[]
+  readonly guildOutdoorPrefer: readonly SettlementBlockInfo[]
+  readonly indoorTavern: readonly SettlementBlockInfo[]
+  readonly tavernOutdoorFallback: readonly SettlementBlockInfo[]
+  readonly innIndoor: readonly SettlementBlockInfo[]
+  readonly brothelIndoor: readonly SettlementBlockInfo[]
+  readonly brothelAny: readonly SettlementBlockInfo[]
+  readonly brothelFallback: readonly SettlementBlockInfo[]
+  readonly shopIndoor: readonly SettlementBlockInfo[]
+  readonly shopOutdoorPrefer: readonly SettlementBlockInfo[]
+  readonly templeIndoor: readonly SettlementBlockInfo[]
+  readonly templeOutdoorPrefer: readonly SettlementBlockInfo[]
+  readonly noblePool: readonly SettlementBlockInfo[]
+  readonly nobleFallback: readonly SettlementBlockInfo[]
+  readonly defaultPool: readonly SettlementBlockInfo[]
+}
+
+const settlementBucketsCache = new Map<string, SettlementBlockBuckets>()
+
+function buildPreferredZoneBuckets(blocks: readonly SettlementBlockInfo[], zone: 'noble' | 'palace'): PreferredZoneVenueBuckets {
+  const all = blocks.filter((b) => b.zone === zone)
+  const zOut = all.filter((b) => !b.indoor)
+  return {
+    all,
+    temple: all.filter((b) => b.kinds.has('temple')),
+    tavern: all.filter((b) => b.kinds.has('tavern')),
+    shop: all.filter((b) => SHOP_VENUE_KINDS.some((k) => b.kinds.has(k))),
+    outdoorOrAll: zOut.length ? zOut : all,
+  }
+}
+
+function getSettlementBuckets(loc: Location): SettlementBlockBuckets {
+  const rev = gridLayoutRevision()
+  const cacheKey = `${loc.id}:${loc.type}`
+  const hit = settlementBucketsCache.get(cacheKey)
+  if (hit && hit.rev === rev) return hit
+
+  const blocks = settlementBlocks(loc)
+  const keySet = new Set<string>()
+  const preferredSpotBlockKey = new Map<string, string>()
+  const firstAnyByKind = new Map<string, string>()
+  const sleepRestAreaKeys = new Set<string>()
+  let gateBlockKey: string | undefined
+
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i]!
+    keySet.add(b.key)
+    if (!gateBlockKey && b.kinds.has('gate')) gateBlockKey = b.key
+    if (b.indoor && (b.kinds.has('inn') || (b.kinds.has('bed') && !b.kinds.has('brothel')) || b.kinds.has('tavern'))) {
+      sleepRestAreaKeys.add(b.key)
+    }
+    for (const k of b.kinds) {
+      if (b.indoor && !preferredSpotBlockKey.has(k)) preferredSpotBlockKey.set(k, b.key)
+      if (!firstAnyByKind.has(k)) firstAnyByKind.set(k, b.key)
+    }
+  }
+  for (const [k, areaKey] of firstAnyByKind) {
+    if (!preferredSpotBlockKey.has(k)) preferredSpotBlockKey.set(k, areaKey)
+  }
+
+  const townZone = blocks.filter((b) => b.zone === 'town')
+  const outdoorTown = blocks.filter((b) => !b.indoor && b.zone === 'town')
+  const outdoorAll = blocks.filter((b) => !b.indoor)
+  const outdoorNoblePalace = blocks.filter((b) => !b.indoor && (b.zone === 'noble' || b.zone === 'palace'))
+  const anyNoblePalace = blocks.filter((b) => b.zone === 'noble' || b.zone === 'palace')
+  const strollOutdoorBlocks = blocks.filter((b) => !b.indoor && b.zone !== 'outskirts' && b.zone !== 'dungeon')
+
+  const sleepInns = blocks.filter((b) => b.indoor && b.kinds.has('inn'))
+  const sleepBeds = blocks.filter((b) => b.indoor && b.kinds.has('bed') && !b.kinds.has('brothel'))
+  const indoorTavern = blocks.filter((b) => b.indoor && b.kinds.has('tavern'))
+  const tavernOutPrefer = outdoorAll.filter((b) => b.kinds.has('tavern') || b.zone === 'town')
+  const brothelFallbackRaw = blocks.filter((b) => b.kinds.has('tavern') || (!b.indoor && b.zone === 'town'))
+  const outMarkets = outdoorAll.filter((b) => b.key.endsWith('/market') || b.key.endsWith('/docks') || b.key.endsWith('/ferry') || b.key.endsWith('/gate') || b.key.endsWith('/bank'))
+  const outSacred = outdoorAll.filter((b) => b.key.endsWith('/sanctum') || b.key.endsWith('/palace') || b.key.endsWith('/town') || b.key.endsWith('/village'))
+
+  const buckets: SettlementBlockBuckets = {
+    rev,
+    all: blocks,
+    keySet,
+    gateBlockKey,
+    preferredSpotBlockKey,
+    sleepInns,
+    sleepBeds,
+    sleepRestAreaKeys,
+    townZone,
+    outdoorTown,
+    outdoorAll,
+    outdoorNoblePalace,
+    strollOutdoorBlocks,
+    preferredZone: {
+      noble: buildPreferredZoneBuckets(blocks, 'noble'),
+      palace: buildPreferredZoneBuckets(blocks, 'palace'),
+    },
+    guildIndoor: blocks.filter((b) => b.indoor && b.kinds.has('guild')),
+    guildOutdoorPrefer: outdoorAll.filter((b) => b.kinds.has('guild') || b.key.endsWith('/gate') || b.key.endsWith('/docks') || b.key.endsWith('/ferry')),
+    indoorTavern,
+    tavernOutdoorFallback: tavernOutPrefer.length ? tavernOutPrefer : outdoorAll,
+    innIndoor: blocks.filter((b) => b.indoor && (b.kinds.has('inn') || b.kinds.has('bed'))),
+    brothelIndoor: blocks.filter((b) => b.indoor && b.kinds.has('brothel')),
+    brothelAny: blocks.filter((b) => b.kinds.has('brothel')),
+    brothelFallback: brothelFallbackRaw.length ? brothelFallbackRaw : blocks,
+    shopIndoor: blocks.filter((b) => b.indoor && SHOP_VENUE_KINDS.some((k) => b.kinds.has(k))),
+    shopOutdoorPrefer: outMarkets.length ? outMarkets : outdoorTown,
+    templeIndoor: blocks.filter((b) => b.indoor && b.kinds.has('temple')),
+    templeOutdoorPrefer: outSacred.length ? outSacred : outdoorAll,
+    noblePool: outdoorNoblePalace.length ? outdoorNoblePalace : anyNoblePalace,
+    nobleFallback: outdoorTown.length ? outdoorTown : blocks,
+    defaultPool: outdoorAll.length ? outdoorAll : townZone,
+  }
+  settlementBucketsCache.set(cacheKey, buckets)
+  return buckets
+}
+
 /** 該 NPC 的 haunts 是否允許外出至近郊／地下城（刻意只配 zone:'town' 的城內角色如密探商人、偶像不亂跑去郊外打怪） */
 function allowsOutskirts(rec: Pick<NpcRecord, 'haunts'>): boolean {
   const haunts = rec.haunts
@@ -653,13 +853,10 @@ function allowsOutskirts(rec: Pick<NpcRecord, 'haunts'>): boolean {
 
 /** 夜間歸寢（sleep）時該城鎮對應的真實室內休息區塊（優先旅店室內，次選非娼館床鋪或酒館室內），讓 NPC 實際走進屋裡睡覺而非停在街頭或野外 */
 function sleepRestAreaKey(rec: Pick<NpcRecord, 'id'>, day: number, loc: Location): string | undefined {
-  const blocks = settlementBlocks(loc)
-  const inns = blocks.filter((b) => b.indoor && b.kinds.has('inn'))
-  if (inns.length) return inns[hashString(`${rec.id}@${day}:sleep_inn`) % inns.length]!.key
-  const beds = blocks.filter((b) => b.indoor && b.kinds.has('bed') && !b.kinds.has('brothel'))
-  if (beds.length) return beds[hashString(`${rec.id}@${day}:sleep_bed`) % beds.length]!.key
-  const taverns = blocks.filter((b) => b.indoor && b.kinds.has('tavern'))
-  if (taverns.length) return taverns[hashString(`${rec.id}@${day}:sleep_tavern`) % taverns.length]!.key
+  const buckets = getSettlementBuckets(loc)
+  if (buckets.sleepInns.length) return buckets.sleepInns[hashString(`${rec.id}@${day}:sleep_inn`) % buckets.sleepInns.length]!.key
+  if (buckets.sleepBeds.length) return buckets.sleepBeds[hashString(`${rec.id}@${day}:sleep_bed`) % buckets.sleepBeds.length]!.key
+  if (buckets.indoorTavern.length) return buckets.indoorTavern[hashString(`${rec.id}@${day}:sleep_tavern`) % buckets.indoorTavern.length]!.key
   return undefined
 }
 
@@ -672,14 +869,12 @@ function isSleepingInRestArea(
   if (movement.status !== 'arrived' || !movement.scheduleKey?.endsWith(':sleep')) return false
   if (resolveNpcSchedule(rec, state.time).venue !== 'sleep') return false
   const locId = areaLocationId(movement.position.area) ?? rec.location
-  const loc = geography.locations.find((l) => l.id === locId && l.type !== 'dungeon')
-  if (!loc) return false
-  const restBlock = settlementBlocks(loc).find((b) => b.key === movement.position.area)
-  if (!restBlock?.indoor) return false
-  return restBlock.kinds.has('inn') || (restBlock.kinds.has('bed') && !restBlock.kinds.has('brothel')) || restBlock.kinds.has('tavern')
+  const loc = findLocation(locId)
+  if (!loc || loc.type === 'dungeon') return false
+  return getSettlementBuckets(loc).sleepRestAreaKeys.has(movement.position.area)
 }
 
-/** 依 24 小時活人日程的目標場所，挑出最契合的城鎮區塊（兼顧室內設施與室外大街／市集／聖坪／王宮活力，避免所有人都悶在室內讓大街變空城） */
+/** 依 24 小時活人日程的目標場所，挑出最契合的城鎮區塊（預分桶 O(1) 查表＋取模，零臨時陣列配置；兼顧室內設施與室外大街／市集／聖坪／王宮活力） */
 function pickScheduledBlock(
   rec: Pick<NpcRecord, 'id' | 'kind' | 'tags'>,
   day: number,
@@ -687,38 +882,28 @@ function pickScheduledBlock(
   venue: ScheduleVenue,
   preferredZone?: Zone,
 ): string | undefined {
-  const blocks = settlementBlocks(loc)
-  if (!blocks.length) return undefined
-  const pickOne = (pool: typeof blocks, salt: string) =>
+  const buckets = getSettlementBuckets(loc)
+  if (!buckets.all.length) return undefined
+  const pickOne = (pool: readonly SettlementBlockInfo[], salt: string) =>
     pool[hashString(`${rec.id}@${day}:${salt}`) % pool.length]?.key
   const rollPct = (salt: string) => hashString(`${rec.id}@${day}:${salt}:io`) % 100
-  const outdoorTown = blocks.filter((b) => !b.indoor && b.zone === 'town')
-  const outdoorAll = blocks.filter((b) => !b.indoor)
-  const outdoorNoblePalace = blocks.filter((b) => !b.indoor && (b.zone === 'noble' || b.zone === 'palace'))
+  const { outdoorTown, outdoorAll, outdoorNoblePalace } = buckets
 
   // 貴族／皇族等僅在 noble／palace 活動的角色：限制在所屬高端區內，不跑去平民街區或雜貨鋪
   if (preferredZone === 'noble' || preferredZone === 'palace') {
-    const zonePool = blocks.filter((b) => b.zone === preferredZone)
-    if (zonePool.length) {
-      if (venue === 'temple') {
-        const zTemple = zonePool.filter((b) => b.kinds.has('temple'))
-        if (zTemple.length) return pickOne(zTemple, 'zone_temple')
-      } else if (venue === 'tavern') {
-        const zTavern = zonePool.filter((b) => b.kinds.has('tavern'))
-        if (zTavern.length) return pickOne(zTavern, 'zone_tavern')
-      } else if (venue === 'shop') {
-        const zShop = zonePool.filter((b) => SHOP_VENUE_KINDS.some((k) => b.kinds.has(k)))
-        if (zShop.length) return pickOne(zShop, 'zone_shop')
-      }
-      const zOut = zonePool.filter((b) => !b.indoor)
-      return pickOne(zOut.length ? zOut : zonePool, `zone_${preferredZone}`)
+    const zb = buckets.preferredZone[preferredZone]
+    if (zb.all.length) {
+      if (venue === 'temple' && zb.temple.length) return pickOne(zb.temple, 'zone_temple')
+      if (venue === 'tavern' && zb.tavern.length) return pickOne(zb.tavern, 'zone_tavern')
+      if (venue === 'shop' && zb.shop.length) return pickOne(zb.shop, 'zone_shop')
+      return pickOne(zb.outdoorOrAll, `zone_${preferredZone}`)
     }
   }
 
   // 依照比例在「室內設施」與「對應室外主街／露天市集」之間分流，讓室內外都充滿煙火氣
   const pickIndoorOrOutdoor = (
-    indoorPool: typeof blocks,
-    outdoorPrefer: typeof blocks,
+    indoorPool: readonly SettlementBlockInfo[],
+    outdoorPrefer: readonly SettlementBlockInfo[],
     indoorPct: number,
     salt: string,
   ): string | undefined => {
@@ -728,53 +913,32 @@ function pickScheduledBlock(
     }
     if (indoorPool.length) return pickOne(indoorPool, `${salt}_in`)
     if (outPool.length) return pickOne(outPool, `${salt}_out`)
-    return pickBlock(rec, day, blocks.filter((b) => b.zone === 'town'))
+    return pickBlock(rec, day, buckets.townZone)
   }
 
   switch (venue) {
-    case 'guild': {
-      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('guild'))
-      const outPrefer = outdoorAll.filter((b) => b.kinds.has('guild') || b.key.endsWith('/gate') || b.key.endsWith('/docks') || b.key.endsWith('/ferry'))
-      return pickIndoorOrOutdoor(indoor, outPrefer, 50, 'guild')
-    }
-    case 'tavern': {
-      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('tavern'))
-      if (indoor.length) return pickOne(indoor, 'tavern_in')
-      const outPrefer = outdoorAll.filter((b) => b.kinds.has('tavern') || b.zone === 'town')
-      return pickOne(outPrefer.length ? outPrefer : outdoorAll, 'tavern_out')
-    }
-    case 'inn': {
-      const indoor = blocks.filter((b) => b.indoor && (b.kinds.has('inn') || b.kinds.has('bed')))
-      const outPrefer = outdoorTown
-      return pickIndoorOrOutdoor(indoor, outPrefer, 50, 'inn')
-    }
-    case 'brothel': {
-      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('brothel'))
-      if (indoor.length) return pickOne(indoor, 'brothel')
-      const any = blocks.filter((b) => b.kinds.has('brothel'))
-      if (any.length) return pickOne(any, 'brothel')
+    case 'guild':
+      return pickIndoorOrOutdoor(buckets.guildIndoor, buckets.guildOutdoorPrefer, 50, 'guild')
+    case 'tavern':
+      if (buckets.indoorTavern.length) return pickOne(buckets.indoorTavern, 'tavern_in')
+      return pickOne(buckets.tavernOutdoorFallback, 'tavern_out')
+    case 'inn':
+      return pickIndoorOrOutdoor(buckets.innIndoor, outdoorTown, 50, 'inn')
+    case 'brothel':
+      if (buckets.brothelIndoor.length) return pickOne(buckets.brothelIndoor, 'brothel')
+      if (buckets.brothelAny.length) return pickOne(buckets.brothelAny, 'brothel')
       // 城鎮沒有娼館時，優雅退回酒館或城內主街
-      const fallback = blocks.filter((b) => b.kinds.has('tavern') || (!b.indoor && b.zone === 'town'))
-      return pickOne(fallback.length ? fallback : blocks, 'brothel_fb')
-    }
-    case 'shop': {
-      const indoorShops = blocks.filter((b) => b.indoor && SHOP_VENUE_KINDS.some((k) => b.kinds.has(k)))
-      const outMarkets = outdoorAll.filter((b) => b.key.endsWith('/market') || b.key.endsWith('/docks') || b.key.endsWith('/ferry') || b.key.endsWith('/gate') || b.key.endsWith('/bank'))
+      return pickOne(buckets.brothelFallback, 'brothel_fb')
+    case 'shop':
       // 露天魚市、珍珠沙灘攤與大集市皆為熱門採買點：65% 留在室外逛市集，35% 進店內挑選
-      return pickIndoorOrOutdoor(indoorShops, outMarkets.length ? outMarkets : outdoorTown, 35, 'shop')
-    }
-    case 'temple': {
-      const indoor = blocks.filter((b) => b.indoor && b.kinds.has('temple'))
-      const outSacred = outdoorAll.filter((b) => b.key.endsWith('/sanctum') || b.key.endsWith('/palace') || b.key.endsWith('/town') || b.key.endsWith('/village'))
+      return pickIndoorOrOutdoor(buckets.shopIndoor, buckets.shopOutdoorPrefer, 35, 'shop')
+    case 'temple':
       // 大聖堂聖坪、海靈祠廣場與神殿外庭同樣吸引大量香客與朝聖者
-      return pickIndoorOrOutdoor(indoor, outSacred.length ? outSacred : outdoorAll, 40, 'temple')
-    }
-    case 'noble': {
-      const nobleBlocks = outdoorNoblePalace.length ? outdoorNoblePalace : blocks.filter((b) => b.zone === 'noble' || b.zone === 'palace')
-      if (nobleBlocks.length) return pickOne(nobleBlocks, 'noble')
-      return pickOne(outdoorTown.length ? outdoorTown : blocks, 'noble_fb')
-    }
-    case 'street': {
+      return pickIndoorOrOutdoor(buckets.templeIndoor, buckets.templeOutdoorPrefer, 40, 'temple')
+    case 'noble':
+      if (buckets.noblePool.length) return pickOne(buckets.noblePool, 'noble')
+      return pickOne(buckets.nobleFallback, 'noble_fb')
+    case 'street':
       // 讓王宮廣場、大聖堂聖坪與貴族大道也有巡衛、訪客、商旅與朝聖者自然漫步，徹底告別 0 人空區
       if (outdoorNoblePalace.length && outdoorTown.length) {
         return rollPct('street_zone') < 22
@@ -782,10 +946,9 @@ function pickScheduledBlock(
           : pickOne(outdoorTown, 'street')
       }
       if (outdoorAll.length) return pickOne(outdoorAll, 'street')
-      return pickBlock(rec, day, blocks.filter((b) => b.zone === 'town'))
-    }
+      return pickBlock(rec, day, buckets.townZone)
     default:
-      return pickBlock(rec, day, outdoorAll.length ? outdoorAll : blocks.filter((b) => b.zone === 'town'))
+      return pickBlock(rec, day, buckets.defaultPool)
   }
 }
 
@@ -813,19 +976,25 @@ export function resolveSlaveMaster(
   slave: NpcRecord,
   day = state.time.day,
   allies?: AllyPlacements,
+  batch?: NpcBatchContext,
 ): NpcRecord | undefined {
   if (!slave.tags?.includes('slave')) return undefined
+  const memoKey = batch ? `${slave.id}@${day}` : ''
+  if (batch?.slaveMasterMemo?.has(memoKey)) {
+    return batch.slaveMasterMemo.get(memoKey)
+  }
   const todayLoc = whereToday(slave, day)?.location ?? slave.location
-  const npcs = state.npcs ?? {}
-  const count = countRecordKeys(npcs)
-  let entry = slaveMasterCache.get(state)
-  if (!entry || entry.day !== day || entry.npcsRef !== state.npcs || entry.count !== count) {
-    entry = { day, npcsRef: state.npcs, count, byLoc: new Map() }
-    slaveMasterCache.set(state, entry)
+  const rawState = unwrapRaw(state)
+  const rawNpcs = unwrapRaw(state.npcs)
+  const count = batch ? (batch.npcsCount ??= countRecordKeys(rawNpcs)) : countRecordKeys(rawNpcs)
+  let entry = slaveMasterCache.get(rawState)
+  if (!entry || entry.day !== day || entry.npcsRef !== rawNpcs || entry.count !== count) {
+    entry = { day, npcsRef: rawNpcs, count, byLoc: new Map() }
+    slaveMasterCache.set(rawState, entry)
   }
   let nobles = entry.byLoc.get(todayLoc)
   if (!nobles) {
-    nobles = localCandidatesFor(state, todayLoc)
+    nobles = localCandidatesFor(state, todayLoc, undefined, allies, batch)
       .filter((r) =>
         !r.tags?.includes('slave')
         && (r.tags?.includes('noble') || r.tags?.includes('royal'))
@@ -834,40 +1003,45 @@ export function resolveSlaveMaster(
       .sort((a, b) => a.id.localeCompare(b.id))
     entry.byLoc.set(todayLoc, nobles)
   }
-  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
+  const inParty = batch?.partyIds ?? buildPartyIdSet(state)
   const candidates = nobles.filter((r) => r.id !== slave.id && !r.dead && !inParty.has(r.id))
-  if (!candidates.length) return undefined
-
-  // 依奴隸 id＋日期做確定性起點輪詢，挑出一位此刻真正在場（非歸寢）的貴族／皇族主人
-  const start = hashString(`${slave.id}@${day}:master`) % candidates.length
-  for (let i = 0; i < candidates.length; i++) {
-    const cand = candidates[(start + i) % candidates.length]!
-    const area = areaOf(state, cand, day, allies)
-    if (area) return cand
+  let resolved: NpcRecord | undefined
+  if (candidates.length) {
+    // 依奴隸 id＋日期做確定性起點輪詢，挑出一位此刻真正在場（非歸寢）的貴族／皇族主人
+    const start = hashString(`${slave.id}@${day}:master`) % candidates.length
+    for (let i = 0; i < candidates.length; i++) {
+      const cand = candidates[(start + i) % candidates.length]!
+      const area = areaOf(state, cand, day, allies, batch)
+      if (area) {
+        resolved = cand
+        break
+      }
+    }
   }
-  return undefined
+  if (batch) {
+    ;(batch.slaveMasterMemo ??= new Map()).set(memoKey, resolved)
+  }
+  return resolved
 }
 
 /** 解析功能性建築駐守商人／店主所屬的專屬店面建築區塊（保證永遠歸屬本城） */
 function resolveStaffHomeArea(
   rec: NpcRecord,
-  blocks: ReturnType<typeof settlementBlocks>,
+  buckets: SettlementBlockBuckets,
   staffSpot?: string,
 ): string | undefined {
-  if (rec.homeArea && blocks.some((b) => b.key === rec.homeArea)) {
+  if (rec.homeArea && buckets.keySet.has(rec.homeArea)) {
     return rec.homeArea
   }
   if (staffSpot) {
-    const indoorMatch = blocks.find((b) => b.indoor && b.kinds.has(staffSpot as CellKind))
-    if (indoorMatch) return indoorMatch.key
-    const outdoorMatch = blocks.find((b) => b.kinds.has(staffSpot as CellKind))
-    if (outdoorMatch) return outdoorMatch.key
+    const matched = buckets.preferredSpotBlockKey.get(staffSpot)
+    if (matched) return matched
   }
-  return blocks[0]?.key
+  return buckets.all[0]?.key
 }
 
 /** NPC 此刻在哪個區域（區域 key）；若此刻歸寢休息或不在地圖上時為 undefined */
-export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, allies?: AllyPlacements): string | undefined {
+export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, allies?: AllyPlacements, batch?: NpcBatchContext): string | undefined {
   if (rec.dead) return undefined
   if (rec.awayUntilDay && day <= rec.awayUntilDay) return undefined
   // 特殊任務在場的友方：站在任務點旁邊（不看自己的出現條件）；allies 是一次算好的整批（peopleHere）
@@ -883,26 +1057,26 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
   if (fixed && rec.stage !== undefined) return fixed.area
   // 小隊的隊員：今天跟著隊長
   const lead = followsLeader(state, rec, day)
-  if (lead) return areaOf(state, lead, day, allies)
+  if (lead) return areaOf(state, lead, day, allies, batch)
   // 固定 NPC：站在指定的格子
   if (fixed) return fixed.area
   // 舊存檔遺留的城門駐守商人（出城不需商人看守）：直接隱藏不再佔位
   if (rec.spot === 'gate' && /^(mch|staff)_/.test(rec.id)) return undefined
   // 功能性建築駐守商人／店主／街邊攤主／穀倉掌櫃（日出而作、日落而息，絕不離開所屬城市）：
-  if (isFixedFacilityStaff(rec) && !state.party.some((m) => m.id === rec.id)) {
+  if (isFixedFacilityStaff(rec) && !(batch ? batch.partyIds.has(rec.id) : state.party.some((m) => m.id === rec.id))) {
     const loc = locationById(rec.location)
-    const blocks = settlementBlocks(loc)
+    const buckets = getSettlementBuckets(loc)
     const staffSpot = npcSpot(rec)
-    const homeArea = rec.stationAnchor?.area ?? resolveStaffHomeArea(rec, blocks, staffSpot)
+    const homeArea = rec.stationAnchor?.area ?? resolveStaffHomeArea(rec, buckets, staffSpot)
     if (homeArea) {
       const phase = resolveShopkeeperPhase(rec.id, day, { hour: state.time.hour ?? 9, minute: state.time.minute ?? 0 }, undefined, staffSpot)
       if (phase.mode === 'sleep') return undefined
       if (phase.mode === 'off_duty_tavern') {
-        const tavernBlock = blocks.find((b) => b.indoor && b.kinds.has('tavern')) ?? blocks.find((b) => b.kinds.has('tavern'))
-        if (tavernBlock) return tavernBlock.key
+        const tavernKey = buckets.preferredSpotBlockKey.get('tavern')
+        if (tavernKey) return tavernKey
       }
       if (phase.mode === 'city_stroll') {
-        const outdoorBlocks = blocks.filter((b) => !b.indoor && b.zone !== 'outskirts' && b.zone !== 'dungeon')
+        const outdoorBlocks = buckets.strollOutdoorBlocks
         if (outdoorBlocks.length > 0) {
           return outdoorBlocks[phase.strollIndex % outdoorBlocks.length]!.key
         }
@@ -921,13 +1095,15 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
     return isSleepingInRestArea(state, movement, rec) ? undefined : movement.position.area
   }
   // 世界 Boss 專屬大圖跨地圖動態流動：按每 4 小時時段從城鎮真實冒險者中輪換進林攻略 Boss 或打小怪，時段結束自動回城或去其他地點，絕不固定焊死！
-  const wbDest = worldBossFlowAreaFor(state, rec.id, day)
+  const wbDest = batch && batch.wbDay === day
+    ? (batch.wbTable.get(rec.id) ? `sm/${batch.wbTable.get(rec.id)!.wb.specialMapId}` : undefined)
+    : worldBossFlowAreaFor(state, rec.id, day)
   if (wbDest) return wbDest
 
   // 奴隸絕對規則（除非是固定駐點職員）：完全無法獨立出現，必定緊跟綁定的貴族或皇族
   if (rec.tags?.includes('slave') && !isStaffNpc(rec)) {
-    const master = resolveSlaveMaster(state, rec, day, allies)
-    return master ? areaOf(state, master, day, allies) : undefined
+    const master = resolveSlaveMaster(state, rec, day, allies, batch)
+    return master ? areaOf(state, master, day, allies, batch) : undefined
   }
 
   const today = whereToday(rec, day)
@@ -978,7 +1154,7 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
 
   // 沒有活躍地點：職員在自己的設施所在的區塊；其他人（舊資料、入住旅館時認識的人……）要認識才找得到
   const loc = locationById(rec.location)
-  const blocks = settlementBlocks(loc)
+  const buckets = getSettlementBuckets(loc)
   const spot = npcSpot(rec)
   if (spot) {
     if (state.position?.area?.startsWith(`${rec.location}/`)) {
@@ -987,10 +1163,10 @@ export function areaOf(state: GameState, rec: NpcRecord, day = state.time.day, a
         return cur.key
       }
     }
-    return (blocks.find((b) => b.indoor && b.kinds.has(spot as CellKind)) ?? blocks.find((b) => b.kinds.has(spot as CellKind)))?.key
+    return buckets.preferredSpotBlockKey.get(spot)
   }
   if (!state.relationships?.[rec.id]) return undefined
-  return pickBlock(rec, day, blocks.filter((b) => b.zone === 'town'))
+  return pickBlock(rec, day, buckets.townZone)
 }
 
 /** 東大陸（炎華之地）的地區：「今天在哪」跨大陸時另外註明 */
@@ -1100,16 +1276,17 @@ const TAG_CELLS: Record<string, Partial<Record<CellKind, number>>> = {
 const liveNpcCells = new WeakMap<GameState, Map<string, { area: string; x: number; y: number }>>()
 
 export function setLiveNpcCell(state: GameState, id: string, area: string, x: number, y: number): void {
-  let map = liveNpcCells.get(state)
+  const raw = unwrapRaw(state)
+  let map = liveNpcCells.get(raw)
   if (!map) {
     map = new Map()
-    liveNpcCells.set(state, map)
+    liveNpcCells.set(raw, map)
   }
   map.set(id, { area, x, y })
 }
 
 export function clearLiveNpcCells(state: GameState, id?: string): void {
-  const map = liveNpcCells.get(state)
+  const map = liveNpcCells.get(unwrapRaw(state))
   if (!map) return
   if (id) map.delete(id)
   else map.clear()
@@ -1119,19 +1296,19 @@ export function clearLiveNpcCells(state: GameState, id?: string): void {
 const activeDialogueNpcs = new WeakMap<GameState, string | null>()
 
 export function setActiveDialogueNpc(state: GameState, id: string | null): void {
-  activeDialogueNpcs.set(state, id)
+  activeDialogueNpcs.set(unwrapRaw(state), id)
 }
 
 export function activeDialogueNpcOf(state: GameState): string | null {
-  return activeDialogueNpcs.get(state) ?? null
+  return activeDialogueNpcs.get(unwrapRaw(state)) ?? null
 }
 
 /** NPC 在區域裡的格子：職員在自己的設施，暫時待著的人在指定的格子，其他人依日期與時段（每 6 小時）分佈 */
-export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: AllyPlacements): { x: number; y: number } | null {
+export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: AllyPlacements, batch?: NpcBatchContext): { x: number; y: number } | null {
   if (area.kind === 'settlement') {
     try { area = getArea(state, area.key) } catch { /* 特殊或無對應區塊時保留傳入地圖 */ }
   }
-  const pinned = liveNpcCells.get(state)?.get(rec.id)
+  const pinned = liveNpcCells.get(unwrapRaw(state))?.get(rec.id)
   if (pinned && pinned.area === area.key && pinned.x >= 0 && pinned.y >= 0 && pinned.x < area.width && pinned.y < area.height) {
     return { x: pinned.x, y: pinned.y }
   }
@@ -1146,15 +1323,15 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
   // 小隊的隊員：站在隊長旁邊
   const lead = followsLeader(state, rec)
   if (lead) {
-    const at = npcCell(state, lead, area, allies)
+    const at = npcCell(state, lead, area, allies, batch)
     return at ? besideCell(area, at, rec.id) : null
   }
   if (fixed?.area === area.key && fixed.x < area.width && fixed.y < area.height) return { x: fixed.x, y: fixed.y }
   // 奴隸（非職員）：強制站在綁定的貴族／皇族主人身邊，絕不獨自遊蕩
   if (rec.tags?.includes('slave') && !isStaffNpc(rec)) {
-    const master = resolveSlaveMaster(state, rec, state.time.day, allies)
+    const master = resolveSlaveMaster(state, rec, state.time.day, allies, batch)
     if (!master) return null
-    const at = npcCell(state, master, area, allies)
+    const at = npcCell(state, master, area, allies, batch)
     return at ? besideCell(area, at, rec.id) : null
   }
   // 功能性建築駐守商人／店主／街邊攤主／穀倉掌櫃：日間營業時段穩守各自店面或攤位正面；傍晚下班去酒館或散步時自然落位
@@ -1196,7 +1373,7 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
     if (spot) return findKind(area, spot as CellKind)
   }
   if (area.kind === 'special' && worldBossByMap(area.special)) {
-    const wbPos = worldBossFlowCell(state, rec, area)
+    const wbPos = worldBossFlowCell(state, rec, area, batch)
     if (wbPos) return wbPos
   }
   // 漁夫垂釣／水手靠岸作業時，優先站立於臨河可走格，讓地圖上真的能看到漁夫在河邊甩竿釣魚
@@ -1290,8 +1467,9 @@ export function npcCell(state: GameState, rec: NpcRecord, area: Area, allies?: A
 
 const areaKindBucketCache = new WeakMap<Area, { len: number; buckets: Map<CellKind, number[]> }>()
 function areaKindBuckets(area: Area): Map<CellKind, number[]> {
-  const cells = area.cells
-  const hit = areaKindBucketCache.get(area)
+  const rawArea = unwrapRaw(area)
+  const cells = rawArea.cells
+  const hit = areaKindBucketCache.get(rawArea)
   if (hit && hit.len === cells.length) return hit.buckets
   const buckets = new Map<CellKind, number[]>()
   for (let i = 0; i < cells.length; i++) {
@@ -1300,7 +1478,7 @@ function areaKindBuckets(area: Area): Map<CellKind, number[]> {
     if (!list) buckets.set(ck, list = [])
     list.push(i)
   }
-  areaKindBucketCache.set(area, { len: cells.length, buckets })
+  areaKindBucketCache.set(rawArea, { len: cells.length, buckets })
   return buckets
 }
 
@@ -1311,11 +1489,12 @@ const areaFreestandingStallCache = new WeakMap<Area, { x: number; y: number }[]>
  * 若該城鎮沒有獨立露天小攤，則退回全部 stall 格。
  */
 export function freestandingStallCells(area: Area): { x: number; y: number }[] {
-  const hit = areaFreestandingStallCache.get(area)
+  const rawArea = unwrapRaw(area)
+  const hit = areaFreestandingStallCache.get(rawArea)
   if (hit) return hit
   const free: { x: number; y: number }[] = []
   const all: { x: number; y: number }[] = []
-  const { width, height, cells } = area
+  const { width, height, cells } = rawArea
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const c = cells[y * width + x]!
@@ -1326,18 +1505,19 @@ export function freestandingStallCells(area: Area): { x: number; y: number }[] {
     }
   }
   const res = free.length > 0 ? free : all
-  areaFreestandingStallCache.set(area, res)
+  areaFreestandingStallCache.set(rawArea, res)
   return res
 }
 
 const areaArcadeStallCache = new WeakMap<Area, { x: number; y: number; bldgId: string; bldgName: string }[]>()
 /** 取得區域內帶有商鋪門面的廊店攤位（如穀倉西棧、穀倉麥行、穀倉布行、穀倉果行、穀倉東棧） */
 export function arcadeStallCells(area: Area): { x: number; y: number; bldgId: string; bldgName: string }[] {
-  const hit = areaArcadeStallCache.get(area)
+  const rawArea = unwrapRaw(area)
+  const hit = areaArcadeStallCache.get(rawArea)
   if (hit) return hit
   const out: { x: number; y: number; bldgId: string; bldgName: string }[] = []
   const seen = new Set<string>()
-  const { width, height, cells } = area
+  const { width, height, cells } = rawArea
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const c = cells[y * width + x]!
@@ -1347,22 +1527,23 @@ export function arcadeStallCells(area: Area): { x: number; y: number; bldgId: st
       out.push({ x, y, bldgId: c.bldg.id, bldgName: c.bldg.name })
     }
   }
-  areaArcadeStallCache.set(area, out)
+  areaArcadeStallCache.set(rawArea, out)
   return out
 }
 
+const WATER_EDGE_BLOCKED = new Set<CellKind>(['wall', 'water', 'tree', 'bush', 'fence', 'counter'])
 const areaWaterEdgeCache = new WeakMap<Area, { x: number; y: number }[]>()
 /** 取得區域內緊鄰水岸（4 鄰接含 water）且可站立的地格清單，供漁夫垂釣與水手靠岸作業使用 */
 function areaWaterEdgeCells(area: Area): { x: number; y: number }[] {
-  const hit = areaWaterEdgeCache.get(area)
+  const rawArea = unwrapRaw(area)
+  const hit = areaWaterEdgeCache.get(rawArea)
   if (hit) return hit
   const out: { x: number; y: number }[] = []
-  const blocked = new Set<CellKind>(['wall', 'water', 'tree', 'bush', 'fence', 'counter'])
-  const { width, height, cells } = area
+  const { width, height, cells } = rawArea
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const k = cells[y * width + x]!.kind
-      if (blocked.has(k)) continue
+      if (WATER_EDGE_BLOCKED.has(k)) continue
       const touchesWater =
         (x > 0 && cells[y * width + (x - 1)]!.kind === 'water')
         || (x + 1 < width && cells[y * width + (x + 1)]!.kind === 'water')
@@ -1371,7 +1552,7 @@ function areaWaterEdgeCells(area: Area): { x: number; y: number }[] {
       if (touchesWater) out.push({ x, y })
     }
   }
-  areaWaterEdgeCache.set(area, out)
+  areaWaterEdgeCache.set(rawArea, out)
   return out
 }
 
@@ -1393,8 +1574,9 @@ const localIndexCache = new WeakMap<GameState, LocalNpcIndex>()
 
 /** 顯式失效本存檔的區域 NPC 與奴隸主人索引快取（離隊、寄放、同居、階段搬家等原地改位時呼叫） */
 export function invalidateLocalNpcIndex(state: GameState): void {
-  localIndexCache.delete(state)
-  slaveMasterCache.delete(state)
+  const raw = unwrapRaw(state)
+  localIndexCache.delete(raw)
+  slaveMasterCache.delete(raw)
 }
 
 function areaLocationId(areaKey: string): string | undefined {
@@ -1403,14 +1585,15 @@ function areaLocationId(areaKey: string): string | undefined {
   return slash > 0 ? areaKey.slice(0, slash) : undefined
 }
 
-function getLocalNpcIndex(state: GameState): LocalNpcIndex {
-  const npcs = state.npcs ?? {}
-  const count = countRecordKeys(npcs)
-  const flagsSig = flagsSignature(state.flags)
-  const night = isNight(state.time)
-  const contentRev = contentRevision()
-  let entry = localIndexCache.get(state)
-  if (!entry || entry.npcsRef !== state.npcs || entry.count !== count || entry.flagsSig !== flagsSig || entry.night !== night || entry.contentRev !== contentRev) {
+function getLocalNpcIndex(state: GameState, batch?: NpcBatchContext): LocalNpcIndex {
+  const raw = unwrapRaw(state)
+  const rawNpcs = unwrapRaw(state.npcs)
+  const count = batch ? (batch.npcsCount ??= countRecordKeys(rawNpcs)) : countRecordKeys(rawNpcs)
+  const flagsSig = batch ? batch.flagsSig : flagsSignature(raw.flags)
+  const night = batch ? batch.night : isNight(state.time)
+  const contentRev = batch ? batch.contentRev : contentRevision()
+  let entry = localIndexCache.get(raw)
+  if (!entry || entry.npcsRef !== rawNpcs || entry.count !== count || entry.flagsSig !== flagsSig || entry.night !== night || entry.contentRev !== contentRev) {
     const byLoc = new Map<string, Set<string>>()
     const byArea = new Map<string, Set<string>>()
     const byGroup = new Map<string, Set<string>>()
@@ -1422,7 +1605,7 @@ function getLocalNpcIndex(state: GameState): LocalNpcIndex {
       if (!set) map.set(key, set = new Set())
       set.add(id)
     }
-    for (const rec of allNpcs(state)) {
+    for (const rec of allNpcs(state, flagsSig, night, contentRev)) {
       addTo(byLoc, rec.location, rec.id)
       for (const h of rec.haunts ?? []) addTo(byLoc, h.location, rec.id)
       const fix = fixedCell(rec)
@@ -1443,8 +1626,8 @@ function getLocalNpcIndex(state: GameState): LocalNpcIndex {
         homeNpcIds.add(rec.id)
       }
     }
-    entry = { npcsRef: state.npcs, count, flagsSig, night, contentRev, byLoc, byArea, byGroup, slavesByLoc, homeNpcIds }
-    localIndexCache.set(state, entry)
+    entry = { npcsRef: rawNpcs, count, flagsSig, night, contentRev, byLoc, byArea, byGroup, slavesByLoc, homeNpcIds }
+    localIndexCache.set(raw, entry)
   }
   return entry
 }
@@ -1492,8 +1675,8 @@ function resolveCandidateRecords(
   return out
 }
 
-function localCandidatesFor(state: GameState, locId: string, areaKey?: string, allies?: AllyPlacements): NpcRecord[] {
-  const entry = getLocalNpcIndex(state)
+function localCandidatesFor(state: GameState, locId: string, areaKey?: string, allies?: AllyPlacements, batch?: NpcBatchContext): NpcRecord[] {
+  const entry = getLocalNpcIndex(state, batch)
   const ids = new Set<string>(entry.byLoc.get(locId) ?? [])
   if (areaKey) {
     for (const id of entry.byArea.get(areaKey) ?? []) ids.add(id)
@@ -1523,11 +1706,11 @@ function localCandidatesFor(state: GameState, locId: string, areaKey?: string, a
   return resolveCandidateRecords(state, ids, entry)
 }
 
-function candidatesForArea(state: GameState, area: Area, allies?: AllyPlacements): NpcRecord[] {
+function candidatesForArea(state: GameState, area: Area, allies?: AllyPlacements, batch?: NpcBatchContext): NpcRecord[] {
   if (area.kind === 'settlement' || area.kind === 'wild' || area.kind === 'dungeon') {
-    return localCandidatesFor(state, area.location, area.key, allies)
+    return localCandidatesFor(state, area.location, area.key, allies, batch)
   }
-  const entry = getLocalNpcIndex(state)
+  const entry = getLocalNpcIndex(state, batch)
   if (area.kind === 'special') {
     const ids = new Set<string>(entry.byArea.get(area.key) ?? [])
     if (allies) {
@@ -1541,8 +1724,10 @@ function candidatesForArea(state: GameState, area: Area, allies?: AllyPlacements
       }
     }
     if (area.special && worldBossByMap(area.special)) {
-      const slot = Math.floor((state.time.hour ?? 0) / 4)
-      for (const [id, hit] of worldBossFlowTable(state, state.time.day, slot).entries()) {
+      const wbTable = batch && batch.wbDay === state.time.day
+        ? batch.wbTable
+        : worldBossFlowTable(state, state.time.day, Math.floor((state.time.hour ?? 0) / 4))
+      for (const [id, hit] of wbTable.entries()) {
         if (hit.wb.specialMapId === area.special) ids.add(id)
       }
     }
@@ -1568,16 +1753,26 @@ function candidatesForArea(state: GameState, area: Area, allies?: AllyPlacements
     expandGroupAndSlaveIds(state, entry, ids, area.location)
     return resolveCandidateRecords(state, ids, entry)
   }
-  return allNpcs(state)
+  return allNpcs(state, batch?.flagsSig, batch?.night, batch?.contentRev)
 }
 
-function advanceAndLandJourney(state: GameState, id: string, journey: NpcJourney, nowDay: number, nowMin: number): void {
-  if (nowDay < journey.lastDay) return
+const areaMembershipChanged = new WeakMap<GameState, boolean>()
+
+/** 回傳自上次查詢以來，syncTownNpcMovement / syncWorldNpcJourneysOnly 是否有 NPC 進出玩家當前區域，並重設旗標。 */
+export function consumeAreaMembershipChanged(state: GameState): boolean {
+  const raw = unwrapRaw(state)
+  const changed = areaMembershipChanged.get(raw) === true
+  if (changed) areaMembershipChanged.set(raw, false)
+  return changed
+}
+
+function advanceAndLandJourney(state: GameState, id: string, journey: NpcJourney, nowDay: number, nowMin: number): string | undefined {
+  if (nowDay < journey.lastDay) return undefined
   const next = advanceNpcJourney(journey, nowDay)
   ;(state.npcJourneys ??= {})[id] = next
-  if (next.status !== 'waiting_at_gate') return
+  if (next.status !== 'waiting_at_gate') return undefined
   const destGate = settlementGatePosition(state, next.destination)
-  if (!destGate || destGate.area !== next.destinationGate) return
+  if (!destGate || destGate.area !== next.destinationGate) return undefined
   // 原子切換：離開旅途並站到目的地真實城門（絕不直接落地室內或重複計入）
   let rec = state.npcs?.[id]
   if (!rec) {
@@ -1588,7 +1783,9 @@ function advanceAndLandJourney(state: GameState, id: string, journey: NpcJourney
   transferRosterMembership(state, id, next.origin, next.destination)
   ;(state.npcMovement ??= {})[id] = createNpcMovement(destGate, nowMin)
   delete state.npcJourneys[id]
-  localIndexCache.delete(state)
+  const raw = unwrapRaw(state)
+  localIndexCache.delete(raw)
+  slaveMasterCache.delete(raw)
   const originName = geography.locations.find((l) => l.id === next.origin)?.name ?? next.origin
   const destName = geography.locations.find((l) => l.id === next.destination)?.name ?? next.destination
   recordNpcActivity(state, id, {
@@ -1600,6 +1797,7 @@ function advanceAndLandJourney(state: GameState, id: string, journey: NpcJourney
     action: `從${originName}一路趕路抵達了${destName}`,
     areaKey: destGate.area,
   })
+  return destGate.area
 }
 
 function tryDepartAtGate(
@@ -1644,6 +1842,39 @@ function tryDepartAtGate(
 
 const outskirtsSafeCache = new WeakMap<Area, { src: NpcTransitPosition[]; safe: NpcTransitPosition[] }>()
 
+/** 僅推進全世界跨城旅程（state.npcJourneys，約 12–28 筆，<0.05ms），完全略過城內街道尋路。 */
+export function syncWorldNpcJourneysOnly(state: GameState): void {
+  if (!state?.time || !Number.isFinite(state.time.day)) return
+  const journeys = state.npcJourneys
+  if (!journeys) return
+  const journeyIds = Object.keys(journeys)
+  if (journeyIds.length === 0) return
+  const now = absoluteGameMinute(state.time)
+  if (!Number.isFinite(now)) return
+  const nowDay = absoluteGameDayFromMinute(now)
+  const inParty = buildPartyIdSet(state)
+  const playerArea = state.position?.area
+  let playerAreaChanged = false
+
+  for (let i = 0; i < journeyIds.length; i++) {
+    const id = journeyIds[i]!
+    const journey = journeys[id]
+    if (!validNpcJourney(journey)) continue
+    const rec = state.npcs?.[id]
+    if (rec?.dead || inParty.has(id) || (rec && isFixedFacilityStaff(rec))) {
+      delete journeys[id]
+      continue
+    }
+    const landedArea = advanceAndLandJourney(state, id, journey, nowDay, now)
+    if (landedArea && playerArea && landedArea === playerArea) {
+      playerAreaChanged = true
+    }
+  }
+  if (playerAreaChanged) {
+    areaMembershipChanged.set(unwrapRaw(state), true)
+  }
+}
+
 /** 推進全世界跨城旅程與目前聚落（含近郊城門聯通）的實體步行；使用遊戲絕對分鐘與共用拓撲快取。
  * 冒險者與居民前往近郊時必須真實走過城門進出；跨城須先實際走到本城城門並沿官道推進，抵達目的城門才接入城內。 */
 export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<string>): void {
@@ -1651,29 +1882,17 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
   const now = absoluteGameMinute(state.time)
   if (!Number.isFinite(now)) return
   const nowDay = absoluteGameDayFromMinute(now)
-  const inParty = new Set([...state.party.map((p) => p.id), ...(state.campReserve ?? []).map((p) => p.id)])
 
   // 1) 全世界在途 NPC（不限玩家當前城鎮）依遊戲絕對日推進，抵門驗證後原子接入；自動清掉已死亡或在隊中的無效旅程
-  if (state.npcJourneys) {
-    for (const id of Object.keys(state.npcJourneys)) {
-      const journey = state.npcJourneys[id]
-      if (!validNpcJourney(journey)) continue
-      const rec = state.npcs?.[id]
-      if (rec?.dead || inParty.has(id) || (rec && isFixedFacilityStaff(rec))) {
-        delete state.npcJourneys[id]
-        continue
-      }
-      advanceAndLandJourney(state, id, journey, nowDay, now)
-    }
-  }
+  syncWorldNpcJourneysOnly(state)
 
   // 2) 玩家當前聚落的固定地圖＋近郊步行（僅在世界人口或移動紀錄存在時運行）
   const hasWorldData = (state.rosters && Object.keys(state.rosters).length > 0)
     || (state.npcMovement && Object.keys(state.npcMovement).length > 0)
     || (state.npcs && Object.keys(state.npcs).length > 0)
   if (!hasWorldData) return
-  const loc = geography.locations.find((l) => l.id === state.location && l.type !== 'dungeon')
-  if (!loc) return
+  const loc = findLocation(state.location)
+  if (!loc || loc.type === 'dungeon') return
   const blocks = settlementBlocks(loc)
   const areas: Area[] = []
   for (const b of blocks) {
@@ -1697,8 +1916,9 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
   const byKey = ctx.graph.byKey
   let outskirtsSafePoints: NpcTransitPosition[] = []
   if (outskirtsArea) {
+    const rawOutskirts = unwrapRaw(outskirtsArea)
     const rawPts = ctx.walkablePoints.get(outskirtsArea.key) ?? []
-    const cachedSafe = outskirtsSafeCache.get(outskirtsArea)
+    const cachedSafe = outskirtsSafeCache.get(rawOutskirts)
     if (cachedSafe && cachedSafe.src === rawPts) {
       outskirtsSafePoints = cachedSafe.safe
     } else {
@@ -1706,7 +1926,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
         const c = outskirtsArea.cells[Math.floor(pt.y) * outskirtsArea.width + Math.floor(pt.x)]
         return c && c.kind !== 'exit' && c.kind !== 'trap' && c.kind !== 'boss' && c.kind !== 'link'
       })
-      outskirtsSafeCache.set(outskirtsArea, { src: rawPts, safe: outskirtsSafePoints })
+      outskirtsSafeCache.set(rawOutskirts, { src: rawPts, safe: outskirtsSafePoints })
     }
   }
   const destGateCache = new Map<string, NpcTransitPosition | null>()
@@ -1719,6 +1939,8 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
     if (!roadCache.has(destId)) roadCache.set(destId, !!planNpcJourney(loc.id, destId))
     return roadCache.get(destId)!
   }
+  const batch = createNpcBatchContext(state, state.time.day)
+  const inParty = batch.partyIds
   const allies = allyPlacements(state)
   const leadCast = new Set<string>()
   for (const pool of Object.values(state.leadPools ?? {})) {
@@ -1728,10 +1950,16 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
       }
     }
   }
+  const playerArea = state.position?.area
+  let playerAreaChanged = false
 
-  for (const rec of localCandidatesFor(state, loc.id, undefined, allies)) {
+  for (const rec of localCandidatesFor(state, loc.id, undefined, allies, batch)) {
     if (isFixedFacilityStaff(rec)) {
-      if (state.npcMovement?.[rec.id]) delete state.npcMovement[rec.id]
+      const prevMov = state.npcMovement?.[rec.id]
+      if (prevMov) {
+        if (playerArea && prevMov.position?.area === playerArea) playerAreaChanged = true
+        delete state.npcMovement![rec.id]
+      }
       if (state.npcJourneys?.[rec.id]) delete state.npcJourneys[rec.id]
       continue
     }
@@ -1753,15 +1981,18 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
     }
     if (followsLeader(state, rec)) {
       // 隊員重新跟隨隊長時清掉先前脫隊日遺留的獨立移動紀錄，避免陳舊座標污染
-      if (state.npcMovement?.[rec.id]) delete state.npcMovement[rec.id]
+      if (state.npcMovement?.[rec.id]) {
+        if (playerArea && state.npcMovement[rec.id]?.position?.area === playerArea) playerAreaChanged = true
+        delete state.npcMovement[rec.id]
+      }
       continue
     }
     if (allyPlacement(state, rec.id, allies) || !visibleNpc(state, rec)) continue
     if (!motion) {
-      const initialArea = areaOf(state, rec, state.time.day, allies)
+      const initialArea = areaOf(state, rec, state.time.day, allies, batch)
       const a = initialArea && byKey.get(initialArea)
       if (!a) continue
-      const cell = npcCell(state, rec, a, allies)
+      const cell = npcCell(state, rec, a, allies, batch)
       const reachablePts = ctx.walkablePoints.get(a.key)
       const reachableKeys = ctx.walkablePointKeys.get(a.key)
       let initPos: NpcTransitPosition | undefined
@@ -1788,6 +2019,8 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
       continue
     }
     if (now < motion.updatedAt) continue
+    const prevArea = motion.position.area
+    const prevSleepArrived = motion.status === 'arrived' && !!motion.scheduleKey?.endsWith(':sleep')
     const start = Math.max(motion.updatedAt, now - 1440)
     if (start > motion.updatedAt) motion = { ...motion, updatedAt: start }
 
@@ -1799,6 +2032,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
         motion = advanceNpcMovement(motion, now, NPC_WALK_SPEED, areas, extraEdges, ctx)
         const destGate = localGate ? getDestGate(destId) : null
         if (localGate && destGate && tryDepartAtGate(state, rec, motion, loc.id, destId, localGate, destGate, now, nowDay, now)) {
+          if (playerArea && prevArea === playerArea) playerAreaChanged = true
           continue
         }
       } else if (motion.status === 'arrived' && sameTransitPos(motion.position, motion.target)) {
@@ -1810,6 +2044,13 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
         motion = advanceNpcMovement(motion, now, NPC_WALK_SPEED, areas, extraEdges, ctx)
       }
       ;(state.npcMovement ??= {})[rec.id] = motion
+      if (playerArea) {
+        const nextArea = motion.position.area
+        const nextSleepArrived = motion.status === 'arrived' && !!motion.scheduleKey?.endsWith(':sleep')
+        if ((prevArea === playerArea) !== (nextArea === playerArea) || (nextArea === playerArea && prevSleepArrived !== nextSleepArrived)) {
+          playerAreaChanged = true
+        }
+      }
       continue
     }
 
@@ -1835,6 +2076,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
         motion = advanceNpcMovement(motion, t, NPC_WALK_SPEED, areas, extraEdges, ctx)
         if (motion.status === 'arrived' && sameTransitPos(motion.position, localGate)) {
           if (state.npcMovement) delete state.npcMovement[rec.id]
+          if (playerArea && prevArea === playerArea) playerAreaChanged = true
           const dName = findLocation(dungeonTrip.dungeonId)?.name ?? dungeonTrip.dungeonId
           recordNpcActivity(state, rec.id, {
             day,
@@ -1863,6 +2105,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
           const key = `depart:${today.location}`
           motion = advanceNpcMovement(motion, t, NPC_WALK_SPEED, areas, extraEdges, ctx)
           if (signature === key && tryDepartAtGate(state, rec, motion, loc.id, today.location, localGate, destGate, t, nowDay, now)) {
+            if (playerArea && prevArea === playerArea) playerAreaChanged = true
             departed = true
             break
           }
@@ -1870,6 +2113,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
             signature = key
             motion = { ...setNpcMovementTarget(motion, localGate), scheduleKey: key }
             if (tryDepartAtGate(state, rec, motion, loc.id, today.location, localGate, destGate, t, nowDay, now)) {
+              if (playerArea && prevArea === playerArea) playerAreaChanged = true
               departed = true
               break
             }
@@ -1925,6 +2169,7 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
       if (motion.status === 'arrived' && sameTransitPos(motion.position, localGate)) {
         const destId = signature.slice('depart_dungeon:'.length)
         if (state.npcMovement) delete state.npcMovement[rec.id]
+        if (playerArea && prevArea === playerArea) playerAreaChanged = true
         const dName = findLocation(destId)?.name ?? destId
         const sched = resolveNpcSchedule(rec, state.time)
         recordNpcActivity(state, rec.id, {
@@ -1943,10 +2188,21 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
       const destId = signature.slice('depart:'.length)
       const destGate = getDestGate(destId)
       if (destGate && tryDepartAtGate(state, rec, motion, loc.id, destId, localGate, destGate, now, nowDay, now)) {
+        if (playerArea && prevArea === playerArea) playerAreaChanged = true
         continue
       }
     }
     ;(state.npcMovement ??= {})[rec.id] = motion
+    if (playerArea) {
+      const nextArea = motion.position.area
+      const nextSleepArrived = motion.status === 'arrived' && !!motion.scheduleKey?.endsWith(':sleep')
+      if ((prevArea === playerArea) !== (nextArea === playerArea) || (nextArea === playerArea && prevSleepArrived !== nextSleepArrived)) {
+        playerAreaChanged = true
+      }
+    }
+  }
+  if (playerAreaChanged) {
+    areaMembershipChanged.set(unwrapRaw(state), true)
   }
 }
 
@@ -1954,12 +2210,16 @@ export function syncTownNpcMovement(state: GameState, frozenIds?: ReadonlySet<st
 export const syncWorldNpcMovement = syncTownNpcMovement
 
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const
+const BESIDE_BLOCKED = new Set<string>([
+  'wall', 'water', 'manor', 'rampart', 'tree', 'fountain', 'house', 'bldg', 'well', 'cart', 'fence', 'crate', 'plant',
+  'board', 'archery_target', 'scarecrow', 'weapon_rack', 'watch_tower', 'cell_bars', 'torch_wall', 'counter', 'table',
+  'barrel', 'fireplace', 'shelf', 'nightstand',
+])
 
 /** 隊長旁邊走得到的一格（依隊員 id 固定挑；四周都走不到時和隊長同一格） */
 function besideCell(area: Area, at: { x: number; y: number }, id: string): { x: number; y: number } {
-  const blocked = new Set(['wall', 'water', 'manor', 'rampart', 'tree', 'fountain', 'house', 'bldg', 'well', 'cart', 'fence', 'crate', 'plant', 'board', 'archery_target', 'scarecrow', 'weapon_rack', 'watch_tower', 'cell_bars', 'torch_wall', 'counter', 'table', 'barrel', 'fireplace', 'shelf', 'nightstand'])
   const open = AROUND.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))
-    .filter((p) => p.x >= 0 && p.y >= 0 && p.x < area.width && p.y < area.height && !blocked.has(area.cells[p.y * area.width + p.x]!.kind))
+    .filter((p) => p.x >= 0 && p.y >= 0 && p.x < area.width && p.y < area.height && !BESIDE_BLOCKED.has(area.cells[p.y * area.width + p.x]!.kind))
   return open.length ? open[hashString(`${id}:beside`) % open.length]! : at
 }
 
@@ -2110,16 +2370,17 @@ export function nearbyJointAllies(
 ): string[] {
   const isWorldBossCell = !!worldBossAt(area.key, x, y)
   if (!opts?.squadKey && !opts?.allowStrangers && !isWorldBossCell) return []
-  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
+  const batch = createNpcBatchContext(state, state.time.day)
+  const inParty = batch.partyIds
   const allies = allyPlacements(state)
   const found: { id: string; dist: number; level: number }[] = []
-  for (const rec of allNpcs(state)) {
+  for (const rec of allNpcs(state, batch.flagsSig, batch.night, batch.contentRev)) {
     if (rec.dead || inParty.has(rec.id)) continue
     if (npcKind(rec) !== 'adventurer' || isStaffNpc(rec)) continue
     if (isHostile(state, rec, area.kind)) continue
     if (opts?.squadKey && npcSquadKey(state, rec) !== opts.squadKey) continue
-    if (areaOf(state, rec, state.time.day, allies) !== area.key) continue
-    const cell = npcCell(state, rec, area, allies)
+    if (areaOf(state, rec, state.time.day, allies, batch) !== area.key) continue
+    const cell = npcCell(state, rec, area, allies, batch)
     if (!cell) continue
     const dist = Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y))
     if (dist <= radius) {
@@ -2134,41 +2395,96 @@ function timeHours(t: GameTime): number {
   return t.day * 24 + (t.hour ?? 0) + (t.minute ?? 0) / 60
 }
 
+function skirmishTimeMin(t: GameTime): number {
+  return t.day * 1440 + (t.hour ?? 0) * 60 + (t.minute ?? 0)
+}
+
+interface SkirmishExpiryTrack {
+  areasRef: GameState['areas']
+  areasCount: number
+  nextExpiryMin: number
+}
+const skirmishExpiryCache = new WeakMap<GameState, SkirmishExpiryTrack>()
+
+function noteSkirmishExpiry(state: GameState, expiryMin: number): void {
+  const raw = unwrapRaw(state)
+  const cached = skirmishExpiryCache.get(raw)
+  if (!cached) return
+  const rawAreas = unwrapRaw(state.areas)
+  if (cached.areasRef !== rawAreas) {
+    skirmishExpiryCache.delete(raw)
+    return
+  }
+  if (expiryMin < cached.nextExpiryMin) cached.nextExpiryMin = expiryMin
+}
+
 /** 支援戰鬥剩餘時間（小時）；已逾期回傳 0 */
 export function skirmishHoursLeft(state: Pick<GameState, 'time'>, sk: { expiresAt?: GameTime } | undefined): number {
   if (!sk?.expiresAt) return 0
   return Math.max(0, timeHours(sk.expiresAt) - timeHours(state.time))
 }
 
-/** 清理區域內已逾時的支援激戰：時間到了玩家沒去支援，戰鬥會自動結束並釋放參戰冒險者 */
-export function expireAreaSkirmishes(state: GameState, area: Area): number {
-  if (area.kind === 'settlement' || area.kind === 'home' || area.kind === 'road') return 0
-  if (area.kind === 'special' && specialMaps[area.special ?? '']?.peaceful) return 0
-  const nowH = timeHours(state.time)
-  let expired = 0
-  for (const c of area.cells) {
-    if (!c.skirmish) continue
-    const overdue = c.skirmish.expiresAt
-      ? nowH >= timeHours(c.skirmish.expiresAt)
-      : (area.day !== undefined && state.time.day > area.day)
-    if (!overdue) continue
-    for (const aid of c.skirmish.allies) {
-      const rec = state.npcs?.[aid]
-      if (rec?.at && rec.at.area === area.key) delete rec.at
-    }
-    delete c.skirmish
-    if (!c.done) c.done = true
-    expired++
+function expireAreaSkirmishesInternal(state: GameState, area: Area, nowMin: number): { expired: number; nextExpiryMin: number } {
+  if (area.kind === 'settlement' || area.kind === 'home' || area.kind === 'road') {
+    return { expired: 0, nextExpiryMin: Infinity }
   }
-  return expired
+  if (area.kind === 'special' && specialMaps[area.special ?? '']?.peaceful) {
+    return { expired: 0, nextExpiryMin: Infinity }
+  }
+  let expired = 0
+  let nextExpiryMin = Infinity
+  for (let i = 0; i < area.cells.length; i++) {
+    const c = area.cells[i]!
+    if (!c.skirmish) continue
+    const expMin = c.skirmish.expiresAt
+      ? skirmishTimeMin(c.skirmish.expiresAt)
+      : (area.day !== undefined ? (area.day + 1) * 1440 : Infinity)
+    if (nowMin >= expMin) {
+      for (const aid of c.skirmish.allies) {
+        const rec = state.npcs?.[aid]
+        if (rec?.at && rec.at.area === area.key) delete rec.at
+      }
+      delete c.skirmish
+      if (!c.done) c.done = true
+      expired++
+    } else if (expMin < nextExpiryMin) {
+      nextExpiryMin = expMin
+    }
+  }
+  return { expired, nextExpiryMin }
 }
 
-/** 清理存檔中所有區域已逾時的支援激戰 */
+/** 清理區域內已逾時的支援激戰：時間到了玩家沒去支援，戰鬥會自動結束並釋放參戰冒險者 */
+export function expireAreaSkirmishes(state: GameState, area: Area): number {
+  const res = expireAreaSkirmishesInternal(state, area, skirmishTimeMin(state.time))
+  if (res.nextExpiryMin < Infinity) noteSkirmishExpiry(state, res.nextExpiryMin)
+  return res.expired
+}
+
+/** 清理存檔中所有區域已逾時的支援激戰（O(1) 最早到期快取，無到期支援點時零格掃描） */
 export function expireAllSkirmishes(state: GameState): number {
-  let total = 0
-  for (const area of Object.values(state.areas ?? {})) {
-    total += expireAreaSkirmishes(state, area)
+  const raw = unwrapRaw(state)
+  const rawAreas = unwrapRaw(state.areas)
+  if (!rawAreas) {
+    skirmishExpiryCache.delete(raw)
+    return 0
   }
+  const curMin = skirmishTimeMin(state.time)
+  const areasCount = countRecordKeys(rawAreas)
+  const cached = skirmishExpiryCache.get(raw)
+  if (cached && cached.areasRef === rawAreas && cached.areasCount === areasCount && curMin < cached.nextExpiryMin) {
+    return 0
+  }
+  let total = 0
+  let nextExpiryMin = Infinity
+  for (const key in rawAreas) {
+    const area = state.areas![key]
+    if (!area) continue
+    const res = expireAreaSkirmishesInternal(state, area, curMin)
+    total += res.expired
+    if (res.nextExpiryMin < nextExpiryMin) nextExpiryMin = res.nextExpiryMin
+  }
+  skirmishExpiryCache.set(raw, { areasRef: rawAreas, areasCount, nextExpiryMin })
   return total
 }
 
@@ -2185,13 +2501,14 @@ export function ensureAreaSkirmishes(state: GameState, area: Area) {
   const occupied = new Set(area.cells.flatMap((c) => c.skirmish?.allies ?? []))
   let remaining = target - area.cells.filter((c) => !c.done && c.skirmish?.allies.length).length
   if (remaining <= 0) return
-  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
+  const batch = createNpcBatchContext(state, state.time.day)
+  const inParty = batch.partyIds
   const allies = allyPlacements(state)
-  const candidates = allNpcs(state).filter((r) => !r.dead && !inParty.has(r.id) && !occupied.has(r.id)
+  const candidates = allNpcs(state, batch.flagsSig, batch.night, batch.contentRev).filter((r) => !r.dead && !inParty.has(r.id) && !occupied.has(r.id)
     && npcKind(r) === 'adventurer' && !isStaffNpc(r) && !fixedCell(r)
     && !r.tags?.includes('villain') && !r.hostile && !r.staying && !r.cohabit && !r.at
     && !inLeadEvent(state, r.id) && visibleNpc(state, r)
-    && areaOf(state, r, state.time.day, allies) === area.key)
+    && areaOf(state, r, state.time.day, allies, batch) === area.key)
   const protectedMonsters = new Set(
     (state.quests ?? [])
       .filter((q) => q.status === 'accepted' && q.target === area.location && !!q.monster)
@@ -2204,7 +2521,7 @@ export function ensureAreaSkirmishes(state: GameState, area: Area) {
     const x = i % area.width, y = Math.floor(i / area.width)
     const nearby = candidates.filter((r) => {
       if (occupied.has(r.id)) return false
-      const at = npcCell(state, r, area, allies)
+      const at = npcCell(state, r, area, allies, batch)
       return at && Math.max(Math.abs(at.x - x), Math.abs(at.y - y)) <= (isWbMap ? 3 : 1)
     })
     if (!nearby.length) continue
@@ -2226,7 +2543,9 @@ export function ensureAreaSkirmishes(state: GameState, area: Area) {
     }
     if (!pickedIds.length) continue
     pickedIds.forEach((id) => occupied.add(id))
-    cell.skirmish = { allies: pickedIds, rewardCc: isWbMap ? 180 : area.kind === 'dungeon' ? 160 : 120, expiresAt: addHours(state.time, 4) }
+    const expiresAt = addHours(state.time, 4)
+    cell.skirmish = { allies: pickedIds, rewardCc: isWbMap ? 180 : area.kind === 'dungeon' ? 160 : 120, expiresAt }
+    noteSkirmishExpiry(state, skirmishTimeMin(expiresAt))
     remaining--
   }
 }
@@ -2249,7 +2568,7 @@ let wbFlowTableCache = new Map<string, WbFlowEntry>()
 let wbFlowFastState: GameState | null = null
 let wbFlowFastDay = -1
 let wbFlowFastSlot = -1
-let wbFlowFastFlagsCount = -1
+let wbFlowFastFlagsSig = -1
 let wbFlowFastPartyKey = ''
 let wbFlowFastRosterCount = -1
 
@@ -2258,19 +2577,29 @@ export function invalidateWorldBossFlow() {
   wbFlowCacheKey = ''
   wbFlowTableCache = new Map()
   wbFlowFastState = null
+  wbFlowFastFlagsSig = -1
   wbFlowFastPartyKey = ''
 }
 
-function worldBossFlowTable(state: GameState, day: number, slot: number): Map<string, WbFlowEntry> {
-  const flagsCount = countRecordKeys(state.flags)
-  const rosterCount = countRecordKeys(state.rosters)
+function worldBossFlowTable(
+  state: GameState,
+  day: number,
+  slot: number,
+  preFlagsSig?: number,
+  preNight?: boolean,
+  preContentRev?: number,
+  prePartyIds?: ReadonlySet<string>,
+): Map<string, WbFlowEntry> {
+  const raw = unwrapRaw(state)
+  const flagsSig = preFlagsSig ?? flagsSignature(raw.flags)
+  const rosterCount = countRecordKeys(unwrapRaw(state.rosters))
   let partyKey = ''
   for (let i = 0; i < state.party.length; i++) partyKey += `${state.party[i]!.id},`
   if (
-    wbFlowFastState === state
+    wbFlowFastState === raw
     && wbFlowFastDay === day
     && wbFlowFastSlot === slot
-    && wbFlowFastFlagsCount === flagsCount
+    && wbFlowFastFlagsSig === flagsSig
     && wbFlowFastPartyKey === partyKey
     && wbFlowFastRosterCount === rosterCount
   ) {
@@ -2282,24 +2611,29 @@ function worldBossFlowTable(state: GameState, day: number, slot: number): Map<st
   }
   const key = `${state.seed}|${day}|${slot}|${rosterCount}|${partyKey}|${defeatedBits}`
   if (wbFlowCacheKey === key) {
-    wbFlowFastState = state
+    wbFlowFastState = raw
     wbFlowFastDay = day
     wbFlowFastSlot = slot
-    wbFlowFastFlagsCount = flagsCount
+    wbFlowFastFlagsSig = flagsSig
     wbFlowFastPartyKey = partyKey
     wbFlowFastRosterCount = rosterCount
     return wbFlowTableCache
   }
+  const night = preNight ?? isNight(state.time)
+  const contentRev = preContentRev ?? contentRevision()
+  const partyIds = prePartyIds ?? buildPartyIdSet(state)
   const table = new Map<string, WbFlowEntry>()
   for (const wb of WORLD_BOSSES) {
-    for (const [npcId, intent] of worldBossFlowFor(state, wb, day, slot)) table.set(npcId, { wb, intent })
+    for (const [npcId, intent] of worldBossFlowFor(state, wb, day, slot, flagsSig, night, contentRev, partyIds)) {
+      table.set(npcId, { wb, intent })
+    }
   }
   wbFlowCacheKey = key
   wbFlowTableCache = table
-  wbFlowFastState = state
+  wbFlowFastState = raw
   wbFlowFastDay = day
   wbFlowFastSlot = slot
-  wbFlowFastFlagsCount = flagsCount
+  wbFlowFastFlagsSig = flagsSig
   wbFlowFastPartyKey = partyKey
   wbFlowFastRosterCount = rosterCount
   return table
@@ -2310,18 +2644,28 @@ function worldBossFlowTable(state: GameState, day: number, slot: number): Map<st
  * - 直接從歸屬城鎮（及鄰近城鎮）的真實冒險者名單中隨機輪流抽選，不寫死 rec.at。
  * - 時段更替時，這批冒險者自動離開森林回到城市酒館／公會／近郊，換上另一批不同面孔進林！
  */
-function worldBossFlowFor(state: GameState, wb: WorldBossDef, day: number, slot: number): Map<string, WorldBossFlowIntent> {
+function worldBossFlowFor(
+  state: GameState,
+  wb: WorldBossDef,
+  day: number,
+  slot: number,
+  flagsSig: number,
+  night: boolean,
+  contentRev: number,
+  inParty: ReadonlySet<string>,
+): Map<string, WorldBossFlowIntent> {
   const out = new Map<string, WorldBossFlowIntent>()
   const roster = state.rosters?.[wb.townId]
   if (!roster?.members.length) return out
 
-  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const pool: NpcRecord[] = []
   const seen = new Set<string>()
   const collectFrom = (ids: string[]) => {
     for (const id of ids) {
       if (seen.has(id) || inParty.has(id)) continue
-      const rec = npcRecord(state, id)
+      const rec = namedNpcById(id)
+        ? npcRecordFast(state, id, flagsSig, night, contentRev)
+        : state.npcs?.[id]
       if (!rec || rec.dead || npcKind(rec) !== 'adventurer') continue
       if (isStaffNpc(rec) || fixedCell(rec) || rec.tags?.includes('villain')) continue
       if (rec.at && day <= rec.at.until) continue
@@ -2372,29 +2716,47 @@ function worldBossFlowAreaFor(state: GameState, npcId: string, day: number): str
   return hit ? `sm/${hit.wb.specialMapId}` : undefined
 }
 
-function worldBossFlowCell(state: GameState, rec: NpcRecord, area: Area): { x: number; y: number } | null {
+const WB_FLOW_BLOCKED = new Set<CellKind>([
+  'wall', 'water', 'rock', 'bush', 'snow_tree', 'tombstone', 'dead_tree', 'battlement', 'obsidian_rock', 'rot_stump',
+  'boss', 'encounter', 'elite', 'trap', 'chest', 'link', 'exit',
+])
+
+const wbFlowRingsCache = new WeakMap<Area, {
+  wbId: string
+  bossRing: { x: number; y: number }[]
+  campRing: { x: number; y: number }[]
+  huntRing: { x: number; y: number }[]
+}>()
+
+function worldBossFlowCell(state: GameState, rec: NpcRecord, area: Area, batch?: NpcBatchContext): { x: number; y: number } | null {
   const wb = worldBossByMap(area.special)
   if (!wb) return null
   const day = state.time.day
   const slot = Math.floor((state.time.hour ?? 0) / 4)
-  const intent = worldBossFlowTable(state, day, slot).get(rec.id)?.intent ?? 'hunt'
-  const blocked = new Set<CellKind>([
-    'wall', 'water', 'rock', 'bush', 'snow_tree', 'tombstone', 'dead_tree', 'battlement', 'obsidian_rock', 'rot_stump',
-    'boss', 'encounter', 'elite', 'trap', 'chest', 'link', 'exit',
-  ])
-  const bossRing: { x: number; y: number }[] = []
-  const campRing: { x: number; y: number }[] = []
-  const huntRing: { x: number; y: number }[] = []
-  for (let y = 0; y < area.height; y++) {
-    for (let x = 0; x < area.width; x++) {
-      const c = area.cells[y * area.width + x]!
-      if (blocked.has(c.kind)) continue
-      const dBoss = Math.max(Math.abs(x - wb.at.x), Math.abs(y - wb.at.y))
-      if (dBoss >= 2 && dBoss <= 3) bossRing.push({ x, y })
-      else if (c.kind === 'safe' || (y >= 10 && y <= 14 && x >= 8 && x <= 25)) campRing.push({ x, y })
-      else if (dBoss > 3) huntRing.push({ x, y })
+  const wbTable = batch && batch.wbDay === day && batch.wbSlot === slot
+    ? batch.wbTable
+    : worldBossFlowTable(state, day, slot)
+  const intent = wbTable.get(rec.id)?.intent ?? 'hunt'
+  const rawArea = unwrapRaw(area)
+  let rings = wbFlowRingsCache.get(rawArea)
+  if (!rings || rings.wbId !== wb.id) {
+    const bossRing: { x: number; y: number }[] = []
+    const campRing: { x: number; y: number }[] = []
+    const huntRing: { x: number; y: number }[] = []
+    for (let y = 0; y < rawArea.height; y++) {
+      for (let x = 0; x < rawArea.width; x++) {
+        const c = rawArea.cells[y * rawArea.width + x]!
+        if (WB_FLOW_BLOCKED.has(c.kind)) continue
+        const dBoss = Math.max(Math.abs(x - wb.at.x), Math.abs(y - wb.at.y))
+        if (dBoss >= 2 && dBoss <= 3) bossRing.push({ x, y })
+        else if (c.kind === 'safe' || (y >= 10 && y <= 14 && x >= 8 && x <= 25)) campRing.push({ x, y })
+        else if (dBoss > 3) huntRing.push({ x, y })
+      }
     }
+    rings = { wbId: wb.id, bossRing, campRing, huntRing }
+    wbFlowRingsCache.set(rawArea, rings)
   }
+  const { bossRing, campRing, huntRing } = rings
   const bucket = intent === 'boss' && bossRing.length
     ? bossRing
     : intent === 'camp' && campRing.length
@@ -2421,19 +2783,20 @@ export function peopleHere(state: GameState): PresentNpc[] {
   if (isCampAreaKey(area.key)) {
     return campPeopleHere(state, area, p)
   }
-  const inParty = new Set([...state.party.map((m) => m.id), ...(state.campReserve ?? []).map((m) => m.id)])
   const out: PresentNpc[] = []
   if (area.kind === 'dungeon') {
     for (const sid of nearbySettlementsForDungeon(area.location)) {
       if (!state.rosters?.[sid]) ensureRoster(state, sid)
     }
   }
+  const batch = createNpcBatchContext(state, state.time.day)
+  const inParty = batch.partyIds
   // 任務在場的友方：整批算一次，不要每個 NPC 各把任務點掃一遍
   const allies = allyPlacements(state)
-  const candidates = candidatesForArea(state, area, allies)
+  const candidates = candidatesForArea(state, area, allies, batch)
   for (const rec of candidates) {
-    if (inParty.has(rec.id) || areaOf(state, rec, state.time.day, allies) !== area.key) continue
-    const cell = npcCell(state, rec, area, allies)
+    if (inParty.has(rec.id) || areaOf(state, rec, state.time.day, allies, batch) !== area.key) continue
+    const cell = npcCell(state, rec, area, allies, batch)
     if (!cell) continue
     const fixedStaff = isFixedFacilityStaff(rec)
     const sched = resolveNpcSchedule(rec, state.time)
@@ -2445,7 +2808,7 @@ export function peopleHere(state: GameState): PresentNpc[] {
     const squadKey = npcSquadKey(state, rec)
     const scheduleActivity = staffPhase?.activity ?? sched.activity
     const followMaster = !staff && rec.tags?.includes('slave')
-      ? resolveSlaveMaster(state, rec, state.time.day, allies)?.id
+      ? resolveSlaveMaster(state, rec, state.time.day, allies, batch)?.id
       : undefined
     const followLeader = !(fixedCell(rec) && rec.stage !== undefined)
       ? followsLeader(state, rec)?.id
@@ -2478,7 +2841,9 @@ export function peopleHere(state: GameState): PresentNpc[] {
   if (area.kind === 'side' && state.side?.area === area.key && state.side.roadNpc) {
     const rn = state.side.roadNpc
     if (!inParty.has(rn.id) && !out.some((x) => x.rec.id === rn.id)) {
-      const rec = npcRecord(state, rn.id)
+      const rec = namedNpcById(rn.id)
+        ? npcRecordFast(state, rn.id, batch.flagsSig, batch.night, batch.contentRev)
+        : state.npcs?.[rn.id]
       if (rec && !rec.dead) {
         out.push({
           rec,
@@ -2537,7 +2902,7 @@ export function presentHere(state: GameState, id: string): boolean {
   // 被制伏、倒在地上等你處置的人：一直在你手上
   if (state.captives?.npcs.includes(id) && state.captives.area === currentArea(state).key) return true
   const area = currentArea(state)
-  const isActiveDialogue = activeDialogueNpcs.get(state) === id
+  const isActiveDialogue = activeDialogueNpcs.get(unwrapRaw(state)) === id
   // 大世界官道偶遇進入臨時地圖的跨城旅人
   if (area.kind === 'side' && state.side?.area === area.key && state.side.roadNpc?.id === id) {
     if (isActiveDialogue) return true

@@ -162,18 +162,22 @@ describe('Phase 4: 秘藥體系 + 特質四大經歷產出 + 行為熟練度自�
     const second = grantWorldBossSlayerPerk(s, boss, wbRep)
     expect(second.perk).toBeUndefined()
 
-    // 3. 勢力聲望門檻特質（聖環教廷 25 友好 -> temple_friend，60 崇敬 -> faction_holy_ring_honored）
+    // 3. 勢力聲望門檻特質（人類諸國聯邦 25 友好 -> diplomat，60 崇敬 -> faction_human_alliance_honored；需爵位解鎖聲望上限）
+    s.nobility = {
+      byFaction: { human_alliance: { rank: 'baron', grantedDay: 1, grantedAt: '晨光城' } },
+      endorsements: {},
+    }
     const rep1 = baseReport(s, 'quest', 0.5)
     rep1.changes.reputation = [{ faction: 'holy_ring', delta: 25 }]
     commitReport(s, rep1)
-    expect(hasPerk(pc, 'temple_friend')).toBe(true)
+    expect(hasPerk(pc, 'diplomat')).toBe(true)
     expect(rep1.outcome.tags).toContain(PERK_AWAKEN_TAG)
 
     const rep2 = baseReport(s, 'quest', 0.5)
     rep2.changes.reputation = [{ faction: 'holy_ring', delta: 35 }]
     commitReport(s, rep2)
-    expect(hasPerk(pc, 'faction_holy_ring_honored')).toBe(true)
-    expect(rep2.narration?.focus?.some((f) => f.includes('聖環祝聖'))).toBe(true)
+    expect(hasPerk(pc, 'faction_human_alliance_honored')).toBe(true)
+    expect(rep2.narration?.focus?.some((f) => f.includes('諸國和平使節'))).toBe(true)
 
     // 4. 劇情抉擇直接給予正向特質亦會觸發 AI 正文標籤
     const storyRep = baseReport(s, 'event', 1)

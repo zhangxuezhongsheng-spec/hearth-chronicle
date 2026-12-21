@@ -19,6 +19,7 @@ it('connects the entrances, beds and service tiles of the three street cities',(
    }
   })
  }
- expect(rooms).toBe(53)
+ expect(rooms).toBe(42) // Outdoor services no longer create separate rooms.
  expect(stairs).toBe(5)
 })
+

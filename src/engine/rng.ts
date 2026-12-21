@@ -23,6 +23,17 @@ export class Rng {
   chance(p: number): boolean {
     return this.next() < p
   }
+
+  /** 原地 Fisher-Yates 洗牌並回傳該陣列 */
+  shuffle<T>(items: T[]): T[] {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = this.int(0, i)
+      const tmp = items[i]!
+      items[i] = items[j]!
+      items[j] = tmp
+    }
+    return items
+  }
 }
 
 export interface DiceRoll {

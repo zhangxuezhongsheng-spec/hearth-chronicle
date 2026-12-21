@@ -1,24 +1,35 @@
 // 3D 大世界跨城旅行 NPC 視覺化與「官道偶遇」引擎：
 // 1. worldNpcTravelers(state)：將 state.npcJourneys 轉為大世界 3D 地圖與 HUD 渲染用的即時旅人列表（精確對應官道起迄點與進度）。
 // 2. seedWorldNpcJourneys(state)：大世界展開或玩家啟程時，讓「非玩家當前城鎮」中原本就有多城 haunts 的真實跨城角色自然踏上官道，讓整片大陸的道路都活起來。
-// 3. rollWorldNpcMeeting(state, ...)：當玩家在大世界官道上與跨城旅行的 NPC 交會／同行時，按 25%~30% 機率觸發「官道偶遇」事件，可選擇上前攀談進入局部現場或揮手擦肩而過。
+// 3. rollWorldNpcMeeting(state, ...)：當玩家在大世界官道上與跨城旅行的 NPC 交會／同行時，按 4%~8% 機率觸發「官道偶遇」事件（受 travelEventMult、單趟上限 1 次與最少 3 格間距節制），可選擇上前攀談進入局部現場或揮手擦肩而過。
 
-import { geography, isSettlement, locationById, npcs as namedNpcs } from './data'
+import { contentRevision, geography, isSettlement, locationById, namedNpcById, npcs as namedNpcs } from './data'
 import { resolveCharSpriteId } from '@/components/ui/charSprites'
+import { gameRule } from './gameRules'
+import { isNight } from './light'
 import { advanceNpcJourney, npcJourneyPosition, startNpcJourney } from './npcJourney'
-import { hashString, npcRecord, npcTitle } from './npcs'
+import { flagsSignature, hashString, npcRecordFast, npcTitle } from './npcs'
 import { Rng } from './rng'
 import { locationOpen } from './storyFlags'
 import type { GameState, NpcRecord, RoadNpcMeeting } from './types'
 
-/** 大世界官道上遇見熟人時觸發偶遇事件的機率（30%） */
-export const WORLD_NPC_KNOWN_CHANCE = 0.30
-/** 大世界官道上遇見陌生跨城旅人時觸發偶遇事件的機率（25%） */
-export const WORLD_NPC_STRANGER_CHANCE = 0.25
+/** 大世界官道上遇見熟人時觸發偶遇事件的基礎機率（8%） */
+export const WORLD_NPC_KNOWN_CHANCE = 0.08
+/** 大世界官道上遇見陌生跨城旅人時觸發偶遇事件的基礎機率（4%） */
+export const WORLD_NPC_STRANGER_CHANCE = 0.04
 /** 同路段判定為「相遇／擦肩」的進度距離閾值 */
-export const WORLD_NPC_MEET_RADIUS = 0.36
+export const WORLD_NPC_MEET_RADIUS = 0.15
+/** 單趟旅途最多觸發幾次跨城 NPC 偶遇彈窗 */
+export const MAX_WORLD_NPC_MEETINGS_PER_TRIP = 1
+/** 與前一次大世界右側彈窗之間至少間隔幾格 */
+export const MIN_WORLD_POPUP_CELL_GAP = 3
 /** 3D 大世界地圖同屏最多渲染的跨城 NPC 旅人數量（兼顧熱鬧度與流暢度） */
 export const MAX_WORLD_VISIBLE_TRAVELERS = 28
+
+/** 與 population.ts 完全一致的 0-based 遊戲絕對日（Day 1 00:00 = 0.0），徹底消除跨格回彈 Bug */
+function absoluteGameDay(time: { day: number; hour?: number; minute?: number }): number {
+  return (time.day - 1) + ((time.hour ?? 9) * 60 + (time.minute ?? 0)) / 1440
+}
 
 const NAMED_ID_SET = new Set(namedNpcs.map((n) => n.id))
 
@@ -38,6 +49,8 @@ export interface WorldNpcTraveler {
   mode: string
   /** 當前這一段路（fromId -> toId）上的進度 [0, 1] */
   progress: number
+  /** 當前這一段路的總天數（供前端 60fps 連續進度推算） */
+  legDays?: number
   originId: string
   originName: string
   destinationId: string
@@ -73,7 +86,7 @@ export function seedWorldNpcJourneys(state: GameState, targetMin = 12): number {
 
   const inParty = new Set(state.party.map((m) => m.id))
   const day = state.time.day
-  const absDay = day + ((state.time.hour ?? 9) * 60 + (state.time.minute ?? 0)) / 1440
+  const absDay = absoluteGameDay(state.time)
   let added = 0
 
   // 候選池：優先既有存檔中已註冊的非本城 NPC 與固定具名跨城 NPC
@@ -143,14 +156,21 @@ export function seedWorldNpcJourneys(state: GameState, targetMin = 12): number {
  */
 export function worldNpcTravelers(state: GameState | null | undefined, extraDays = 0): WorldNpcTraveler[] {
   if (!state?.npcJourneys) return []
+  const entries = Object.entries(state.npcJourneys)
+  if (entries.length === 0) return []
   const inParty = new Set(state.party.map((m) => m.id))
   const out: WorldNpcTraveler[] = []
   const deltaDays = Number.isFinite(extraDays) && extraDays > 0 ? extraDays : 0
+  const flagsSig = flagsSignature(state.flags)
+  const night = isNight(state.time)
+  const contentRev = contentRevision()
 
-  for (const [id, rawJourney] of Object.entries(state.npcJourneys)) {
+  for (const [id, rawJourney] of entries) {
     if (!rawJourney || !Array.isArray(rawJourney.legs) || rawJourney.legs.length === 0) continue
     if (inParty.has(id)) continue
-    const rec = npcRecord(state, id)
+    const rec = namedNpcById(id)
+      ? npcRecordFast(state, id, flagsSig, night, contentRev)
+      : state.npcs?.[id]
     if (!rec || rec.dead) continue
 
     const journey = deltaDays > 0
@@ -161,6 +181,7 @@ export function worldNpcTravelers(state: GameState | null | undefined, extraDays
     let toId: string
     let mode: string
     let progress: number
+    let legDays: number
     let waitingAtGate = false
 
     if (jp.kind === 'gate') {
@@ -168,6 +189,7 @@ export function worldNpcTravelers(state: GameState | null | undefined, extraDays
       fromId = lastLeg.from
       toId = lastLeg.to
       mode = lastLeg.mode
+      legDays = Math.max(0.001, lastLeg.days)
       progress = 0.98
       waitingAtGate = true
     } else {
@@ -175,8 +197,8 @@ export function worldNpcTravelers(state: GameState | null | undefined, extraDays
       fromId = jp.from
       toId = jp.to
       mode = jp.mode
-      const totalDays = Math.max(0.001, leg.days)
-      progress = Math.max(0.02, Math.min(0.98, 1 - jp.remainingDays / totalDays))
+      legDays = Math.max(0.001, leg.days)
+      progress = Math.max(0.02, Math.min(0.98, 1 - jp.remainingDays / legDays))
     }
 
     const spriteId = resolveCharSpriteId({
@@ -206,6 +228,7 @@ export function worldNpcTravelers(state: GameState | null | undefined, extraDays
       toId,
       mode,
       progress,
+      legDays,
       originId: journey.origin,
       originName: locNameSafe(journey.origin),
       destinationId: journey.destination,
@@ -250,8 +273,8 @@ function buildMeetingHook(rng: Rng, t: WorldNpcTraveler, direction: 'same' | 'op
 }
 
 /**
- * 檢查玩家在官道上移動到某一格時，是否與同路段正在跨城旅行的 NPC 交會並依 25%~30% 機率觸發「官道偶遇」事件。
- * 同一趟旅途對同一位 NPC 只判定一次（記在 road.checkedNpcMeetings），避免重複煩人彈窗。
+ * 檢查玩家在官道上移動到某一格時，是否與同路段正在跨城旅行的 NPC 交會並依 4%~8% 基礎機率觸發「官道偶遇」事件。
+ * 同一趟旅途對同一位 NPC 只判定一次（記在 road.checkedNpcMeetings），且受單趟上限 1 次、至少 3 格間距與 travelEventMult 節制。
  */
 export function rollWorldNpcMeeting(
   state: GameState,
@@ -261,13 +284,19 @@ export function rollWorldNpcMeeting(
     legToId: string
     legProgress: number
     modeName: string
-    /** 測試用覆寫機率；正式遊玩省略，依熟人 30% / 陌生旅人 25% 判定 */
+    /** 測試用覆寫機率；正式遊玩省略，依熟人 8% / 陌生旅人 4% 並乘上 travelEventMult 判定 */
     chanceOverride?: number
   },
 ): RoadNpcMeeting | null {
   const road = state.road
   if (!road) return null
   if (road.pendingNpcMeeting) return road.pendingNpcMeeting
+  if ((road.npcMeetingsTriggered ?? 0) >= MAX_WORLD_NPC_MEETINGS_PER_TRIP) return null
+  if (road.lastPopupCellIndex !== undefined && params.cellIndex - road.lastPopupCellIndex < MIN_WORLD_POPUP_CELL_GAP) {
+    return null
+  }
+  const eventMult = gameRule(state, 'travelEventMult')
+  if (params.chanceOverride === undefined && eventMult <= 0) return null
 
   const checked = new Set(road.checkedNpcMeetings ?? [])
   const travelers = worldNpcTravelers(state)
@@ -294,7 +323,8 @@ export function rollWorldNpcMeeting(
     checked.add(t.id)
 
     const rng = new Rng(hashString(`${state.seed}:road_npc_meet:${road.start.day}:${road.from}:${road.to}:${t.id}:${params.cellIndex}`))
-    const chance = params.chanceOverride ?? (t.known ? WORLD_NPC_KNOWN_CHANCE : WORLD_NPC_STRANGER_CHANCE)
+    const baseChance = t.known ? WORLD_NPC_KNOWN_CHANCE : WORLD_NPC_STRANGER_CHANCE
+    const chance = params.chanceOverride ?? Math.min(0.35, baseChance * eventMult)
     if (!rng.chance(chance)) continue
 
     const meeting: RoadNpcMeeting = {
@@ -313,6 +343,8 @@ export function rollWorldNpcMeeting(
       meetingHook: buildMeetingHook(rng, t, direction),
     }
     road.pendingNpcMeeting = meeting
+    road.lastPopupCellIndex = params.cellIndex
+    road.npcMeetingsTriggered = (road.npcMeetingsTriggered ?? 0) + 1
     return meeting
   }
 

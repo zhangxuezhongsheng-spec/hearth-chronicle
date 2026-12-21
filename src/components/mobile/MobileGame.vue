@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import {stateCalendar} from '@/engine/calendar'
 import DungeonBook from '../tabletop/DungeonBook.vue'
 import VillageStreet from '../tabletop/VillageStreet.vue'
+import Dungeon3DStage from '../dungeon3d/Dungeon3DStage.vue'
+import { is3DDungeonArea, pendingDungeonModeChoice } from '@/engine/dungeonMeta'
 import TravelDialog from '../TravelDialog.vue'
 import AppDialog from '../AppDialog.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -51,7 +54,7 @@ const settings = useSettings()
 const achievements = useAchievements()
 const s = computed(() => game.state!)
 const storyTravel=ref(false)
-const storyVisible=computed(()=>!!s.value?.dungeonStory && s.value.dungeonStory.id===s.value.location && !s.value.road && !s.value.special && !s.value.side && !s.value.combat)
+const storyVisible=computed(()=>!!s.value?.dungeonStory && s.value.dungeonStory.id===s.value.location && !s.value.road && !s.value.special && !s.value.side && !s.value.combat && !pendingDungeonModeChoice(s.value))
 watch(storyVisible,on=>{
   if(on)game.acquireWorldPause('mobile-story')
   else {storyTravel.value=false;game.releaseWorldPause('mobile-story')}
@@ -182,12 +185,16 @@ const roadEnd = computed(() => (s.value.position?.x ?? 0) >= area.value.width - 
 
 // ── 手機端 3D 街道（新手村三橋街與室內、河谷鎮河岸區／議事區）：支援陀螺儀傾斜移動、虛擬搖桿、點擊尋路、雙指縮放與 2D 平面自由切換
 const villageArea = computed(() =>
-  (area.value.key.startsWith('dawnlight/') && (area.value.indoor || area.value.key==='dawnlight/gate' || area.value.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(area.value.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(area.value.key) || /^rivervale\/(bank|upper)(_|$)/.test(area.value.key)
+  area.value.kind==='wild'||(area.value.key.startsWith('dawnlight/') && (area.value.indoor || area.value.key==='dawnlight/gate' || area.value.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(area.value.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(area.value.key) || /^rivervale\/(bank|upper)(_|$)/.test(area.value.key)
   || (area.value.key.startsWith('novice_village/') && (area.value.indoor || area.value.key === 'novice_village/square')),
 )
 const villageFlat = ref(false)
 const villageExpand = ref(false)
 const villageTravel = ref(false)
+const dungeonFlat = ref(false)
+const dungeon3dArea = computed(() => is3DDungeonArea(area.value) && !onRoad.value)
+const dungeon3dView = computed(() => !inCombat.value && !storyVisible.value && ((dungeon3dArea.value && !dungeonFlat.value) || pendingDungeonModeChoice(s.value)))
+watch(() => s.value?.location, () => { dungeonFlat.value = false })
 const villageView = computed(() =>
   villageArea.value && !villageFlat.value && !onRoad.value && !inCampMap.value && !inCombat.value && !storyVisible.value,
 )
@@ -412,7 +419,7 @@ onBeforeUnmount(() => {
         @open-party="emit('open','party')"
         @open-inventory="emit('open','party')"
         @open-character="emit('open','party')"
-        @leave="storyTravel=true"/>
+        @leave="game.suspendDungeonStoryToGate(); storyTravel=true"/>
       <AppDialog :open="storyTravel" title="離開地牢" @close="storyTravel=false">
         <TravelDialog v-if="storyTravel" @close="storyTravel=false"/>
       </AppDialog>
@@ -420,10 +427,27 @@ onBeforeUnmount(() => {
     <template v-else>
       <div class="m-body">
         <!-- 地圖：佔滿整個手機主視口；新手村／河谷鎮於手機端自動啟用 3D 街道＋陀螺儀與搖桿操控 -->
-        <section class="map" :class="{ 'village-3d': villageView, 'village-expanded': villageView && villageExpand }">
-          <div v-if="villageView" class="village-stage">
+        <section class="map" :class="{ 'village-3d': villageView || dungeon3dView, 'village-expanded': (villageView && villageExpand) || dungeon3dView }">
+          <div v-if="dungeon3dView" class="village-stage">
+            <Dungeon3DStage
+              :key="`m-d3d:${area.key}`"
+              :blocked="!!sheet || logOpen || villageTravel || storyTravel"
+              mobile-mode
+              @flat="dungeonFlat = true"
+              @leave="storyTravel = true"
+              @open-inventory="emit('open', 'party')"
+              @open-party="emit('open', 'party')"
+              @rest="sheet = 'rest'"
+              @place="sheet = 'place'"
+              @talk="onVillageTalk"
+            />
+            <AppDialog :open="storyTravel" title="離開地牢" @close="storyTravel = false">
+              <TravelDialog v-if="storyTravel" @close="storyTravel = false" />
+            </AppDialog>
+          </div>
+          <div v-else-if="villageView" class="village-stage">
             <VillageStreet
-              :key="area.key"
+              :key="area.indoor || area.key.startsWith('camp/') || area.key==='dawnlight/palace' ? area.key : area.key+'-'+stateCalendar(game.state).season"
               :blocked="!!sheet || logOpen || villageTravel || storyTravel"
               mobile-mode
               :expanded="villageExpand"
@@ -438,6 +462,10 @@ onBeforeUnmount(() => {
             <div v-if="villageArea && villageFlat && !onRoad && !inCampMap" class="village-return-bar">
               <span>目前為 2D 平面視角</span>
               <button type="button" class="small primary" @click="villageFlat = false">🏘 切回 3D 街道</button>
+            </div>
+            <div v-else-if="dungeon3dArea && dungeonFlat && !onRoad" class="village-return-bar">
+              <span>目前為 2D 戰術視角</span>
+              <button type="button" class="small primary" @click="dungeonFlat = false">🗡️ 切回 3D 越肩探索</button>
             </div>
             <MapPanel />
             <RoadPanel v-if="s.road && !inCampMap" :compact="area.kind !== 'road'" />

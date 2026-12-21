@@ -2419,8 +2419,12 @@ interface OverviewMonsterPin {
 let npcAgents = new Map<string, NpcSimAgent>()
 let monsterAgents = new Map<string, MonsterSimAgent>()
 let lastAuthPos = new Map<string, string>()
-let authGoals = new Map<string, { x: number; y: number; path: Vec2[]; arrivedAt?: number }>()
+let authGoals = new Map<string, { x: number; y: number; path: Vec2[]; arrivedAt?: number; paceSpeed?: number; curSpeed?: number }>()
+let lastAuthRoutePoints = new Map<string, readonly Vec2[]>()
 let lastAuthSyncClockKey = ''
+let lastAuthSyncMs = 0
+let authSyncIntervalSec = 1.0
+let pendingAuthRepath = false
 const npcEls = new Map<string, HTMLElement>()
 const monsterEls = new Map<string, HTMLElement>()
 const followerEls = new Map<string, HTMLElement>()
@@ -2571,18 +2575,85 @@ function mapBubbleSubRole(p: PresentNpc, info: NpcSpriteInfo): NpcBubbleRole {
   return 'commoner'
 }
 
+function polylineDistance(fx: number, fy: number, pts: readonly Vec2[]): number {
+  let sum = 0
+  let px0 = fx
+  let py0 = fy
+  for (let i = 0; i < pts.length; i++) {
+    const wp = pts[i]!
+    sum += Math.hypot(wp.x - px0, wp.y - py0)
+    px0 = wp.x
+    py0 = wp.y
+  }
+  return sum
+}
+
+function pointSegDist(px0: number, py0: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax
+  const dy = by - ay
+  const lenSq = dx * dx + dy * dy
+  if (lenSq < 1e-8) return Math.hypot(px0 - ax, py0 - ay)
+  const t = Math.max(0, Math.min(1, ((px0 - ax) * dx + (py0 - ay) * dy) / lenSq))
+  return Math.hypot(px0 - (ax + dx * t), py0 - (ay + dy * t))
+}
+
+function tryReuseAuthoritativeRoute(curArea: typeof area.value, agentPos: Vec2, target: Vec2, prevPts?: readonly Vec2[]): Vec2[] | null {
+  if (!prevPts || !prevPts.length) return null
+  let ax = agentPos.x
+  let ay = agentPos.y
+  const chain: Vec2[] = []
+  for (let i = 0; i < prevPts.length && i < 10; i++) {
+    const wp = prevPts[i]!
+    if (pointSegDist(target.x, target.y, ax, ay, wp.x, wp.y) <= 0.22) {
+      if (chain.length === 0) {
+        return hasClearLine(curArea, agentPos, target, 0.22) ? [target] : null
+      }
+      const lastCorner = chain[chain.length - 1]!
+      if (hasClearLine(curArea, lastCorner, target, 0.22)) {
+        chain.push(target)
+        return chain
+      }
+      return null
+    }
+    const prevRef = chain.length ? chain[chain.length - 1]! : agentPos
+    if (!hasClearLine(curArea, prevRef, wp, 0.22)) return null
+    if (Math.hypot(wp.x - prevRef.x, wp.y - prevRef.y) > 0.04) chain.push({ x: wp.x, y: wp.y })
+    ax = wp.x
+    ay = wp.y
+  }
+  return null
+}
+
 // 僅在世界時鐘實際推進了 npcMovement 座標時更新錨點／平滑追趕目標（絕不直接閃現瞬移）；
 // 正在野外追擊、激戰或逃離精英怪的冒險者保留即時戰鬥狀態，不被靜態時鐘座標覆蓋。
-function syncAuthoritativeNpcPositions(force = false) {
+function syncAuthoritativeNpcPositions(force = false, nowMs = 0, isDeferredRetry = false) {
   const movements = game.state?.npcMovement
   if (!movements) return
+  if (force) {
+    lastAuthSyncMs = 0
+    authSyncIntervalSec = 1.0
+    pendingAuthRepath = false
+  } else if (!isDeferredRetry && nowMs > 0) {
+    if (lastAuthSyncMs > 0) {
+      const measured = (nowMs - lastAuthSyncMs) / 1000
+      if (measured >= 0.25 && measured <= 2.5) {
+        const clamped = Math.max(0.35, Math.min(1.5, measured))
+        authSyncIntervalSec = authSyncIntervalSec * 0.65 + clamped * 0.35
+      }
+    }
+    lastAuthSyncMs = nowMs
+  }
   const meta = npcMetaMap.value
-  const curKey = area.value.key
+  const curArea = area.value
+  const curKey = curArea.key
+  let fallbackPathBudget = 2
+  let deferredAny = false
   for (const [id, agent] of npcAgents) {
     const movement = movements[id]
     const present = meta.get(id)?.p
     if (!movement || !present || movement.position.area !== curKey) {
       authGoals.delete(id)
+      lastAuthRoutePoints.delete(id)
       continue
     }
     if (Math.floor(movement.position.x) !== present.x || Math.floor(movement.position.y) !== present.y) continue
@@ -2595,13 +2666,13 @@ function syncAuthoritativeNpcPositions(force = false) {
       authGoals.delete(id)
       continue
     }
-    lastAuthPos.set(id, posKey)
     const dx = movement.position.x - agent.fx
     const dy = movement.position.y - agent.fy
     const dist = Math.hypot(dx, dy)
     // 僅初次進入區域／讀檔（force）或極大跨度跳時（如長休導致 dist > 28）才直接落位；
     // 已在場活動的 NPC 即使首次同步到 npcMovement（!prevKey）也絕不瞬移回原點，改為自然漫步或平滑走過去
     if (force || dist > 28) {
+      lastAuthPos.set(id, posKey)
       if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4) agent.dir = dirFromVector(dx, dy, agent.dir)
       agent.fx = movement.position.x
       agent.fy = movement.position.y
@@ -2610,43 +2681,77 @@ function syncAuthoritativeNpcPositions(force = false) {
       authGoals.delete(id)
     } else if (!prevKey && movement.status !== 'moving' && dist <= 6) {
       // NPC 只是在 home 周圍自由閒逛，初次收到靜態錨點時保留當前位置不拉回
+      lastAuthPos.set(id, posKey)
       authGoals.delete(id)
     } else if (dist > 0.03 && (movement.status === 'moving' || dist > 5.5)) {
-      const target = { x: movement.position.x, y: movement.position.y }
+      const target: Vec2 = { x: movement.position.x, y: movement.position.y }
+      const agentPos: Vec2 = { x: agent.fx, y: agent.fy }
       const existing = authGoals.get(id)
-      const direct = hasClearLine(area.value, { x: agent.fx, y: agent.fy }, target, 0.22)
-      if (existing && direct) {
-        // 無縫原地續接下一拍目標點，不重置走路狀態、不中斷步態
-        existing.x = target.x
-        existing.y = target.y
-        existing.path = [target]
-        existing.arrivedAt = undefined
+      let path: Vec2[] | null = null
+      if (hasClearLine(curArea, agentPos, target, 0.22)) {
+        path = [target]
+      } else if (existing && existing.path.length && hasClearLine(curArea, existing.path[existing.path.length - 1]!, target, 0.22)) {
+        const tail = existing.path[existing.path.length - 1]!
+        if (Math.hypot(tail.x - target.x, tail.y - target.y) > 0.02) existing.path.push(target)
+        else existing.path[existing.path.length - 1] = target
+        path = existing.path
       } else {
-        const path = direct
-          ? [target]
-          : findSmoothPath(area.value, { x: agent.fx, y: agent.fy }, target, { radius: 0.22, maxNodes: 360 })
-        if (path && path.length) {
-          authGoals.set(id, { x: target.x, y: target.y, path })
-        } else {
-          // 暫時無路可繞時停在原地等待下次規劃，絕不直線穿牆閃現
-          authGoals.delete(id)
-          continue
+        path = tryReuseAuthoritativeRoute(curArea, agentPos, target, lastAuthRoutePoints.get(id))
+        if (!path) {
+          if (fallbackPathBudget <= 0) {
+            deferredAny = true
+            continue
+          }
+          fallbackPathBudget--
+          path = findSmoothPath(curArea, agentPos, target, { radius: 0.22, maxNodes: 360 })
         }
       }
-      agent.path = []
-      agent.state = 'walk'
-      agent.walking = true
+      lastAuthPos.set(id, posKey)
+      if (path && path.length) {
+        const pDist = polylineDistance(agent.fx, agent.fy, path)
+        const paceSpeed = pDist / (Math.max(0.45, authSyncIntervalSec) * 1.03)
+        if (existing) {
+          // 無縫原地續接下一拍目標點，不重置走路狀態、不中斷步態
+          existing.x = target.x
+          existing.y = target.y
+          existing.path = path
+          existing.arrivedAt = undefined
+          existing.paceSpeed = paceSpeed
+        } else {
+          authGoals.set(id, { x: target.x, y: target.y, path, paceSpeed, curSpeed: paceSpeed })
+        }
+        agent.path = []
+        agent.state = 'walk'
+        agent.walking = true
+      } else {
+        // 暫時無路可繞時停在原地等待下次規劃，絕不直線穿牆閃現
+        authGoals.delete(id)
+        continue
+      }
     } else if (movement.status !== 'moving') {
+      lastAuthPos.set(id, posKey)
       authGoals.delete(id)
+    } else {
+      lastAuthPos.set(id, posKey)
+    }
+    if (movement.pathCache?.points?.length && movement.position.area === curKey) {
+      lastAuthRoutePoints.set(id, movement.pathCache.points)
+    } else if (movement.status !== 'moving') {
+      lastAuthRoutePoints.delete(id)
     }
   }
+  pendingAuthRepath = deferredAny
 }
 
-/** 60fps 勻速平滑推進時鐘驅動 NPC 走向最新權威座標（動態匹配時鐘推進速率＋到達續步緩衝，徹底消除一頓一頓感） */
+/** 60fps 勻速平滑推進時鐘驅動 NPC 走向最新權威座標（實測同步間隔等速跟蹤＋指數阻尼平滑調速，1×～8× 全程絲滑不頓挫、不瞬移） */
 function stepAuthGoalWalks(dt: number, nowMs: number) {
   if (!authGoals.size) return
   const curArea = area.value
   const movements = game.state?.npcMovement
+  let rerouteBudget = 2
+  const expectedInterval = Math.max(0.45, authSyncIntervalSec)
+  const coastMs = Math.max(400, expectedInterval * 450)
+  const dampK = 1 - Math.exp(-8.5 * dt)
   for (const [id, goal] of authGoals) {
     const agent = npcAgents.get(id)
     if (!agent || agent.state === 'fight' || agent.state === 'chase' || agent.state === 'flee' || id === game.focusedNpcId || id === game.dialogueNpcId) {
@@ -2655,13 +2760,12 @@ function stepAuthGoalWalks(dt: number, nowMs: number) {
     }
     const isScheduleMoving = movements?.[id]?.status === 'moving'
     const totalDist = Math.hypot(goal.x - agent.fx, goal.y - agent.fy)
-    if (totalDist <= 0.03) {
+    if (totalDist <= 0.025) {
       agent.fx = goal.x
       agent.fy = goal.y
-      // 若日程仍在移動中，保留 0.6s 續步慣性緩衝等待下一拍 0.5s 座標無縫續上，避免每半秒刹停閃切 idle
       if (isScheduleMoving) {
         if (goal.arrivedAt === undefined) goal.arrivedAt = nowMs
-        if (nowMs - goal.arrivedAt < 600) {
+        if (nowMs - goal.arrivedAt < coastMs) {
           agent.walking = true
           agent.state = 'walk'
           continue
@@ -2675,11 +2779,22 @@ function stepAuthGoalWalks(dt: number, nowMs: number) {
     }
     goal.arrivedAt = undefined
     if (!goal.path.length) goal.path.push({ x: goal.x, y: goal.y })
-    // 動態跟速：實時時鐘每 0.5s 推進 0.6 格（≈1.2 格/秒），以 totalDist / 0.52 勻速收斂，
-    // 剛好在下一拍新座標到達瞬間無縫接軌，絕不提前衝線刹停！
-    const speed = isScheduleMoving
-      ? Math.max(0.72, Math.min(1.18, totalDist / 0.72))
-      : Math.max(agent.speed, Math.min(agent.speed * 1.15, 1.05))
+    const pathDist = polylineDistance(agent.fx, agent.fy, goal.path)
+    const maxCatchup = Math.max(5.5, pathDist * 2.2)
+    let desiredSpeed: number
+    if (isScheduleMoving) {
+      const basePace = goal.paceSpeed ?? (pathDist / expectedInterval)
+      const catchupPace = pathDist / expectedInterval
+      desiredSpeed = Math.max(0.18, Math.min(maxCatchup, Math.max(basePace, catchupPace)))
+    } else {
+      desiredSpeed = Math.max(0.18, Math.min(maxCatchup, Math.max(agent.speed, Math.min(agent.speed * 1.25, pathDist / 0.55))))
+    }
+    if (goal.curSpeed === undefined) {
+      goal.curSpeed = desiredSpeed
+    } else {
+      goal.curSpeed += (desiredSpeed - goal.curSpeed) * dampK
+    }
+    const speed = Math.max(0.18, Math.min(maxCatchup, goal.curSpeed))
     let remaining = speed * dt
     while (remaining > 1e-4 && goal.path.length) {
       const wp = goal.path[0]!
@@ -2715,12 +2830,15 @@ function stepAuthGoalWalks(dt: number, nowMs: number) {
         agent.walking = !res.blocked
         agent.state = 'walk'
         if (res.blocked) {
-          const reroute = findSmoothPath(curArea, { x: agent.fx, y: agent.fy }, { x: goal.x, y: goal.y }, { radius: 0.22, maxNodes: 240 })
-          if (reroute && reroute.length) goal.path = reroute
-          else {
-            agent.walking = false
-            agent.state = 'idle'
-            authGoals.delete(id)
+          if (rerouteBudget > 0) {
+            rerouteBudget--
+            const reroute = findSmoothPath(curArea, { x: agent.fx, y: agent.fy }, { x: goal.x, y: goal.y }, { radius: 0.22, maxNodes: 240 })
+            if (reroute && reroute.length) goal.path = reroute
+            else {
+              agent.walking = false
+              agent.state = 'idle'
+              authGoals.delete(id)
+            }
           }
         }
         break
@@ -2992,7 +3110,11 @@ watch(
       npcAgents = new Map()
       lastAuthPos = new Map()
       authGoals = new Map()
+      lastAuthRoutePoints = new Map()
       lastAuthSyncClockKey = ''
+      lastAuthSyncMs = 0
+      authSyncIntervalSec = 1.0
+      pendingAuthRepath = false
       lastNpcViewSig = ''
     }
     const meta = npcMetaMap.value
@@ -4516,11 +4638,13 @@ function runSimFrame(ts: number) {
   }
 
   // 1.2) 實時世界時鐘（每秒固定跳動一次，基礎 +1 分鐘，加速倍率 1×／2×／4×／8× 直接放大每次跳幅）
+  // 絕不因持續捲動視口（didShiftView）或連續跨格餓死時鐘；僅在跨格當幀短暫延讓最多 100ms 避免同幀雙重開銷
   if (game.dialogueNpcId) {
     clockAccumSec = 0
   } else {
     clockAccumSec += rawDt
-    if (!didCrossCell && !didShiftView && clockAccumSec >= REALTIME_MIN_INTERVAL_SEC) {
+    const clockReady = clockAccumSec >= REALTIME_MIN_INTERVAL_SEC && (!didCrossCell || clockAccumSec >= REALTIME_MIN_INTERVAL_SEC + 0.1)
+    if (clockReady) {
       const ticks = Math.min(3, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
       if (ticks > 0) {
         clockAccumSec -= ticks * REALTIME_MIN_INTERVAL_SEC
@@ -4540,7 +4664,9 @@ function runSimFrame(ts: number) {
     const clockKey = `${curKey}|${t.day}:${t.hour ?? 0}:${t.minute ?? 0}`
     if (clockKey !== lastAuthSyncClockKey) {
       lastAuthSyncClockKey = clockKey
-      syncAuthoritativeNpcPositions()
+      syncAuthoritativeNpcPositions(false, ts, false)
+    } else if (pendingAuthRepath) {
+      syncAuthoritativeNpcPositions(false, ts, true)
     }
     stepAuthGoalWalks(dt, ts)
     // 僅鎖定此刻正在沿 authGoals 追趕新時鐘座標的 NPC，以及正在被玩家選中／對話中的 NPC（停步面向主角不動）

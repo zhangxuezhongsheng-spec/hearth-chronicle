@@ -170,26 +170,45 @@ export function activeDynamicChains(state: GameState): DynamicStoryDef[] {
   return Object.values(defs).filter((d) => state.stories?.[d.id]?.status === 'active')
 }
 
-export function canOfferQuestChain(state: GameState): boolean {
+/** 兩次動態任務鏈邀請之間的最小冷卻小時數（48 小時 / 2 天） */
+export const QUEST_CHAIN_OFFER_COOLDOWN_HOURS = 48
+/** 旅途事件結束後提出動態任務鏈延伸的機率（避免每次旅途事件後 100% 連環雙彈窗） */
+export const ROAD_QUEST_CHAIN_OFFER_CHANCE = 0.2
+
+function currentGameHours(state: GameState): number {
+  return (state.time.day - 1) * 24 + (state.time.hour ?? 0) + (state.time.minute ?? 0) / 60
+}
+
+export function canOfferQuestChain(state: GameState, opts?: { ignoreCooldown?: boolean }): boolean {
   if (state.pendingChainOffer) return false
   if (activeDynamicChains(state).length >= MAX_ACTIVE_DYNAMIC_CHAINS) return false
+  if (!opts?.ignoreCooldown && state.lastChainOfferHours !== undefined) {
+    const elapsed = currentGameHours(state) - state.lastChainOfferHours
+    if (elapsed >= 0 && elapsed < QUEST_CHAIN_OFFER_COOLDOWN_HOURS) return false
+  }
   return true
 }
 
 /** 隨機事件結束後掛上一個「要不要延伸成 3～5 環任務鏈？」的提議 */
 export function offerQuestChain(state: GameState, input: Omit<PendingChainOffer, 'id' | 'day'>): PendingChainOffer | undefined {
-  if (!canOfferQuestChain(state)) return undefined
+  const bypassThrottle = !!input.debugCot || input.source === 'custom'
+  if (!canOfferQuestChain(state, { ignoreCooldown: bypassThrottle })) return undefined
+  if (!bypassThrottle && input.source === 'road' && Math.random() >= ROAD_QUEST_CHAIN_OFFER_CHANCE) {
+    return undefined
+  }
   const offer: PendingChainOffer = {
     ...input,
     id: `chain_offer_${state.time.day}_${state.time.hour}_${state.time.minute ?? 0}_${Math.floor(Math.random() * 9000 + 1000)}`,
     day: state.time.day,
   }
   state.pendingChainOffer = offer
+  state.lastChainOfferHours = currentGameHours(state)
   return offer
 }
 
 export function dismissQuestChainOffer(state: GameState) {
   delete state.pendingChainOffer
+  state.lastChainOfferHours = currentGameHours(state)
 }
 
 /** 找離目前位置最近的聚落（若已在聚落就是原地，若在地下城則找同地區聚落） */

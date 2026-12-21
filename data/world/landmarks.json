@@ -818,9 +818,9 @@
       "emoji": "🌑",
       "location": "shadow_vale",
       "at": {
-        "area": "shadow_vale/low",
-        "x": 11,
-        "y": 7
+        "area": "shadow_vale/market",
+        "x": 31,
+        "y": 8
       },
       "types": [
         "official",
@@ -976,8 +976,8 @@
       "emoji": "🕯️",
       "location": "silent_tomb",
       "at": {
-        "area": "silent_tomb/cathedral",
-        "x": 11,
+        "area": "silent_tomb/market",
+        "x": 29,
         "y": 8
       },
       "types": [

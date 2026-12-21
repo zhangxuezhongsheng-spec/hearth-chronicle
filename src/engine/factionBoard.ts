@@ -2,7 +2,7 @@
 // 屬於這個勢力的城鎮（警戒、通緝、去過沒有）、要聲望才能進的地方（王城、地標、神殿洗刺青）。
 // 「接觸過的」：聲望不是 0、去過他們的城、或正被他們通緝；冒險者公會一直列。
 
-import { geography, landmarks, locationById } from './data'
+import { canonicalReputationFaction, geography, landmarks, listReputationFactions, locationById } from './data'
 import { landmarkHidden, palaceName, zonesOf } from './grid'
 import { alertLevel, factionName, isWanted, meetsReputation, reputationOf, securityRules, wantedFine } from './security'
 import {
@@ -48,12 +48,12 @@ export function bandOf(rep: number) {
 /** 所有勢力（接觸過的在前；同樣接觸過的照聲望由高到低） */
 export function factionBoard(state: GameState): FactionEntry[] {
   const here = (() => {
-    try { return locationById(state.location).faction } catch { return undefined }
+    try { return canonicalReputationFaction(locationById(state.location).faction) } catch { return undefined }
   })()
   const wash = tattooShop('temple')?.min_reputation
-  const out = geography.factions.map((f): FactionEntry => {
+  const out = listReputationFactions().map((f): FactionEntry => {
     const rep = reputationOf(state, f.id)
-    const locs = geography.locations.filter((l) => l.faction === f.id && l.type !== 'dungeon')
+    const locs = geography.locations.filter((l) => canonicalReputationFaction(l.faction) === f.id && l.type !== 'dungeon')
     const towns = locs.map((l) => ({ id: l.id, name: l.name, capital: f.capital === l.id || l.type === 'capital', alert: alertLevel(state, l.id), visited: visitedTown(state, l.id) }))
     const unlocks: FactionUnlock[] = []
     const ok = (n: number) => meetsReputation(state, f.id, n)

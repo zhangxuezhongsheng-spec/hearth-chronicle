@@ -115,23 +115,23 @@
   },
   "event_rules": {
     "rest_chance": 0.3,
-    "travel_chance": 0.2,
+    "travel_chance": 0.1,
     "min_days": 3,
-    "cooldown_hours": 12,
+    "cooldown_hours": 48,
     "intimate_affinity": 40,
     "stage": {
       "rest_chance": 0.15,
-      "travel_chance": 0.1,
+      "travel_chance": 0.05,
       "step_chance": 0.01
     },
     "lactation": {
       "rest_chance": 0.12,
-      "travel_chance": 0.08,
+      "travel_chance": 0.04,
       "step_chance": 0.008
     },
     "brood": {
       "rest_chance": 0.2,
-      "travel_chance": 0.12,
+      "travel_chance": 0.06,
       "step_chance": 0.01
     }
   },

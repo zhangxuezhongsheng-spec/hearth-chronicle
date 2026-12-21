@@ -141,6 +141,19 @@ function done(tx: IDBTransaction): Promise<void> {
   })
 }
 
+function isReactiveProxy(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && ('__v_isReactive' in value || '__v_raw' in value)
+}
+
+function hasReactiveProxy(data: SaveData): boolean {
+  return isReactiveProxy(data)
+    || isReactiveProxy(data.state)
+    || isReactiveProxy(data.narrations)
+    || isReactiveProxy(data.usage)
+    || isReactiveProxy(data.content)
+    || isReactiveProxy(data.portraits)
+}
+
 function indexedDbStore(): SlotStore {
   const open = openDb
   return {
@@ -154,10 +167,16 @@ function indexedDbStore(): SlotStore {
     },
     async put(meta, data) {
       const d = await open()
+      const plain = hasReactiveProxy(data) ? JSON.parse(JSON.stringify(data)) : data
       const tx = d.transaction([META, DATA], 'readwrite')
       tx.objectStore(META).put(meta)
-      // 存成純 JSON 物件，避免把 Vue 的 Proxy 存進去
-      tx.objectStore(DATA).put(JSON.parse(JSON.stringify(data)), meta.id)
+      try {
+        // data 已是純 JSON 物件（snapshot／parseSaveFile 產生）時直接寫入，省去整份存檔的二次 JSON 編解碼；
+        // 若深層仍夾帶 Vue Proxy 或不可結構化複製欄位，退回 JSON 清理後寫入
+        tx.objectStore(DATA).put(plain, meta.id)
+      } catch {
+        tx.objectStore(DATA).put(JSON.parse(JSON.stringify(data)), meta.id)
+      }
       await done(tx)
     },
     async remove(id) {

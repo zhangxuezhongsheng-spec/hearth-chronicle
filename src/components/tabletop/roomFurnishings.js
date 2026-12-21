@@ -1,9 +1,11 @@
+import {addWares} from './roomWares.js'
 // Furniture follows the same tile as its collision or service point.
-export function furnishRoom(area,B,label,accent){
+export function furnishRoom(area,B,label,accent,style){
  const [town,id]=area.key.split('/')
  const oak=0x91563b,wood=0x492935,brass=0xe1a64d,paper=0xffe2b4,iron=0x3b3941
- const cloth=town==='rivervale'?0x277074:town==='soriel'?0x43548a:0x943332
+ const cloth=style?.cloth??accent
  const shop=area.cells.find(c=>/^(tavern|smithy|guild|inn|temple|magic|tailor|bank|jeweler|bakery|apothecary|tattoo|carver|informant|butcher|cobbler|shop)$/.test(c.kind))?.kind
+ const wares=addWares(area,B,cloth,shop)
  const tap=shop==='tavern',sleep=id.endsWith('_2f')
  const w=area.width,h=area.height,cx=(w-1)/2-16
  const title=area.name.split('・').pop().split('（')[0]
@@ -34,7 +36,8 @@ export function furnishRoom(area,B,label,accent){
   B(cx,2.64,-8.85,.27,1.3,.21,brass)
   B(cx+.096,3.32,-8.85,.439,.194,.21,brass)
  }
- for(let i=1;i<w-1;i+=4)banner(i-16,3.11,-9.29)
+ const focal=area.cells.findIndex(c=>c.kind===shop)%w
+ if(!tap&&shop!=='inn')for(const i of [2,w-3])if(Math.abs(i-16-cx)>1.6&&Math.abs(i-focal)>1)banner(i-16,3.11,-9.06)
  for(let j=1;j<h-1;j++){
   const z=j-10
   for(const a of [-1,1]){
@@ -49,6 +52,7 @@ export function furnishRoom(area,B,label,accent){
  }
  function tile(c,i,j){
   const x=i-16,z=j-10,k=c.kind
+  if(wares(c,i,j))return true
   if(c.dir==='up'||c.dir==='down'){
    const up=c.dir==='up'
    for(let n=0;n<8;n++){
@@ -81,23 +85,6 @@ export function furnishRoom(area,B,label,accent){
    return true
   }
   if(k==='board'||k==='chest'){
-   if(j<3&&k==='shelf'&&(tap||shop==='inn'||shop==='apothecary'||shop==='tailor')){
-   B(x,1.13,z,.97,2.26,.54,wood)
-   for(let n=0;n<4;n++){
-    const y=.21+n*.53
-    B(x,y,z+.19,1,.08,.62,oak)
-    if(shop==='tailor'){
-     for(let r=0;r<3;r++)B(x,y+.1+r*.127,z+.32,.8-r*.06,.12,.32,[paper,cloth,brass][r])
-    }else for(let a=-1;a<=1;a++){
-     if(shop==='inn'){
-      B(x+a*.265,y+.34,z+.3,.071,.09,.11,brass)
-      B(x+a*.265,y+.238,z+.35,.034,.188,.04,brass)
-      B(x+a*.265+.036,y+.16,z+.35,.092,.044,.04,brass)
-     }else bottle(x+a*.277,y+.046,z+.34,[0x693827,0x306951,0x853438][(n+a+1)%3])
-    }
-   }
-   return true
-  }
   if(k==='board'){
     B(x,1.01,z,1.04,1.95,.18,wood)
     B(x,1.23,z+.1,.96,1.18,.04,oak)

@@ -72,9 +72,13 @@ const memberAgeEval = computed(() => {
 const memberAgeTitle = computed(() => (memberAgeEval.value ? npcAgeTooltip(memberAgeEval.value) : ''))
 
 const heroNobilityBadge = computed(() => {
-  void game.stepTick
   const cur = s.value
   if (!cur || !member.value?.isPlayer) return null
+  void cur.location
+  void cur.reputation
+  void cur.nobility
+  void cur.money_cc
+  void cur.worldFame
   const localFid = currentLocationFaction(cur)
   const localRank = localFid && supportsNobilityFaction(localFid) ? playerNobleRank(cur, localFid) : null
   const highest = highestPlayerNobility(cur)
@@ -386,14 +390,12 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   border-radius: 12px;
   background:
     radial-gradient(ellipse at 14% 0%, rgba(212, 162, 82, 0.14), transparent 58%),
-    linear-gradient(172deg, rgba(28, 21, 16, 0.91) 0%, rgba(19, 14, 11, 0.94) 58%, rgba(13, 10, 8, 0.96) 100%);
+    linear-gradient(172deg, rgba(28, 21, 16, 0.95) 0%, rgba(19, 14, 11, 0.97) 58%, rgba(13, 10, 8, 0.98) 100%);
   border: 1px solid rgba(204, 158, 82, 0.52);
   box-shadow:
     0 12px 28px rgba(0, 0, 0, 0.68),
     inset 0 1px 0 rgba(255, 232, 178, 0.18),
     inset 0 0 0 1px rgba(255, 224, 160, 0.06);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   color: #efe1c4;
   pointer-events: auto;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -825,10 +827,9 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   overflow-y: auto;
   padding: 9px 11px;
   border-radius: 10px;
-  background: linear-gradient(172deg, rgba(30, 22, 16, 0.96) 0%, rgba(18, 13, 10, 0.98) 100%);
+  background: linear-gradient(172deg, rgba(30, 22, 16, 0.97) 0%, rgba(18, 13, 10, 0.99) 100%);
   border: 1px solid rgba(212, 166, 86, 0.62);
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 232, 180, 0.16);
-  backdrop-filter: blur(10px);
   color: #f0e2c6;
   text-align: left;
   cursor: default;

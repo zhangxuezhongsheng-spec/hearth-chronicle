@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 獨立視窗版 3D 互動世界輿圖（供手機端或 MapPanel 彈窗使用；與酒館大木桌共用同一套高清 WorldAtlas3D 引擎，並統一改為中鍵旋轉視角！）
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue'
 import * as THREE from 'three'
 import { charmLevel, charmName } from '@/engine/charm'
 import { formatMoney } from '@/engine/money'
@@ -14,7 +14,7 @@ import { usePartyControl } from '@/stores/partyControl'
 import { isMobile } from '@/components/mobile/mobile'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import { LEGEND_ITEMS, WORLD_H, WORLD_W, type PlaceCategory, type WorldNode } from './worldMapData'
-import { WorldAtlas3D, type RealmScreenLabel, type RegionScreenLabel, type ScreenLabel } from './worldAtlas3D'
+import { WorldAtlas3D, type RealmScreenLabel, type RegionScreenLabel, type ScreenLabel, type WorldNpcTraveler } from './worldAtlas3D'
 import { seedWorldNpcJourneys, worldNpcTravelers } from '@/engine/worldNpcTravel'
 import { disposeObject3D, disposeRenderer } from './threeDispose'
 import { createCartoonAdventurer, extractPartyVisualMembers, type CartoonAdventurerRig } from './partyCartoonModels'
@@ -359,7 +359,7 @@ function embarkSelected() {
     followingRoad.value = false
     autoMarching.value = true
     fastTravel.resumeCameraFollow()
-    camState.goalDist = 60
+    camState.goalDist = 74
     camState.goalPitch = 0.88
     clampTarget()
     return
@@ -798,6 +798,21 @@ onMounted(() => {
 
   let prevTs = performance.now()
   let lastLabelSig = ''
+  let cachedNpcDay = -1
+  let cachedNpcHour = -1
+  let cachedNpcMin = -1
+  let cachedNpcCell = -2
+  let cachedNpcRoadHours = -1
+  let cachedNpcPartyLen = -1
+  let cachedNpcJourneysRef: Record<string, unknown> | undefined = undefined
+  let cachedNpcJourneysCount = -1
+  let cachedNpcTravelersList: WorldNpcTraveler[] = []
+  const countOwnKeys = (obj: Record<string, unknown> | undefined): number => {
+    if (!obj) return 0
+    let n = 0
+    for (const _ in obj) n++
+    return n
+  }
   const tick = (now: number) => {
     rafId = requestAnimationFrame(tick)
     if (document.hidden) {
@@ -848,20 +863,48 @@ onMounted(() => {
     } else {
       atlas?.syncTraveler?.({ active: false, tSec: now * 0.001, camDistAtlas: camState.dist })
     }
+    const traveling = autoMarching.value && !!fastTravel.journey.value?.onWorldMap
     if (atlas && game.state) {
-      if (!game.state.npcJourneys || Object.keys(game.state.npcJourneys).length === 0) {
-        seedWorldNpcJourneys(game.state)
+      const s = game.state
+      let journeysCount = countOwnKeys(s.npcJourneys)
+      if (journeysCount === 0) {
+        seedWorldNpcJourneys(s)
+        journeysCount = countOwnKeys(s.npcJourneys)
+      }
+      const journeysRef = s.npcJourneys ? toRaw(s.npcJourneys) : undefined
+      const cellIndex = s.road ? (s.position?.x ?? fastTravel.journey.value?.cellIndex ?? -1) : -1
+      const roadHours = s.road?.hours ?? -1
+      if (
+        s.time.day !== cachedNpcDay ||
+        s.time.hour !== cachedNpcHour ||
+        s.time.minute !== cachedNpcMin ||
+        cellIndex !== cachedNpcCell ||
+        roadHours !== cachedNpcRoadHours ||
+        s.party.length !== cachedNpcPartyLen ||
+        journeysRef !== cachedNpcJourneysRef ||
+        journeysCount !== cachedNpcJourneysCount
+      ) {
+        cachedNpcDay = s.time.day
+        cachedNpcHour = s.time.hour
+        cachedNpcMin = s.time.minute
+        cachedNpcCell = cellIndex
+        cachedNpcRoadHours = roadHours
+        cachedNpcPartyLen = s.party.length
+        cachedNpcJourneysRef = journeysRef
+        cachedNpcJourneysCount = journeysCount
+        cachedNpcTravelersList = worldNpcTravelers(s, 0)
       }
       const extraDays = fastTravel.journey.value?.onWorldMap
         ? fastTravel.journey.value.subElapsedDays
         : 0
       atlas.syncNpcTravelers({
-        travelers: worldNpcTravelers(game.state, extraDays),
+        travelers: cachedNpcTravelersList,
         dt,
         tSec: now * 0.001,
         camDistAtlas: camState.dist,
         camYaw: camState.yaw,
-        moving: autoMarching.value && !!fastTravel.journey.value?.onWorldMap && !fastTravel.pausedByUser.value,
+        moving: traveling && !fastTravel.pausedByUser.value,
+        extraDays,
       })
     }
     const k = 1 - Math.exp(-dt * 9.5)
@@ -900,6 +943,7 @@ onMounted(() => {
         camDistAtlas: camState.dist, targetAtlasX: camState.tx, targetAtlasZ: camState.tz,
         hereNode: hereNode.value, selectedNode: selectedNode.value, filters,
         projectLabels,
+        allowBuildDiorama: !fastTravel.journey.value?.active && !fastTravel.activeEncounter.value && !game.state?.roadEvent,
       })
       if (projectLabels) {
         lastLabelSig = labelSig
@@ -1212,7 +1256,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   pointer-events: none;
 }
-.crest-card, .legend-card { background: linear-gradient(175deg, rgba(32, 23, 16, 0.9), rgba(20, 14, 10, 0.92)); border: 1px solid rgba(208, 166, 86, 0.62); border-radius: 6px; color: #f4e6c8; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px); }
+.crest-card, .legend-card { background: linear-gradient(175deg, rgba(28, 20, 14, 0.96), rgba(16, 11, 8, 0.98)); border: 1px solid rgba(208, 166, 86, 0.68); border-radius: 6px; color: #f4e6c8; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.68); }
 .crest-card { padding: 10px 12px; display: grid; gap: 7px; }
 .crest-head { display: flex; align-items: center; gap: 9px; }
 .crest-shield { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #c44a34, #5c1b12); border: 2px solid #e4bc69; color: #fff2cc; }
@@ -1230,9 +1274,8 @@ onBeforeUnmount(() => {
 .crest-close-btn:hover { border-color: #f3cb78; color: #fff; }
 .crest-mini-bar {
   display: flex; align-items: center; gap: 6px; padding: 6px 8px;
-  border-radius: 10px; background: linear-gradient(180deg, rgba(32, 23, 16, 0.92), rgba(18, 13, 9, 0.94));
-  border: 1px solid rgba(208, 166, 86, 0.65); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(6px);
+  border-radius: 10px; background: linear-gradient(180deg, rgba(28, 20, 14, 0.96), rgba(16, 11, 8, 0.98));
+  border: 1px solid rgba(208, 166, 86, 0.68); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
 }
 .mini-info-btn {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; min-height: 32px;

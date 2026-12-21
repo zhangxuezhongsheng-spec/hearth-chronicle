@@ -14,7 +14,8 @@ const props = defineProps<{
 const showCountdown = computed(
   () => typeof props.countdownRatio === 'number' && Number.isFinite(props.countdownRatio),
 )
-const countdownPct = computed(() => Math.round(Math.max(0, Math.min(1, props.countdownRatio ?? 0)) * 100))
+const countdownScale = computed(() => Math.max(0, Math.min(1, props.countdownRatio ?? 0)))
+const countdownPct = computed(() => Math.round(countdownScale.value * 100))
 const countdownSecLabel = computed(() => Math.max(0, Math.ceil(props.countdownSeconds ?? 0)))
 const isUrgent = computed(() => (props.countdownSeconds ?? 99) <= 3)
 
@@ -90,7 +91,7 @@ const emit = defineEmits<{
             <span class="countdown-sec">{{ countdownSecLabel }} 秒</span>
           </div>
           <div class="countdown-track" role="progressbar" :aria-valuenow="countdownPct" aria-valuemin="0" aria-valuemax="100">
-            <div class="countdown-fill" :style="{ width: `${countdownPct}%` }" />
+            <div class="countdown-fill" :style="{ transform: `scaleX(${countdownScale})` }" />
           </div>
         </div>
 
@@ -331,9 +332,12 @@ const emit = defineEmits<{
   overflow: hidden;
 }
 .countdown-fill {
+  width: 100%;
   height: 100%;
+  transform-origin: left center;
   background: linear-gradient(90deg, #7f5d2c, #cfa557);
-  transition: width 0.08s linear;
+  transition: transform 0.1s linear;
+  will-change: transform;
 }
 .countdown-box.urgent .countdown-fill {
   background: linear-gradient(90deg, #8b3b2d, #d46d51);

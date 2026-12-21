@@ -1,6 +1,19 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
+const scratchPrecinctColor = new T.Color()
+const farPrecinctCache = new Map<string, T.BufferGeometry>()
+
+/** 取得並快取遠中景（L1/L2）聚落微縮地標合併幾何體（供 WorldAtlas3D 跨次開啟瞬時復用） */
+export function getCachedFarPrecinct(id: string): T.BufferGeometry {
+  let cached = farPrecinctCache.get(id)
+  if (!cached) {
+    cached = precinct(id, true)
+    farPrecinctCache.set(id, cached)
+  }
+  return cached
+}
+
 // Local coordinates: one precinct, about 2.6 units across. Batch all masonry and trim.
 export function precinct(id:string,far=false){
  const parts:T.BufferGeometry[]=[]
@@ -10,8 +23,10 @@ export function precinct(id:string,far=false){
  const put=(g:T.BufferGeometry,c:number,x:number,y:number,z:number,a=0)=>{
    const m=g.index?g.toNonIndexed():g
    m.rotateY(a).translate(x,y,z);m.deleteAttribute('uv')
-   const rgb=new Float32Array(m.getAttribute('position').count*3),base=new T.Color(c)
-   for(let i=0;i<rgb.length;i+=3)base.toArray(rgb,i)
+   scratchPrecinctColor.setHex(c)
+   const cr=scratchPrecinctColor.r,cg=scratchPrecinctColor.g,cb=scratchPrecinctColor.b
+   const rgb=new Float32Array(m.getAttribute('position').count*3)
+   for(let i=0;i<rgb.length;i+=3){rgb[i]=cr;rgb[i+1]=cg;rgb[i+2]=cb}
    m.setAttribute('color',new T.BufferAttribute(rgb,3));parts.push(m)
  }
  const box=(x:number,y:number,z:number,w:number,h:number,d:number,c:number,a=0)=>put(new T.BoxGeometry(w,h,d),c,x,y,z,a)

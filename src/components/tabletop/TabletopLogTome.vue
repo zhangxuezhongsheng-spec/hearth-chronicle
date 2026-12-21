@@ -582,9 +582,7 @@ function closeAnd(fn: () => void) {
 /* 僅新手村 3D 街道右下角半透明玻璃模式（compact=true），高對比暖白字色，不影響其他沙盒地區完整羊皮紙古籍排版 */
 .log-tome.compact {
   border-radius: 12px;
-  background: rgba(16, 12, 9, 0.64);
-  backdrop-filter: blur(13px) saturate(1.14);
-  -webkit-backdrop-filter: blur(13px) saturate(1.14);
+  background: rgba(16, 12, 9, 0.88);
   border: 1.5px solid rgba(214, 174, 102, 0.52);
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.5),
@@ -673,8 +671,7 @@ function closeAnd(fn: () => void) {
   color: #fff4d2;
 }
 .log-tome.compact .more-pop {
-  background: rgba(24, 18, 13, 0.94);
-  backdrop-filter: blur(10px);
+  background: rgba(24, 18, 13, 0.97);
   border: 1px solid rgba(214, 174, 102, 0.5);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
 }

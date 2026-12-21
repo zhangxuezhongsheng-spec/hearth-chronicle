@@ -22,7 +22,7 @@ import { gearName, gearPrice, gearRules, gearSellCap, gearSpecOf, randomGear, re
 import { askingPrice, npcRecord, npcSpot, slavePrice, weightedPick } from './npcs'
 import { addAffinity, pcOf } from './party'
 import { ensureRelationship } from './social'
-import { reputationBand } from './security'
+import { reputationBand, reputationOf } from './security'
 import { gainLifeSkillXp, lifeBuyDiscount, lifeSellBonus } from './lifeSkills'
 import { nearbyPlaces, pointOffers, storyOffers } from './intel'
 import { informantLeads, leadById, leadPoint, leadPoolOn } from './leads'
@@ -462,7 +462,10 @@ export function keeperFor(state: GameState, type: ShopType): string {
 
 /** 進驛站時：這條路線的雜貨商已經認識的話，站到店裡 */
 export function enterWaystation(state: GameState) {
-  keeperFor(state, 'general')
+  const place = shopPlace(state)
+  const record = npcRecord(state, `keeper_${place.id}_general`)
+  if (record) record.at = { area: WAYSTATION_AREA }
+  availableKeeper(state, 'general')
 }
 
 export function keeperTitle(type: ShopType): string {
@@ -854,7 +857,7 @@ export function dealMoney(state: GameState, key: string, deal: Deal): number {
   const firstItem = deal.gets.find((g) => g.type === 'item')
   const cat = firstItem?.name ? itemCategory(state, firstItem.name) : undefined
   const isSupply = cat === 'consumable' || cat === 'food' || cat === 'material'
-  const rep = state.reputation?.[locationById(state.location).faction ?? ''] ?? 0
+  const rep = reputationOf(state, locationById(state.location).faction)
   const lifeDisc = typeOf(key) === 'temple' ? 0 : lifeBuyDiscount(state, { isSupply, reputation: rep })
   return base > 0 ? Math.max(1, Math.round(base * (1 - discount(state, key)) * (1 - lifeDisc) * (1 + reputationBand(state).buy) * tag)) : 0
 }

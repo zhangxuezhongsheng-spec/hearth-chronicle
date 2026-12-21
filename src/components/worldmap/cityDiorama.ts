@@ -12,7 +12,7 @@ import { valeChannel, sampleWaterwaysWorld, sampleCoastSignedDistance, sampleSea
 import { WORLD_H, WORLD_W, type ArchStyle, type FootprintShape, type WorldNode } from './worldMapData'
 import { disposeTexture } from './threeDispose'
 
-/** 釋放模組層級快取的城邦共享立面／屋瓦貼圖，避免跨 WebGL 上下文殘留顯存 */
+/** 釋放模組層級快取的城邦共享立面／屋瓦貼圖與遮罩暫存畫布，避免跨 WebGL 上下文殘留顯存 */
 export function disposeSharedCityTextures() {
   for (const tex of Object.values(sharedWallTex)) disposeTexture(tex)
   sharedWallTex = {}
@@ -20,6 +20,107 @@ export function disposeSharedCityTextures() {
     disposeTexture(sharedRoofTex)
     sharedRoofTex = null
   }
+  for (let i = 0; i < sharedMaskSlots.length; i++) {
+    const slot = sharedMaskSlots[i]
+    if (slot) {
+      slot.canvas.width = 0
+      slot.canvas.height = 0
+      sharedMaskSlots[i] = null
+    }
+  }
+}
+
+interface ScratchMaskSlot {
+  canvas: HTMLCanvasElement
+  ctx: CanvasRenderingContext2D
+  img: ImageData
+  mw: number
+}
+
+const sharedMaskSlots: [ScratchMaskSlot | null, ScratchMaskSlot | null] = [null, null]
+
+function acquireScratchMaskSlot(slotIndex: 0 | 1, mw: number): ScratchMaskSlot | null {
+  if (typeof document === 'undefined') return null
+  let slot = sharedMaskSlots[slotIndex]
+  if (!slot || slot.mw !== mw || slot.canvas.width !== mw) {
+    const canvas = slot?.canvas ?? document.createElement('canvas')
+    canvas.width = mw
+    canvas.height = mw
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    const img = ctx.createImageData(mw, mw)
+    slot = { canvas, ctx, img, mw }
+    sharedMaskSlots[slotIndex] = slot
+  } else {
+    slot.img.data.fill(0)
+  }
+  return slot
+}
+
+function sampleSeaAngleFromCache(wx: number, wz: number, tc: DioramaTerrainCache): number {
+  const step = 2.2
+  const uC = Math.max(0, Math.min(1, wx / WORLD_W + 0.5))
+  const vC = Math.max(0, Math.min(1, wz / WORLD_H + 0.5))
+  const cR = bilerpField(tc.coastField, tc.gridX, tc.gridZ, Math.max(0, Math.min(1, (wx + step) / WORLD_W + 0.5)), vC)
+  const cL = bilerpField(tc.coastField, tc.gridX, tc.gridZ, Math.max(0, Math.min(1, (wx - step) / WORLD_W + 0.5)), vC)
+  const cD = bilerpField(tc.coastField, tc.gridX, tc.gridZ, uC, Math.max(0, Math.min(1, (wz + step) / WORLD_H + 0.5)))
+  const cU = bilerpField(tc.coastField, tc.gridX, tc.gridZ, uC, Math.max(0, Math.min(1, (wz - step) / WORLD_H + 0.5)))
+  const gx = -(cR - cL)
+  const gz = -(cD - cU)
+  if (Math.hypot(gx, gz) < 1e-6) return 0
+  return Math.atan2(gz, gx)
+}
+
+export interface DioramaTerrainCache {
+  gridX: number
+  gridZ: number
+  coastField: Float32Array
+  waterwayField: Float32Array
+}
+
+function bilerpField(field: Float32Array, gridX: number, gridZ: number, u: number, v: number): number {
+  const fx = Math.max(0, Math.min(gridX, u * gridX))
+  const fz = Math.max(0, Math.min(gridZ, v * gridZ))
+  const x0 = Math.floor(fx)
+  const z0 = Math.floor(fz)
+  const x1 = Math.min(gridX, x0 + 1)
+  const z1 = Math.min(gridZ, z0 + 1)
+  const tx = fx - x0
+  const tz = fz - z0
+  const w = gridX + 1
+  const r0 = z0 * w
+  const r1 = z1 * w
+  return (
+    (field[r0 + x0]! * (1 - tx) + field[r0 + x1]! * tx) * (1 - tz) +
+    (field[r1 + x0]! * (1 - tx) + field[r1 + x1]! * tx) * tz
+  )
+}
+
+let sharedRivervaleSoilCanvas: HTMLCanvasElement | null = null
+function getRivervaleSoilCanvas(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  if (sharedRivervaleSoilCanvas) return sharedRivervaleSoilCanvas
+  const size = 64
+  const c = document.createElement('canvas')
+  c.width = size
+  c.height = size
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  ctx.fillStyle = '#887b42'
+  ctx.fillRect(0, 0, size, size)
+  const rand = mulberry32(0x71e2a941)
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = i % 2 ? '#f1d68637' : '#38270e23'
+    const rx = rand() * size
+    const ry = rand() * size
+    const rw = 1.5 + rand() * 4.5
+    const rh = 1.5 + rand() * 3.8
+    ctx.fillRect(rx, ry, rw, rh)
+    if (rx + rw > size) ctx.fillRect(rx - size, ry, rw, rh)
+    if (ry + rh > size) ctx.fillRect(rx, ry - size, rw, rh)
+  }
+  sharedRivervaleSoilCanvas = c
+  return c
 }
 
 export interface CityDioramaHandle {
@@ -254,6 +355,7 @@ function createDioramaGroundTexture(
   radius: number,
   gateAngles: readonly number[],
   housesForShadow: readonly { x: number; z: number; sx: number; sz: number; rot: number }[],
+  terrainCache?: DioramaTerrainCache,
 ): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null
   const size = node.category==='dungeon'?768:node.category==='village'?1024:1536
@@ -622,6 +724,8 @@ function createDioramaGroundTexture(
 
   if(node.id==='rivervale'){
     ctx.clearRect(0,0,size,size)
+    const soilCanvas = getRivervaleSoilCanvas()
+    const soilPat = soilCanvas ? ctx.createPattern(soilCanvas, 'repeat') : null
     ctx.save()
     ctx.translate(cx,cy);ctx.scale(pxScale,pxScale)
     ctx.lineCap='round'
@@ -634,10 +738,14 @@ function createDioramaGroundTexture(
       }
       ctx.lineTo(side*radius,radius);ctx.lineTo(side*radius,-radius)
       ctx.closePath();ctx.clip()
-      ctx.fillStyle='#887b42';ctx.fill()
-      for(let j=0;j<30000;j++){
-        ctx.fillStyle=j%2?'#f1d68637':'#38270e23'
-        ctx.fillRect(side*rand()*4.6,rand()*9-4.5,.012+rand()*.039,.012+rand()*.031)
+      if (soilPat) {
+        ctx.save()
+        ctx.scale(1 / pxScale, 1 / pxScale)
+        ctx.fillStyle = soilPat
+        ctx.fillRect(-cx, -cy, size, size)
+        ctx.restore()
+      } else {
+        ctx.fillStyle='#887b42';ctx.fill()
       }
       for(const [width,color] of [[.39,'#805c36'],[.32,'#dcc18b']] as const){
         ctx.strokeStyle=color;ctx.lineWidth=width
@@ -666,64 +774,84 @@ function createDioramaGroundTexture(
   const bankTown=['rhineburg','albena','silvermoon','dawnlight','longan','pingjiang','yinghe','quanzhou','coast_ferry'].includes(node.id)
   // 8. 真實海洋岸線精確裁切＋港口花崗岩海堤石岸（徹底消除假海貼片吃島，讓 L1/L2/L3 海岸線 100% 重合！）
   if (layout !== 'undersea_dome') {
-    const maskStep = 4
-    const mw = size / maskStep
-    const oceanCanvas = document.createElement('canvas')
-    oceanCanvas.width = mw
-    oceanCanvas.height = mw
-    const oCtx = oceanCanvas.getContext('2d')!
-    const oImg = oCtx.createImageData(mw, mw)
-    const oData = oImg.data
-
-    const quayCanvas = document.createElement('canvas')
-    quayCanvas.width = mw
-    quayCanvas.height = mw
-    const qCtx = quayCanvas.getContext('2d')!
-    const qImg = qCtx.createImageData(mw, mw)
-    const qData = qImg.data
-    let hasOcean = false
-    let hasQuay = false
-
-    for (let my = 0; my < mw; my++) {
-      const lz = ((my + 0.5) / mw * 2 - 1) * radius
-      const v = Math.max(0, Math.min(1, (node.wz + lz) / WORLD_H + 0.5))
-      for (let mx = 0; mx < mw; mx++) {
-        const lx = ((mx + 0.5) / mw * 2 - 1) * radius
-        const u = Math.max(0, Math.min(1, (node.wx + lx) / WORLD_W + 0.5))
-        const cDist = sampleCoastSignedDistance(u, v)
-        const idx = (my * mw + mx) * 4
-        const stream=bankTown?sampleWaterwaysWorld(node.wx+lx,node.wz+lz).inlandWater:0
-        if (stream>.025||cDist < 0.0005) {
-          hasOcean = true
-          const eraseAlpha = Math.round(Math.min(1, Math.max((stream-.025)*3,(0.0005 - cDist) / 0.003)) * 255)
-          oData[idx] = oData[idx + 1] = oData[idx + 2] = 255
-          oData[idx + 3] = eraseAlpha
-        } else if (layout === 'harbor_bay' && cDist < 0.0055 && Math.hypot(lx, lz) < radius * 0.48) {
-          hasQuay = true
-          qData[idx] = 206
-          qData[idx + 1] = 198
-          qData[idx + 2] = 180
-          qData[idx + 3] = Math.round((1 - cDist / 0.0055) * 235)
+    // 內陸非河岸城池先用粗網格 O(1) 排除：若周邊所有海岸場格點皆 >= 0.006，則 384×384 遮罩必然 0 命中，免掃描且 0 Canvas 分配！
+    let mayHitWaterOrQuay = true
+    if (terrainCache && !bankTown) {
+      const gx = terrainCache.gridX
+      const gz = terrainCache.gridZ
+      const gw = gx + 1
+      const xMin = Math.max(0, Math.floor(((node.wx - radius) / WORLD_W + 0.5) * gx))
+      const xMax = Math.min(gx, Math.ceil(((node.wx + radius) / WORLD_W + 0.5) * gx))
+      const zMin = Math.max(0, Math.floor(((node.wz - radius) / WORLD_H + 0.5) * gz))
+      const zMax = Math.min(gz, Math.ceil(((node.wz + radius) / WORLD_H + 0.5) * gz))
+      mayHitWaterOrQuay = false
+      outerCheck: for (let iz = zMin; iz <= zMax; iz++) {
+        const row = iz * gw
+        for (let ix = xMin; ix <= xMax; ix++) {
+          if (terrainCache.coastField[row + ix]! < 0.006) {
+            mayHitWaterOrQuay = true
+            break outerCheck
+          }
         }
       }
     }
-    if (hasQuay) {
-      qCtx.putImageData(qImg, 0, 0)
-      ctx.save()
-      ctx.drawImage(quayCanvas, 0, 0, size, size)
-      ctx.restore()
+
+    if (mayHitWaterOrQuay) {
+      const maskStep = 4
+      const mw = size / maskStep
+      let oSlot: ScratchMaskSlot | null = null
+      let qSlot: ScratchMaskSlot | null = null
+
+      for (let my = 0; my < mw; my++) {
+        const lz = (((my + 0.5) / mw) * 2 - 1) * radius
+        const v = Math.max(0, Math.min(1, (node.wz + lz) / WORLD_H + 0.5))
+        for (let mx = 0; mx < mw; mx++) {
+          const lx = (((mx + 0.5) / mw) * 2 - 1) * radius
+          const u = Math.max(0, Math.min(1, (node.wx + lx) / WORLD_W + 0.5))
+          const cDist = terrainCache
+            ? bilerpField(terrainCache.coastField, terrainCache.gridX, terrainCache.gridZ, u, v)
+            : sampleCoastSignedDistance(u, v)
+          const stream = bankTown
+            ? terrainCache
+              ? bilerpField(terrainCache.waterwayField, terrainCache.gridX, terrainCache.gridZ, u, v)
+              : sampleWaterwaysWorld(node.wx + lx, node.wz + lz).inlandWater
+            : 0
+          if (stream > 0.025 || cDist < 0.0005) {
+            if (!oSlot) oSlot = acquireScratchMaskSlot(0, mw)
+            if (oSlot) {
+              const idx = (my * mw + mx) * 4
+              const oData = oSlot.img.data
+              const eraseAlpha = Math.round(Math.min(1, Math.max((stream - 0.025) * 3, (0.0005 - cDist) / 0.003)) * 255)
+              oData[idx] = oData[idx + 1] = oData[idx + 2] = 255
+              oData[idx + 3] = eraseAlpha
+            }
+          } else if (layout === 'harbor_bay' && cDist < 0.0055 && Math.hypot(lx, lz) < radius * 0.48) {
+            if (!qSlot) qSlot = acquireScratchMaskSlot(1, mw)
+            if (qSlot) {
+              const idx = (my * mw + mx) * 4
+              const qData = qSlot.img.data
+              qData[idx] = 206
+              qData[idx + 1] = 198
+              qData[idx + 2] = 180
+              qData[idx + 3] = Math.round((1 - cDist / 0.0055) * 235)
+            }
+          }
+        }
+      }
+      if (qSlot) {
+        qSlot.ctx.putImageData(qSlot.img, 0, 0)
+        ctx.save()
+        ctx.drawImage(qSlot.canvas, 0, 0, size, size)
+        ctx.restore()
+      }
+      if (oSlot) {
+        oSlot.ctx.putImageData(oSlot.img, 0, 0)
+        ctx.save()
+        ctx.globalCompositeOperation = 'destination-out'
+        ctx.drawImage(oSlot.canvas, 0, 0, size, size)
+        ctx.restore()
+      }
     }
-    if (hasOcean) {
-      oCtx.putImageData(oImg, 0, 0)
-      ctx.save()
-      ctx.globalCompositeOperation = 'destination-out'
-      ctx.drawImage(oceanCanvas, 0, 0, size, size)
-      ctx.restore()
-    }
-    oceanCanvas.width = 0
-    oceanCanvas.height = 0
-    quayCanvas.width = 0
-    quayCanvas.height = 0
   }
 
   // 9. 外緣平滑羽化遮罩（消除方形貼圖邊界）
@@ -873,20 +1001,39 @@ function buildDungeonMeshes(
   }
 }
 
-/** 創建高清 3D 城邦微縮沙盤或專屬地下城遺跡（支援真實世界官道方向 entryAngles 精準對接城門與城內主街！） */
-export function createCityDiorama(node: WorldNode, entryAngles?: readonly number[]): CityDioramaHandle {
+/** 創建高清 3D 城邦微縮沙盤或專屬地下城遺跡（支援真實世界官道方向 entryAngles 精準對接城門與城內主街，並可復用預烘地形場快取！） */
+export function createCityDiorama(
+  node: WorldNode,
+  entryAngles?: readonly number[],
+  terrainCache?: DioramaTerrainCache,
+): CityDioramaHandle {
   const group = new THREE.Group()
   const rand = mulberry32(node.seed)
   const { layout, footprint, archStyle, walled, roofColors, wallColor, scale, waterColor, waterGlow } = node.profile
 
   const radius = 5.4 * scale
   const cityR = radius * (node.category === 'capital' ? 0.46 : node.category === 'city' ? 0.44 : node.category === 'village' ? 0.34 : 0.4)
-  const seaAngle = sampleSeaDirectionWorld(node.wx, node.wz)
+  const sampleCoastUV = terrainCache
+    ? (u: number, v: number) => bilerpField(terrainCache.coastField, terrainCache.gridX, terrainCache.gridZ, u, v)
+    : sampleCoastSignedDistance
+  const sampleWaterLocal = terrainCache
+    ? (lx: number, lz: number) =>
+        bilerpField(
+          terrainCache.waterwayField,
+          terrainCache.gridX,
+          terrainCache.gridZ,
+          Math.max(0, Math.min(1, (node.wx + lx) / WORLD_W + 0.5)),
+          Math.max(0, Math.min(1, (node.wz + lz) / WORLD_H + 0.5)),
+        )
+    : (lx: number, lz: number) => sampleWaterwaysWorld(node.wx + lx, node.wz + lz).inlandWater
+  const seaAngle = terrainCache
+    ? sampleSeaAngleFromCache(node.wx, node.wz, terrainCache)
+    : sampleSeaDirectionWorld(node.wx, node.wz)
   const isOceanLocal = (lx: number, lz: number) => {
     if (layout === 'undersea_dome') return false
     const u = Math.max(0, Math.min(1, (node.wx + lx) / WORLD_W + 0.5))
     const v = Math.max(0, Math.min(1, (node.wz + lz) / WORLD_H + 0.5))
-    return sampleCoastSignedDistance(u, v) < 0.0018
+    return sampleCoastUV(u, v) < 0.0018
   }
   const poly = layout === 'dungeon_site' || footprint === 'open' ? [] : buildFootprintPolygon(footprint, cityR, node.seed, seaAngle)
 
@@ -966,7 +1113,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
       const rFrac = 0.14 + Math.sqrt(rand()) * (walled ? 0.78 : 0.85)
       const x = Math.cos(ang) * cityR * rFrac + (layout === 'harbor_bay' ? -Math.cos(seaAngle) * cityR * 0.14 : 0)
       const z = Math.sin(ang) * cityR * rFrac + (layout === 'harbor_bay' ? -Math.sin(seaAngle) * cityR * 0.14 : 0)
-      if (isOceanLocal(x, z)||sampleWaterwaysWorld(node.wx+x,node.wz+z).inlandWater>.08) continue
+      if (isOceanLocal(x, z)||sampleWaterLocal(x, z)>.08) continue
       if (node.id==='soriel' && (rFrac*cityR < 2.04 || Math.abs(rFrac*cityR-2.52)<.145 || (z>0 && Math.abs(x)<.25))) continue
       if (walled && poly.length >= 3 && footprint !== 'crescent' && !pointInPoly(x, z, poly)) continue
       if (footprint === 'crescent' && Math.hypot(x + Math.cos(seaAngle) * cityR * 0.14, z + Math.sin(seaAngle) * cityR * 0.14) > cityR * 0.90) continue
@@ -1016,7 +1163,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
   }
 
   // 1. 1024×1024 高清手繪圓形羽化地表（外圈透明接農田，內含屋舍接觸陰影與對齊城門大道！）
-  const groundTex = createDioramaGroundTexture(node, poly, radius, gateAngles, houses)
+  const groundTex = createDioramaGroundTexture(node, poly, radius, gateAngles, houses, terrainCache)
   if (groundTex) disposables.push(groundTex)
   const groundGeo = new THREE.PlaneGeometry(radius * 2, radius * 2)
   disposables.push(groundGeo)
@@ -1257,7 +1404,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
     // Landings follow the sampled river edge, with no artificial channel through the town.
     if(layout==='river_bank'||node.id==='yinghe'){
       let angle=0, distance=Infinity
-      const depth=(x:number,z:number)=>sampleWaterwaysWorld(node.wx+x,node.wz+z).inlandWater
+      const depth=(x:number,z:number)=>sampleWaterLocal(x,z)
       for(let j=0;j<96;j++){
         const a=j*Math.PI/48
         if(gateAngles.some(g=>angDiff(g,a)<.38))continue
@@ -1348,6 +1495,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
           diffuseColor.rgb*=1.+wear*(grain-.5)*.155;
         `)
       }
+      facade.customProgramCacheKey = () => 'city-diorama-masonry-v1'
     }
     const landmark=new THREE.Mesh(monument,facade)
     landmark.name=node.id+'-precinct'
@@ -1493,7 +1641,7 @@ export function createCityDiorama(node: WorldNode, entryAngles?: readonly number
       const tx = Math.cos(ang) * dist
       const tz = Math.sin(ang) * dist
       if (isInWater(layout, tx / radius, tz / radius) || isOceanLocal(tx, tz)) continue
-      if (sampleWaterwaysWorld(node.wx + tx, node.wz + tz).inlandWater > .18) continue
+      if (sampleWaterLocal(tx, tz) > .18) continue
       const sc = 0.72 + rand() * 0.85
 
       dummy.position.set(tx, 0.08 * sc, tz)

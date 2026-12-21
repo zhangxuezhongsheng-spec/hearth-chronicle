@@ -9,7 +9,7 @@ import { checkFactionReputationPerks, grantGuildPromotionPerks, sanitizePerkMast
 import { pruneSpecialMaps } from './specialMaps'
 import { pruneParasites, refreshParasiteMarks } from './parasites'
 import { pruneLocations } from './pruneLocations'
-import { abilities, ATTR_IDS, attributeRules, classDef, classes, contractDef, companionRules, findLocation, isChoosablePerk, itemDef, locationById, namedNpcById, perkDef, setSaveItems, specialMapOfKey, statuses, type Attrs, type PerkDef } from './data'
+import { abilities, ATTR_IDS, attributeRules, canonicalReputationFaction, classDef, classes, contractDef, companionRules, findLocation, isChoosablePerk, itemDef, locationById, namedNpcById, perkDef, setSaveItems, specialMapOfKey, statuses, type Attrs, type PerkDef } from './data'
 import { noteLoot } from './expedition'
 import { creationGear, gearRules, setExtraSlotCount, syncGear, wearDefaultUnderwear, type CreationGear } from './gear'
 import { addMerit, applyRankUp } from './guild'
@@ -31,7 +31,7 @@ import { startCrafts } from './crafting'
 import { createLifeSkillsState, ensurePartyLifeSkills } from './lifeSkills'
 import { occupationFor } from './npcs'
 import { syncWorldAges } from './age'
-import { addWorldFame, applyCappedReputationDelta } from './nobility'
+import { addWorldFame, applyCappedReputationDelta, normalizeHumanAllianceState } from './nobility'
 import { ensureCurrentNewspaperIssue } from './newspaper'
 import { recordPlayerAntic, syncMonthlyWorld } from './worldEvents'
 
@@ -44,7 +44,7 @@ export function syncCookedConditions(conds?: Record<string, import('./data').Con
     if (id.startsWith('cook_cond_') && def) companionRules.conditions[id] = def
   }
 }
-import { syncWorldNpcMovement } from './population'
+import { syncWorldNpcJourneysOnly, syncWorldNpcMovement } from './population'
 import { characterBody, genderId, lookAppearance, sanitizeLook } from './look'
 import { BODIES, bodyOf, type Body } from './traits'
 import { pcExperience, rescueStoryVirgins } from './sexRecord'
@@ -164,7 +164,7 @@ export function newGame(opts: NewGameOptions): GameState {
     quests: [],
     recruited: [],
     reputation: {},
-    flags: {},
+    flags: { 'silvermoon:canopy-v2': true },
     reports: [],
     nextReportNo: 1,
     relationships: {},
@@ -613,6 +613,8 @@ export function migrate(state: GameState): GameState {
   // 2.5D city workshops (Rivervale, Dawnlight, Soriel, Rhineburg, Novice Village) now occupy open street bays.
   // Relocate legacy indoor positions, staff anchors, npcMovement and opened chest flags seamlessly.
   const RETIRED_WORKSHOP_DEST: Record<string, { area: string; x: number; y: number }> = {
+    'silvermoon/gate_f_in': { area:'silvermoon/gate', x:36, y:23 },
+    'silvermoon/gate_s_in': { area:'silvermoon/gate', x:14, y:16 },
     'rivervale/bank_f_in': { area: 'rivervale/bank', x: 16, y: 33 },
     'rivervale/bank_s_in': { area: 'rivervale/bank', x: 48, y: 15 },
     'dawnlight/smithy_in': { area: 'dawnlight/gate', x: 4, y: 26 },
@@ -682,6 +684,7 @@ export function migrate(state: GameState): GameState {
     if (state.npcMovement?.npc_greta_silverscale) delete state.npcMovement.npc_greta_silverscale
   }
   const RETIRED_CHEST_FLAGS: Array<[string, string]> = [
+    ['opened:silvermoon/gate_s_in:7,5','opened:silvermoon/gate:15,16'],
     ['opened:rivervale/bank_s_in:7,5', 'opened:rivervale/bank:49,15'],
     ['opened:dawnlight/smithy_in:7,5', 'opened:dawnlight/gate:6,25'],
     ['opened:dawnlight/shop_in:7,5', 'opened:dawnlight/gate:9,28'],
@@ -696,6 +699,8 @@ export function migrate(state: GameState): GameState {
   rescueStoryVirgins(state)
   // 「本地」聲望以前會直接存成 local（以前記在 KNOWN_ISSUES 的 W5）：沒有人讀，拿掉
   if (state.reputation) delete state.reputation.local
+  // 人類諸國（萊茵帝國／晨曦王國／奧德聯邦／聖環教廷）聲望、爵位、引薦信與通緝統一歸併至「人類諸國聯邦」
+  normalizeHumanAllianceState(state)
   // 以前 AI 會替商店取名字（shopNames）：店名改成只用手寫與規則生成，拿掉
   delete (state as { shopNames?: unknown }).shopNames
   // 「飾品」類別已經拿掉（併入裝備）：AI 自創的飾品改成雜物
@@ -881,11 +886,19 @@ export function withRng<T>(state: GameState, fn: (rng: Rng) => T): T {
   }
 }
 
+/** 若傳入的是 Vue 響應式 Proxy，取出底層原始 GameState，讓人口同步與 WeakMap 快取統一鍵值並省去 Proxy 攔截開銷 */
+function unwrapRawState(state: GameState): GameState {
+  return (state as GameState & { __v_raw?: GameState }).__v_raw ?? state
+}
+
 /** 推進遊戲時間（走格子、旅途、開寶箱這類不產生報告的動作）：跨日時結算每天的變化 */
 export function advanceTime(state: GameState, hours: number, frozenIds?: ReadonlySet<string>) {
   const prevDay = state.time.day
   const prevMin = Math.floor(((state.time.day - 1) * 24 + (state.time.hour ?? 0)) * 60 + (state.time.minute ?? 0))
-  state.time = addHours(state.time, hours)
+  const next = addHours(state.time, hours)
+  if (state.time.day !== next.day) state.time.day = next.day
+  if (state.time.hour !== next.hour) state.time.hour = next.hour
+  if (state.time.minute !== next.minute) state.time.minute = next.minute
   lewdDaily(state, prevDay, state.time.day)
   bondDailyDecay(state, prevDay, state.time.day)
   staffDaily(state, prevDay, state.time.day)
@@ -896,11 +909,17 @@ export function advanceTime(state: GameState, hours: number, frozenIds?: Readonl
   familyTick(state)
   const curMin = Math.floor(((state.time.day - 1) * 24 + (state.time.hour ?? 0)) * 60 + (state.time.minute ?? 0))
   if (curMin !== prevMin) {
-    // 玩家在特殊事件地圖／地下城／臨時地圖／私宅／官道旅途中時，同日不需每跨一格就重算不可見聚落的街頭步行；
-    // 跨日或回到聚落／近郊時再由 syncWorldNpcMovement 依時間差一次無縫追平。
-    const areaKey = state.position?.area ?? ''
-    const offTown = areaKey.startsWith('sm/') || areaKey.startsWith('side/') || areaKey.startsWith('home/') || areaKey.includes('/layer_') || !!state.road
-    if (!offTown || state.time.day !== prevDay) syncWorldNpcMovement(state, frozenIds)
+    const rawState = unwrapRawState(state)
+    if (state.road) {
+      // 官道旅途中（含同日與跨日）：輕量推進跨城 NPC 旅程，避免 3D 大世界地圖跨城 NPC 倒退，同時跳過不可見聚落的街頭尋路（抵城後自動追平）
+      syncWorldNpcJourneysOnly(rawState)
+    } else {
+      // 玩家在特殊事件地圖／地下城／臨時地圖／私宅時，同日不需每跨一格就重算不可見聚落的街頭步行；
+      // 跨日或回到聚落／近郊時再由 syncWorldNpcMovement 依時間差一次無縫追平。
+      const areaKey = state.position?.area ?? ''
+      const offTown = areaKey.startsWith('sm/') || areaKey.startsWith('side/') || areaKey.startsWith('home/') || areaKey.includes('/layer_')
+      if (!offTown || state.time.day !== prevDay) syncWorldNpcMovement(rawState, frozenIds)
+    }
   }
 }
 
@@ -967,7 +986,12 @@ export function commitReport(state: GameState, report: Report): Report {
     }
   }
   const prevDay = state.time.day
-  state.time = { day: report.time.end.day, hour: report.time.end.hour ?? 0, minute: report.time.end.minute ?? 0 }
+  const endDay = report.time.end.day
+  const endHour = report.time.end.hour ?? 0
+  const endMinute = report.time.end.minute ?? 0
+  if (state.time.day !== endDay) state.time.day = endDay
+  if (state.time.hour !== endHour) state.time.hour = endHour
+  if (state.time.minute !== endMinute) state.time.minute = endMinute
   // 慾望指標：跨過的每一天（曝露名聲、服裝……）與親密場景
   lewdDaily(state, prevDay, state.time.day)
   bondDailyDecay(state, prevDay, state.time.day)
@@ -1002,6 +1026,7 @@ export function commitReport(state: GameState, report: Report): Report {
   for (const a of c.affinity ?? []) setAffinity(state, a.npc, a.after)
   const fameNotes: string[] = []
   for (const r of c.reputation ?? []) {
+    r.faction = canonicalReputationFaction(r.faction) ?? r.faction
     const res = applyCappedReputationDelta(state, r.faction, r.delta)
     if (res.capped && res.nextRank && res.cap !== null) {
       fameNotes.push(`（本國聲望已達當前爵位上限 ${res.cap}，請取得貴族引薦並受封為【${res.nextRank.label}】以解鎖更高上限！）`)
@@ -1013,7 +1038,9 @@ export function commitReport(state: GameState, report: Report): Report {
   }
   if (c.flags) Object.assign(state.flags, c.flags)
   // 在本報告的旗標寫入完成後同步世界 NPC 移動，確保觸發新劇情 stage 的具名角色立刻套用新地點與站位
-  syncWorldNpcMovement(state)
+  const rawState = unwrapRawState(state)
+  if (state.road) syncWorldNpcJourneysOnly(rawState)
+  else syncWorldNpcMovement(rawState)
   // 地下城探索：這趟撿到的東西記下來（戰敗時依規則失去）
   noteLoot(state, report)
   if (c.merit) addMerit(state, c.merit)

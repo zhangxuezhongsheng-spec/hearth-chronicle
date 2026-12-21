@@ -14,6 +14,7 @@ import {
   type Location,
   type Region,
   type Route,
+  listReputationFactions,
 } from './data'
 import { TRADE_CATEGORIES, marketRules, tradeCategoryName, type TradeCategory } from './market'
 import type { Rng } from './rng'
@@ -282,7 +283,7 @@ function buildStagePool(state: GameState): StageCandidate[] {
     const diffPeer = neighborLocs.find((n) => (n.faction || regionById(n.region)?.dominant) && (n.faction || regionById(n.region)?.dominant) !== factionId)
     let rivalFactionId = diffPeer?.faction || (diffPeer ? regionById(diffPeer.region)?.dominant : undefined)
     if (!rivalFactionId || rivalFactionId === factionId) {
-      const otherFactions = geography.factions.filter((f) => f.id !== factionId && f.id !== 'guild' && f.id !== 'human_alliance')
+      const otherFactions = listReputationFactions().filter((f) => f.id !== factionId && f.id !== 'guild')
       rivalFactionId = otherFactions[0]?.id ?? 'guild'
     }
 

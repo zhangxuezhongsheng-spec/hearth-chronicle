@@ -1,6 +1,17 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
+const scratchSorielColor = new THREE.Color()
+let cachedCompactSorielGeo: THREE.BufferGeometry | null = null
+
+/** 取得並快取遠中景（L1/L2）聖都索瑞爾大聖堂精簡合併幾何體（供 WorldAtlas3D 跨次開啟瞬時復用） */
+export function getCachedCompactSoriel(): THREE.BufferGeometry {
+  if (!cachedCompactSorielGeo) {
+    cachedCompactSorielGeo = sorielSanctuary(true)
+  }
+  return cachedCompactSorielGeo
+}
+
 // Four distinct silhouettes share one draw call and fade with the city.
 export function sorielSanctuary(compact=false, gates:readonly number[]=[]) {
   const parts: THREE.BufferGeometry[]=[]
@@ -10,8 +21,10 @@ export function sorielSanctuary(compact=false, gates:readonly number[]=[]) {
     p.rotateY(a).translate(x,y,z)
     p.deleteAttribute('uv')
     const count=p.getAttribute('position').count
-    const rgb=new Float32Array(count*3), color=new THREE.Color(c)
-    for(let i=0;i<count;i++)color.toArray(rgb,3*i)
+    scratchSorielColor.setHex(c)
+    const cr=scratchSorielColor.r, cg=scratchSorielColor.g, cb=scratchSorielColor.b
+    const rgb=new Float32Array(count*3)
+    for(let i=0;i<rgb.length;i+=3){rgb[i]=cr;rgb[i+1]=cg;rgb[i+2]=cb}
     p.setAttribute('color',new THREE.BufferAttribute(rgb,3))
     parts.push(p)
   }

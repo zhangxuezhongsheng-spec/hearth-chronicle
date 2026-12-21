@@ -2,7 +2,7 @@
 
 import securityJson from '@data/rules/security.json'
 import { snapshot } from './character'
-import { economy, geography, locationById, regionById, skillName, type AttrId, type SkillId } from './data'
+import { canonicalReputationFaction, economy, geography, HUMAN_ALLIANCE_ID, isMergedHumanSubFaction, locationById, regionById, skillName, type AttrId, type SkillId } from './data'
 import { formatMoney } from './money'
 import { hasKnightPalaceAccess } from './nobility'
 import { pcOf } from './party'
@@ -37,11 +37,20 @@ export const securityRules = securityJson as unknown as {
 }
 
 export function factionName(id: string): string {
-  return geography.factions.find((f) => f.id === id)?.name ?? id
+  const fid = canonicalReputationFaction(id) ?? id
+  return geography.factions.find((f) => f.id === fid)?.name ?? fid
 }
 
 export function reputationOf(state: GameState, faction: string | null | undefined): number {
-  return faction ? state.reputation[faction] ?? 0 : 0
+  const fid = canonicalReputationFaction(faction)
+  if (!fid) return 0
+  let total = state.reputation[fid] ?? 0
+  if (fid === HUMAN_ALLIANCE_ID) {
+    for (const [k, v] of Object.entries(state.reputation)) {
+      if (isMergedHumanSubFaction(k) && typeof v === 'number' && Number.isFinite(v)) total += v
+    }
+  }
+  return total
 }
 
 /** 場所的聲望門檻（王城、地標、神殿的服務）：聲望夠，或主角帶著不看聲望的標籤（皇族） */
@@ -73,7 +82,13 @@ export function alertLevel(state: GameState, locId = state.location): number {
 }
 
 export function isWanted(state: GameState, faction: string | null | undefined): boolean {
-  return !!faction && !!state.wanted?.[faction]
+  const fid = canonicalReputationFaction(faction)
+  if (!fid || !state.wanted) return false
+  if (state.wanted[fid]) return true
+  if (fid === HUMAN_ALLIANCE_ID) {
+    return Object.keys(state.wanted).some((k) => isMergedHumanSubFaction(k) && !!state.wanted?.[k])
+  }
+  return false
 }
 
 /** 提高地點的警戒（只有聚落有衛兵）；達到上限時被該勢力通緝。回傳說明文字。 */
@@ -83,9 +98,10 @@ export function raiseAlert(state: GameState, locId: string, n: number): string {
   const level = Math.min(securityRules.alert.max, personalAlertLevel(state, locId) + n)
   ;(state.alerts ??= {})[locId] = { level, day: state.time.day }
   delete state.gatePass?.[locId]
-  if (level >= securityRules.alert.max && loc.faction && !isWanted(state, loc.faction)) {
-    ;(state.wanted ??= {})[loc.faction] = { day: state.time.day }
-    return `${loc.name}的衛兵警戒升到 ${level}，你被${factionName(loc.faction)}通緝了。`
+  const fid = canonicalReputationFaction(loc.faction)
+  if (level >= securityRules.alert.max && fid && !isWanted(state, fid)) {
+    ;(state.wanted ??= {})[fid] = { day: state.time.day }
+    return `${loc.name}的衛兵警戒升到 ${level}，你被${factionName(fid)}通緝了。`
   }
   return `${loc.name}的衛兵警戒升到 ${level}。`
 }
@@ -145,7 +161,15 @@ export function payFine(state: GameState): Report {
     'success',
   )
   report.changes.money_cc = -due.amount
-  if (due.wanted) delete state.wanted![loc.faction!]
+  if (due.wanted && state.wanted) {
+    const fid = canonicalReputationFaction(loc.faction)
+    if (fid) delete state.wanted[fid]
+    if (fid === HUMAN_ALLIANCE_ID) {
+      for (const k of Object.keys(state.wanted)) {
+        if (isMergedHumanSubFaction(k)) delete state.wanted[k]
+      }
+    }
+  }
   delete state.alerts?.[loc.id]
   delete state.gateBlock?.[loc.id]
   ;(state.gatePass ??= {})[loc.id] = state.time.day
@@ -321,9 +345,10 @@ export function consequences(state: GameState, report: Report, places: { locatio
     const loc = locationById(p.location)
     const note = raiseAlert(state, p.location, p.alert)
     if (note) notes.push(note)
-    if (loc.faction && p.reputation && !factions.has(loc.faction)) {
-      factions.add(loc.faction)
-      ;(report.changes.reputation ??= []).push({ faction: loc.faction, delta: p.reputation })
+    const fid = canonicalReputationFaction(loc.faction)
+    if (fid && p.reputation && !factions.has(fid)) {
+      factions.add(fid)
+      ;(report.changes.reputation ??= []).push({ faction: fid, delta: p.reputation })
     }
   }
   return notes

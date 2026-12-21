@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { geography, landmarkDef, locationById } from '@/engine/data'
+import { canonicalReputationFaction, geography, landmarkDef, locationById } from '@/engine/data'
+import { reputationOf } from '@/engine/security'
 import { deadlineText, questDeadlineDays } from '@/engine/deadlines'
 import { cellName, type CellKind } from '@/engine/grid'
 import {
@@ -124,9 +125,9 @@ watch(
 // 城邦勢力與聲望資訊
 const factionInfo = computed(() => {
   if (!s.value || !here.value?.faction) return null
-  const fid = here.value.faction
+  const fid = canonicalReputationFaction(here.value.faction) ?? here.value.faction
   const name = geography.factions.find((f) => f.id === fid)?.name ?? fid
-  const rep = s.value.reputation[fid] ?? 0
+  const rep = reputationOf(s.value, fid)
   return { id: fid, name, rep }
 })
 

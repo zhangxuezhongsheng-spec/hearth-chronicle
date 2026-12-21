@@ -124,7 +124,14 @@ const paragraphs = computed(() => {
 })
 const showStory = computed(() => !!narration.value && (settings.aiNarration || !!narration.value.manual || props.report.check?.source === 'ai'))
 // 續寫：只有最新一則有經過的日誌、模型來源設好時才有按鈕；按了先問想多寫什麼（可以不填）
-const canContinue = computed(() => showStory.value && narration.value?.status === 'done' && settings.ready(settings.narrationFeature(props.report)) && !game.continueBlock(props.report))
+// 直接以 O(1) 比對 game.lastNarratedReportId，避免每次 AI 串流 chunk 時所有已掛載日誌卡各重掃整張 reports 列表
+const canContinue = computed(() =>
+  showStory.value
+  && narration.value?.status === 'done'
+  && !game.judging
+  && game.lastNarratedReportId === props.report.report_id
+  && settings.ready(settings.narrationFeature(props.report)),
+)
 const continuing = ref(false)
 const continueHint = ref('')
 function startContinue() {

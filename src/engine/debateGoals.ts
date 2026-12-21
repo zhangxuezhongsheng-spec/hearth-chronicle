@@ -4,7 +4,7 @@
 // 3. executeDebateGoalOnVictory(state, npc, goal, winType, report)：勝利後直接改寫真實遊戲狀態（真打折、真入隊、真進營地、真放行、真轉正俘虜、真推進委託等）；
 // 4. applyFreeDebateFulfillment(state, npc, goalText, winType, verdict, report)：為「程式碼沒有預設模板的自由目的」提供受控安全白名單兌現＋持久化承諾記憶！
 
-import { itemDef, itemRules, locationById, STAFF_JOBS, type StaffJob } from './data'
+import { canonicalReputationFaction, itemDef, itemRules, locationById, STAFF_JOBS, type StaffJob } from './data'
 import { askAround, askAroundBlock } from './askAround'
 import { campReserveRoom, isInAnyRoster, joinPartyOrReserve, previewCampCommonerRecruit, recruitCommonerToCamp } from './campRoster'
 import { applyCohabitInvite, cohabitHome, cohabitRefusal } from './cohabit'
@@ -15,7 +15,7 @@ import { npcKind } from './npcs'
 import { NOBLE_RANK_ORDER, resolveNpcProfession } from './npcProfessions'
 import { addAffinity, isBound, partyRoom } from './party'
 import { isUnhireable } from './population'
-import { alertLevel, palaceNeedsPersuading, raiseAlert, settlePalacePersuasion } from './security'
+import { alertLevel, factionName, palaceNeedsPersuading, raiseAlert, reputationOf, settlePalacePersuasion } from './security'
 import { reconcileHostileBond } from './bondWeb'
 import { grantNobleEndorsement, reputationCapForFaction } from './nobility'
 import { addMemory, ensureRelationship } from './social'
@@ -527,14 +527,16 @@ export function resolveDebateGoalSpec(
 /** 幫當前城邦所屬勢力加減聲望（透過 report.changes.reputation 交由 commitReport 統一受爵位封頂並落盤） */
 function adjustLocalReputation(state: GameState, report: Report, delta: number): string {
   const loc = locationById(state.location)
-  if (!loc.faction || !delta) return ''
-  ;(report.changes.reputation ??= []).push({ faction: loc.faction, delta })
-  const cur = state.reputation[loc.faction] ?? 0
-  const cap = reputationCapForFaction(state, loc.faction)
+  const fid = canonicalReputationFaction(loc.faction)
+  if (!fid || !delta) return ''
+  ;(report.changes.reputation ??= []).push({ faction: fid, delta })
+  const cur = reputationOf(state, fid)
+  const cap = reputationCapForFaction(state, fid)
+  const label = factionName(fid)
   if (delta > 0 && cap !== null && cur >= cap) {
-    return `${loc.name}勢力聲望已達當前爵位上限（${cap}）`
+    return `${label}聲望已達當前爵位上限（${cap}）`
   }
-  return `${loc.name}勢力聲望 ${delta > 0 ? '+' : ''}${delta}`
+  return `${label}聲望 ${delta > 0 ? '+' : ''}${delta}`
 }
 
 /**

@@ -2,7 +2,8 @@
 // 👑 爵位與世界名聲總覽面板（燙金羊皮紙皇室紋章風）
 // 整合：跨國世界名聲編年史、本國／各勢力五階爵位階梯、聲望封頂進度、貴族引薦信檢核、授勳儀式與每 30 天領地俸祿。
 import { computed, ref, watch } from 'vue'
-import { geography } from '@/engine/data'
+import { HUMAN_ALLIANCE_ID, listReputationFactions } from '@/engine/data'
+import { reputationOf } from '@/engine/security'
 import { formatMoney } from '@/engine/money'
 import {
   checkNobilityPromotion,
@@ -36,10 +37,10 @@ const factionOptions = computed(() => {
   const cur = s.value
   if (!cur) return []
   const localFid = currentLocationFaction(cur)
-  return geography.factions
+  return listReputationFactions()
     .filter((f) => supportsNobilityFaction(f.id))
     .map((f) => {
-      const rep = cur.reputation?.[f.id] ?? 0
+      const rep = reputationOf(cur, f.id)
       const rank = playerNobleRank(cur, f.id)
       const promo = checkNobilityPromotion(cur, f.id)
       return {
@@ -61,7 +62,7 @@ const factionOptions = computed(() => {
     )
 })
 
-const selectedFactionId = ref<string>('dawn_kingdom')
+const selectedFactionId = ref<string>(HUMAN_ALLIANCE_ID)
 watch(
   () => [game.nobilityPanelOpen, s.value?.location] as const,
   ([open]) => {
@@ -76,7 +77,7 @@ watch(
   { immediate: true },
 )
 
-const activeFactionId = computed(() => selectedFactionId.value || factionOptions.value[0]?.id || 'dawn_kingdom')
+const activeFactionId = computed(() => selectedFactionId.value || factionOptions.value[0]?.id || HUMAN_ALLIANCE_ID)
 const promoCheck = computed(() => {
   void game.stepTick
   if (!s.value) return null

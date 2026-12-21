@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { afterDeprivedAssemblyBrawl, avoidCaveBoss, grantDeprivedDungeonTorch, initDeprivedPrologue, judgeDeprivedAssemblyAddress, startCaveBossCombat, startDeprivedAssemblyBrawl } from '@/engine/deprivedPrologue'
 import { toggleStoryPin } from '@/engine/storyPins'
 import { favoriteLogsOf, isFavoriteLog as isFavoriteLogInState, removeFavoriteLog as removeFavoriteLogInState, toggleFavoriteLog as toggleFavoriteLogInState } from '@/engine/favoriteLogs'
-import { cycleTrackedTask, setTrackedTask, toggleTrackedTask, type TrackedTaskRef } from '@/engine/taskTracker'
+import { activeTrackableTasks, cycleTrackedTask, setTrackedTask, toggleTrackedTask, type TrackedTaskRef, type TrackedTaskView } from '@/engine/taskTracker'
 import { toSimplifiedText } from '@/engine/script'
 import { consign, placeBid } from '@/engine/auction'
 import { fuseGear, splitGear } from '@/engine/fusion'
@@ -84,6 +84,7 @@ import { askAround } from '@/engine/askAround'
 import { swapNpcGender } from '@/engine/genderSwap'
 import { takeParasiteNotice } from '@/engine/parasites'
 import * as grid from '@/engine/grid'
+import { migrateMarketWards } from '@/engine/marketWards'
 import { ACTOR_RADIUS, nearestWalkablePoint, syncWorldNewsBubblePool } from '@/engine/freeMove'
 import { followsLeader } from '@/engine/squads'
 import * as specialMaps from '@/engine/specialMaps'
@@ -112,6 +113,7 @@ import * as tattooShop from '@/engine/tattooShop'
 import { markPromoted } from '@/engine/promoteNpc'
 import * as road from '@/engine/road'
 import * as homes from '@/engine/homes'
+import * as manor from '@/engine/manor'
 import * as away from '@/engine/away'
 import * as partyEngine from '@/engine/party'
 import * as garden from '@/engine/garden'
@@ -151,6 +153,7 @@ import {
   AUTO_SLOTS, currentStore, parseSaveFile, QUICK_SLOT, saveFileName, slotMeta, slotStore, slotTitle, takePreloaded,
   type CurrentData, type SaveData, type SlotMeta,
 } from './saves'
+import { pendingEvents, snoozed, type GameEvent } from '@/components/events/eventQueue'
 
 export { ARCHIVE_USAGE } from './logArchive'
 
@@ -295,6 +298,7 @@ let repairNotice: string | null = null
 
 function load(s: GameState): GameState {
   migrate(s)
+  migrateMarketWards(s)
   // 壞檔救濟：被帶回主人的家時沒有結束的旅途（v0.5.1 以前）
   repairNotice = [road.repairStrandedRoad(s), ...inventory.enforceClassWeapons(s).map((x) => `${x}。`), ...inventory.enforceExtraSlots(s).map((x) => `${x}。`)].filter(Boolean).join(' ') || null
   // 自訂內容刪掉的特殊任務：中斷，任務同行的夥伴離隊
@@ -337,8 +341,9 @@ function load(s: GameState): GameState {
     }
   }
   if (!s.position) grid.enterLocation(s)
-  // Migrate only an idle entrance save; never interrupt an existing crawl.
+  // Migrate only an idle entrance save; never interrupt an existing crawl or explicit 3D exploration choice.
   if (!s.dungeonStory && !s.road && !s.combat && !s.special && !s.side && !s.pendingDefeat &&
+      s.dungeonExploreChoice !== s.location &&
       eligible(s.location) && !s.expedition?.deepest && grid.currentCell(s).kind==='exit') enterStory(s)
   population.ensureRoster(s, s.location)
   population.refreshRosters(s)
@@ -371,6 +376,15 @@ export const useGame = defineStore('game', () => {
     }
   })
   const state = ref<GameState | null>(null)
+  const EMPTY_EVENTS: GameEvent[] = []
+  const pendingEventsList = computed<GameEvent[]>(() => (state.value ? pendingEvents(state.value) : EMPTY_EVENTS))
+  const activeEventsList = computed<GameEvent[]>(() => {
+    const list = pendingEventsList.value
+    const snz = snoozed.value
+    if (!list.length) return EMPTY_EVENTS
+    if (!snz.size) return list
+    return list.filter((e) => e.blocking || !snz.has(e.id))
+  })
   /** 僅在真正開新局／讀檔／回首頁／重置／回退時遞增；run() 規則報錯回滾 state.value = before 時絕不遞增，避免地圖誤重置全隊與 NPC */
   const sessionRev = ref(0)
   const campTheatre = ref<{
@@ -701,6 +715,7 @@ export const useGame = defineStore('game', () => {
       const prev = narrations.value[report.report_id]
       const mergedText = prev?.text?.trim() ? `${prev.text.trimEnd()}\n\n${cleaned}` : cleaned
       narrations.value[report.report_id] = { text: mergedText, status: 'done' }
+      markNarrationsDirty()
     }
 
     const mergedUpdates = [...(opts.updates ?? []), ...split.updates]
@@ -963,8 +978,8 @@ export const useGame = defineStore('game', () => {
   const hereTick = ref(0)
   let lastHereSyncMin = -999999
   const stepTick = ref(0)
-  // 兩階段 here 計算：同分鐘、同區域內連續走路只對本區 ~25 位 NPC 重算距離與排序（<0.05ms），
-  // 徹底避免每走一格都重掃整座大城 170+ 人造成掉幀！
+  // 兩階段 here 計算：不訂閱 s.time.minute，同區域內連續走路或每秒時鐘推進僅在 NPC 進出本區或滿 10 分鐘同步時重算整區名單，
+  // 同區步行只對本區 ~25 位 NPC 重算距離與排序（<0.05ms），徹底避免每秒重掃整座大城 170+ 人造成掉幀！
   const hereBase = computed(() => {
     const s = state.value!
     void hereTick.value
@@ -972,7 +987,6 @@ export const useGame = defineStore('game', () => {
     void s.position?.area
     void s.time.day
     void s.time.hour
-    void s.time.minute
     void s.party.length
     void s.captives?.npcs.length
     return population.peopleHere(toRaw(s))
@@ -992,10 +1006,120 @@ export const useGame = defineStore('game', () => {
   const area = computed(() => grid.currentArea(state.value!))
   const cell = computed(() => grid.currentCell(state.value!))
 
+  /** 共用任務追蹤清單（不訂閱 s.time.minute，由頂部 HUD 與桌屏共用一次計算，避免每秒重複掃描 3 次） */
+  const trackableTasks = computed<TrackedTaskView[]>(() => {
+    const s = state.value
+    if (!s) return []
+    void s.time.day
+    void s.time.hour
+    void s.location
+    void s.position?.area
+    void s.trackedTask?.kind
+    void s.trackedTask?.id
+    for (const q of s.quests ?? []) {
+      void q.id
+      void q.status
+      void q.progress
+    }
+    for (const p of Object.values(s.stories ?? {})) {
+      void p.status
+      void p.done?.length
+    }
+    for (const k in s.flags) void s.flags[k]
+    for (const id of s.pinnedStories ?? []) void id
+    for (const it of s.inventory ?? []) {
+      void it.name
+      void it.qty
+    }
+    for (const issue of s.worldNews?.issues ?? []) {
+      for (const a of issue.articles) {
+        void a.tracked
+        void a.status
+        void a.statusNote
+      }
+    }
+    return activeTrackableTasks(toRaw(s))
+  })
+  const activeTrackedTask = computed<TrackedTaskView | null>(() => {
+    const s = state.value
+    const list = trackableTasks.value
+    if (!s || !list.length) return null
+    const tracked = s.trackedTask
+    if (tracked) {
+      const hit = list.find((t) => t.ref.kind === tracked.kind && t.ref.id === tracked.id)
+      if (hit) return hit
+    }
+    return list[0]!
+  })
+
   // 自動保存：每次動作後把整份遊戲寫進 IndexedDB。寫入是非同步的，寫到一半又有新的動作時，
   // 只保留最新的一份，等這次寫完再寫
   let pendingWrite: CurrentData | null = null
   let writing: Promise<void> | null = null
+  let cachedNarrationsJson: string | null = null
+  let cachedUsageJson: string | null = null
+  let narrationsDirty = true
+  let usageDirty = true
+  let lastNarrationsRaw: Record<string, NarrationState> | null = null
+  let lastNarrationsCount = -1
+  let lastUsageRaw: Record<string, UsageEntry> | null = null
+  let lastUsageCount = -1
+  let lastWrittenNarrationsJson: string | null = null
+  let lastWrittenUsageJson: string | null = null
+  let lastRoadHeavySyncDay = -999999
+
+  function markNarrationsDirty() {
+    narrationsDirty = true
+  }
+
+  function markUsageDirty() {
+    usageDirty = true
+  }
+
+  function resetSaveCaches() {
+    cachedNarrationsJson = null
+    cachedUsageJson = null
+    narrationsDirty = true
+    usageDirty = true
+    lastNarrationsRaw = null
+    lastNarrationsCount = -1
+    lastUsageRaw = null
+    lastUsageCount = -1
+    lastWrittenNarrationsJson = null
+    lastWrittenUsageJson = null
+    lastRoadHeavySyncDay = -999999
+  }
+
+  function getNarrationsJson(): string {
+    const raw = toRaw(narrations.value)
+    const keys = Object.keys(raw)
+    if (!narrationsDirty && cachedNarrationsJson !== null && raw === lastNarrationsRaw && keys.length === lastNarrationsCount) {
+      return cachedNarrationsJson
+    }
+    const finished: Record<string, NarrationState> = {}
+    for (const k of keys) {
+      const n = toRaw(raw[k]!)
+      if (n && n.status === 'done') finished[k] = n
+    }
+    cachedNarrationsJson = JSON.stringify(finished)
+    lastNarrationsRaw = raw
+    lastNarrationsCount = keys.length
+    narrationsDirty = false
+    return cachedNarrationsJson
+  }
+
+  function getUsageJson(): string {
+    const raw = toRaw(usage.value)
+    const keys = Object.keys(raw)
+    if (!usageDirty && cachedUsageJson !== null && raw === lastUsageRaw && keys.length === lastUsageCount) {
+      return cachedUsageJson
+    }
+    cachedUsageJson = JSON.stringify(raw)
+    lastUsageRaw = raw
+    lastUsageCount = keys.length
+    usageDirty = false
+    return cachedUsageJson
+  }
 
   function serializeStateForSave(s: GameState): string {
     const raw = toRaw(s)
@@ -1015,18 +1139,20 @@ export const useGame = defineStore('game', () => {
     return JSON.stringify({ ...raw, npcMovement: cleanMovement })
   }
 
-  function save() {
+  function save(): CurrentData | null {
     cancelSaveSoon()
     // 沒有進行中的遊戲（例如啟動時讀不了）：不要拿空的資料蓋掉原本的存檔
-    if (!state.value) return
-    // 用原始物件序列化：直接序列化響應式物件，每個欄位都要經過 Vue 的代理，存檔大的時候一次要十幾毫秒
-    const finished = Object.fromEntries(Object.entries(toRaw(narrations.value)).filter(([, n]) => n.status === 'done'))
-    pendingWrite = {
-      state: serializeStateForSave(state.value),
-      narrations: JSON.stringify(finished),
-      usage: JSON.stringify(toRaw(usage.value)),
-    }
+    if (!state.value) return null
+    // 用原始物件序列化，並對未變動的 narrations／usage 重用快取 JSON，避免走路與即時時鐘每次重複序列化
+    const stateJson = serializeStateForSave(state.value)
+    const narrationsJson = getNarrationsJson()
+    const usageJson = getUsageJson()
+    const delta: CurrentData = { state: stateJson }
+    if (narrationsJson !== lastWrittenNarrationsJson) delta.narrations = narrationsJson
+    if (usageJson !== lastWrittenUsageJson) delta.usage = usageJson
+    pendingWrite = pendingWrite ? { ...pendingWrite, ...delta } : delta
     writing ??= flushSave()
+    return { state: stateJson, narrations: narrationsJson, usage: usageJson }
   }
 
   // 一般動作之後的自動保存延到畫面更新之後（先讓玩家看到結果，再花時間序列化）；
@@ -1098,8 +1224,12 @@ export const useGame = defineStore('game', () => {
         pendingWrite = null
         try {
           await currentStore().write(data)
+          if (data.narrations !== undefined) lastWrittenNarrationsJson = data.narrations
+          if (data.usage !== undefined) lastWrittenUsageJson = data.usage
           saveWarning.value = null
         } catch (e) {
+          lastWrittenNarrationsJson = null
+          lastWrittenUsageJson = null
           saveWarning.value = `自動保存失敗（${saveFailure(e)}）：重新整理或關掉頁面會失去最近的進度。請先用「💾 存讀檔」匯出存檔，或刪掉用不到的存檔欄位與形象圖再繼續。`
         }
       }
@@ -1117,14 +1247,16 @@ export const useGame = defineStore('game', () => {
   /** 執行引擎動作；錯誤訊息顯示在畫面上而不是丟出。 */
   /** onMap：移動類的動作做不到時（主人不讓你出門、奴隸不能出城……），提示顯示在地圖上，不跳出錯誤訊息 */
   /** fastWalk：大世界連續步行跨過普通平地格時，略過每格重複深複製整份世界與即時寫盤，改由防抖批次自動保存 */
-  function run<T>(fn: (s: GameState) => T, opts: { narrate?: boolean; onMap?: boolean; fastWalk?: boolean; skipSnapshot?: boolean; saveDelayMs?: number } = {}): T | undefined {
+  /** fastRoadStep：3D 大世界官道行軍時，若無戰鬥／阻塞事件／抵達，延後繁重的全界 NPC 人生、封存與重逢掃描至抵達或每 5 天一次 */
+  function run<T>(fn: (s: GameState) => T, opts: { narrate?: boolean; onMap?: boolean; fastWalk?: boolean; fastRoadStep?: boolean; skipSnapshot?: boolean; saveDelayMs?: number } = {}): T | undefined {
     if (!state.value) return undefined
     error.value = null
     // 動作中途出錯時還原成動作之前的狀態（不會留下改到一半的存檔）；連續平地步行只在沒有 turnStart 時拍一次快照；實時時鐘脈衝略過 2MB 深複製
     const takeSnapshot = !opts.skipSnapshot && (!opts.fastWalk || !turnStart)
     const before = takeSnapshot ? snapshotState(state.value) : null
     const beforeRelCount = before ? Object.keys(before.relationships ?? {}).length : Object.keys(state.value.relationships ?? {}).length
-    const beforeHour = state.value.time.day * 24 + state.value.time.hour
+    const beforeDay = state.value.time.day
+    const beforeHour = beforeDay * 24 + state.value.time.hour
     const beforeMin = beforeHour * 60 + (state.value.time.minute ?? 0)
     const beforeArea = state.value.position?.area
     const lastReport = state.value.reports.at(-1)?.report_id
@@ -1135,9 +1267,33 @@ export const useGame = defineStore('game', () => {
       const result = fn(state.value)
       if (state.value.npcMovement) state.value.npcMovement = markRaw(toRaw(state.value.npcMovement))
       if (state.value.npcJourneys) state.value.npcJourneys = markRaw(toRaw(state.value.npcJourneys))
-      const curHour = state.value.time.day * 24 + state.value.time.hour
+      const curDay = state.value.time.day
+      const curHour = curDay * 24 + state.value.time.hour
       const curMin = curHour * 60 + (state.value.time.minute ?? 0)
       const hasNewReport = state.value.reports.at(-1)?.report_id !== lastReport
+      const arrivedFromRoad = hadRoad && !state.value.road
+      const roadInterrupted = arrivedFromRoad
+        || !!state.value.combat
+        || !!state.value.side
+        || !!state.value.roadEvent
+        || !!state.value.pendingMasterEvent
+        || !!state.value.parasiteEvent
+        || !!state.value.pregnancyEvent
+        || !!state.value.pendingBirth
+        || !!state.value.pendingChildNaming
+        || !!state.value.pendingBroodBirth
+        || !!state.value.pendingDefeat
+        || !!state.value.pendingMark
+        || !!state.value.pendingCutscene
+        || !!state.value.standoff
+        || !!state.value.pendingAction
+      if (opts.fastRoadStep && (lastRoadHeavySyncDay < 0 || beforeDay < lastRoadHeavySyncDay)) {
+        lastRoadHeavySyncDay = beforeDay
+      }
+      const deferHeavyRoadMaintenance = !!opts.fastRoadStep
+        && !roadInterrupted
+        && !hasNewReport
+        && (curDay - lastRoadHeavySyncDay < 5)
       // 純平地連續步行（未跨小時、無新報告、未進戰鬥、未換區）：略過全量劇情／期限／NPC 人生巡檢，把跨格開銷降到最低
       const lightWalkStep = !!opts.fastWalk && !state.value.combat && !hasNewReport && curHour === beforeHour && state.value.position?.area === beforeArea
       let lived: string[] = []
@@ -1148,22 +1304,34 @@ export const useGame = defineStore('game', () => {
         if (newlyReadyCommissions.length) {
           flash(`📌 臨時委託「${newlyReadyCommissions[0]!.title}」已滿足條件，可以回去向${newlyReadyCommissions[0]!.giverName}交付！`, 4200)
         }
-        lived = npcLife.tickNpcLife(state.value)
-        story.forgetStoryWaits(state.value)
-        newspaperActions.syncNewspaperBindingsStatus(state.value)
-        syncWorldNewsBubblePool(state.value)
-        archiveOldReports(state.value, useSettings().logKeepLimit(), narrations.value, usage.value)
+        if (!deferHeavyRoadMaintenance) {
+          lived = npcLife.tickNpcLife(state.value)
+          story.forgetStoryWaits(state.value)
+          newspaperActions.syncNewspaperBindingsStatus(state.value)
+          syncWorldNewsBubblePool(state.value)
+          if (archiveOldReports(state.value, useSettings().logKeepLimit(), narrations.value, usage.value) > 0) {
+            markNarrationsDirty()
+            markUsageDirty()
+          }
+          lastRoadHeavySyncDay = curDay
+        }
       }
       stepTick.value++
-      if (!lightWalkStep || Math.abs(curMin - lastHereSyncMin) >= 10) {
+      const rawAfter = toRaw(state.value)
+      const areaMembershipChanged = population.consumeAreaMembershipChanged(rawAfter)
+        || (rawAfter !== state.value && population.consumeAreaMembershipChanged(state.value))
+      if ((!lightWalkStep && !deferHeavyRoadMaintenance) || areaMembershipChanged || (!state.value.road && Math.abs(curMin - lastHereSyncMin) >= 10)) {
         lastHereSyncMin = curMin
         hereTick.value++
       }
       if (before) recordTurn(before, lastReport)
       else if (firstNewReport(state.value, lastReport) && turnStart) recordTurn(turnStart, lastReport)
-      saveSoon(opts.saveDelayMs ?? (opts.fastWalk ? 2800 : 0))
+      const effectiveSaveDelay = (opts.fastRoadStep && (roadInterrupted || hasNewReport)) || arrivedFromRoad
+        ? 400
+        : (opts.saveDelayMs ?? (opts.fastWalk ? 2800 : 0))
+      saveSoon(effectiveSaveDelay)
       const settings = useSettings()
-      if (!lightWalkStep) {
+      if (!lightWalkStep && !deferHeavyRoadMaintenance) {
         const latestIssue = state.value.worldNews?.issues.at(-1)
         if (latestIssue && (latestIssue.polishStatus === 'offline' || latestIssue.polishStatus === 'pending') && settings.ready('life')) {
           void polishNewspaperIssueWithAi(latestIssue.id)
@@ -1176,9 +1344,9 @@ export const useGame = defineStore('game', () => {
         const met = prevRels ? relKeys.filter((id) => !prevRels[id]) : relKeys
         if (met.length) usePortraits().autoPortraits(state.value, met)
       }
-      // 近況交給 AI 寫：純平地步行略過重逢全掃，避免每秒多次遍歷全體 NPC
+      // 近況交給 AI 寫：純平地步行與官道行軍略過重逢全掃，避免每秒多次遍歷全體 NPC
       if (settings.npcLife && settings.npcLifeAi === 'roll' && lived.length) void polishNews(lived)
-      else if (!lightWalkStep && settings.npcLife && settings.npcLifeAi === 'reunion') polishReunions()
+      else if (!lightWalkStep && !deferHeavyRoadMaintenance && settings.npcLife && settings.npcLifeAi === 'reunion') polishReunions()
       const directReport = isReport(result) ? result : hasReport(result) ? result.report : undefined
       // 若這一步剛好結束旅途（含透過事件改道觸發 finishJourney），改以剛剛結算的整趟旅行總報告統一發給 AI 寫正文
       let arrivedTravelReport: Report | undefined
@@ -1281,13 +1449,19 @@ export const useGame = defineStore('game', () => {
     const { state: restored, removed } = restoreTurn(toRaw(s), step.state)
     for (const id of removed) {
       controllers.get(id)?.abort()
-      delete narrations.value[id]
+      if (id in narrations.value) {
+        delete narrations.value[id]
+        markNarrationsDirty()
+      }
       const u = usage.value[id]
       if (u) {
         mergeUsage((usage.value[OTHER_USAGE] ??= { input: 0, output: 0, calls: 0 }), u)
         delete usage.value[id]
+        markUsageDirty()
       }
     }
+    if (restored.npcMovement) restored.npcMovement = markRaw(toRaw(restored.npcMovement))
+    if (restored.npcJourneys) restored.npcJourneys = markRaw(toRaw(restored.npcJourneys))
     state.value = restored
     sessionRev.value++
     error.value = null
@@ -1505,7 +1679,7 @@ export const useGame = defineStore('game', () => {
   function polishReunions() {
     const s = state.value
     if (!s?.npcLife) return
-    const near = new Set([...s.party.map((m) => m.id), ...population.nearbyPeople(s).map((p) => p.rec.id)])
+    const near = new Set([...s.party.map((m) => m.id), ...population.nearbyPeople(toRaw(s)).map((p) => p.rec.id)])
     for (const id of reunited) if (!near.has(id)) reunited.delete(id)
     if (!Object.values(s.npcLife.news).some((list) => list.some((n) => !n.story))) return
     const ids = Object.keys(s.npcLife.news).filter((id) => near.has(id) && !reunited.has(id) && npcLife.newsOf(s, id).some((n) => !n.story))
@@ -1513,29 +1687,69 @@ export const useGame = defineStore('game', () => {
     if (ids.length) void polishNews(ids)
   }
 
-  /** 動作前的一份複本（裡面混進響應式物件時改用 JSON） */
-  function snapshotState(s: GameState): GameState {
-    // 日誌與封存只會在動作中加在後面（不改舊的），複製陣列就夠了：存檔大的時候整份深複製要好幾毫秒
-    const { reports, logArchive, ...rest } = toRaw(s)
-    let copy: GameState
+  function safeDeepClone<T>(value: T): T {
     try {
-      copy = structuredClone(rest) as GameState
+      return structuredClone(value)
     } catch {
-      copy = JSON.parse(JSON.stringify(rest)) as GameState
+      return JSON.parse(JSON.stringify(value)) as T
     }
+  }
+
+  /** 動作前的一份複本：剝離可重建的 npcMovement.pathCache，並對未觸及的 40+ 離屏區塊共用唯讀參照，只深複製目前所在與官道區塊 */
+  function snapshotState(s: GameState): GameState {
+    // 日誌與封存只會在動作中加在後面（不改舊的），複製陣列就夠了
+    const raw = toRaw(s)
+    const { reports, logArchive, areas, npcMovement, ...rest } = raw
+    const copy = safeDeepClone(rest) as GameState
     copy.reports = [...reports]
     if (logArchive) copy.logArchive = [...logArchive]
+    if (npcMovement) {
+      const cleanMovement: Record<string, unknown> = {}
+      for (const [id, m] of Object.entries(toRaw(npcMovement))) {
+        const rm = toRaw(m)
+        if (rm && typeof rm === 'object' && 'pathCache' in rm && rm.pathCache !== undefined) {
+          const { pathCache: _drop, ...mRest } = rm
+          cleanMovement[id] = mRest
+        } else {
+          cleanMovement[id] = rm
+        }
+      }
+      copy.npcMovement = markRaw(safeDeepClone(cleanMovement) as NonNullable<GameState['npcMovement']>)
+    }
+    if (copy.npcJourneys) copy.npcJourneys = markRaw(copy.npcJourneys)
+    if (areas) {
+      const rawAreas = toRaw(areas)
+      const clonedAreas: NonNullable<GameState['areas']> = {}
+      const hotKeys = new Set<string>()
+      if (raw.position?.area) hotKeys.add(raw.position.area)
+      if (raw.side?.back?.area) hotKeys.add(raw.side.back.area)
+      if ('road' in rawAreas) hotKeys.add('road')
+      for (const [k, areaVal] of Object.entries(rawAreas)) {
+        const rawArea = toRaw(areaVal)
+        clonedAreas[k] = hotKeys.has(k) ? safeDeepClone(rawArea) : rawArea
+      }
+      copy.areas = clonedAreas
+    }
     return copy
   }
 
+  type MoveOpts = { fastWalk?: boolean; fastRoadStep?: boolean; saveDelayMs?: number }
+
   /** 走一格（方向鍵、點旁邊的格子、點遠處時一格一格走）。撞牆不算錯誤：地圖上輕輕晃一下就好；規則不讓走的也一樣 */
-  function move(dx: number, dy: number) {
+  function move(dx: number, dy: number, opts?: MoveOpts) {
     const blocked = state.value && !state.value.combat ? grid.blockedMove(state.value, dx, dy) : null
     if (blocked) {
       blockedOnMap(blocked)
       return undefined
     }
-    return run((s) => afterMove(s, grid.move(s, dx, dy)), { onMap: true })
+    const fastRoadStep = !!opts?.fastRoadStep
+    const fastWalk = fastRoadStep || !!opts?.fastWalk
+    return run((s) => afterMove(s, grid.move(s, dx, dy)), {
+      onMap: true,
+      ...(fastWalk ? { fastWalk: true } : {}),
+      ...(fastRoadStep ? { fastRoadStep: true, skipSnapshot: true } : {}),
+      ...(opts?.saveDelayMs !== undefined ? { saveDelayMs: opts.saveDelayMs } : fastRoadStep ? { saveDelayMs: 5500 } : {}),
+    })
   }
 
   // ---- 點地圖上的格子走過去（grid.pathTo）：一格一格走（和方向鍵一樣的規則），路上有事就停 ----
@@ -1551,34 +1765,50 @@ export const useGame = defineStore('game', () => {
     walkTarget.value = null
   }
 
-  /** 走完這一步之後有要先處理的事（戰鬥、事件、等待判定、擋路的任務點……）：停下來 */
+  /** 走完這一步之後有要先處理的事（戰鬥、事件、等待判定、擋路的任務點……）：停下來（供離散自動尋路 walkTo 與旅途 road 使用） */
   function mustStop(s: GameState, people?: population.PresentNpc[]): boolean {
-    if (s.combat || s.pendingAction || s.pendingDefeat || s.pendingMark || s.pendingMasterEvent || s.townEvent || s.roadEvent || s.dungeonEvent || s.parasiteEvent || s.leadEvent || s.trapLure || s.pendingBirth || s.pendingChildNaming || s.pendingBroodBirth || s.pregnancyEvent || s.pendingCutscene) return true
+    if (s.combat || s.standoff || s.pendingAction || s.pendingDefeat || s.pendingMark || s.pendingMasterEvent || s.townEvent || s.roadEvent || s.dungeonEvent || s.parasiteEvent || s.leadEvent || s.trapLure || s.pendingBirth || s.pendingChildNaming || s.pendingBroodBirth || s.pregnancyEvent || s.pendingCutscene) return true
     return !!story.blockingNode(s, people)
   }
 
-  /** 快取版自由移動檢查：隨 stepTick / state 變動重算，避免 60fps 幀循環每幀全量掃描劇情與 NPC */
+  /** 連續自由移動（3D 街道／室內外跨門／2.5D 地圖）專用阻斷判定：城鎮與室內外遇到任務 NPC 重疊時絕不鎖死移動操控，僅在彈出式事件、戰鬥或跨城旅途 road 阻塞節點時暫停 */
+  function mustStopFreeMove(s: GameState, people?: population.PresentNpc[]): boolean {
+    if (s.combat || s.standoff || s.pendingAction || s.pendingDefeat || s.pendingMark || s.pendingMasterEvent || s.townEvent || s.roadEvent || s.dungeonEvent || s.parasiteEvent || s.leadEvent || s.trapLure || s.pendingBirth || s.pendingChildNaming || s.pendingBroodBirth || s.pregnancyEvent || s.pendingCutscene) return true
+    return Boolean(s.road && story.blockingNode(s, people))
+  }
+
+  /** 快取版自由移動檢查：隨 stepTick / state 變動重算，避免 60fps 幀循環每幀全量掃描劇情與 NPC；城鎮／地下城步行時絕不觸發 hereBase 重算 */
   const freeMoveAllowed = computed(() => {
     const s = state.value
     if (!s) return false
     void stepTick.value
-    void hereTick.value
-    return !mustStop(s, here.value)
+    if (s.road) void hereTick.value
+    return !mustStopFreeMove(s, s.road ? here.value : undefined)
   })
 
-  const PLAIN_WALK_KINDS = new Set([
-    'floor', 'grass', 'tallgrass', 'trail', 'alley', 'plaza', 'bridge', 'carpet', 'yard',
-    'sand', 'snow', 'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground',
-    'encounter', 'elite', 'tower_door', 'cell_gate',
+  const NON_PLAIN_WALK_KINDS = new Set<string>([
+    'link', 'trap', 'chest', 'boss', 'exit', 'stairs_up', 'stairs_down', 'encounter', 'event',
   ])
+
+  function isPlainWalkCell(targetCell: grid.Cell | undefined): boolean {
+    if (!targetCell) return false
+    return !NON_PLAIN_WALK_KINDS.has(targetCell.kind)
+      && !targetCell.link
+      && !targetCell.storyNode
+      && !targetCell.event
+      && !targetCell.questId
+      && !targetCell.intel
+      && !targetCell.home
+  }
 
   /** 大世界連續自由移動跨越底層邏輯格時同步狀態、時間、迷霧與遭遇／事件觸發；回傳 true 表示觸發事件需立刻停步 */
   // Recovery is not a walking step: it must not consume stamina or roll a street encounter.
   function resetVillagePosition() {
     const s = state.value
-    if (!s || !['novice_village','rivervale','soriel','dawnlight','rhineburg'].includes(s.location) || mustStop(s, here.value)) return
+    if (!s || mustStopFreeMove(s, s.road ? here.value : undefined)) return
     const a = grid.currentArea(s)
-    const i = a.cells.findIndex(c => a.key.startsWith('rhineburg/') && a.key!=='rhineburg/gate' ? c.kind==='link' && (a.indoor ? c.dir!=='up' : !c.bldg) : a.key==='dawnlight/palace' ? c.kind==='link' : a.key==='sm/sm_idol_backstage' ? c.kind==='exit' : a.key.startsWith('soriel/') && !a.indoor && a.key!=='soriel/pilgrim' ? c.link?.area==='soriel/pilgrim' : a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
+    if (a.kind !== 'wild' && !['novice_village','rivervale','soriel','dawnlight','rhineburg'].includes(s.location)) return
+    const i = a.cells.findIndex(c => a.kind === 'wild' ? c.kind === 'exit' : a.key.startsWith('rhineburg/') && a.key!=='rhineburg/gate' ? c.kind==='link' && (a.indoor ? c.dir!=='up' : !c.bldg) : a.key==='dawnlight/palace' ? c.kind==='link' : a.key==='sm/sm_idol_backstage' ? c.kind==='exit' : a.key.startsWith('soriel/') && !a.indoor && a.key!=='soriel/pilgrim' ? c.link?.area==='soriel/pilgrim' : a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
     if (i < 0) return
     stopWalk()
     run(st => grid.placeAt(st, a, i % a.width, Math.floor(i / a.width)), { onMap: true, fastWalk: true })
@@ -1587,13 +1817,13 @@ export const useGame = defineStore('game', () => {
 
   function syncFreeCell(nx: number, ny: number, distUnits = 1): boolean {
     const s = state.value
-    if (!s || mustStop(s, here.value)) return true
+    if (!s || mustStopFreeMove(s, s.road ? here.value : undefined)) return true
     const curArea = grid.currentArea(s)
     const targetCell = grid.cellAt(curArea, nx, ny)
-    const isPlainStep = !!targetCell && PLAIN_WALK_KINDS.has(targetCell.kind) && !targetCell.storyNode && !targetCell.event && !targetCell.questId && !targetCell.home
+    const isPlainStep = isPlainWalkCell(targetCell)
     const r = run((st) => afterMove(st, grid.stepFreeCell(st, nx, ny, distUnits)), { onMap: true, fastWalk: isPlainStep })
     const after = state.value
-    return !r || !!r.combat || !!r.report || !after || mustStop(after, here.value)
+    return !r || !!r.combat || !!r.report || !after || mustStopFreeMove(after, after.road ? here.value : undefined)
   }
 
   /** 查詢地下城目標格周邊聚集的其他怪物格（用於戰前提示突襲或正面開戰） */
@@ -1789,7 +2019,7 @@ export const useGame = defineStore('game', () => {
     if (state.value) population.setActiveDialogueNpc(toRaw(state.value), null)
     if (!keepFocus) {
       focusedNpcId.value = null
-      if (state.value) population.clearLiveNpcCells(state.value)
+      if (state.value) population.clearLiveNpcCells(toRaw(state.value))
     }
   }
   /** 對話／選中時把大世界 NPC 當前停步的浮點座標對齊回權威位置與即時互動格，確保面對面聊天／送禮／雇用 100% 通過距離判定；
@@ -1829,7 +2059,7 @@ export const useGame = defineStore('game', () => {
       gx = Math.max(0, Math.min(area.width - 1, gx))
       gy = Math.max(0, Math.min(area.height - 1, gy))
     }
-    population.setLiveNpcCell(s, id, areaKey, gx, gy)
+    population.setLiveNpcCell(toRaw(s), id, areaKey, gx, gy)
     hereTick.value++
   }
   watch(() => [state.value?.position?.area, !!state.value?.combat] as const, ([nextArea, inCombat], prev) => {
@@ -1840,7 +2070,7 @@ export const useGame = defineStore('game', () => {
       activeDebate.value = null
       debatePlayerBubble.value = null
       debateEnemyBubble.value = null
-      if (state.value) population.clearLiveNpcCells(state.value)
+      if (state.value) population.clearLiveNpcCells(toRaw(state.value))
     }
   })
 
@@ -1878,13 +2108,13 @@ export const useGame = defineStore('game', () => {
       if (lead) frozenIds.add(lead.id)
       const rec = s.npcs?.[anchorId]
       if (rec?.tags?.includes('slave')) {
-        const master = population.resolveSlaveMaster(s, rec)
+        const master = population.resolveSlaveMaster(toRaw(s), toRaw(rec))
         if (master) frozenIds.add(master.id)
       }
     }
     run((st) => {
       advanceTime(st, minutes / 60, frozenIds)
-      population.expireAllSkirmishes(st)
+      if (population.expireAllSkirmishes(toRaw(st)) > 0) hereTick.value++
     }, { onMap: true, fastWalk: true, skipSnapshot: true, saveDelayMs: 15000 })
     return true
   }
@@ -1911,7 +2141,8 @@ export const useGame = defineStore('game', () => {
       const t = path[i]
       if (!now || !t || grid.currentArea(now).key !== areaKey) return stopWalk()
       const p = grid.position(now)
-      const r = move(t.x - p.x, t.y - p.y)
+      const isIntermediate = i + 1 < path.length
+      const r = move(t.x - p.x, t.y - p.y, isIntermediate ? { fastWalk: true, saveDelayMs: 2500 } : undefined)
       const after = state.value
       const there = after && grid.position(after)
       // 沒走成、發生了事、或到了終點：停
@@ -1945,6 +2176,7 @@ export const useGame = defineStore('game', () => {
     part.output += u.output
     part.calls += 1
     if (u.cached) part.cached = (part.cached ?? 0) + u.cached
+    markUsageDirty()
   }
 
   /** 這個功能現在用的來源（記在用量明細上） */
@@ -1994,9 +2226,13 @@ export const useGame = defineStore('game', () => {
   /** 目前的遊戲；存檔欄位與匯出的檔案也附上當時的自訂內容（沒有自訂內容時不附；上傳的圖示不附） */
   function snapshot(): SaveData | null {
     if (!state.value) return null
-    const finished = Object.fromEntries(Object.entries(narrations.value).filter(([, n]) => n.status === 'done'))
     const content = currentContent()
-    return JSON.parse(JSON.stringify({ state: toRaw(state.value), narrations: finished, usage: toRaw(usage.value), ...(content ? { content } : {}) })) as SaveData
+    return {
+      state: JSON.parse(serializeStateForSave(state.value)) as GameState,
+      narrations: JSON.parse(getNarrationsJson()) as Record<string, unknown>,
+      usage: JSON.parse(getUsageJson()) as Record<string, unknown>,
+      ...(content ? { content: JSON.parse(JSON.stringify(toRaw(content))) as ContentMods } : {}),
+    }
   }
 
   function currentContent(): ContentMods | undefined {
@@ -2042,7 +2278,7 @@ export const useGame = defineStore('game', () => {
       const data = snapshot()
       if (!data) return
       const meta = slots.value.find((m) => m.id === id)
-      await writeSlot(id ?? `m-${Date.now().toString(36)}`, name.trim() || meta?.name || slotTitle(slotMeta('', '', 'manual', data)), 'manual')
+      await writeSlot(id ?? `m-${Date.now().toString(36)}`, name.trim() || meta?.name || slotTitle(slotMeta('', '', 'manual', data)), 'manual', data)
       flash('💾 已存檔')
     } catch (e) {
       error.value = `存檔失敗：${e instanceof Error ? e.message : String(e)}`
@@ -2103,6 +2339,7 @@ export const useGame = defineStore('game', () => {
     state.value.world = { id: world.id, name: world.name }
     narrations.value = (data.narrations ?? {}) as Record<string, NarrationState>
     usage.value = (data.usage ?? {}) as Record<string, UsageEntry>
+    resetSaveCaches()
     error.value = null
     // 存檔所在的自建地下城已經不在這個世界：送回聚落時說明（pruneLocations.ts）
     // 存檔裡的寄生物已經不在這個世界：拿掉時說明（parasites.ts 的 pruneParasites）
@@ -2146,14 +2383,14 @@ export const useGame = defineStore('game', () => {
     newspaperModalOpen.value = false
     newspaperTargetIssueId.value = null
     pendingWorldMapFocusLoc.value = null
-    save()
+    const saved = save()
     await flushed()
-    const finished = Object.fromEntries(Object.entries(narrations.value).filter(([, n]) => n.status === 'done'))
-    resume.value = { state: JSON.stringify(state.value), narrations: JSON.stringify(finished), usage: JSON.stringify(usage.value) }
+    resume.value = saved
     state.value = null
     sessionRev.value++
     narrations.value = {}
     usage.value = {}
+    resetSaveCaches()
     error.value = null
   }
 
@@ -2311,7 +2548,9 @@ export const useGame = defineStore('game', () => {
     trade.prebuildTradeStaff(state.value)
     companions.initializeMarketPopulation(state.value, 22)
     grid.enterLocation(state.value)
-    population.syncWorldNpcMovement(state.value)
+    population.syncWorldNpcMovement(toRaw(state.value))
+    if (state.value.npcMovement) state.value.npcMovement = markRaw(toRaw(state.value.npcMovement))
+    if (state.value.npcJourneys) state.value.npcJourneys = markRaw(toRaw(state.value.npcJourneys))
     if (profile.slave) slavery.startAsSlave(state.value, profile.slave)
     if (profile.origin === 'deprived') {
       initDeprivedPrologue(state.value)
@@ -2325,6 +2564,7 @@ export const useGame = defineStore('game', () => {
     syncWorldNewsBubblePool(state.value)
     narrations.value = {}
     usage.value = {}
+    resetSaveCaches()
     error.value = null
     save()
     // 上一局沒有存檔的話，它的形象圖就用不到了
@@ -2509,6 +2749,7 @@ export const useGame = defineStore('game', () => {
     resume.value = null
     narrations.value = {}
     usage.value = {}
+    resetSaveCaches()
     galgameReportIds.clear()
     pendingWrite = null
     void (async () => {
@@ -2593,6 +2834,7 @@ export const useGame = defineStore('game', () => {
     // 重寫已經寫好的經過：不自動重畫插圖（要重畫用日誌底下的按鈕）
     const rewrite = before?.status === 'done' && !before.placeholder && !!before.text.trim()
     narrations.value[report.report_id] = { text: '', status: 'streaming', ...(opts.manual ? { manual: true } : {}), ...(judgeThinking ? { judgeThinking } : {}) }
+    markNarrationsDirty()
     const entry = narrations.value[report.report_id]!
     try {
       const prompt = await promptFor(report)
@@ -2612,6 +2854,7 @@ export const useGame = defineStore('game', () => {
       // 寫手標出了親密場景（沒經過判定的日誌）：記在日誌上，接著記性經歷
       const target = noteIntimate(report, split.intimate)
       entry.status = 'done'
+      markNarrationsDirty()
       save()
       if (!rewrite && text.trim() && state.value) void useScenes().auto(state.value, report)
       // 親密場景：寫完經過之後另外請 AI 記下性經歷（重寫時已經記過，不再記）
@@ -2623,6 +2866,7 @@ export const useGame = defineStore('game', () => {
       entry.text = cleanText(splitSuggestions(entry.text).text, 'narration')
       entry.status = 'error'
       entry.error = controller.signal.aborted ? '已取消' : e instanceof Error ? e.message : String(e)
+      markNarrationsDirty()
     } finally {
       controllers.delete(report.report_id)
     }
@@ -2659,6 +2903,7 @@ export const useGame = defineStore('game', () => {
     const controller = new AbortController()
     controllers.set(report.report_id, controller)
     entry.status = 'streaming'
+    markNarrationsDirty()
     delete entry.error
     let added = ''
     let drawAfter: Report | undefined
@@ -2704,11 +2949,28 @@ export const useGame = defineStore('game', () => {
       }
     } finally {
       entry.status = 'done'
+      markNarrationsDirty()
       controllers.delete(report.report_id)
       save()
     }
     if (drawAfter && state.value) void useScenes().autoContinued(state.value, drawAfter, narrationParagraphs(base).length)
   }
+
+  /** 最新一則已有經過（或正在串流寫經過）的日誌 id（倒序掃描且串流時短路不讀 text，讓每張 ReportCard 以 O(1) 判斷續寫資格） */
+  const lastNarratedReportId = computed<string | null>(() => {
+    const s = state.value
+    if (!s) return null
+    const reports = s.reports
+    const map = narrations.value
+    for (let i = reports.length - 1; i >= 0; i--) {
+      const id = reports[i]!.report_id
+      const n = map[id]
+      if (n && !n.placeholder && (n.status === 'streaming' || !!n.text.trim())) {
+        return id
+      }
+    }
+    return null
+  })
 
   /** 這則日誌現在不能續寫的原因（可以時是空字串） */
   function continueBlock(report: Report): string {
@@ -2716,14 +2978,9 @@ export const useGame = defineStore('game', () => {
     const entry = narrations.value[report.report_id]
     if (!s || !entry || entry.placeholder || entry.status !== 'done' || !entry.text.trim()) return '這則日誌還沒有寫好的經過'
     if (judging.value) return '等判定完成再續寫'
-    // 之後的日誌已經寫了經過（或正在寫）：續寫會和它對不起來
-    const i = s.reports.findIndex((r) => r.report_id === report.report_id)
-    if (i < 0) return '這則日誌已經封存'
-    const later = s.reports.slice(i + 1).some((r) => {
-      const n = narrations.value[r.report_id]
-      return !!n && !n.placeholder && (n.status === 'streaming' || !!n.text.trim())
-    })
-    return later ? '只能續寫最新一則有經過的日誌' : ''
+    if (lastNarratedReportId.value === report.report_id) return ''
+    if (!s.reports.some((r) => r.report_id === report.report_id)) return '這則日誌已經封存'
+    return '只能續寫最新一則有經過的日誌'
   }
 
   function cancelNarration(reportId: string) {
@@ -2807,6 +3064,7 @@ export const useGame = defineStore('game', () => {
         else void recordSex(report)
       } else if (report && judgment.narrative) {
         narrations.value[report.report_id] = { text: cleanText(judgment.narrative, 'judge'), status: 'done' }
+        markNarrationsDirty()
         if (narrations.value[report.report_id]!.text.trim()) void useScenes().auto(state.value!, report)
         void recordSex(report, narrations.value[report.report_id]!.text)
         void checkNarrativeRomance(report, narrations.value[report.report_id]!.text)
@@ -2816,6 +3074,7 @@ export const useGame = defineStore('game', () => {
         const entry = narrations.value[report.report_id]
         if (entry) entry.judgeThinking = thinking.trim()
         else narrations.value[report.report_id] = { text: '', status: 'done', placeholder: true, judgeThinking: thinking.trim() }
+        markNarrationsDirty()
       }
       save()
     } catch (e) {
@@ -2875,7 +3134,7 @@ export const useGame = defineStore('game', () => {
         ...tavernCandidateIds,
         ...hereList.filter((p) => p.staff).map((p) => p.rec.id),
       ])
-      const needTavern = population.unflavored(s, loc).some((r) => tavernCheckSet.has(r.id) && !excluded.has(r.id))
+      const needTavern = population.unflavored(toRaw(s), loc).some((r) => tavernCheckSet.has(r.id) && !excluded.has(r.id))
       if (!needTavern) return
     }
 
@@ -2885,13 +3144,13 @@ export const useGame = defineStore('game', () => {
     } else if (reason === 'tavern') {
       priorityIds = [...tavernCandidateIds, ...nearIds, ...hereIds]
     } else if (reason === 'enter') {
-      const staffIds = population.unflavoredFacilityStaffIds(s, loc)
+      const staffIds = population.unflavoredFacilityStaffIds(toRaw(s), loc)
       priorityIds = [...nearIds, ...staffIds, ...tavernCandidateIds, ...hereIds]
     } else {
       priorityIds = [...hereIds, ...tavernCandidateIds]
     }
 
-    const batch = population.selectRosterFlavorBatch(s, loc, {
+    const batch = population.selectRosterFlavorBatch(toRaw(s), loc, {
       priorityIds,
       onlyPriority: true,
       excludeIds: excluded,
@@ -2933,6 +3192,22 @@ export const useGame = defineStore('game', () => {
   const flavoringIds = new Set<string>()
   const rosterFailedKeys = new Set<string>()
   const autoFlavoredLocations = new Set<string>()
+
+  // 踏入新地點（或剛開啟居民 AI 潤飾開關）時自動執行一次首波居民潤飾（從 PeoplePanel 遷移至全域 store，確保未展開側欄時也會執行）；
+  // 以純字串作為 watch 來源，杜絕返回新陣列實例在每次走步／時鐘跳動時誤觸發連環請求
+  watch(
+    () => {
+      const s = state.value
+      const settings = useSettings()
+      return s ? `${sessionRev.value}|${s.location}|${settings.designs('roster') ? '1' : '0'}` : ''
+    },
+    (key) => {
+      if (key && state.value && useSettings().designs('roster')) {
+        void flavorRoster({ reason: 'enter' })
+      }
+    },
+    { immediate: true },
+  )
 
   const flavoringCommissions = new Set<string>()
   /** 臨時委託後台批次 AI 出題（單次輕量請求覆蓋本城新刷出的規則草稿，靜默失敗保留規則版） */
@@ -3782,10 +4057,10 @@ export const useGame = defineStore('game', () => {
       }
     },
     undoReports, redoInput, undo, redo, dismissRedo: () => (redoInput.value = null),
-    state, sessionRev, narrations, error, saveWarning, flushed, pc, here, hereBase, area, cell, resumeMeta, hasProgress, continueGame, toHome, judging, intent, actionTargets, usage, totalUsage, usageBySource, slots, notice, flash, bump, bumpText, makeRoom, requireRoom,
+    state, pendingEventsList, activeEventsList, sessionRev, narrations, error, saveWarning, flushed, pc, here, hereBase, area, cell, trackableTasks, activeTrackedTask, resumeMeta, hasProgress, continueGame, toHome, judging, intent, actionTargets, usage, totalUsage, usageBySource, slots, notice, flash, bump, bumpText, makeRoom, requireRoom,
     usageCollector, originOf,
     refreshSlots, saveToSlot, quickSave, quickLoad, loadSlot, deleteSlot, renameSlot, exportFile, previewImport, importFile, prunePortraits,
-    start, purgeDemoSaves, generatingChain, chainStatus, chainError, lastGeneratedChainCot, acceptQuestChain, cancelQuestChainGeneration, declineQuestChain, clearGeneratedChainCot, reset, promptFor, composeFor, composeJudgePreview, narrate, narrateWith, continueNarration, continueBlock, cancelNarration,
+    start, purgeDemoSaves, generatingChain, chainStatus, chainError, lastGeneratedChainCot, acceptQuestChain, cancelQuestChainGeneration, declineQuestChain, clearGeneratedChainCot, reset, promptFor, composeFor, composeJudgePreview, narrate, narrateWith, continueNarration, continueBlock, lastNarratedReportId, cancelNarration,
     perform, judge, cancelJudge, flavorRoster, hire, flavorShop, startNegotiation, negotiationFocus,
     // 商店、談判、行囊
     shopState: (type: ShopType) => run((s) => trade.shopState(s, type)),
@@ -3843,13 +4118,13 @@ export const useGame = defineStore('game', () => {
     /** 大世界快速旅行：偵察下一段路是否有事件／伏擊（類《天國：拯救》減速聚焦預覽） */
     peekRoadEncounter: () => (state.value ? road.peekNextRoadEncounter(state.value) : null),
     /** 大世界快速旅行：選擇「不參與」或倒計時結束後默認繞過眼前事件，繼續向終點行動 */
-    bypassRoadEncounter: (reason: 'manual' | 'timeout' = 'manual') => run((s) => afterMove(s, road.bypassRoadEncounter(s, reason)), { onMap: true }),
+    bypassRoadEncounter: (reason: 'manual' | 'timeout' = 'manual') => run((s) => afterMove(s, road.bypassRoadEncounter(s, reason)), { onMap: true, skipSnapshot: true, saveDelayMs: 2500 }),
     /** 大世界快速旅行：記錄頂欄滾動過的旅途日常片段（不影響數值，抵達後統一發給 AI 寫正文） */
     noteTravelAmbient: (text: string) => {
       if (state.value?.road) road.recordAmbientActivity(state.value, text)
     },
     /** 大世界快速旅行：選擇「參與」進入隨機生成的局部遭遇地圖 */
-    engageRoadEncounter: () => run((s) => afterMove(s, road.engageRoadEncounter(s)), { onMap: true }),
+    engageRoadEncounter: () => run((s) => afterMove(s, road.engageRoadEncounter(s)), { onMap: true, saveDelayMs: 1200 }),
     /** 大世界快速旅行兜底：位置已經推到終點卻還沒結算（例如繞過終點格的事件）時，強制結算抵達，避免進度條卡死 */
     arriveJourney: () => run((s) => (s.road ? afterMove(s, { report: road.finishJourney(s) }) : {}), { onMap: true }),
     /** 一路往前走，遇到事件、戰鬥或抵達時停下 */
@@ -3866,7 +4141,7 @@ export const useGame = defineStore('game', () => {
       const r = road.answerRoadEvent(s, i)
       if (r && 'report_id' in r) maybeOfferChainAfterEvent(s, 'road', title, r)
       return r
-    }),
+    }, { saveDelayMs: 1200 }),
     answerTownEvent: (i: number) => run((s) => {
       const title = townEvents.pendingTownEvent(s)?.title ?? '城鎮事件'
       const r = townEvents.answerTownEvent(s, i)
@@ -4804,9 +5079,9 @@ export const useGame = defineStore('game', () => {
     pickLock: (method: grid.LockMethod) => run((s) => grid.pickLock(s, method)),
     // 走過自身或周邊 1 格內的出入口（城鎮各區、房子的門、特殊地圖的通道）：點擊門格、按 E 或格子資訊的按鈕
     crossLink: (targetPos?: { x: number; y: number }) => run((s) => afterMove(s, grid.crossLink(s, targetPos)), { onMap: true }),
-    move: (dx: number, dy: number) => {
+    move: (dx: number, dy: number, opts?: MoveOpts) => {
       stopWalk()
-      return move(dx, dy)
+      return move(dx, dy, opts)
     },
     walkTo, stopWalk, walkTarget, resetVillagePosition, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove, blockedOnMap,
     worldPaused, setWorldPaused, toggleWorldPause, acquireWorldPause, releaseWorldPause, tickRealtimeClock,
@@ -4823,6 +5098,56 @@ export const useGame = defineStore('game', () => {
     returnToTown: () => run(grid.returnToTown, { onMap: true }),
     // 房子（homes.ts）
     buyHome: (lotId: string, name?: string) => run((s) => homes.buyHome(s, lotId, name)),
+    // 城外附屬莊園系統（manor.ts）：子爵購置／特殊任務賜予／直接前往 2.5D 莊園地圖
+    enterManor: (cityId: string, zone: manor.ManorZone = 'grounds') => {
+      stopWalk()
+      const s = state.value
+      if (!s) return false
+      try {
+        manor.enterManorArea(s, cityId, zone)
+        stepTick.value++
+        save()
+        return true
+      } catch (e) {
+        error.value = e instanceof Error ? e.message : String(e)
+        return false
+      }
+    },
+    purchaseManor: (cityId: string) => {
+      const s = state.value
+      if (!s) return { ok: false, error: '尚未載入遊戲存檔', message: '尚未載入遊戲存檔' }
+      const res = manor.purchaseManor(s, cityId)
+      if (!res.ok) {
+        error.value = res.error ?? res.message
+      } else {
+        error.value = ''
+        stepTick.value++
+        save()
+      }
+      return res
+    },
+    grantManorByQuest: (cityId: string, questId: string) => {
+      const s = state.value
+      if (!s) return { ok: false, error: '尚未載入遊戲存檔', message: '尚未載入遊戲存檔' }
+      const res = manor.grantManorByQuest(s, cityId, questId)
+      if (res.ok) {
+        stepTick.value++
+        save()
+      }
+      return res
+    },
+    leaveManorToCity: (cityId?: string) => {
+      stopWalk()
+      const s = state.value
+      if (!s) return false
+      const parsed = manor.parseManorAreaKey(s.position?.area)
+      const targetCity = cityId || parsed?.cityId || s.location || 'dawnlight'
+      s.location = targetCity
+      grid.enterLocation(s)
+      stepTick.value++
+      save()
+      return true
+    },
     renameHome: (id: string, name: string) => run((s) => homes.renameHome(s, id, name)),
     placeFurniture: (name: string, dir?: grid.FurnitureDir) => run((s) => {
       const p = grid.position(s)
@@ -5033,6 +5358,26 @@ export const useGame = defineStore('game', () => {
     violateCaptive: (id: string, text?: string) => run((s) => captives.violateAbductedCompanion(s, id, text)),
     payFine: () => run(security.payFine),
     restAtSafeRoom: () => run((s) => rest.longRest(s, 'safe')),
+    chooseDungeonExploreMode: () => run((s) => {
+      s.dungeonExploreChoice = s.location
+      delete s.dungeonModeConfirmed
+      delete s.dungeonStory
+      if (!s.position || grid.currentArea(s).location !== s.location) {
+        grid.enterLocation(s)
+      }
+    }, { narrate: false, onMap: true }),
+    chooseDungeonStoryMode: () => run((s) => {
+      delete s.dungeonExploreChoice
+      if (!s.dungeonStory || s.dungeonStory.id !== s.location) {
+        enterStory(s)
+      }
+      s.dungeonModeConfirmed = true
+    }, { narrate: false }),
+    suspendDungeonStoryToGate: () => run((s) => {
+      if (s.dungeonStory && s.dungeonStory.phase === 'opening' && s.dungeonStory.pages.length === 0 && !s.dungeonStory.readBattle && !s.dungeonStory.aftermath) {
+        delete s.dungeonModeConfirmed
+      }
+    }, { narrate: false }),
     // 夥伴
     tavernCandidates: () => run(companions.tavernCandidates) ?? [],
     waitForParty: () => run(companions.waitForParty),

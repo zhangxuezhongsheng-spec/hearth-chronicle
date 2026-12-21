@@ -53,6 +53,7 @@ export interface AtlasFramePayload extends AtlasUpdateSnapshot {
   camDist: number
   camYaw: number
   dt?: number
+  labelsUpdated?: boolean
 }
 
 const props = defineProps<{
@@ -62,6 +63,10 @@ const props = defineProps<{
   interactive: boolean
   /** 全屏過場動畫或新手村 3D 街道完全覆蓋底層桌面時掛起渲染與 rAF，釋放 GPU 與主執行緒 */
   suspended?: boolean
+  /** 上層彈窗（AppDialog／EventCenter／RoadEventPanel／月報／爵位等）開啟時暫停 3D 渲染以消除 WebGL 爭用 */
+  modalPaused?: boolean
+  /** 大世界遭遇抉擇窗或路途事件開啟中，期間暫停同步建立 L3 城邦沙盤 */
+  atlasPopupOpen?: boolean
   /** 棋格落在真實桌面；立卡獨立三維投影，操作介面保留屏幕 HUD。 */
   combatActive?: boolean
   storyActive?: boolean
@@ -206,6 +211,37 @@ let atlasLightMood: 'morning' | 'noon' | 'dusk' = 'noon'
 let atlasFilters: Record<PlaceCategory, boolean> = {
   capital: true, city: true, town: true, port: true, village: true, fort: true, dungeon: true,
 }
+let atlasTravelExtraDays = 0
+let lastLabelProjTs = 0
+let labelsForceDirty = true
+let npcSettleUntilTs = 0
+let lastProjTx = Number.NaN
+let lastProjTz = Number.NaN
+let lastProjDist = Number.NaN
+let lastProjYaw = Number.NaN
+let lastProjPitch = Number.NaN
+let lastProjW = 0
+let lastProjH = 0
+let lastProjHere = ''
+let lastProjSelected = ''
+let lastProjBorders = false
+let lastProjNpcCount = -1
+let lastProjExtraDays = 0
+let lastProjectedSnap: AtlasUpdateSnapshot | null = null
+
+const _combatSurfaceLocal = new THREE.Vector3()
+const _combatSurfaceRotQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2)
+const _atlasEyeVec = new THREE.Vector3()
+const _atlasTargetVec = new THREE.Vector3()
+const _worldUpVec = new THREE.Vector3(0, 1, 0)
+const _atlasLookMat = new THREE.Matrix4()
+const _atlasQuat = new THREE.Quaternion()
+const _atlasWheelNdc = new THREE.Vector2()
+const _fitProjVec = new THREE.Vector3()
+
+function setAtlasTravelExtraDays(days: number) {
+  atlasTravelExtraDays = Number.isFinite(days) ? days : 0
+}
 
 const ATLAS_MIN_DIST = 8.5
 const ATLAS_MAX_DIST = 435
@@ -291,6 +327,7 @@ function atlasFlyToNode(nodeId: string, closeUp = true) {
   const n = worldAtlas?.nodeMap.get(nodeId)
   if (!n) return
   atlasSelectedId = n.id
+  labelsForceDirty = true
   atlasCam.goalTx = n.wx
   atlasCam.goalTz = n.wz
   atlasCam.goalDist = closeUp ? 13.5 : 102
@@ -314,7 +351,7 @@ function clearAtlasPanKeys() {
   atlasPanKeys.clear()
 }
 function onAtlasKeyDown(e: KeyboardEvent) {
-  if (atlasPhase !== 'open' || e.ctrlKey || e.metaKey || e.altKey || isFormElementTarget(e.target)) return
+  if (atlasPhase !== 'open' || props.modalPaused || e.ctrlKey || e.metaKey || e.altKey || isFormElementTarget(e.target)) return
   if (document.querySelector('dialog[open]')) return
   const k = e.key.toLowerCase()
   if (k === 'w' || k === 'a' || k === 's' || k === 'd') {
@@ -330,13 +367,22 @@ watch(
   () => props.atlasTraveler?.active,
   (active, prev) => {
     if (active && !prev) {
-      // 剛開始大世界快速旅行時，切至舒適的《天國：拯救》行軍巡航高度
-      atlasCam.goalDist = Math.min(atlasCam.goalDist, 62)
+      // 剛開始大世界快速旅行時，切至高於 L3 沙盤門檻（64）的舒適巡航高度，避免行軍途中觸發同步沙盤建置卡頓
+      atlasCam.goalDist = Math.min(atlasCam.goalDist, 74)
       atlasCam.goalPitch = 0.88
       clampAtlasCam()
     }
   },
 )
+
+watch(() => props.hereLocation, () => {
+  labelsForceDirty = true
+})
+
+watch(() => props.atlasNpcTravelers, () => {
+  labelsForceDirty = true
+  npcSettleUntilTs = performance.now() + 900
+})
 
 function atlasZoom(factor: number) {
   atlasCam.goalDist *= factor
@@ -363,16 +409,19 @@ function atlasSetRoutesVisible(on: boolean) {
 
 function atlasSetBordersVisible(on: boolean) {
   atlasBordersVisible = on
+  labelsForceDirty = true
   worldAtlas?.setBordersVisible(on)
 }
 
 function atlasSetFilters(f: Record<PlaceCategory, boolean>) {
   atlasFilters = { ...f }
+  labelsForceDirty = true
 }
 
 function atlasSetSelection(selectedId: string, path: Path | null) {
   atlasSelectedId = selectedId
   atlasHighlightPath = path
+  labelsForceDirty = true
   worldAtlas?.setHighlightPath(path)
 }
 
@@ -436,6 +485,7 @@ defineExpose({
   atlasSetBordersVisible,
   atlasSetFilters,
   atlasSetSelection,
+  setAtlasTravelExtraDays,
 })
 
 let renderer: THREE.WebGLRenderer | null = null
@@ -515,7 +565,7 @@ function fitCombatCamera(width: number, height: number) {
     combatCamera.aspect=w/h
     combatCamera.setViewOffset(w,h,0,0,w,h)
     const distance=Math.max(3.22,4.99*h/w)/Math.tan(combatCamera.fov*Math.PI/360)
-    combatCamera.position.copy(combatTarget).add(new THREE.Vector3(0,distance,.055*distance))
+    combatCamera.position.copy(combatTarget).add(_fitProjVec.set(0,distance,.055*distance))
     combatCamera.lookAt(combatTarget)
     combatCamera.updateProjectionMatrix()
     return
@@ -551,7 +601,7 @@ function fitCombatCamera(width: number, height: number) {
     const fits = [BOOK_SPINE_X - halfX, BOOK_SPINE_X + halfX].every((x) =>
       [BOOK_CENTER_Z - halfZ, BOOK_CENTER_Z + halfZ].every((z) =>
         [OPEN_SURFACE_Y, cardTop].every((y) => {
-          const p = new THREE.Vector3(x, y, z).project(combatCamera)
+          const p = _fitProjVec.set(x, y, z).project(combatCamera)
           const sx = (p.x + 1) * w / 2
           const sy = (1 - p.y) * h / 2
           return p.z > -1 && p.z < 1 && sx >= left && sx <= w - right && sy >= top && sy <= h - bottom
@@ -1853,7 +1903,7 @@ function onWindowPointerUp(e?: PointerEvent) {
 
 function onWindowWheel(e: WheelEvent) {
   if (atlasPhase === 'open') {
-    if ((e.target as HTMLElement)?.closest?.('.wm-hud, .wc3-travel-panel')) return
+    if (props.modalPaused || (e.target as HTMLElement)?.closest?.('.wm-hud, .wc3-travel-panel')) return
     e.preventDefault()
     const dir = e.deltaY > 0 ? 1.15 : 0.87
     const prevDist = atlasCam.goalDist
@@ -1863,7 +1913,7 @@ function onWindowWheel(e: WheelEvent) {
       const r = container.value.getBoundingClientRect()
       const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1
       const ny = -(((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1)
-      atlasRaycaster.setFromCamera(new THREE.Vector2(nx, ny), camera)
+      atlasRaycaster.setFromCamera(_atlasWheelNdc.set(nx, ny), camera)
       if (atlasRaycaster.ray.intersectPlane(atlasHitPlane, atlasHitVec)) {
         const hitAtlasX = atlasHitVec.x / ATLAS_SCALE_X
         const hitAtlasZ = atlasHitVec.z / ATLAS_SCALE_Z
@@ -2522,7 +2572,8 @@ onMounted(() => {
     attackDiceViewport.value = { width: Math.max(1, nw), height: Math.max(1, nh) }
     fitCombatCamera(nw, nh)
     staticFrameDirty = true
-    if (props.suspended) return
+    labelsForceDirty = true
+    if (props.suspended || props.modalPaused) return
     // setSize changes the camera-element's transform origin immediately. Updating
     // its matrix only on the next rAF leaves BCR/native hit tests using the old
     // perspective against the new dimensions. Commit every layer atomically.
@@ -2546,9 +2597,9 @@ onMounted(() => {
   let lastBgRenderTs = 0
   let staticFrameDirty = true
   let bookWasClosed = false
-  let loopSuspended = !!props.suspended || document.hidden
+  let loopSuspended = !!props.suspended || !!props.modalPaused || document.hidden
   const scheduleLoop = () => {
-    if (loopSuspended || props.suspended || animId) return
+    if (loopSuspended || props.suspended || (props.modalPaused && !attackDice3D?.isActive) || animId) return
     animId = requestAnimationFrame(animate)
   }
   const wakeLoop = () => {
@@ -2557,7 +2608,7 @@ onMounted(() => {
     scheduleLoop()
   }
   const syncLoopSuspension = () => {
-    const wantSuspend = document.hidden || !!props.suspended
+    const wantSuspend = document.hidden || !!props.suspended || (!!props.modalPaused && !attackDice3D?.isActive)
     if (wantSuspend) {
       loopSuspended = true
       if (animId) {
@@ -2570,7 +2621,7 @@ onMounted(() => {
     }
   }
   watch(
-    () => [props.suspended, props.interactive, props.combatActive, props.worldMapActive, props.mapUrl, props.hereLocation] as const,
+    () => [props.suspended, props.modalPaused, props.interactive, props.combatActive, props.worldMapActive, props.mapUrl, props.hereLocation] as const,
     () => {
       syncLoopSuspension()
     },
@@ -2583,7 +2634,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   const animate = () => {
     animId = 0
-    if (loopSuspended || props.suspended) return
+    if (loopSuspended || props.suspended || (props.modalPaused && !attackDice3D?.isActive)) return
     // 頁面在背景或切換到「世界編輯器／提示詞」隱藏桌面時暫停 3D 渲染，釋放主執行緒與 GPU
     if (document.hidden || !container.value || container.value.offsetParent === null) {
       if (props.interactive || props.combatActive || props.worldMapActive || atlasPhase !== 'idle') {
@@ -2697,6 +2748,7 @@ onMounted(() => {
       emit('village-flight',1-smoothstep(.06,.52,outward?u:1-u))
       if(u>=1){
         atlasPhase=outward?'open':'idle'
+        if(outward)labelsForceDirty=true
         if(!outward){setDesktopMode(false);atlasCamBlend=0;restoreDesktopProps()}
         setAtlasPublicPhase(atlasPhase)
       }
@@ -2747,6 +2799,7 @@ onMounted(() => {
         atlasPhase = 'open'
         atlasPhaseElapsed = 0
         atlasCamBlend = 1
+        labelsForceDirty = true
         if (worldAtlas) worldAtlas.root.scale.set(ATLAS_SCALE_X, ATLAS_SCALE_Y, ATLAS_SCALE_Z)
         setAtlasPublicPhase('open')
       }
@@ -2810,6 +2863,13 @@ onMounted(() => {
       }
     }
     tableShutters?.setClosed(shutterCloseAmt)
+
+    // 純開啟 3D 大世界地圖期間（無任何投射陰影物件）暫停陰影貼圖通道，退出時自動恢復
+    const wantShadowMap = atlasPhase !== 'open'
+    if (renderer!.shadowMap.enabled !== wantShadowMap) {
+      renderer!.shadowMap.enabled = wantShadowMap
+      if (wantShadowMap) renderer!.shadowMap.needsUpdate = true
+    }
 
     // 桌燭、壁爐火光與吊燈輕微搖曳
     candelabra.flameMesh.scale.set(
@@ -2875,8 +2935,9 @@ onMounted(() => {
         battleBook.update(combatProgress,storyTurn)
         battleDiorama?.update(props.storyActive?0:Math.min(storyTurn,terrainProgress()), t)
         combatObject.visible = gridVisible
-        combatObject.position.copy(battleBook.root.localToWorld(new THREE.Vector3(0, OPEN_SURFACE_Y, 0)))
-        combatObject.quaternion.copy(battleBook.root.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2))
+        _combatSurfaceLocal.set(0, OPEN_SURFACE_Y, 0)
+        combatObject.position.copy(battleBook.root.localToWorld(_combatSurfaceLocal))
+        combatObject.quaternion.copy(battleBook.root.quaternion).multiply(_combatSurfaceRotQuat)
         const canOperate = !!props.combatActive && combatProgress === 1
         combatObject.element.style.pointerEvents = canOperate ? 'auto' : 'none'
         combatObject.element.inert = !canOperate
@@ -2944,6 +3005,7 @@ onMounted(() => {
           camDistAtlas: atlasCam.dist,
           camYaw: atlasCam.yaw,
           moving: tr?.active ? !!tr.moving : false,
+          extraDays: atlasTravelExtraDays,
         })
         if (travelerWorld && tr?.followCamera && atlasPanKeys.size === 0 && atlasDragMode === 'none') {
           atlasCam.goalTx = travelerWorld.wx
@@ -2970,17 +3032,14 @@ onMounted(() => {
       const ay = targetWy + Math.sin(atlasCam.pitch) * worldDist
 
       const ab = smoothstep(0, 1, atlasCamBlend)
-      const atlasQuat = new THREE.Quaternion()
-      const lookMat = new THREE.Matrix4().lookAt(
-        new THREE.Vector3(ax, ay, az),
-        new THREE.Vector3(targetWx, targetWy, targetWz),
-        new THREE.Vector3(0, 1, 0),
-      )
-      atlasQuat.setFromRotationMatrix(lookMat)
+      _atlasEyeVec.set(ax, ay, az)
+      _atlasTargetVec.set(targetWx, targetWy, targetWz)
+      _atlasLookMat.lookAt(_atlasEyeVec, _atlasTargetVec, _worldUpVec)
+      _atlasQuat.setFromRotationMatrix(_atlasLookMat)
 
       baseCameraQuaternion.copy(camera!.quaternion)
-      camera!.position.lerp(new THREE.Vector3(ax, ay, az), ab)
-      camera!.quaternion.copy(baseCameraQuaternion).slerp(atlasQuat, ab)
+      camera!.position.lerp(_atlasEyeVec, ab)
+      camera!.quaternion.copy(baseCameraQuaternion).slerp(_atlasQuat, ab)
       const targetFov = 42
       if (Math.abs(camera!.fov - targetFov) > 0.05) {
         camera!.fov = THREE.MathUtils.lerp(camera!.fov, targetFov, ab)
@@ -2996,22 +3055,93 @@ onMounted(() => {
           ?? worldAtlas.nodeMap.get('dawnlight')
           ?? worldAtlas.nodes[0]!
         const selNode = worldAtlas.nodeMap.get(atlasSelectedId) ?? hereNode
+        const vw = container.value.clientWidth
+        const vh = container.value.clientHeight
+        const npcCount = props.atlasNpcTravelers?.length ?? 0
+        const camMovedForLabels =
+          Math.abs(atlasCam.tx - lastProjTx) > 0.02
+          || Math.abs(atlasCam.tz - lastProjTz) > 0.02
+          || Math.abs(atlasCam.dist - lastProjDist) > 0.05
+          || Math.abs(atlasCam.yaw - lastProjYaw) > 0.0008
+          || Math.abs(atlasCam.pitch - lastProjPitch) > 0.0008
+          || vw !== lastProjW
+          || vh !== lastProjH
+          || hereId !== lastProjHere
+          || atlasSelectedId !== lastProjSelected
+          || atlasBordersVisible !== lastProjBorders
+          || npcCount !== lastProjNpcCount
+        const npcMovingForLabels =
+          npcCount > 0
+          && (
+            (!!props.atlasTraveler?.active && !!props.atlasTraveler.moving)
+            || Math.abs(atlasTravelExtraDays - lastProjExtraDays) > 0.0005
+            || now < npcSettleUntilTs
+          )
+        const wantsProject = labelsForceDirty || camMovedForLabels || npcMovingForLabels
+        const shouldProjectLabels =
+          atlasPhase === 'open'
+          && (labelsForceDirty || (wantsProject && now - lastLabelProjTs >= 32))
+        const allowBuildDiorama =
+          atlasPhase === 'open' && !props.atlasTraveler?.active && !props.atlasPopupOpen
         const snap = worldAtlas.update({
           dt,
           tSec: t,
           camera: camera!,
-          viewportW: container.value.clientWidth,
-          viewportH: container.value.clientHeight,
+          viewportW: vw,
+          viewportH: vh,
           camDistAtlas: atlasCam.dist,
           targetAtlasX: atlasCam.tx,
           targetAtlasZ: atlasCam.tz,
           hereNode,
           selectedNode: selNode,
           filters: atlasFilters,
-          projectLabels: atlasPhase === 'open',
+          projectLabels: shouldProjectLabels,
+          allowBuildDiorama,
         })
         if (atlasPhase === 'open') {
-          emit('atlas-frame', { ...snap, travelerWorld, camDist: atlasCam.dist, camYaw: atlasCam.yaw, dt })
+          if (shouldProjectLabels) {
+            lastLabelProjTs = now
+            labelsForceDirty = false
+            lastProjTx = atlasCam.tx
+            lastProjTz = atlasCam.tz
+            lastProjDist = atlasCam.dist
+            lastProjYaw = atlasCam.yaw
+            lastProjPitch = atlasCam.pitch
+            lastProjW = vw
+            lastProjH = vh
+            lastProjHere = hereId
+            lastProjSelected = atlasSelectedId
+            lastProjBorders = atlasBordersVisible
+            lastProjNpcCount = npcCount
+            lastProjExtraDays = atlasTravelExtraDays
+            lastProjectedSnap = snap
+            emit('atlas-frame', { ...snap, travelerWorld, camDist: atlasCam.dist, camYaw: atlasCam.yaw, dt, labelsUpdated: true })
+          } else if (snap.activeDioramaNode !== (lastProjectedSnap?.activeDioramaNode ?? null)) {
+            const mergedSnap: AtlasUpdateSnapshot = {
+              screenLabels: lastProjectedSnap?.screenLabels ?? [],
+              regionLabels: lastProjectedSnap?.regionLabels ?? [],
+              realmLabels: lastProjectedSnap?.realmLabels ?? [],
+              npcTravelerLabels: lastProjectedSnap?.npcTravelerLabels ?? [],
+              manorLabels: lastProjectedSnap?.manorLabels,
+              activeDioramaNode: snap.activeDioramaNode,
+            }
+            lastProjectedSnap = mergedSnap
+            emit('atlas-frame', { ...mergedSnap, travelerWorld, camDist: atlasCam.dist, camYaw: atlasCam.yaw, dt, labelsUpdated: true })
+          } else if (props.atlasTraveler?.active) {
+            emit('atlas-frame', {
+              screenLabels: lastProjectedSnap?.screenLabels ?? [],
+              regionLabels: lastProjectedSnap?.regionLabels ?? [],
+              realmLabels: lastProjectedSnap?.realmLabels ?? [],
+              npcTravelerLabels: lastProjectedSnap?.npcTravelerLabels ?? [],
+              manorLabels: lastProjectedSnap?.manorLabels,
+              activeDioramaNode: snap.activeDioramaNode,
+              travelerWorld,
+              camDist: atlasCam.dist,
+              camYaw: atlasCam.yaw,
+              dt,
+              labelsUpdated: false,
+            })
+          }
         }
       }
     } else if (camera!.view?.enabled) camera!.clearViewOffset()

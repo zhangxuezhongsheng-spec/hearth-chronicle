@@ -20,13 +20,13 @@ import BroodBirthPanel from './BroodBirthPanel.vue'
 import QuestChainOfferPanel from './QuestChainOfferPanel.vue'
 import StoryNodeCard from '../StoryNodeCard.vue'
 import { blockingNode } from '@/engine/story'
-import { activeEvents, eventDialogOpen, snoozed, type GameEvent } from './eventQueue'
+import { eventDialogOpen, snoozed, type GameEvent } from './eventQueue'
 
 // 事件視窗：需要回應的事件（見 eventQueue.ts）一件一件處理。有新的事件時自動打開；
 // 擋住行動的事件排在前面，不能「稍後」；關掉視窗後畫面上方顯示待處理的件數，移動或休息被擋住時再打開
 const emit = defineEmits<{ 'open-party': [member?: string]; 'open-relations': [] }>()
 const game = useGame()
-const events = computed(() => activeEvents(game.state))
+const events = computed(() => game.activeEventsList)
 const current = computed(() => events.value[0])
 const next = computed(() => events.value.slice(1))
 const storyNode = computed(() => (current.value?.kind === 'story' && game.state ? blockingNode(game.state) : undefined))

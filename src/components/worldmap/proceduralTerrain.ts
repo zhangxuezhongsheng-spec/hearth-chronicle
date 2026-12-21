@@ -343,7 +343,7 @@ const LANDMASS_POLYS: readonly PolyWithBounds[] = [
 ]
 
 const MINOR_ISLETS_PRE = MINOR_ISLETS.map(([ix, iy, rx, ry, rot]) => ({
-  ix, iy, rx, ry, c: Math.cos(rot), s: Math.sin(rot), minR: Math.min(rx, ry),
+  ix, iy, rx, ry, c: Math.cos(rot), s: Math.sin(rot), minR: Math.min(rx, ry), maxR: Math.max(rx, ry),
 }))
 
 const RIVER_BOUNDS = RIVER_POLYLINES.map((r) => {
@@ -370,15 +370,17 @@ export function riverV(u: number): number {
 export function sampleCoastSignedDistance(u: number, v: number): number {
   // 在港口錨點周邊平滑收斂海岸擾動，確保港口精準貼合海灣邊緣，同時其他海岸保持豐富自然曲折
   let portCalm = 1
-  for (let i = 0; i < HARBOR_ANCHORS.length; i++) {
-    const [hu, hv] = HARBOR_ANCHORS[i]!
-    const du = u - hu
-    const dv = v - hv
-    const d2 = du * du + dv * dv
-    if (d2 < 0.001764) { // 0.042^2
-      const d = Math.sqrt(d2)
-      const val = 0.12 + 0.88 * smooth(0.008, 0.042, d)
-      if (val < portCalm) portCalm = val
+  if (u > 0.314 && u < 0.853 && v > 0.366 && v < 0.884) {
+    for (let i = 0; i < HARBOR_ANCHORS.length; i++) {
+      const anchor = HARBOR_ANCHORS[i]!
+      const du = u - anchor[0]
+      const dv = v - anchor[1]
+      const d2 = du * du + dv * dv
+      if (d2 < 0.001764) { // 0.042^2
+        const d = Math.sqrt(d2)
+        const val = 0.12 + 0.88 * smooth(0.008, 0.042, d)
+        if (val < portCalm) portCalm = val
+      }
     }
   }
   // 東海海島區使用精緻高頻岩岸擾動，避免大尺度扭曲把獨立島嶼擠變形
@@ -399,6 +401,7 @@ export function sampleCoastSignedDistance(u: number, v: number): number {
     const isl = MINOR_ISLETS_PRE[i]!
     const dx = warpU - isl.ix
     const dy = warpV - isl.iy
+    if (best >= 0 && (dx > isl.maxR || dx < -isl.maxR || dy > isl.maxR || dy < -isl.maxR)) continue
     const lx = (dx * isl.c + dy * isl.s) / isl.rx
     const ly = (-dx * isl.s + dy * isl.c) / isl.ry
     const dIsl = (1 - Math.sqrt(lx * lx + ly * ly)) * isl.minR
@@ -421,13 +424,15 @@ export function sampleSeaDirectionWorld(wx: number, wz: number): number {
   return Math.atan2(gz, gx)
 }
 
+const ZERO_WATERWAY: WaterwaySample = Object.freeze({ river: 0, lake: 0, inlandWater: 0, flowAngle: 0 })
+
 export const valeChannel=(z:number)=>-.29*z+.11*Math.sin(z*1.3)
 export function sampleWaterwaysUV(u: number, v: number): WaterwaySample {
-  // 快速區域排除：遠離所有河谷與內陸湖泊（考慮 0.0058 擾動餘量）直接回零
+  // 快速區域排除：遠離所有河谷與內陸湖泊（考慮 0.0058 擾動餘量）直接回零（零對象分配）
   const inWestWaterZone = u >= 0.075 && u <= 0.515 && v >= 0.175 && v <= 0.625
   const inEastWaterZone = u >= 0.785 && u <= 0.975 && v >= 0.195 && v <= 0.745
   if (!inWestWaterZone && !inEastWaterZone) {
-    return { river: 0, lake: 0, inlandWater: 0, flowAngle: 0 }
+    return ZERO_WATERWAY
   }
   const wu = u + fbm2D(u * 22 + 7.3, v * 22 - 2.1, 3) * 0.0058
   const wv = v + fbm2D(u * 22 - 3.9, v * 22 + 6.4, 3) * 0.0058
@@ -520,6 +525,86 @@ export function sampleWaterwaysWorld(wx: number, wz: number): WaterwaySample {
   return sampleWaterwaysUV(clamp(wx / WORLD_W + 0.5, 0, 1), clamp(wz / WORLD_H + 0.5, 0, 1))
 }
 
+/** 僅查詢 inlandWater 強度（免對象分配與 atan2，供地形烘焙熱迴圈 100% 位元等價加速） */
+function sampleInlandWaterUV(u: number, v: number): number {
+  const inWestWaterZone = u >= 0.075 && u <= 0.515 && v >= 0.175 && v <= 0.625
+  const inEastWaterZone = u >= 0.785 && u <= 0.975 && v >= 0.195 && v <= 0.745
+  if (!inWestWaterZone && !inEastWaterZone) return 0
+
+  const wu = u + fbm2D(u * 22 + 7.3, v * 22 - 2.1, 3) * 0.0058
+  const wv = v + fbm2D(u * 22 - 3.9, v * 22 + 6.4, 3) * 0.0058
+
+  let bestRiver = 0
+  for (let ri = 0; ri < RIVER_BOUNDS.length; ri++) {
+    const r = RIVER_BOUNDS[ri]!
+    if (wu < r.minX || wu > r.maxX || wv < r.minY || wv > r.maxY) continue
+    const pts = r.pts
+    const maxW = r.width * 1.42
+    const maxW2 = maxW * maxW
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!
+      const b = pts[i + 1]!
+      const dx = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const len2 = dx * dx + dy * dy || 1e-9
+      const t = clamp(((wu - a[0]) * dx + (wv - a[1]) * dy) / len2, 0, 1)
+      const ex = wu - (a[0] + dx * t)
+      const ey = wv - (a[1] + dy * t)
+      const d2 = ex * ex + ey * ey
+      if (d2 >= maxW2) continue
+      const strength = 1 - smooth(r.width * 0.42, maxW, Math.sqrt(d2))
+      if (strength > bestRiver) bestRiver = strength
+    }
+  }
+
+  const vx = (u - 560 / 1536) * WORLD_W
+  const vz = (v - 300 / 1024) * WORLD_H
+  if (Math.abs(vx) < 16 && Math.abs(vz) < 15) {
+    const path = RIVER_BOUNDS[0]!
+    for (let i = 1; i < path.pts.length; i++) {
+      const a = path.pts[i - 1]!
+      const b = path.pts[i]!
+      if (wv < a[1] || wv > b[1] || b[1] <= a[1]) continue
+      const slope = (b[0] - a[0]) / (b[1] - a[1])
+      const native = (wu - a[0] - slope * (wv - a[1])) * WORLD_W
+      const t = smooth(3.1, 13.5, Math.abs(vz))
+      const offset = (vx - valeChannel(vz)) * (1 - t) + native * t
+      const half = path.width * WORLD_W * Math.sqrt(1 + slope * slope)
+      const water = 1 - smooth(0.66 * (1 - t) + half * 0.42 * t, 1.1 * (1 - t) + half * 1.42 * t, Math.abs(offset))
+      const edge = Math.max(smooth(12, 16, Math.abs(vx)), smooth(12, 15, Math.abs(vz)))
+      bestRiver = water * (1 - edge) + bestRiver * edge
+      break
+    }
+  }
+
+  const sx = (u - 565 / 1536) * WORLD_W
+  const sz = (v - 418 / 1024) * WORLD_H
+  if (Math.abs(sx) < 17 && Math.abs(sz) < 17) {
+    const dist = Math.hypot(sx, sz)
+    const angle = Math.atan2(sz, sx)
+    const bend = 8.7 + 0.76 * Math.sin(3 * angle + 0.7) + 0.43 * Math.cos(5 * angle) + 0.23 * Math.sin(sx + sz * 0.55)
+    const channel = 1 - smooth(0.34, 1.34, Math.abs(dist - bend))
+    bestRiver *= smooth(bend - 0.6, bend + 0.58, dist)
+    if (channel > bestRiver) bestRiver = channel
+  }
+
+  let bestLake = 0
+  for (let li = 0; li < INLAND_LAKES_PRE.length; li++) {
+    const lkDef = INLAND_LAKES_PRE[li]!
+    const dx = wu - lkDef.lx
+    const dy = wv - lkDef.ly
+    if (Math.abs(dx) > lkDef.maxR || Math.abs(dy) > lkDef.maxR) continue
+    const ex = (dx * lkDef.c + dy * lkDef.s) / lkDef.rx
+    const ey = (-dx * lkDef.s + dy * lkDef.c) / lkDef.ry
+    const d2 = ex * ex + ey * ey
+    if (d2 >= 1.1236) continue
+    const lk = 1 - smooth(0.68, 1.06, Math.sqrt(d2))
+    if (lk > bestLake) bestLake = lk
+  }
+
+  return bestRiver > bestLake ? bestRiver : bestLake
+}
+
 /** 生成完整程序化大陸與差異化群島高程、寫實地貌底色、海陸遮罩與水系場 */
 export function createProceduralTerrain(gridX: number, gridZ: number): ProceduralTerrain {
   const w = gridX + 1
@@ -532,9 +617,23 @@ export function createProceduralTerrain(gridX: number, gridZ: number): Procedura
 
   for (let z = 0; z < h; z++) {
     const v = z / gridZ
+    const rowOff = z * w
+    const vNorth = 1 - smooth(0.14, 0.30, v)
+    const vSouth = smooth(0.60, 0.80, v)
+    const vDesert = smooth(0.20, 0.34, v) * (1 - smooth(0.74, 0.86, v))
+    const vEastNorth = 1 - smooth(0.20, 0.38, v)
+    const dvForest = ((v - 0.40) / 0.17) ** 2
+    const dvYanhua = ((v - 0.33) / 0.09) ** 2
+    const dvSwVolc = ((v - 0.875) / 0.04) ** 2
+    const dvTidehaven = ((v - 0.398) / 0.058) ** 2
+    const dvSkull = ((v - 0.242) / 0.026) ** 2
+    const dvCangyue = ((v - 0.602) / 0.022) ** 2
+    const dvTidefall = ((v - 0.525) / 0.024) ** 2
+    const dvSouthSpine = ((v - 0.74) / 0.11) ** 2
+
     for (let x = 0; x < w; x++) {
       const u = x / gridX
-      const i = z * w + x
+      const i = rowOff + x
 
       const coastDist = sampleCoastSignedDistance(u, v)
       coastField[i] = coastDist
@@ -545,11 +644,13 @@ export function createProceduralTerrain(gridX: number, gridZ: number): Procedura
         waterwayField[i] = 0
         heights[i] = -0.24 - clamp(-coastDist * 14.0, 0, 2.15)
         const shallow = 1 - smooth(0.0, 0.048, -coastDist)
-        colors[i * 3] = 0.03 + shallow * 0.09
-        colors[i * 3 + 1] = 0.12 + shallow * 0.23
-        colors[i * 3 + 2] = 0.22 + shallow * 0.22
-        landMask[i * 4] = landMask[i * 4 + 1] = landMask[i * 4 + 2] = 0
-        landMask[i * 4 + 3] = 255
+        const c3 = i * 3
+        colors[c3] = 0.03 + shallow * 0.09
+        colors[c3 + 1] = 0.12 + shallow * 0.23
+        colors[c3 + 2] = 0.22 + shallow * 0.22
+        const m4 = i * 4
+        landMask[m4] = landMask[m4 + 1] = landMask[m4 + 2] = 0
+        landMask[m4 + 3] = 255
         continue
       }
 
@@ -563,22 +664,22 @@ export function createProceduralTerrain(gridX: number, gridZ: number): Procedura
 
       const westMainland = 1 - smooth(0.49, 0.53, u)
       const eastMainland = smooth(0.78, 0.82, u)
-      const north = (1 - smooth(0.14, 0.30, v)) * westMainland
-      const south = smooth(0.60, 0.80, v) * westMainland
-      const westDesert = (1 - smooth(0.05, 0.14, u)) * smooth(0.20, 0.34, v) * (1 - smooth(0.74, 0.86, v))
-      const forest = Math.exp(-(((u - 0.155) / 0.115) ** 2 + ((v - 0.40) / 0.17) ** 2))
-      const eastNorth = eastMainland * (1 - smooth(0.20, 0.38, v))
-      const yanhuaHills = Math.exp(-(((u - 0.86) / 0.065) ** 2 + ((v - 0.33) / 0.09) ** 2))
-      const swVolcanoIsle = Math.exp(-(((u - 0.082) / 0.035) ** 2 + ((v - 0.875) / 0.04) ** 2))
+      const north = vNorth * westMainland
+      const south = vSouth * westMainland
+      const westDesert = (1 - smooth(0.05, 0.14, u)) * vDesert
+      const forest = Math.exp(-(((u - 0.155) / 0.115) ** 2 + dvForest))
+      const eastNorth = eastMainland * vEastNorth
+      const yanhuaHills = Math.exp(-(((u - 0.86) / 0.065) ** 2 + dvYanhua))
+      const swVolcanoIsle = Math.exp(-(((u - 0.082) / 0.035) ** 2 + dvSwVolc))
 
       // 東海四大島嶼專屬微地貌起伏（風痕西嶺、骷髏險峰、滄月靈丘、潮隕南岩）
-      const tidehavenWestRidge = Math.exp(-(((u - 0.562) / 0.032) ** 2 + ((v - 0.398) / 0.058) ** 2))
-      const skullCrag = Math.exp(-(((u - 0.648) / 0.022) ** 2 + ((v - 0.242) / 0.026) ** 2))
-      const cangyueMound = Math.exp(-(((u - 0.548) / 0.018) ** 2 + ((v - 0.602) / 0.022) ** 2))
-      const tidefallBluff = Math.exp(-(((u - 0.698) / 0.020) ** 2 + ((v - 0.525) / 0.024) ** 2))
+      const tidehavenWestRidge = Math.exp(-(((u - 0.562) / 0.032) ** 2 + dvTidehaven))
+      const skullCrag = Math.exp(-(((u - 0.648) / 0.022) ** 2 + dvSkull))
+      const cangyueMound = Math.exp(-(((u - 0.548) / 0.018) ** 2 + dvCangyue))
+      const tidefallBluff = Math.exp(-(((u - 0.698) / 0.020) ** 2 + dvTidefall))
 
       const northSpine = Math.exp(-(((v - (0.115 + 0.04 * Math.sin(u * 11))) / 0.075) ** 2)) * westMainland
-      const southSpine = Math.exp(-(((v - 0.74) / 0.11) ** 2 + ((u - 0.27) / 0.16) ** 2))
+      const southSpine = Math.exp(-(dvSouthSpine + ((u - 0.27) / 0.16) ** 2))
       const naturalHills = Math.max(0, baseFbm * 0.58 + 0.26) * 0.62 + detailFbm * 0.16 + microHills * 0.08
 
       const mountain =
@@ -594,7 +695,7 @@ export function createProceduralTerrain(gridX: number, gridZ: number): Procedura
         smooth(0.0, 0.026, coastDist)
 
       const inlandWater = coastDist > 0.004
-        ? sampleWaterwaysUV(u, v).inlandWater * smooth(0.004, 0.020, coastDist)
+        ? sampleInlandWaterUV(u, v) * smooth(0.004, 0.020, coastDist)
         : 0
       waterwayField[i] = inlandWater
 
@@ -608,49 +709,59 @@ export function createProceduralTerrain(gridX: number, gridZ: number): Procedura
 
       heights[i] = seaDepth * (1 - land) + landElev * land
 
-      // 寫實級自然地表基礎色（深沉腐殖草甸、風化岩褐、玄武暗礁，告別鮮亮卡通色！）
-      let r = 0.25, g = 0.33, b = 0.19 // 寫實溫帶深草甸壤土色
-      const mix = (tr: number, tg: number, tb: number, amt: number) => {
-        const a = clamp(amt, 0, 1)
-        r += (tr - r) * a
-        g += (tg - g) * a
-        b += (tb - b) * a
-      }
-
+      // 寫實級自然地表基礎色（深沉腐殖草甸、風化岩褐、玄武暗礁，內聯展開免每像素閉包分配）
+      let r = 0.25, g = 0.33, b = 0.19
+      let a: number
       // 土壤與枯草微斑駁
-      mix(0.36, 0.33, 0.23, clamp(baseFbm * 0.65 + 0.25, 0, 1) * 0.42)
+      a = clamp(clamp(baseFbm * 0.65 + 0.25, 0, 1) * 0.42, 0, 1)
+      r += (0.36 - r) * a; g += (0.33 - g) * a; b += (0.23 - b) * a
       // 古樹森林深邃冷杉綠
-      mix(0.14, 0.25, 0.14, forest * 0.86)
+      a = clamp(forest * 0.86, 0, 1)
+      r += (0.14 - r) * a; g += (0.25 - g) * a; b += (0.14 - b) * a
       // 西部荒野戈壁風化沙礫
-      mix(0.58, 0.48, 0.34, westDesert * 0.88)
+      a = clamp(westDesert * 0.88, 0, 1)
+      r += (0.58 - r) * a; g += (0.48 - g) * a; b += (0.34 - b) * a
       // 炎華北原寒旱草甸
-      mix(0.47, 0.43, 0.26, eastNorth * 0.78)
+      a = clamp(eastNorth * 0.78, 0, 1)
+      r += (0.47 - r) * a; g += (0.43 - g) * a; b += (0.26 - b) * a
       // 炎華南域濕潤蒼翠山野
-      mix(0.21, 0.34, 0.21, eastMainland * (1 - eastNorth) * 0.58)
+      a = clamp(eastMainland * (1 - eastNorth) * 0.58, 0, 1)
+      r += (0.21 - r) * a; g += (0.34 - g) * a; b += (0.21 - b) * a
       // 滄月靈嶼溫潤玉竹青翠
-      mix(0.20, 0.38, 0.33, cangyueMound * 0.78)
+      a = clamp(cangyueMound * 0.78, 0, 1)
+      r += (0.20 - r) * a; g += (0.38 - g) * a; b += (0.33 - b) * a
       // 骷髏潮島險惡暗黑玄武礁岩
-      mix(0.22, 0.21, 0.21, skullCrag * 0.92)
+      a = clamp(skullCrag * 0.92, 0, 1)
+      r += (0.22 - r) * a; g += (0.21 - g) * a; b += (0.21 - b) * a
       // 南境枯萎火山焦岩與暗赤礦脈
-      mix(0.22, 0.18, 0.17, (south + swVolcanoIsle) * 0.90)
-      mix(0.44, 0.20, 0.13, (south + swVolcanoIsle) * smooth(0.9, 2.2, mountain) * 0.52)
+      const southVolc = south + swVolcanoIsle
+      a = clamp(southVolc * 0.90, 0, 1)
+      r += (0.22 - r) * a; g += (0.18 - g) * a; b += (0.17 - b) * a
+      a = clamp(southVolc * smooth(0.9, 2.2, mountain) * 0.52, 0, 1)
+      r += (0.44 - r) * a; g += (0.20 - g) * a; b += (0.13 - b) * a
       // 北境冷灰花崗岩與高山積雪
-      mix(0.38, 0.39, 0.38, north * 0.82)
-      mix(0.86, 0.89, 0.91, smooth(1.22, 2.45, mountain) * (0.38 + north * 0.62))
+      a = clamp(north * 0.82, 0, 1)
+      r += (0.38 - r) * a; g += (0.39 - g) * a; b += (0.38 - b) * a
+      a = clamp(smooth(1.22, 2.45, mountain) * (0.38 + north * 0.62), 0, 1)
+      r += (0.86 - r) * a; g += (0.89 - g) * a; b += (0.91 - b) * a
       // 內陸聖河與湖泊深沉青玉水色
-      mix(0.10, 0.27, 0.33, inlandWater * 0.94)
+      a = clamp(inlandWater * 0.94, 0, 1)
+      r += (0.10 - r) * a; g += (0.27 - g) * a; b += (0.33 - b) * a
       // 海床底色
       const shallow = 1 - smooth(0.0, 0.048, -coastDist)
-      mix(0.03 + shallow * 0.09, 0.12 + shallow * 0.23, 0.22 + shallow * 0.22, 1 - land)
+      a = clamp(1 - land, 0, 1)
+      r += (0.03 + shallow * 0.09 - r) * a; g += (0.12 + shallow * 0.23 - g) * a; b += (0.22 + shallow * 0.22 - b) * a
 
       const variation = 1 + baseFbm * 0.12 + detailFbm * 0.08
-      colors[i * 3] = clamp(r * variation, 0, 1)
-      colors[i * 3 + 1] = clamp(g * variation, 0, 1)
-      colors[i * 3 + 2] = clamp(b * variation, 0, 1)
+      const c3 = i * 3
+      colors[c3] = clamp(r * variation, 0, 1)
+      colors[c3 + 1] = clamp(g * variation, 0, 1)
+      colors[c3 + 2] = clamp(b * variation, 0, 1)
 
       const mask = Math.round(land * 255)
-      landMask[i * 4] = landMask[i * 4 + 1] = landMask[i * 4 + 2] = mask
-      landMask[i * 4 + 3] = 255
+      const m4 = i * 4
+      landMask[m4] = landMask[m4 + 1] = landMask[m4 + 2] = mask
+      landMask[m4 + 3] = 255
     }
   }
 

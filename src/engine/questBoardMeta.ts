@@ -3,7 +3,7 @@
 // - 七階（F～S）怪物剪影難度圖標系統（SVG Path 與 Canvas 2D 貝茲曲線蓋章雙用）
 // - 委託分類推導（相容舊存檔）、國家聲望／重金加碼／功績加成／民生補給獎勵計算與展示晶片彙總
 
-import { findLocation, geography, itemDef } from './data'
+import { canonicalReputationFaction, findLocation, geography, itemDef } from './data'
 import { isExam } from './guild'
 import { RANK_ORDER } from './materialQuests'
 import type { GameState, GuildRank, Quest } from './types'
@@ -734,8 +734,9 @@ export function questRealmReputationBonus(
   } else {
     return null
   }
-  const fName = geography.factions.find((f) => f.id === faction)?.name ?? faction
-  return { faction, factionName: fName, amount }
+  const canonFaction = canonicalReputationFaction(faction) ?? faction
+  const fName = geography.factions.find((f) => f.id === canonFaction)?.name ?? canonFaction
+  return { faction: canonFaction, factionName: fName, amount }
 }
 
 export function questExtraGoldBonus(q: Quest, basePay: number): number {

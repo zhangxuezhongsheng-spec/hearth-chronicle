@@ -12,7 +12,7 @@ export function sorielFloor(id,z){
  return flights.reduce((y,end)=>y+T.MathUtils.clamp((end-.5-row)/2,0,1)*(id==='harbor'?.75:1.19),0)
 }
 
-export function buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tub}){
+export function buildSoriel({climate,area,scene,boxes,B,roofs,label,pick,rand,flowers,tub}){
  const rhine=area.key.startsWith('rhineburg/'),id=area.key.split('/')[1],floor=z=>rhine?rhineFloor(id,z):sorielFloor(id,z)
  const {width:w,height:h,cells}=area,axis=(w-1)/2-16,north=-9,south=h-12
  const trees=[],lamps=[],lots=new Map()
@@ -463,7 +463,7 @@ export function buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tu
   const tall=i%3!==0
   trees.push([x,z,tall?3.35+rand()*.85:2.35+rand()*.5,tall?4:3,y])
   drum(x,y,z,.41,.43,.23,limestone,10)
-  drum(x,y+.23,z,.38,.35,.11,0x598140,10)
+  drum(x,y+.23,z,.38,.35,.11,climate?.turf[0]??0x598140,10)
  }
  const pave=[0xc5ad95,0xdcc5a6,0xe2cbae,0xd6b999]
  const water=0x23788d
@@ -485,7 +485,7 @@ export function buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tu
   const N=stairs?6:2
   for(let t=0;t<N;t++){
    const v=z-.5+(t+.5)/N,Y=floor(v)
-   const col=lawn?pick([0x778847,0x899e56,0x72894a]):stairs?pick(stone):pick(pave)
+   const col=lawn?pick(climate?.turf??[0x778847,0x899e56,0x72894a]):stairs?pick(stone):pick(pave)
    B(x,(Y-.66)/2,v,.999,Y+.66,1/N,col)
    if(rhine&&stairs&&k==='carpet'){
     B(x,Y+.017,v,1,.026,1/N,0x8d2430)
@@ -623,7 +623,7 @@ export function buildSoriel({area,scene,boxes,B,roofs,label,pick,rand,flowers,tu
   const x=i%w-16,z=Math.floor(i/w)-10,y=floor(z)
   if(c.kind==='link'&&!c.bldg||c.kind==='gate'){
    const across=x< -13||x>w-19
-   for(let a of [-1,1]){
+   if(c.kind!=='gate')for(let a of [-1,1]){
     const u=across?x:x+.5+a*1.21,v=across?z+.5+a*1.23:z
     lamp(u,y,v)
    }

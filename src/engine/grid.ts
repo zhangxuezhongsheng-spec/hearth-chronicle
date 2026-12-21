@@ -1,3 +1,5 @@
+import { interiorGrid } from './interiorGrid'
+import { carveDungeonRoomsAndCorridors, clampDungeonPacingCounts } from './dungeonRooms'
 // 走格子系統。
 //
 // 每個地點由區塊組成，區塊由格子組成：
@@ -42,6 +44,7 @@ import { startLeadEvent } from './leadEvents'
 import { enterPark, mimicFor, parkOfLink, parkRules, parkTrap, returnToPlaza, stepParkLust } from './park'
 import { attemptRetreat, reachLayer, startExpedition } from './expedition'
 import { homeById, overlayLots } from './homes'
+import { isManorAreaKey, manorArea } from './manor'
 import { burnStep, inDarkness, layerLighting, lightingRules, sightIn, type Lighting } from './light'
 import { bestTool } from './tools'
 import { restrainPc } from './forcedGear'
@@ -297,15 +300,33 @@ export function setCellOverrides(map: Record<string, Record<number, CellKind>>) 
   cellOverrides = map
   invalidateBlocks()
 }
+let blocksInvalidateSeq = 0
+
+/** 供外部快取（如 population 區塊分桶、npcMovement 拓撲快取）同步感知 contentRevision 與地標／商店覆寫變更 */
+export function gridLayoutRevision(): number {
+  return contentRevision() * 1048576 + blocksInvalidateSeq
+}
+
 /** 地標改了位置或增減時：清掉各區塊設施與基底地圖的快取 */
 export function invalidateBlocks() {
+  blocksInvalidateSeq++
   blockKinds.clear()
   baseBlocks.clear()
   spotNamesCache.clear()
+  settlementBlocksCache.clear()
 }
 /** 各聚落區塊有哪些設施（settlementBlocks 用；換位置時清掉） */
 const blockKinds = new Map<string, Set<CellKind>>()
 const spotNamesCache = new Map<string, Map<CellKind, string>>()
+
+export interface SettlementBlockInfo {
+  key: string
+  zone: Zone
+  kinds: Set<CellKind>
+  indoor?: boolean
+}
+const EMPTY_SETTLEMENT_BLOCKS: SettlementBlockInfo[] = []
+const settlementBlocksCache = new Map<string, { rev: number; blocks: SettlementBlockInfo[] }>()
 
 // 民宅、連體建築、城牆、樹木、噴泉、水井、貨車、院牆、桌椅等裝飾格不可通行（櫃檯／吧台 counter 無碰撞體積，可直接跨過）
 const WALKABLE_BLOCKERS: CellKind[] = [
@@ -348,16 +369,22 @@ export function zonesOf(loc: Location): Zone[] {
   return [...zones]
 }
 
-/** 聚落的各區塊：區域 key、地區、有哪些設施 */
-export function settlementBlocks(loc: Location): { key: string; zone: Zone; kinds: Set<CellKind>; indoor?: boolean }[] {
-  if (loc.type === 'dungeon') return []
-  return blocksFor(loc).map((b) => ({
+/** 聚落的各區塊：區域 key、地區、有哪些設施（依 loc.id + layoutRevision 快取唯讀結構，避免每幀重複配置） */
+export function settlementBlocks(loc: Location): SettlementBlockInfo[] {
+  if (loc.type === 'dungeon') return EMPTY_SETTLEMENT_BLOCKS
+  const rev = gridLayoutRevision()
+  const cacheKey = `${loc.id}:${loc.type}`
+  const hit = settlementBlocksCache.get(cacheKey)
+  if (hit && hit.rev === rev) return hit.blocks
+  const blocks: SettlementBlockInfo[] = blocksFor(loc).map((b) => ({
     key: settlementKey(loc.id, b.id),
     zone: b.zone ?? 'town',
     // 包含世界設定移動或擺上的商店
     kinds: kindsOfBlock(loc, b),
     ...(b.indoor ? { indoor: true } : {}),
   }))
+  settlementBlocksCache.set(cacheKey, { rev, blocks })
+  return blocks
 }
 
 function kindsOfBlock(loc: Location, b: BlockDef): Set<CellKind> {
@@ -452,6 +479,7 @@ function baseBlock(loc: Location, block: BlockDef): Area {
 
 /** 固定地圖的區塊（由資料建立，不存檔）；overlay 為 false 時不疊世界設定擺的商店 */
 function buildBlock(loc: Location, block: BlockDef, overlay = true): Area {
+  if (block.indoor) block = { ...block, grid: interiorGrid(loc.id, loc.region, block.id, block.grid) }
   const width = block.grid[0]!.length
   const height = block.grid.length
   const cells: Cell[] = []
@@ -530,7 +558,7 @@ function buildBlock(loc: Location, block: BlockDef, overlay = true): Area {
   // 每個城市／城鎮的城門口都擺放一座公會委託公告欄（不堵路、不重複）
   // Keep the central walkway clear and align the board with the street model.
   if (key === 'novice_village/square' && cells[21*width+12]?.kind === 'floor') cells[21*width+12] = {kind:'board'}
-  if (!block.indoor) placeGateNoticeBoard(cells, width, height)
+  if (!block.indoor) placeGateNoticeBoard(cells, width, height, block.lots)
   return {
     key: settlementKey(loc.id, block.id),
     location: loc.id,
@@ -548,7 +576,9 @@ function buildBlock(loc: Location, block: BlockDef, overlay = true): Area {
  * - 僅挑純平地（kind === 'floor' 且無建築／特殊屬性），並透過 BFS 確保放置後不切斷任何原本可達格子的連通性；
  * - 優先貼近城門（1–2 格內，進城即可互動）且靠牆／靠邊，避免擋在正中道路上。
  */
-function placeGateNoticeBoard(cells: Cell[], width: number, height: number): void {
+function placeGateNoticeBoard(cells: Cell[], width: number, height: number, lots: LotDef[] = []): void {
+  // Lots become walkable after the notice board has been placed. Keep their exits open.
+  const reserved = new Set(lots.map(({ street }) => street.y * width + street.x))
   const gates: { x: number; y: number }[] = []
   const boards: { x: number; y: number }[] = []
   for (let y = 0; y < height; y++) {
@@ -589,7 +619,7 @@ function placeGateNoticeBoard(cells: Cell[], width: number, height: number): voi
     for (let x = 0; x < width; x++) {
       const idx = y * width + x
       const c = cells[idx]
-      if (!c || c.kind !== 'floor' || c.bldg || c.link || c.storyNode || c.name) continue
+      if (reserved.has(idx) || !c || c.kind !== 'floor' || c.bldg || c.link || c.storyNode || c.name) continue
       let minDist = Infinity
       let nearestGate = gates[0]!
       for (const g of gates) {
@@ -600,6 +630,9 @@ function placeGateNoticeBoard(cells: Cell[], width: number, height: number): voi
         }
       }
       if (minDist < 1 || minDist > 6) continue
+      // Reserve the full approach, including both lanes of a double gate.
+      if (gates.some(g => Math.min(g.x, width-1-g.x) < Math.min(g.y, height-1-g.y)
+        ? g.y === y : g.x === x)) continue
       let wallAdj = 0
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         const nx = x + dx
@@ -650,6 +683,13 @@ export function getArea(state: GameState, key: string): Area {
   if (key.startsWith('home/')) {
     const area = homeById(state, key.split('/')[1]!)?.areas[key]
     if (!area) throw new Error(`unknown area: ${key}`)
+    return area
+  }
+  // 城外附屬莊園（獨立 2.5D 室外／主宅多層室內地圖，見 engine/manor.ts）
+  if (isManorAreaKey(key)) {
+    const area = manorArea(key)
+    if (!area) throw new Error(`unknown area: ${key}`)
+    storeArea(state, area)
     return area
   }
   const [locationId, blockId] = key.split('/') as [string, string]
@@ -846,7 +886,7 @@ function getRevealedSet(arr: number[]): Set<number> {
 
 export function isRevealed(area: Area, x: number, y: number): boolean {
   // 聚落與旅途整張看得到（旅途的事件出發時就擲好了）；安全的室內（地標的內部）也是
-  if (area.kind === 'settlement' || area.kind === 'home' || area.kind === 'road' || area.key.startsWith('camp/') || isRoom(area)) {
+  if (area.kind === 'settlement' || area.kind === 'home' || area.kind === 'road' || area.key.startsWith('camp/') || isManorAreaKey(area.key) || isRoom(area)) {
     return true
   }
   const arr = area.revealed
@@ -872,7 +912,7 @@ export function inSettlementArea(state: GameState): boolean {
 }
 
 export function reveal(area: Area, x: number, y: number, radius = 1) {
-  if (area.kind === 'settlement' || area.kind === 'home' || area.key.startsWith('camp/') || isRoom(area)) return
+  if (area.kind === 'settlement' || area.kind === 'home' || area.key.startsWith('camp/') || isManorAreaKey(area.key) || isRoom(area)) return
   let arr = area.revealed
   if (!arr) {
     arr = []
@@ -1545,41 +1585,23 @@ export function layerEncounters(loc: Location, layer: number): EncounterGroup[] 
 export function generateLayer(state: GameState, loc: Location, layer: number, rng: Rng): Area {
   const g = maps.generation.dungeon
   const spec = g.layers[layer]!
-  const [width, height] = g.size
-  const cells: Cell[] = Array.from({ length: width * height }, () => ({ kind: 'wall' }) as Cell)
+  const carved = carveDungeonRoomsAndCorridors(layer, rng)
+  const { width, height, cells, startIdx: start, safeIdx, farIdx: far, treasuryIdx, interiorPool } = carved
   const area: Area = {
     key: layerKey(loc.id, layer), location: loc.id, name: `${loc.name}・${spec.name}`, kind: 'dungeon', layer,
     width, height, cells, revealed: [], lighting: layerLighting(loc.id, layer),
   }
-  // 隨機漫步挖出通道
-  let x = Math.floor(width / 2)
-  let y = height - 1
-  const start = y * width + x
-  cells[start] = { kind: 'floor' }
-  for (let step = 0; step < g.carve_steps; step++) {
-    const [dx, dy] = rng.pick([[1, 0], [-1, 0], [0, -1], [0, -1], [0, 1]] as const)
-    const nx = Math.max(0, Math.min(width - 1, x + dx))
-    const ny = Math.max(0, Math.min(height - 1, y + dy))
-    x = nx
-    y = ny
-    cells[y * width + x] = { kind: 'floor' }
-  }
   cells[start] = { kind: layer === dungeonFirstLayer(loc.id) ? 'exit' : 'stairs_up' }
   const used = new Set([start])
-  // 入口旁的安全房
-  const nearStart = [start - width, start - 1, start + 1].find((i) => cells[i]?.kind === 'floor')
-  if (nearStart !== undefined) {
-    cells[nearStart] = { kind: 'safe' }
-    used.add(nearStart)
+  if (cells[safeIdx]?.kind === 'floor') {
+    cells[safeIdx] = { kind: 'safe' }
+    used.add(safeIdx)
   }
-  // 最遠的格子放階梯或層主
-  const far = farthest(area, start)
-  // 最深的一層（有底層時是底層，否則是深層）：最終層主；其他層：層主守著往下的階梯（沒有層主資料時直接是階梯）
   const enc = dungeonEncounters[loc.id]
   const last = layer >= dungeonDepth(loc.id) - 1
   const table = layerEncounters(loc, layer)
-  // 沒設層主的層照強敵的規則：這一層最強的一組再多一隻（這一層沒有怪物時沒有層主）
   const bossGroup = enc?.bosses?.[spec.id as BossLayerId] ?? (spec.id === 'deep' && enc?.boss?.length ? enc.boss : undefined) ?? (table.length ? strongestPlusOne(table) : undefined)
+  const hasBossHere = Boolean(bossGroup?.length && (last || spec.guard))
   cells[far] = last
     ? bossGroup?.length ? { kind: 'boss', group: bossGroup } : { kind: 'floor' }
     : spec.guard && bossGroup?.length
@@ -1587,30 +1609,41 @@ export function generateLayer(state: GameState, loc: Location, layer: number, rn
       : { kind: 'stairs_down' }
   used.add(far)
 
-  for (const i of randomCells(rng, area, table.length ? between(rng, spec.encounters) : 0, used)) {
-    cells[i] = { kind: 'encounter', group: rng.pick(table) }
-    used.add(i)
+  const paced = clampDungeonPacingCounts({
+    hasBoss: hasBossHere,
+    encounters: table.length ? between(rng, spec.encounters) : 0,
+    elites: table.length ? spec.elites ?? 0 : 0,
+    chests: spec.chests ? between(rng, spec.chests) : 0,
+    traps: between(rng, spec.traps),
+    resources: between(rng, spec.resources),
+  })
+  const takeRoomCells = (count: number): number[] => {
+    const picked: number[] = []
+    while (picked.length < count && interiorPool.length > 0) {
+      const cand = interiorPool.pop()!
+      if (!used.has(cand) && cells[cand]?.kind === 'floor') { picked.push(cand); used.add(cand) }
+    }
+    if (picked.length < count) {
+      for (const fb of randomCells(rng, area, count - picked.length, used)) { picked.push(fb); used.add(fb) }
+    }
+    return picked
   }
-  for (const i of randomCells(rng, area, table.length ? spec.elites ?? 0 : 0, used)) {
-    // 強敵：本層最強的一組，再多一隻
-    cells[i] = { kind: 'elite', group: strongestPlusOne(table) }
-    used.add(i)
-  }
-  for (const i of randomCells(rng, area, between(rng, spec.traps), used)) {
-    cells[i] = { kind: 'trap' }
-    used.add(i)
-  }
-  for (const i of randomCells(rng, area, between(rng, spec.resources), used)) {
-    cells[i] = { kind: 'resource', item: rng.pick(g.resource_items) }
-    used.add(i)
-  }
-  // 寶箱：內容依這一層怪物的最高等級（沒有怪物的層：照上面幾層最強的怪物）
+
+  for (const i of takeRoomCells(paced.encounters)) cells[i] = { kind: 'encounter', group: rng.pick(table) }
+  for (const i of takeRoomCells(paced.elites)) cells[i] = { kind: 'elite', group: strongestPlusOne(table) }
+  for (const i of takeRoomCells(paced.traps)) cells[i] = { kind: 'trap' }
+  for (const i of takeRoomCells(paced.resources)) cells[i] = { kind: 'resource', item: rng.pick(g.resource_items) }
+
   const level = Math.max(1, ...(table.length ? table : shallowerTables(loc.id, layer)).flat().map(([id]) => enemies[id]?.level ?? 1))
   const mimic = parkPlaza(loc.id) ? mimicFor(area) : undefined
-  for (const i of randomCells(rng, area, spec.chests ? between(rng, spec.chests) : 0, used)) {
-    // 園區：有機會是擬態寶箱
+  let chestQuota = paced.chests
+  if (chestQuota > 0 && treasuryIdx !== null && !used.has(treasuryIdx) && cells[treasuryIdx]?.kind === 'floor') {
+    cells[treasuryIdx] = mimic && enemies[mimic] && rng.chance(parkRules().mimic_chance) ? { kind: 'chest', level, mimic } : { kind: 'chest', level, ...chestLock(rng, spec) }
+    used.add(treasuryIdx)
+    chestQuota--
+  }
+  for (const i of takeRoomCells(chestQuota)) {
     cells[i] = mimic && enemies[mimic] && rng.chance(parkRules().mimic_chance) ? { kind: 'chest', level, mimic } : { kind: 'chest', level, ...chestLock(rng, spec) }
-    used.add(i)
   }
   ensureQuestTargets(state, area, rng, table)
   ensureStoryMarkers(state, area, rng)
@@ -2422,10 +2455,14 @@ function linkTarget(state: GameState): Area | undefined {
   }
 }
 
+function leavingMoonHall(state:GameState,target:Area) {
+  return state.position?.area==='silvermoon/moon_hall' && target.key==='silvermoon/palace'
+}
+
 /** 腳下的路口通往的區域被衛兵擋著時的原因（貴族區、王城；畫面顯示用） */
 export function linkEntryBlock(state: GameState): { reason: string; zone: string } | null {
   const target = linkTarget(state)
-  const reason = target && zoneEntryBlock(state, target.zone, !!summonedInto(state, target.key))
+  const reason = target && !leavingMoonHall(state,target) && zoneEntryBlock(state, target.zone, !!summonedInto(state, target.key))
   return reason ? { reason, zone: target.zone! } : null
 }
 
@@ -2460,7 +2497,7 @@ export function crossLink(state: GameState, targetPos?: { x: number; y: number }
   }
   const target = getArea(state, cell.link.area)
   // 貴族區與王城有衛兵把守
-  const blocked = zoneEntryBlock(state, target.zone, !!summonedInto(state, target.key))
+  const blocked = !leavingMoonHall(state,target) && zoneEntryBlock(state, target.zone, !!summonedInto(state, target.key))
   if (blocked) throw new Error(blocked)
   // 自己的房子：還在施工的樓層走不過去（homeExpand.ts）
   const building = constructionBlock(state, target)

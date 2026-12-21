@@ -206,27 +206,35 @@ describe('Journey floating log & deferred unified AI narration', () => {
     wrapper.unmount()
   })
 
-  it('uses a daily 10% formal event trigger rate across travel days', () => {
-    expect(DAILY_ROAD_EVENT_CHANCE).toBe(0.1)
+  it('uses a lowered daily 4% formal event trigger rate with per-trip cap & 3-cell spacing', () => {
+    expect(DAILY_ROAD_EVENT_CHANCE).toBe(0.04)
     let totalDays = 0
     let formalTriggered = 0
-    for (let seed = 100; seed < 220; seed++) {
+    for (let seed = 100; seed < 260; seed++) {
       const game = setupTraveler(seed)
       game.travel('snowridge')
       const cells = game.state!.areas![ROAD_KEY]!.cells
-      for (const c of cells) {
-        if (!c.road || c.kind === 'waypoint' || c.kind === 'arrive') continue
+      let regularPopupsInTrip = 0
+      let lastRegularIdx = -99
+      cells.forEach((c, idx) => {
+        if (!c.road || c.kind === 'waypoint' || c.kind === 'arrive') return
         totalDays++
         if (c.kind === 'encounter' || (c.kind === 'event' && c.event?.tier !== 'special')) {
           formalTriggered++
+          if (c.kind === 'encounter' || c.event?.tier === 'normal' || c.event?.tier === 'advanced') {
+            regularPopupsInTrip++
+            expect(idx - lastRegularIdx).toBeGreaterThanOrEqual(3)
+            lastRegularIdx = idx
+          }
         }
-      }
+      })
+      expect(regularPopupsInTrip).toBeLessThanOrEqual(2)
     }
     const empiricalRate = formalTriggered / Math.max(1, totalDays)
-    expect(totalDays).toBeGreaterThan(400)
-    // Around 10% daily (allow generous statistical band 5%..16%)
-    expect(empiricalRate).toBeGreaterThan(0.05)
-    expect(empiricalRate).toBeLessThan(0.16)
+    expect(totalDays).toBeGreaterThan(500)
+    // Lowered 4% base daily + 3-cell spacing & 2-popup regular cap (statistical band 1.0%..7.5%)
+    expect(empiricalRate).toBeGreaterThan(0.01)
+    expect(empiricalRate).toBeLessThan(0.075)
   })
 
   it('counts down encounter decision timer and auto-bypasses to resume marching when time expires', () => {

@@ -897,6 +897,12 @@ export interface RoadState {
   checkedNpcMeetings?: string[]
   /** 當前在官道上正準備觸發的跨城 NPC 偶遇（供大世界事件卡呈現「上前攀談／揮手道別」） */
   pendingNpcMeeting?: RoadNpcMeeting
+  /** 最近一次觸發右側彈窗（一般旅途事件或跨城 NPC 偶遇）的道路格索引，用於維持至少 3 格間距 */
+  lastPopupCellIndex?: number
+  /** 本趟旅途已觸發的一般旅途彈窗事件次數（不含強制劇情／委託事件；單趟上限 2 次） */
+  roadPopupsTriggered?: number
+  /** 本趟旅途已觸發的跨城 NPC 偶遇彈窗次數（單趟上限 1 次） */
+  npcMeetingsTriggered?: number
 }
 
 /** 大世界路上與跨城旅行 NPC 偶遇的資訊 */
@@ -1443,6 +1449,10 @@ export interface FavoriteLogEntry {
 
 export interface GameState {
   dungeonStory?: import('./dungeonStory').DungeonStory
+  /** 玩家於本次進入地下城時主動選擇了 3D 越肩實景探索模式（記錄當前 locationId，讀檔不強制拉回故事書） */
+  dungeonExploreChoice?: string | null
+  /** 玩家於本次進入地下城時已在入口雙模式門扉確認開啟故事模式 */
+  dungeonModeConfirmed?: boolean
   storyClears?: Record<string,number>
   storyMemory?: Record<string,string>
   version: 1
@@ -1569,6 +1579,8 @@ export interface GameState {
   dynamicStories?: Record<string, DynamicStoryDef>
   /** 隨機事件後等待玩家確認要不要延伸成任務鏈（questChain.ts） */
   pendingChainOffer?: PendingChainOffer
+  /** 上一次提出或關閉動態任務鏈邀請時的遊戲絕對小時數（用於冷卻節流，避免連環彈窗） */
+  lastChainOfferHours?: number
   /** 冒險筆記收藏的特殊任務（id，照收藏的順序；完成、失敗、放棄之後照樣留著，只是不列在收藏頁） */
   pinnedStories?: string[]
   /** 玩家主動追蹤中的委託、特殊任務或《白鸛月報》實景新聞（顯示於頂部桌屏與 HUD；完成／放棄後自動切換或清空） */
@@ -1739,6 +1751,8 @@ export interface GameState {
   worldFame?: WorldFameState
   /** 月度大事件與《白鸛月報》四版實景新聞子狀態（見 engine/worldNewsTypes.ts） */
   worldNews?: import('./worldNewsTypes').WorldNewsState
+  /** 玩家已持有的各城附屬城外莊園（鍵為 cityId，見 engine/manor.ts） */
+  manors?: Record<string, import('./manor').OwnedManorRecord>
 }
 
 export type PlayerNobleRankId = 'knight' | 'baron' | 'viscount' | 'earl' | 'duke'

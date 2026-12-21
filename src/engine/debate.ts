@@ -15,7 +15,7 @@ import { recordPlayerAntic } from './newspaperActions'
 import { NOBLE_RANK_ORDER, resolveNpcProfession } from './npcProfessions'
 import { addAffinity, pcOf } from './party'
 import { Rng } from './rng'
-import { raiseAlert } from './security'
+import { raiseAlert, reputationOf } from './security'
 import { addMemory, ensureRelationship } from './social'
 import { addHours, commitReport, newReportId, withRng } from './state'
 import type { GameState, NpcRecord, Report } from './types'
@@ -478,7 +478,7 @@ export function buildRuleDebateOpening(
   const archetype = inferDebateArchetype(npc)
   const tier = inferDebateSocialTier(npc)
   const loc = locationById(state.location)
-  const rep = loc.faction ? (state.reputation[loc.faction] ?? 0) : 0
+  const rep = reputationOf(state, loc.faction)
   const aff = state.relationships?.[npc.id]?.affinity ?? 0
   const pc = pcOf(state)
   const pcTierGuess = pc.level >= 12 || rep >= 40 ? 3 : pc.level >= 7 || rep >= 20 ? 2 : pc.level >= 4 || rep >= 8 ? 1 : 0

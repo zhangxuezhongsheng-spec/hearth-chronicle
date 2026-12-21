@@ -403,8 +403,7 @@ function onInputKeydown(e: KeyboardEvent) {
   min-height: 0;
   border-radius: 999px;
   border: 1px solid rgba(164, 126, 62, 0.72);
-  background: rgba(14, 10, 8, 0.84);
-  backdrop-filter: blur(6px);
+  background: rgba(14, 10, 8, 0.92);
   color: #f4dfb0;
   font-size: 0.75rem;
   font-weight: 700;
@@ -431,8 +430,7 @@ function onInputKeydown(e: KeyboardEvent) {
   max-height: max(240px, min(440px, calc(100vh - 440px)));
   border-radius: 10px;
   border: 1.5px solid rgba(182, 138, 68, 0.8);
-  background: linear-gradient(180deg, rgba(24, 18, 13, 0.95), rgba(14, 10, 8, 0.96));
-  backdrop-filter: blur(8px);
+  background: linear-gradient(180deg, rgba(24, 18, 13, 0.97), rgba(14, 10, 8, 0.98));
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 232, 180, 0.16);
   overflow: hidden;
   color: #ecdcba;

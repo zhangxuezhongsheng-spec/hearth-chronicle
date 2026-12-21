@@ -33,7 +33,7 @@ import BackgroundLayer from '@/components/fx/BackgroundLayer.vue'
 import { edgePulse, floatText, placeCard, tween } from '@/fx/fx'
 import { stateKey } from '@/fx/seen'
 import type { IconName } from '@/components/ui/iconPaths'
-import { activeEvents, openEvents, pendingEvents } from '@/components/events/eventQueue'
+import { eventDialogOpen, openEvents } from '@/components/events/eventQueue'
 import { confirmDiscard, unsavedEdits } from '@/components/content/unsaved'
 import { tavernAudio } from '@/engine/tavernAudio'
 
@@ -127,6 +127,7 @@ watch(
     lastCombatStatus = status
   },
 )
+let pendingAchievementEval = false
 watch(
   () => [
     stateKey(game.state),
@@ -135,9 +136,21 @@ watch(
     game.state?.money_cc ?? 0,
     game.state?.time?.day ?? 1,
     game.state?.quests?.length ?? 0,
+    Boolean(game.state?.road),
   ] as const,
-  () => {
-    if (game.state) achievements.evaluateAll(game.state)
+  ([, , , , , , onRoad], prev) => {
+    if (!game.state) {
+      pendingAchievementEval = false
+      return
+    }
+    if (onRoad) {
+      pendingAchievementEval = true
+      return
+    }
+    const wasOnRoad = prev?.[6] ?? false
+    if (wasOnRoad && !pendingAchievementEval) return
+    pendingAchievementEval = false
+    achievements.evaluateAll(game.state)
   },
   { immediate: true },
 )
@@ -145,8 +158,8 @@ const inCombat = computed(() => !!game.state?.combat)
 const pendingSkills = computed(() => game.state?.party.some((m) => m.pendingAbilityChoices?.length || m.attrPoints > 0) ?? false)
 const suggestionCount = computed(() => game.state?.suggestions?.length ?? 0)
 // 需要回應的事件（事件視窗關著時在上方提醒）
-const eventCount = computed(() => pendingEvents(game.state).length)
-const blockingEvent = computed(() => activeEvents(game.state).some((e) => e.blocking))
+const eventCount = computed(() => game.pendingEventsList.length)
+const blockingEvent = computed(() => game.activeEventsList.some((e) => e.blocking))
 // 通緝與這裡的衛兵警戒
 const crime = computed(() => {
   const s = game.state
@@ -300,6 +313,28 @@ const charOpen = ref(false)
 const charMember = ref('')
 const captiveDialogMember = ref<string | null>(null)
 const charTab = ref<CharTab>('stats')
+const anyAppModalOpen = computed(
+  () =>
+    showParty.value
+    || showInventory.value
+    || showRelations.value
+    || showNotebook.value
+    || showCraft.value
+    || (showContract.value && enslaved.value)
+    || (showSlaves.value && ownsSlaves.value)
+    || showSaves.value
+    || showSettings.value
+    || charOpen.value
+    || !!captiveDialogMember.value
+    || !!game.makeRoom
+    || achievements.dialogOpen
+    || game.nobilityPanelOpen
+    || game.newspaperModalOpen
+    || game.lifeSkillsDialogOpen
+    || game.cookingMinigameOpen
+    || game.smithingMinigameOpen
+    || eventDialogOpen.value,
+)
 function openCharacter(member: string, tab: CharTab) {
   if (tab === 'stats' && game.state?.party.some((m) => m.id === member && m.bond === 'captive')) {
     charOpen.value = false
@@ -584,6 +619,7 @@ onBeforeUnmount(() => {
     v-if="game.state && !isMobile"
     v-show="tab === 'adventure'"
     :cutscene-active="!!game.state?.pendingCutscene"
+    :app-modal-open="anyAppModalOpen"
     :money-shown="moneyShown"
     :crime="crime"
     :event-count="eventCount"
@@ -629,7 +665,7 @@ onBeforeUnmount(() => {
   <AppDialog :open="showRelations" title="人際關係網與冒險記憶" icon="heart" width="1320px" fixed @close="showRelations = false">
     <RelationsView />
   </AppDialog>
-  <NobilityPanel v-if="game.state" />
+  <NobilityPanel v-if="game.state && game.nobilityPanelOpen" />
   <AppDialog :open="showNotebook" title="冒險筆記" icon="notebook" width="900px" @close="showNotebook = false">
     <NotebookView />
   </AppDialog>
@@ -652,11 +688,11 @@ onBeforeUnmount(() => {
   <MakeRoomDialog />
   <UnsavedDialog />
   <DiceAchievementDialog />
-  <LifeSkillsDialog />
-  <CookingMinigameModal :open="game.cookingMinigameOpen" @close="game.closeCookingMinigame()" />
-  <SmithingMinigameModal :open="game.smithingMinigameOpen" :preset="game.smithingMinigamePreset" @close="game.closeSmithingMinigame()" />
+  <LifeSkillsDialog v-if="game.lifeSkillsDialogOpen" />
+  <CookingMinigameModal v-if="game.cookingMinigameOpen" :open="game.cookingMinigameOpen" @close="game.closeCookingMinigame()" />
+  <SmithingMinigameModal v-if="game.smithingMinigameOpen" :open="game.smithingMinigameOpen" :preset="game.smithingMinigamePreset" @close="game.closeSmithingMinigame()" />
   <AchievementToast />
-  <NewspaperModal v-if="game.state" />
+  <NewspaperModal v-if="game.state && game.newspaperModalOpen" />
   <NewspaperToast v-if="game.state" />
   <EventCenter v-if="game.state" @open-party="onOpenParty" @open-relations="tab = 'adventure'; showRelations = true" />
   <div v-if="openingReveal !== 'none'" class="opening-fade-in-veil" :class="openingReveal" aria-hidden="true" />

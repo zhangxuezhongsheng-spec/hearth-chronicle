@@ -68,7 +68,7 @@ describe('the road', () => {
 
   it('pre-rolls events on the road, including fights and choices', () => {
     const kinds = new Set<string>()
-    for (let seed = 1; seed < 30; seed++) {
+    for (let seed = 1; seed < 120; seed++) {
       const state = game(seed)
       startJourney(state, 'snowridge')
       for (const c of state.areas![ROAD_KEY]!.cells) kinds.add(c.kind === 'event' ? `event:${c.event!.tier}` : c.kind)

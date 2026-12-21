@@ -8,7 +8,16 @@
 // 4. 世界名聲獨立於地區聲望，跨國通用，記錄玩家擊殺層主／世界首領、公會晉階、主線完章、受封爵位與高階舌戰的傳奇事蹟。
 // 5. 本模組刻意不依賴 state.ts / security.ts / homes.ts / social.ts，確保零循環依賴，供全引擎安全引用。
 
-import { geography, locationById, namedNpcById, npcs as namedNpcs, type NpcDef } from './data'
+import {
+  canonicalReputationFaction,
+  geography,
+  HUMAN_ALLIANCE_ID,
+  isMergedHumanSubFaction,
+  locationById,
+  namedNpcById,
+  npcs as namedNpcs,
+  type NpcDef,
+} from './data'
 import { formatMoney } from './money'
 import type {
   FactionNobilityRecord,
@@ -56,8 +65,8 @@ export const COMMONER_REP_CAP = 20
 export const STIPEND_INTERVAL_DAYS = 30
 export const MAX_FAME_DEEDS = 40
 
-/** 不參與王國封爵封頂的非政權組織（例如冒險者公會走 F~S 段位） */
-export const NON_NOBILITY_FACTIONS = new Set<string>(['guild', 'jinmo_league', 'human_alliance'])
+/** 不參與王國封爵封頂的非政權組織（例如冒險者公會走 F~S 段位；人類諸國聯邦現已統一承擔人類封爵體系） */
+export const NON_NOBILITY_FACTIONS = new Set<string>(['guild', 'jinmo_league'])
 
 export const NOBLE_TIERS: readonly NobleRankMeta[] = [
   {
@@ -227,27 +236,110 @@ export function ensureWorldFameState(state: GameState): WorldFameState {
 // ---- 勢力與爵位查詢 ----
 
 export function supportsNobilityFaction(factionId?: string | null): boolean {
-  if (!factionId) return false
-  if (NON_NOBILITY_FACTIONS.has(factionId)) return false
-  return geography.factions.some((f) => f.id === factionId)
+  const fid = canonicalReputationFaction(factionId)
+  if (!fid) return false
+  if (NON_NOBILITY_FACTIONS.has(fid)) return false
+  return geography.factions.some((f) => f.id === fid)
 }
 
 export function currentLocationFaction(state: GameState): string | undefined {
   try {
-    return locationById(state.location).faction
+    return canonicalReputationFaction(locationById(state.location).faction)
   } catch {
     return undefined
   }
 }
 
 export function factionLabelOf(factionId: string): string {
-  return geography.factions.find((f) => f.id === factionId)?.name ?? factionId
+  const fid = canonicalReputationFaction(factionId) ?? factionId
+  return geography.factions.find((f) => f.id === fid)?.name ?? fid
+}
+
+/** 合併舊存檔中分散在萊茵／晨曦／奧德／聖環的人類聲望、爵位、引薦信與通緝狀態至統一的「人類諸國聯邦（human_alliance）」 */
+export function normalizeHumanAllianceState(state: GameState): void {
+  if (state.reputation) {
+    let added = 0
+    let touched = false
+    for (const key of Object.keys(state.reputation)) {
+      if (!isMergedHumanSubFaction(key)) continue
+      const val = state.reputation[key]
+      if (typeof val === 'number' && Number.isFinite(val)) added += val
+      delete state.reputation[key]
+      touched = true
+    }
+    if (touched) {
+      state.reputation[HUMAN_ALLIANCE_ID] = (state.reputation[HUMAN_ALLIANCE_ID] ?? 0) + added
+    }
+  }
+
+  if (state.wanted) {
+    let earliest: number | undefined
+    for (const key of Object.keys(state.wanted)) {
+      if (!isMergedHumanSubFaction(key)) continue
+      const rec = state.wanted[key]
+      if (rec && (earliest === undefined || rec.day < earliest)) earliest = rec.day
+      delete state.wanted[key]
+    }
+    if (earliest !== undefined) {
+      const cur = state.wanted[HUMAN_ALLIANCE_ID]
+      if (!cur || earliest < cur.day) state.wanted[HUMAN_ALLIANCE_ID] = { day: earliest }
+    }
+  }
+
+  if (state.nobility?.byFaction) {
+    let best = state.nobility.byFaction[HUMAN_ALLIANCE_ID]
+    let bestTier = nobleTierNumber(best?.rank)
+    let touched = false
+    for (const key of Object.keys(state.nobility.byFaction)) {
+      if (!isMergedHumanSubFaction(key)) continue
+      const rec = state.nobility.byFaction[key]
+      const tier = nobleTierNumber(rec?.rank)
+      if (rec && (!best || tier > bestTier)) {
+        best = rec
+        bestTier = tier
+      }
+      delete state.nobility.byFaction[key]
+      touched = true
+    }
+    if (touched && best) {
+      state.nobility.byFaction[HUMAN_ALLIANCE_ID] = best
+    }
+  }
+
+  if (state.nobility?.endorsements) {
+    const next: Record<string, NobleEndorsement> = {}
+    for (const [k, e] of Object.entries(state.nobility.endorsements)) {
+      const fid = canonicalReputationFaction(e.factionId) ?? e.factionId
+      const merged: NobleEndorsement = fid === e.factionId ? e : { ...e, factionId: fid }
+      const newKey = isMergedHumanSubFaction(e.factionId) ? `${HUMAN_ALLIANCE_ID}:${e.npcId}` : k
+      const prev = next[newKey]
+      if (!prev || merged.sponsorTier > prev.sponsorTier || merged.day > prev.day) {
+        next[newKey] = merged
+      }
+    }
+    state.nobility.endorsements = next
+  }
 }
 
 export function playerNobleRecord(state: GameState, factionId?: string): FactionNobilityRecord | undefined {
-  const fid = factionId ?? currentLocationFaction(state)
+  const fid = canonicalReputationFaction(factionId) ?? currentLocationFaction(state)
   if (!fid) return undefined
-  return state.nobility?.byFaction?.[fid]
+  const byFaction = state.nobility?.byFaction
+  if (!byFaction) return undefined
+  const direct = byFaction[fid]
+  if (fid !== HUMAN_ALLIANCE_ID) return direct
+  // 兼容尚未跑過遷移的記憶體狀態：取所有人類分國中的最高爵位
+  let best = direct
+  let bestTier = nobleTierNumber(direct?.rank)
+  for (const [k, rec] of Object.entries(byFaction)) {
+    if (!isMergedHumanSubFaction(k)) continue
+    const t = nobleTierNumber(rec.rank)
+    if (t > bestTier) {
+      best = rec
+      bestTier = t
+    }
+  }
+  return best
 }
 
 export function playerNobleRank(state: GameState, factionId?: string): PlayerNobleRankId | null {
@@ -275,7 +367,8 @@ export function highestPlayerNobility(state: GameState): {
   const byFaction = state.nobility?.byFaction
   if (!byFaction) return null
   let best: { factionId: string; rank: PlayerNobleRankId; tier: number; record: FactionNobilityRecord } | null = null
-  for (const [fid, rec] of Object.entries(byFaction)) {
+  for (const [rawFid, rec] of Object.entries(byFaction)) {
+    const fid = canonicalReputationFaction(rawFid) ?? rawFid
     const tier = nobleTierNumber(rec.rank)
     if (!best || tier > best.tier) {
       best = { factionId: fid, rank: rec.rank, tier, record: rec }
@@ -293,10 +386,24 @@ export function highestPlayerNobility(state: GameState): {
 
 /** 當前勢力的聲望封頂上限（平民 20、騎士 55、男爵 110、子爵 190、伯爵 300、公爵 500；非政權組織無封頂） */
 export function reputationCapForFaction(state: GameState, factionId?: string): number | null {
-  if (!supportsNobilityFaction(factionId)) return null
-  const rank = playerNobleRank(state, factionId)
+  const fid = canonicalReputationFaction(factionId)
+  if (!supportsNobilityFaction(fid)) return null
+  const rank = playerNobleRank(state, fid)
   if (!rank) return COMMONER_REP_CAP
   return NOBLE_TIER_MAP[rank].repCapAfter
+}
+
+/** 讀取已規範化的勢力聲望值（兼容未遷移的人類分國舊鍵） */
+function readCanonicalRep(state: GameState, fid: string): number {
+  let total = state.reputation[fid] ?? 0
+  if (fid === HUMAN_ALLIANCE_ID) {
+    for (const [k, v] of Object.entries(state.reputation)) {
+      if (isMergedHumanSubFaction(k) && typeof v === 'number' && Number.isFinite(v)) {
+        total += v
+      }
+    }
+  }
+  return total
 }
 
 /** 套用帶爵位封頂的陣營聲望變動（正向聲望不超過當前爵位上限；既有溢出不倒扣；負向不受封頂影響） */
@@ -305,10 +412,12 @@ export function applyCappedReputationDelta(
   factionId: string,
   delta: number,
 ): { before: number; after: number; applied: number; capped: boolean; cap: number | null; nextRank?: NobleRankMeta } {
-  const before = state.reputation[factionId] ?? 0
-  if (delta === 0) return { before, after: before, applied: 0, capped: false, cap: reputationCapForFaction(state, factionId) }
+  const fid = canonicalReputationFaction(factionId) ?? factionId
+  if (fid === HUMAN_ALLIANCE_ID) normalizeHumanAllianceState(state)
+  const before = state.reputation[fid] ?? 0
+  if (delta === 0) return { before, after: before, applied: 0, capped: false, cap: reputationCapForFaction(state, fid) }
 
-  const cap = reputationCapForFaction(state, factionId)
+  const cap = reputationCapForFaction(state, fid)
   let after = before + delta
   let capped = false
   if (delta > 0 && cap !== null) {
@@ -319,14 +428,14 @@ export function applyCappedReputationDelta(
       capped = true
     }
   }
-  state.reputation[factionId] = after
-  const nextRank = capped ? (nextNobleTierFor(playerNobleRank(state, factionId)) ?? undefined) : undefined
+  state.reputation[fid] = after
+  const nextRank = capped ? (nextNobleTierFor(playerNobleRank(state, fid)) ?? undefined) : undefined
   return { before, after, applied: after - before, capped, cap, ...(nextRank ? { nextRank } : {}) }
 }
 
 /** 騎士（tier ≥ 1）永久解鎖本國王宮大門自由通行 */
 export function hasKnightPalaceAccess(state: GameState, factionId?: string): boolean {
-  const fid = factionId ?? currentLocationFaction(state)
+  const fid = canonicalReputationFaction(factionId) ?? currentLocationFaction(state)
   if (!fid || !supportsNobilityFaction(fid)) return false
   return nobleTierNumber(playerNobleRank(state, fid)) >= 1
 }
@@ -336,7 +445,7 @@ export function manorPurchaseBlockReason(state: GameState, locationId: string, d
   if (district !== 'manor') return null
   let fid: string | undefined
   try {
-    fid = locationById(locationId).faction
+    fid = canonicalReputationFaction(locationById(locationId).faction)
   } catch {
     fid = undefined
   }
@@ -400,13 +509,13 @@ export function resolveNpcSponsorTier(rec?: Partial<NpcRecord | NpcDef> | null):
   return { tier: 0, title: '' }
 }
 
-/** 推導 NPC 所屬的王國勢力（若 NPC 沒寫 faction，退回其所在聚落的勢力） */
+/** 推導 NPC 所屬的王國勢力（若 NPC 沒寫 faction，退回其所在聚落的勢力；人類分國統一歸口至人類諸國聯邦） */
 export function resolveNpcFaction(rec?: Partial<NpcRecord | NpcDef> | null): string | undefined {
   if (!rec) return undefined
-  if (rec.faction && supportsNobilityFaction(rec.faction)) return rec.faction
+  if (rec.faction && supportsNobilityFaction(rec.faction)) return canonicalReputationFaction(rec.faction)
   if (rec.location) {
     try {
-      const f = locationById(rec.location).faction
+      const f = canonicalReputationFaction(locationById(rec.location).faction)
       if (supportsNobilityFaction(f)) return f
     } catch {
       return undefined
@@ -417,10 +526,13 @@ export function resolveNpcFaction(rec?: Partial<NpcRecord | NpcDef> | null): str
 
 /** 收集玩家在指定勢力擁有的所有有效貴族引薦信（兼容既有 3D 舌戰 noble_endorsed:<npcId> 旗標） */
 export function endorsementsForFaction(state: GameState, factionId: string): NobleEndorsement[] {
+  const fid = canonicalReputationFaction(factionId) ?? factionId
   const out = new Map<string, NobleEndorsement>()
   const stored = state.nobility?.endorsements ?? {}
   for (const e of Object.values(stored)) {
-    if (e.factionId === factionId) out.set(e.npcId, e)
+    if (canonicalReputationFaction(e.factionId) === fid) {
+      out.set(e.npcId, e.factionId === fid ? e : { ...e, factionId: fid })
+    }
   }
   // 兼容既有 3D 舌戰 noble_endorsed:<npcId> 旗標
   for (const [k, v] of Object.entries(state.flags ?? {})) {
@@ -431,11 +543,11 @@ export function endorsementsForFaction(state: GameState, factionId: string): Nob
     if (!rec || rec.dead) continue
     const sp = resolveNpcSponsorTier(rec)
     const npcFac = resolveNpcFaction(rec)
-    if (sp.tier >= 2 && (npcFac === factionId || !npcFac)) {
+    if (sp.tier >= 2 && (npcFac === fid || !npcFac)) {
       out.set(npcId, {
         npcId,
         npcName: rec.name,
-        factionId,
+        factionId: fid,
         sponsorTier: sp.tier,
         sponsorTitle: sp.title,
         day: typeof v === 'number' ? v : state.time.day,
@@ -457,7 +569,7 @@ export function grantNobleEndorsement(
   if (sp.tier < 2) {
     return { ok: false, reason: `${npc.name}並非男爵及以上的高階貴族，無法簽發晉爵引薦信。` }
   }
-  const fid = factionId ?? resolveNpcFaction(npc) ?? currentLocationFaction(state)
+  const fid = canonicalReputationFaction(factionId) ?? resolveNpcFaction(npc) ?? currentLocationFaction(state)
   if (!fid || !supportsNobilityFaction(fid)) {
     return { ok: false, reason: '此地無對應的王國爵位體系。' }
   }
@@ -593,7 +705,8 @@ export function listPotentialSponsors(
   endorsed: boolean
   met: boolean
 }> {
-  const endorsedIds = new Set(endorsementsForFaction(state, factionId).map((e) => e.npcId))
+  const fid = canonicalReputationFaction(factionId) ?? factionId
+  const endorsedIds = new Set(endorsementsForFaction(state, fid).map((e) => e.npcId))
   const seen = new Set<string>()
   const candidates: Array<{
     npcId: string
@@ -610,7 +723,7 @@ export function listPotentialSponsors(
     const live = state.npcs?.[rec.id]
     if (live?.dead) return
     const fac = resolveNpcFaction(live ?? rec)
-    if (fac !== factionId) return
+    if (fac !== fid) return
     const sp = resolveNpcSponsorTier(live ?? rec)
     if (sp.tier < minTier) return
     seen.add(rec.id)
@@ -664,13 +777,13 @@ export interface PromotionCheckResult {
 }
 
 export function checkNobilityPromotion(state: GameState, factionId?: string): PromotionCheckResult | null {
-  const fid = factionId ?? currentLocationFaction(state)
+  const fid = canonicalReputationFaction(factionId) ?? currentLocationFaction(state)
   if (!fid || !supportsNobilityFaction(fid)) return null
 
   const currentRank = playerNobleRank(state, fid)
   const currentMeta = currentRank ? NOBLE_TIER_MAP[currentRank] : null
   const nextMeta = nextNobleTierFor(currentRank)
-  const currentRep = state.reputation[fid] ?? 0
+  const currentRep = readCanonicalRep(state, fid)
   const repCap = reputationCapForFaction(state, fid)
   const sponsors = endorsementsForFaction(state, fid)
 
@@ -768,10 +881,13 @@ export function performInvestiture(state: GameState, factionId?: string): Invest
     lastStipendDay: state.time.day,
   }
 
-  // 騎士起自動標記該勢力都城王宮通行旗標，與 security.ts 雙重保險
+  // 騎士起自動標記該勢力（含人類諸國聯邦各成員國）都城王宮通行旗標，與 security.ts 雙重保險
   if (next.tier >= 1) {
-    const cap = geography.factions.find((f) => f.id === chk.factionId)?.capital
-    if (cap) (state.flags ??= {})[`palace_permit:${cap}`] = true
+    for (const f of geography.factions) {
+      if (f.capital && canonicalReputationFaction(f.id) === chk.factionId) {
+        ;(state.flags ??= {})[`palace_permit:${f.capital}`] = true
+      }
+    }
   }
 
   const fameRes = addWorldFame(state, {

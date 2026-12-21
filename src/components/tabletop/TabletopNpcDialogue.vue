@@ -279,11 +279,12 @@ const targetBondInfo = computed<TargetBondDisplay | null>(() => {
 })
 
 const doing = computed(() => (targetNpc.value ? npcActivity(s.value, targetNpc.value, game.area) : ''))
-const runnableTownQuests = computed(() =>
-  (s.value.quests ?? []).filter(
+const runnableTownQuests = computed(() => {
+  if (!targetNpc.value) return []
+  return (s.value.quests ?? []).filter(
     (q) => q.status === 'accepted' && q.area === 'town' && questRunnableHere(s.value, { ...q, spot: questSpot(q) }),
-  ),
-)
+  )
+})
 function runQuestFromNpc(questId: string) {
   game.focusNpcId = null
   game.doTownQuest(questId)
@@ -410,6 +411,7 @@ const stallGoods = computed(() => {
   return isStallVendor.value ? listStallGoods(s.value, vendorStallKind.value) : []
 })
 const stallSellables = computed(() => {
+  if (!targetNpc.value || (!stallTradeOpen.value && !foodTradeOpen.value)) return []
   void game.stepTick
   return listSellableToFarmer(s.value)
 })
@@ -774,7 +776,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
 </script>
 
 <template>
-  <Transition name="wc3-dlg-drop">
+  <Transition name="wc3-dlg-drop" appear>
     <section
       v-if="targetNpc"
       :key="targetNpc.rec.id"

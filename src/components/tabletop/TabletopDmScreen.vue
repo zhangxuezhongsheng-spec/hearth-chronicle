@@ -22,7 +22,6 @@ import {
   type RestPlace,
 } from '@/engine/rest'
 import { alertLevel, factionName, isWanted, reputationBand, reputationOf, securityRules } from '@/engine/security'
-import { activeTrackableTasks, resolveTrackedTask } from '@/engine/taskTracker'
 import { planQuestNavigation } from '@/engine/buildingLocator'
 import { fieldAbilities } from '@/engine/fieldCast'
 import { useGame } from '@/stores/game'
@@ -48,17 +47,9 @@ const regionName = computed(() => geography.regions.find((r) => r.id === loc.val
 const cell = computed(() => game.cell)
 const area = computed(() => game.area)
 
-// ---- 左卡：當前委託與任務追蹤 ----
-const trackList = computed(() => {
-  void s.value.time.minute
-  void s.value.flags
-  return activeTrackableTasks(s.value)
-})
-const tracked = computed(() => {
-  void s.value.time.minute
-  void s.value.flags
-  return resolveTrackedTask(s.value)
-})
+// ---- 左卡：當前委託與任務追蹤（共用 stores/game.ts 快取結果，避免每分鐘重複計算） ----
+const trackList = computed(() => game.trackableTasks)
+const tracked = computed(() => game.activeTrackedTask)
 const trackedIndex = computed(() => {
   if (!tracked.value) return 0
   const idx = trackList.value.findIndex((t) => t.ref.kind === tracked.value!.ref.kind && t.ref.id === tracked.value!.ref.id)

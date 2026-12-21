@@ -75,6 +75,8 @@ export function daysToHours(days: number): number {
 
 /** 抵達 state.location：建立地圖與名單，進城盤查，逃開的同伴歸隊；gate 為 false 時不經過城門（傳送陣直接到家裡） */
 export function arrive(state: GameState, opts: { gate?: boolean } = {}) {
+  delete state.dungeonExploreChoice
+  delete state.dungeonModeConfirmed
   enterLocation(state)
   enterStory(state)
   ensureRoster(state, state.location)

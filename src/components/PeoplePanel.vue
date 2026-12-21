@@ -75,16 +75,7 @@ watch(() => settings.peopleCollapsed, (on) => { expanded.value = !on && canCount
 // 等待判定、或有擋住行動的事件（刻印、主人的要求、戰敗事件）時，互動按鈕停用
 const busy = computed(() => !!s.value.pendingAction || game.judging || !!s.value.pendingMark || !!s.value.pendingMasterEvent || !!s.value.pendingDefeat)
 
-// 踏入新地點（或剛開啟居民 AI 潤飾開關）時自動執行一次首波居民潤飾；
-// 以純字串作為 watch 來源，杜絕返回新陣列實例在每次走步／時鐘跳動時誤觸發連環請求
-watch(
-  () => `${s.value.location}|${settings.designs('roster') ? '1' : '0'}`,
-  () => {
-    if (settings.designs('roster')) void game.flavorRoster({ reason: 'enter' })
-  },
-  { immediate: true },
-)
-
+// 踏入新地點的首波居民 AI 潤飾已由 stores/game.ts 統一接管，面板僅在展開特定 NPC 時觸發聚焦潤飾
 const open = ref<string | null>(null)
 function toggleOpen(p: PresentNpc) {
   const next = open.value === p.rec.id ? null : p.rec.id

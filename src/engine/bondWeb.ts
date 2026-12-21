@@ -814,9 +814,16 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
     if (!BOND_TYPE_META[bond.type]) {
       bond.type = rel.affinity >= 35 ? 'confidant' : 'acquaintance'
     }
-    bond.solidity = clampSolidity(bond.solidity ?? 10)
-    bond.pastBonds = (bond.pastBonds ?? []).filter((b) => !!BOND_TYPE_META[b])
-    bond.lastDeepenedDay ??= rel.lastSeen?.time.day ?? state.time.day
+    const clampedSol = clampSolidity(bond.solidity ?? 10)
+    if (bond.solidity !== clampedSol) bond.solidity = clampedSol
+    if (!Array.isArray(bond.pastBonds)) {
+      bond.pastBonds = []
+    } else if (bond.pastBonds.some((b) => !BOND_TYPE_META[b])) {
+      bond.pastBonds = bond.pastBonds.filter((b) => !!BOND_TYPE_META[b])
+    }
+    if (bond.lastDeepenedDay === undefined) {
+      bond.lastDeepenedDay = rel.lastSeen?.time.day ?? state.time.day
+    }
 
     const isSpouseHard =
       rel.romance === 'spouse' ||
@@ -895,8 +902,14 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
       bond.innerView = deriveInnerView('lover', bond.solidity, null)
     }
 
-    if (!bond.causeTag) bond.causeTag = deriveCauseTag(state, rel, bond.type, relatedMemories)
-    if (!bond.innerView) bond.innerView = deriveInnerView(bond.type, bond.solidity, bond.transition)
+    if (!bond.causeTag) {
+      const nextCause = deriveCauseTag(state, rel, bond.type, relatedMemories)
+      if (nextCause) bond.causeTag = nextCause
+    }
+    if (!bond.innerView) {
+      const nextView = deriveInnerView(bond.type, bond.solidity, bond.transition)
+      if (nextView) bond.innerView = nextView
+    }
     return bond
   }
 
@@ -1753,7 +1766,8 @@ export function listNpcBondMemories(
   state: GameState,
   npcId: string,
 ): Array<{ memory: Memory; tag: BondMemoryTag; role: 'core' | 'catalyst' | 'indelible' | 'faded' | 'normal' }> {
-  const bond = ensureBondState(state, npcId)
+  const existingBond = state.relationships?.[npcId]?.bond
+  const bond = existingBond && BOND_TYPE_META[existingBond.type] ? existingBond : ensureBondState(state, npcId)
   const catalystIds = new Set(bond?.transition?.catalystMemoryIds ?? [])
   const list = (state.memories ?? [])
     .map((memory, index) => ({ memory, index }))

@@ -6,7 +6,6 @@ import { currentStamina, maxStamina } from '@/engine/stamina'
 import { formatTime } from '@/engine/state'
 import { resolveAtmosphere } from '@/engine/atmosphere'
 import { stateCalendar } from '@/engine/calendar'
-import { resolveTrackedTask } from '@/engine/taskTracker'
 import { carriedChildrenOf } from '@/engine/children'
 import { isSpouse } from '@/engine/marriage'
 import type { Character } from '@/engine/types'
@@ -73,11 +72,7 @@ const districtName = computed(() => {
     : y >= 29 ? '南門區' : x < 12 ? '西工坊街' : x > 19 ? '東坊' : '南門商街'
   return area.name + '・' + district
 })
-const trackedQuest = computed(() => {
-  void s.value.time.minute
-  void s.value.flags
-  return resolveTrackedTask(s.value)
-})
+const trackedQuest = computed(() => game.activeTrackedTask)
 const trackedReady = computed(() => !!trackedQuest.value?.ready)
 
 const nearCount = computed(() => game.here.filter((p) => p.dist <= TALK_RANGE).length)
@@ -696,12 +691,11 @@ function memberTitle(m: Character): string {
   padding: 5px 10px;
   border-radius: 8px;
   border: 1px solid rgba(132, 186, 152, 0.35);
-  background: rgba(20, 34, 27, 0.78);
+  background: rgba(20, 34, 27, 0.88);
   color: #cdebd9;
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
-  backdrop-filter: blur(5px);
   transition: border-color 0.16s, background 0.16s;
 }
 .camp-reserve-chip.active {

@@ -10,7 +10,8 @@ import { openFor } from '@/engine/storyFlags'
 import { useGame } from '@/stores/game'
 import GameIcon from '@/components/ui/GameIcon.vue'
 import { buildWorldGraph, LEGEND_ITEMS, type PlaceCategory, type WorldNode } from './worldMapData'
-import type { NpcTravelerScreenLabel, RealmScreenLabel, RegionScreenLabel, ScreenLabel } from './worldAtlas3D'
+import type { ManorScreenLabel, NpcTravelerScreenLabel, RealmScreenLabel, RegionScreenLabel, ScreenLabel } from './worldAtlas3D'
+import { hasOwnedManor, manorDefForCity } from '@/engine/manor'
 import type { RoadJourneySnapshot, RoadScoutInfo } from '@/engine/road'
 import { evaluateWorldMapTravel } from './worldTravel'
 import WorldTravelTopClock from './WorldTravelTopClock.vue'
@@ -19,11 +20,13 @@ import WorldTravelLogPanel from './WorldTravelLogPanel.vue'
 
 const props = defineProps<{
   here: string
+  inManorCityId?: string
   visible: boolean
   screenLabels: ScreenLabel[]
   regionLabels: RegionScreenLabel[]
   realmLabels?: RealmScreenLabel[]
   npcTravelerLabels?: NpcTravelerScreenLabel[]
+  manorLabels?: ManorScreenLabel[]
   /** 有進行中任務點（近郊／地下城／官道／特殊地圖）的地點 id：這些點沒有格子可標，只能標在地點牌上 */
   storyLocations?: string[]
   /** 當前活躍月度大事件或已追蹤《白鸛月報》新聞所在的城邦清單（在節點旁顯示暗紅火漆 📰 標） */
@@ -63,14 +66,26 @@ const emit = defineEmits<{
   refocusTraveler: []
   engageEncounter: []
   bypassEncounter: []
+  openManor: [cityId: string]
+  returnToCity: [cityId: string]
 }>()
 
 const game = useGame()
 const { nodes, routes, nodeMap } = buildWorldGraph()
+const storyLocationSet = computed(() => new Set(props.storyLocations ?? []))
 const newsLocationMap = computed(() => {
   const m = new Map<string, { id: string; tag: string; headline: string; major: boolean }>()
   for (const item of props.newsLocations ?? []) m.set(item.id, item)
   return m
+})
+const displayScreenLabels = computed(() => {
+  const stories = storyLocationSet.value
+  const newsMap = newsLocationMap.value
+  return props.screenLabels.map((lb) => ({
+    lb,
+    hasStory: stories.has(lb.id),
+    news: newsMap.get(lb.id) ?? null,
+  }))
 })
 
 const hereNode = computed<WorldNode>(() => {
@@ -105,6 +120,8 @@ const selectedRouteModes = computed(() => {
 })
 const travelInfo = computed(() => evaluateWorldMapTravel(game.state, selectedNode.value.id, selectedRoute.value))
 const travelFeedback = ref('')
+const selectedManorDef = computed(() => (selectedNode.value.rawType !== 'dungeon' ? manorDefForCity(selectedNode.value.id) : null))
+const selectedManorOwned = computed(() => (game.state && selectedManorDef.value ? hasOwnedManor(game.state, selectedNode.value.id) : false))
 
 watch([selectedId, () => props.visible], () => {
   travelFeedback.value = ''
@@ -219,27 +236,43 @@ function onLabelClick(node: WorldNode) {
       <!-- 3D 投影銳利城邦／地下城標牌 -->
       <div class="overlay-layer labels-layer">
         <button
-          v-for="lb in screenLabels"
-          v-show="lb.visible"
-          :key="lb.id"
+          v-for="item in displayScreenLabels"
+          v-show="item.lb.visible"
+          :key="item.lb.id"
           type="button"
           class="pin-label"
-          :class="[lb.cat, { here: lb.isHere, selected: lb.isSelected }]"
-          :style="{ transform: `translate3d(${lb.x}px, ${lb.y}px, 0) translate(-50%, -100%) scale(${lb.scale})` }"
-          :title="`${lb.name}（單擊查看路線・雙擊推近俯瞰 3D 沙盤）`"
+          :class="[item.lb.cat, { here: item.lb.isHere, selected: item.lb.isSelected }]"
+          :style="{ transform: `translate3d(${item.lb.x}px, ${item.lb.y}px, 0) translate(-50%, -100%) scale(${item.lb.scale})` }"
+          :title="`${item.lb.name}（單擊查看路線・雙擊推近俯瞰 3D 沙盤）`"
           @pointerdown.stop
-          @click.stop="onLabelClick(nodeMap.get(lb.id)!)"
+          @click.stop="onLabelClick(nodeMap.get(item.lb.id)!)"
         >
           <i class="pin-dot" />
-          <span v-if="storyLocations?.includes(lb.id)" class="story-star" title="這裡有進行中的任務目標">★</span>
-          <span>{{ lb.name }}</span>
+          <span v-if="item.hasStory" class="story-star" title="這裡有進行中的任務目標">★</span>
+          <span>{{ item.lb.name }}</span>
           <span
-            v-if="newsLocationMap.get(lb.id)"
+            v-if="item.news"
             class="news-seal"
-            :class="{ major: newsLocationMap.get(lb.id)!.major }"
-            :title="`【${newsLocationMap.get(lb.id)!.tag}】${newsLocationMap.get(lb.id)!.headline}`"
+            :class="{ major: item.news.major }"
+            :title="`【${item.news.tag}】${item.news.headline}`"
           >📰</span>
-          <em v-if="lb.isHere" class="here-pill">當前</em>
+          <em v-if="item.lb.isHere" class="here-pill">當前</em>
+        </button>
+
+        <!-- 城外附屬莊園 3D 地標名牌（例如晨光城外子爵莊園，點擊查看／前往） -->
+        <button
+          v-for="ml in (manorLabels ?? [])"
+          v-show="ml.visible"
+          :key="`manor-${ml.cityId}`"
+          type="button"
+          class="pin-label manor-pin"
+          :style="{ transform: `translate3d(${ml.x}px, ${ml.y}px, 0) translate(-50%, -100%)` }"
+          :title="`${ml.manorName}（附屬於 ${ml.cityName}・城外獨立領地，點擊查看／參觀）`"
+          @pointerdown.stop
+          @click.stop="emit('openManor', ml.cityId)"
+        >
+          <span class="manor-crest">🏛️</span>
+          <span>{{ ml.manorName }}</span>
         </button>
 
         <!-- 大世界官道上正在跨城旅行的 NPC 名牌（熟人恆常金邊高亮，陌生旅人近中距顯示，點擊可飛往觀摩） -->
@@ -309,7 +342,8 @@ function onLabelClick(node: WorldNode) {
           </div>
           <div class="crest-meta">
             <span v-if="selectedNode.rawType !== 'dungeon'">魅氣・{{ charmName(charmLevel(selectedNode.id)) }}</span>
-            <span v-if="selectedNode.id === hereNode.id" class="meta-here">📍 你目前正身處此地</span>
+            <span v-if="inManorCityId && selectedNode.id === inManorCityId" class="meta-here">📍 目前位於城外莊園（附屬此城）</span>
+            <span v-else-if="selectedNode.id === hereNode.id" class="meta-here">📍 你目前正身處此地</span>
             <template v-else-if="selectedRoute">
               <span class="meta-route">
                 🧭 距此約 <b>{{ selectedRouteDays }}</b>（{{ selectedRouteModes }}）
@@ -325,7 +359,16 @@ function onLabelClick(node: WorldNode) {
             <span v-else class="meta-muted">尚未探明直達航線</span>
           </div>
           <button
-            v-if="selectedNode.id !== hereNode.id && selectedRoute"
+            v-if="inManorCityId && selectedNode.id === inManorCityId"
+            type="button"
+            class="travel-go-btn"
+            :title="`離開莊園並直接進入 ${selectedNode.name}`"
+            @click="emit('returnToCity', selectedNode.id)"
+          >
+            <span>🏘️ 離開莊園・進入{{ selectedNode.name }}</span>
+          </button>
+          <button
+            v-else-if="selectedNode.id !== hereNode.id && selectedRoute"
             type="button"
             class="travel-go-btn"
             :disabled="!travelInfo.canTravel"
@@ -344,6 +387,17 @@ function onLabelClick(node: WorldNode) {
               <GameIcon name="map" :size="13" />全大陸全景
             </button>
           </div>
+          <button
+            v-if="selectedManorDef"
+            type="button"
+            class="manor-entry-btn"
+            :class="{ owned: selectedManorOwned }"
+            @click="emit('openManor', selectedNode.id)"
+          >
+            <span>🏛️</span>
+            <span>{{ selectedManorOwned ? `前往我的莊園・${selectedManorDef.title}` : `城外附屬莊園・${selectedManorDef.title}` }}</span>
+            <small>{{ selectedManorOwned ? '已持有' : '子爵解鎖 / 參觀' }}</small>
+          </button>
         </div>
       </aside>
 
@@ -632,12 +686,11 @@ function onLabelClick(node: WorldNode) {
 
 .crest-card,
 .legend-card {
-  background: linear-gradient(175deg, rgba(32, 23, 16, 0.9), rgba(20, 14, 10, 0.92));
+  background: linear-gradient(175deg, rgba(32, 23, 16, 0.95), rgba(20, 14, 10, 0.96));
   border: 1px solid rgba(208, 166, 86, 0.65);
   border-radius: 6px;
   color: #f4e6c8;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(6px);
 }
 .crest-card { padding: 11px 13px; display: grid; gap: 7px; }
 .crest-head { display: flex; align-items: center; gap: 9px; }
@@ -795,12 +848,11 @@ function onLabelClick(node: WorldNode) {
   min-height: 0;
   border-radius: 999px;
   border: 1px solid rgba(212, 170, 92, 0.64);
-  background: rgba(24, 17, 12, 0.88);
+  background: rgba(24, 17, 12, 0.94);
   color: #f3dfb4;
   font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
-  backdrop-filter: blur(5px);
 }
 .ctrl-btn:hover,
 .ctrl-btn.on {
@@ -943,5 +995,62 @@ function onLabelClick(node: WorldNode) {
   font-size: 0.68rem;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.pin-label.manor-pin {
+  border-color: rgba(244, 198, 96, 0.92);
+  background: linear-gradient(180deg, rgba(66, 42, 20, 0.92), rgba(32, 20, 12, 0.92));
+  color: #ffefc4;
+  box-shadow: 0 2px 12px rgba(244, 172, 41, 0.34), 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.pin-label.manor-pin:hover {
+  border-color: #ffe388;
+  background: linear-gradient(180deg, rgba(96, 60, 24, 0.96), rgba(48, 28, 14, 0.96));
+}
+.manor-crest {
+  font-size: 0.78rem;
+  line-height: 1;
+}
+
+.manor-entry-btn {
+  margin-top: 8px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 168, 83, 0.62);
+  background: linear-gradient(180deg, rgba(58, 38, 20, 0.92), rgba(30, 19, 12, 0.94));
+  color: #fce7b2;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, filter 0.16s ease, transform 0.12s ease;
+}
+.manor-entry-btn:hover {
+  border-color: #f4d382;
+  filter: brightness(1.1);
+}
+.manor-entry-btn.owned {
+  border-color: rgba(110, 231, 183, 0.72);
+  background: linear-gradient(180deg, rgba(24, 58, 42, 0.92), rgba(14, 34, 25, 0.94));
+  color: #d1fae5;
+}
+.manor-entry-btn small {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(192, 132, 252, 0.22);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  color: #e9d5ff;
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+.manor-entry-btn.owned small {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: rgba(110, 231, 183, 0.5);
+  color: #a7f3d0;
 }
 </style>

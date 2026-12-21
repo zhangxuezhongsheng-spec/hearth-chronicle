@@ -13,6 +13,7 @@ import {
   hasKnightPalaceAccess,
   manorPurchaseBlockReason,
   NOBLE_TIER_MAP,
+  normalizeHumanAllianceState,
   performInvestiture,
   playerNobleRank,
   reputationCapForFaction,
@@ -107,7 +108,8 @@ describe('爵位系統與世界名聲（Nobility & World Fame）', () => {
         },
       }),
     )
-    expect(s.reputation.dawn_kingdom).toBe(20)
+    expect(s.reputation.human_alliance).toBe(20)
+    expect(s.reputation.dawn_kingdom).toBeUndefined()
     expect(rep.outcome.summary).toContain('當前爵位上限 20')
     expect(rep.outcome.summary).toContain('騎士')
   })
@@ -218,18 +220,64 @@ describe('爵位系統與世界名聲（Nobility & World Fame）', () => {
     expect(manorPurchaseBlockReason(s, 'dawnlight', 'manor')).toContain('子爵')
 
     applyCappedReputationDelta(s, 'dawn_kingdom', 55)
-    expect(s.reputation.dawn_kingdom).toBe(55)
+    expect(s.reputation.human_alliance).toBe(55)
     expect(performInvestiture(s, 'dawn_kingdom').rank?.id).toBe('baron')
     expect(reputationCapForFaction(s, 'dawn_kingdom')).toBe(110)
     expect(manorPurchaseBlockReason(s, 'dawnlight', 'manor')).toContain('子爵')
 
     applyCappedReputationDelta(s, 'dawn_kingdom', 110)
-    expect(s.reputation.dawn_kingdom).toBe(110)
+    expect(s.reputation.human_alliance).toBe(110)
     expect(performInvestiture(s, 'dawn_kingdom').rank?.id).toBe('viscount')
     expect(reputationCapForFaction(s, 'dawn_kingdom')).toBe(190)
 
-    // 子爵起不再阻擋購買貴族區莊園
+    // 子爵起不再阻擋購買貴族區莊園，且人類諸國聯邦內跨城共享爵位
     expect(manorPurchaseBlockReason(s, 'dawnlight', 'manor')).toBeNull()
+    expect(manorPurchaseBlockReason(s, 'rhineburg', 'manor')).toBeNull()
+  })
+
+  it('人類諸國聯邦統合：四個人類分國聲望／爵位／引薦信／通緝皆歸併至 human_alliance', () => {
+    const s = makeTestState('dawnlight')
+    // 模擬舊存檔分散在四國的聲望、爵位與通緝
+    s.reputation = {
+      dawn_kingdom: 12,
+      rhine_empire: 8,
+      aude_federation: 5,
+      holy_ring: 4,
+      dwarf_clans: 15,
+    }
+    s.nobility = {
+      byFaction: {
+        dawn_kingdom: { rank: 'knight', grantedDay: 3, grantedAt: '晨光城' },
+        rhine_empire: { rank: 'viscount', grantedDay: 9, grantedAt: '萊茵堡' },
+      },
+      endorsements: {
+        'aude_federation:npc_e1': {
+          npcId: 'npc_e1',
+          npcName: '奧德伯爵',
+          factionId: 'aude_federation',
+          sponsorTier: 4,
+          sponsorTitle: '伯爵',
+          day: 8,
+          source: 'relation',
+        },
+      },
+    }
+    s.wanted = { holy_ring: { day: 6 } }
+
+    normalizeHumanAllianceState(s)
+
+    expect(s.reputation.human_alliance).toBe(29)
+    expect(s.reputation.dawn_kingdom).toBeUndefined()
+    expect(s.reputation.rhine_empire).toBeUndefined()
+    expect(s.reputation.aude_federation).toBeUndefined()
+    expect(s.reputation.holy_ring).toBeUndefined()
+    expect(s.reputation.dwarf_clans).toBe(15)
+    expect(playerNobleRank(s, 'human_alliance')).toBe('viscount')
+    expect(playerNobleRank(s, 'dawn_kingdom')).toBe('viscount')
+    expect(playerNobleRank(s, 'soriel')).toBeNull()
+    expect(endorsementsForFaction(s, 'human_alliance').some((e) => e.npcId === 'npc_e1')).toBe(true)
+    expect(s.wanted?.human_alliance).toEqual({ day: 6 })
+    expect(s.wanted?.holy_ring).toBeUndefined()
   })
 
   it('莊園購買實測：平民在 buyHome 買 manor 區空地會拋錯，晉升子爵後順利成交', () => {

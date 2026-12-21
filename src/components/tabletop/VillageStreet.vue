@@ -16,6 +16,7 @@ import { isHostile, type PresentNpc } from '@/engine/population'
 import { resolveAtmosphere } from '@/engine/atmosphere'
 import { stateCalendar } from '@/engine/calendar'
 import { campStationAt, isCampAreaKey, resolveCampDiceDefaultOpponent, type CampStationKind } from '@/engine/campMaps'
+import { isManorAreaKey, manorSitesForArea, parseManorAreaKey } from '@/engine/manor'
 import {
   cellAt,
   cellName,
@@ -36,10 +37,12 @@ const props = withDefaults(
     blocked: boolean
     mobileMode?: boolean
     expanded?: boolean
+    suspended?: boolean
   }>(),
   {
     mobileMode: false,
     expanded: false,
+    suspended: false,
   },
 )
 
@@ -47,7 +50,7 @@ const game = useGame()
 const partyControl = usePartyControl()
 const root = ref<HTMLElement>()
 const near = shallowRef<any>()
-const emit = defineEmits(['atlas', 'flat', 'place', 'bag', 'rest', 'sleep', 'toggle-expand', 'talk'])
+const emit = defineEmits(['atlas', 'flat', 'place', 'bag', 'rest', 'sleep', 'toggle-expand', 'talk', 'manor'])
 
 const touchUi = computed(() => props.mobileMode || isMobile.value || isTouchDevice.value)
 
@@ -76,12 +79,14 @@ const lightButtonLabel = computed(() => {
 const area = game.area
 const key = area.key
 const camp = isCampAreaKey(key)
+const manor = isManorAreaKey(key)
 const backstage = key === 'sm/sm_idol_backstage'
-const capital = key.startsWith('rhineburg/') || key.startsWith('soriel/') || key.startsWith('dawnlight/')
+import {worldCity} from './worldCities.js'
+const capital = worldCity(key) || key.startsWith('rhineburg/') || key.startsWith('soriel/') || key.startsWith('dawnlight/')
 const river = key.startsWith('rivervale/')
 const city = river || capital
 const enabled = () =>
-  !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && !game.activeDebate && game.area.key === key && !!root.value?.offsetWidth
+  !props.suspended && !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && !game.activeDebate && game.area.key === key && !!root.value?.offsetWidth
 
 // ── 小隊領隊與跟隨陣列（長休營地內所有隊友均作為獨立自主 NPC 散落各處互動，故關閉列隊跟隨）
 const partySprites = computed(() => {
@@ -195,10 +200,11 @@ const monsterMetas = computed(() => {
     if (!c || c.done) continue
     let enc: [string, number][] | undefined
     let questTarget = false
-    if (c.kind === 'monster' && c.encounter?.length) {
-      enc = c.encounter
-    } else if (c.kind === 'quest' && c.questId && hunts.has(c.questId)) {
-      enc = hunts.get(c.questId)
+    // Match freeMove.syncMonsterAgents, including generated hunt groups.
+    if (c.kind === 'encounter' || c.kind === 'elite') {
+      enc = c.group
+    } else if (c.kind === 'quest' && !c.storyNode && c.questId) {
+      enc = c.group?.length ? c.group : hunts.get(c.questId)
       questTarget = true
     }
     if (!enc?.length) continue
@@ -207,7 +213,7 @@ const monsterMetas = computed(() => {
     const leadId = enc[0]![0]
     const total = enc.reduce((sum, [, n]) => sum + n, 0)
     list.push({
-      id: `mon:${gx},${gy}`,
+      id: `${a.key}:${gx},${gy}`,
       name: c.name || enemies[leadId]?.name || '魔物',
       count: total,
       questTarget,
@@ -244,6 +250,17 @@ const sites = computed(() => {
     }
     return out
   }
+  if (manor) {
+    return manorSitesForArea(key).map((ms) => ({
+      x: ms.x,
+      z: ms.z,
+      kind: ms.kind,
+      interactable: true,
+      manorAction: ms.manorAction,
+      name: ms.name,
+      hint: ms.hint,
+    }))
+  }
   const spots = backstage && s ? sceneSpots(s) : new Map<string, string>()
   const spot = (i: number) => spots.get([i % a.width, Math.floor(i / a.width)].join(','))
   return a.cells.flatMap((c, i) => {
@@ -253,7 +270,9 @@ const sites = computed(() => {
     const isChest = c.kind === 'chest' && !c.done
     const isSearchable = SEARCHABLE_PROPS.has(c.kind) && !c.done
     const isStory = c.kind === 'quest' && !!c.storyNode && !c.done
-    const include =
+    const moonShop = key === "silvermoon/gate" && (c.kind === "smithy" || c.kind === "shop")
+    const wildSite = a.kind === 'wild' && (c.kind === 'exit' || (!c.done && (c.kind === 'resource' || c.kind === 'quest')))
+    const include = wildSite || moonShop ||
       (capital && (!!c.home || c.kind === 'lot')) ||
       (backstage && (c.kind === 'exit' || !!spot(i))) ||
       c.kind === 'link' ||
@@ -266,7 +285,7 @@ const sites = computed(() => {
           c.kind,
         ) &&
         walkable(c)) ||
-      ['board', 'gate', 'manor', 'stable', 'fountain'].includes(c.kind)
+      ['board', 'gate', 'manor', 'stable', 'fountain','butcher','cobbler','bakery','apothecary','bathhouse'].includes(c.kind)
     if (!include) return []
     const indoorReturnName =
       city && (c.dir === 'up' || c.dir === 'down') ? c.name : c.kind === 'link' && a.indoor
@@ -274,9 +293,11 @@ const sites = computed(() => {
           ? `返回${linkAreaShortName(s, c.link.area) || '室外'}`
           : '出門'
         : ''
-    const label = capital && c.kind === 'link' && c.link && s && !a.indoor && !c.doorKind && !c.bldg
+    const label = a.kind === 'wild' && c.kind === 'exit'
+      ? '返回城镇'
+      : (a.kind === 'wild' || capital) && c.kind === 'link' && c.link && s && !a.indoor && !c.doorKind && !c.bldg
       ? '前往' + linkAreaShortName(s, c.link.area)
-      : river && !a.indoor && c.bldg?.part === 'door' && !c.link
+      : (river || moonShop) && !a.indoor && c.bldg?.part === 'door' && !c.link
       ? c.bldg.name
       : backstage
       ? c.kind === 'exit'
@@ -341,6 +362,39 @@ function act(s: any) {
     }
     return
   }
+  if (s.manorAction) {
+    const gx = Math.round(s.x) + 16
+    const gy = Math.round(s.z) + 10
+    if (s.manorAction === 'exit_world') {
+      emit('atlas')
+      return
+    }
+    if (s.manorAction === 'gate') {
+      const parsed = parseManorAreaKey(key)
+      emit('manor', parsed?.cityId ?? game.state?.location ?? 'dawnlight')
+      return
+    }
+    if (s.manorAction === 'enter_villa' || s.manorAction === 'exit_villa' || s.manorAction === 'stairs_up' || s.manorAction === 'stairs_down') {
+      game.crossLink({ x: gx, y: gy })
+      return
+    }
+    if (s.manorAction === 'master_bed' || s.manorAction === 'guest_bed') {
+      emit('rest')
+      return
+    }
+    if (s.manorAction === 'storage') {
+      emit('bag')
+      return
+    }
+    if (s.manorAction === 'forge') {
+      if (!game.openSmithingMinigame?.()) emit('place')
+      return
+    }
+    // Scenic / manor landmarks open the manor estate overview panel
+    const parsed = parseManorAreaKey(key)
+    emit('manor', parsed?.cityId ?? game.state?.location ?? 'dawnlight')
+    return
+  }
   if (s.kind === 'board') {
     game.guildDialog = 'board'
     return
@@ -379,7 +433,9 @@ function act(s: any) {
   const inGateRange = (s.kind === 'gate' || s.kind === 'exit')
     && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= GATE_TRIGGER_RADIUS
   if (!inGateRange && (p.x !== x || p.y !== y) && !step(x, y)) return
-  if (backstage && s.kind === 'exit') game.leaveSpecial()
+  if (a.kind === 'wild' && cell?.kind === 'exit') game.returnToTown()
+  else if (a.kind === 'wild' && cell?.kind === 'resource') return // stepFreeCell already gathers on entry.
+  else if (backstage && s.kind === 'exit') game.leaveSpecial()
   else if (s.kind === 'link') {
     const blocked = game.state ? linkEntryBlock(game.state) : null
     if (blocked) {
@@ -418,13 +474,100 @@ interface StreetOverlayItem {
   zIndex?: number
   dist: number
 }
+interface StreetOverlayPos {
+  id: string
+  x: number
+  y: number
+  zIndex: number
+  dist: number
+  hasComm: boolean
+  commX: number
+  commY: number
+}
 const overlays = shallowRef<StreetOverlayItem[]>([])
+const overlayAnchorEls = new Map<string, HTMLElement>()
+const overlayCommEls = new Map<string, HTMLElement>()
+const overlayElCache = new WeakMap<HTMLElement, { tf: string; z: string }>()
+const latestOverlayPos = new Map<string, { x: number; y: number; zIndex: number; dist: number; hasComm: boolean; commX: number; commY: number }>()
+
+function writeOverlayElTransform(el: HTMLElement, x: number, y: number, zIndex: number) {
+  const tf = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+  const z = String(zIndex)
+  const prev = overlayElCache.get(el)
+  if (prev && prev.tf === tf && prev.z === z) return
+  if (!prev || prev.tf !== tf) el.style.transform = tf
+  if (!prev || prev.z !== z) el.style.zIndex = z
+  if (prev) {
+    prev.tf = tf
+    prev.z = z
+  } else {
+    overlayElCache.set(el, { tf, z })
+  }
+}
+
+function setOverlayAnchorRef(id: string, el: HTMLElement | null) {
+  if (!el) {
+    overlayAnchorEls.delete(id)
+    return
+  }
+  overlayAnchorEls.set(id, el)
+  const pos = latestOverlayPos.get(id)
+  if (pos) {
+    writeOverlayElTransform(el, pos.x, pos.y, pos.zIndex)
+  } else {
+    const item = overlays.value.find((o) => o.id === id)
+    if (item) writeOverlayElTransform(el, item.x, item.y, item.zIndex ?? 10)
+  }
+}
+
+function setOverlayCommRef(id: string, el: HTMLElement | null) {
+  if (!el) {
+    overlayCommEls.delete(id)
+    return
+  }
+  overlayCommEls.set(id, el)
+  const pos = latestOverlayPos.get(id)
+  if (pos && pos.hasComm) {
+    writeOverlayElTransform(el, pos.commX, pos.commY, pos.zIndex + 25)
+  } else {
+    const item = overlays.value.find((o) => o.id === id)
+    if (item && item.commX !== undefined && item.commY !== undefined) {
+      writeOverlayElTransform(el, item.commX, item.commY, (item.zIndex ?? 10) + 25)
+    }
+  }
+}
+
+function onOverlayPositions(list: readonly StreetOverlayPos[]) {
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i]!
+    let cached = latestOverlayPos.get(p.id)
+    if (cached) {
+      cached.x = p.x
+      cached.y = p.y
+      cached.zIndex = p.zIndex
+      cached.dist = p.dist
+      cached.hasComm = p.hasComm
+      cached.commX = p.commX
+      cached.commY = p.commY
+    } else {
+      cached = { x: p.x, y: p.y, zIndex: p.zIndex, dist: p.dist, hasComm: p.hasComm, commX: p.commX, commY: p.commY }
+      latestOverlayPos.set(p.id, cached)
+    }
+    const anchorEl = overlayAnchorEls.get(p.id)
+    if (anchorEl) writeOverlayElTransform(anchorEl, p.x, p.y, p.zIndex)
+    if (p.hasComm) {
+      const commEl = overlayCommEls.get(p.id)
+      if (commEl) writeOverlayElTransform(commEl, p.commX, p.commY, p.zIndex + 25)
+    }
+  }
+}
 
 function onOverlayClick(item: StreetOverlayItem) {
   if (!enabled() || !view) return
   if (game.worldPaused) game.setWorldPaused(false)
+  const liveDist = latestOverlayPos.get(item.id)?.dist ?? item.dist
   if (item.kind === 'monster' && item.cellX !== undefined && item.cellY !== undefined) {
-    if (item.dist <= 1.55) {
+    if (liveDist <= 1.55) {
       game.engageLiveMonster(item.cellX, item.cellY)
     } else {
       view.walkToGrid(item.cellX, item.cellY, (arrived: boolean) => {
@@ -548,7 +691,9 @@ function onClockTick(dt: number, _moving: boolean, didCrossCell: boolean) {
     return
   }
   clockAccumSec += dt
-  if (!didCrossCell && clockAccumSec >= REALTIME_MIN_INTERVAL_SEC) {
+  // 僅在剛跨格的那 1 幀做極短延讓（最多 100ms），避免玩家連續走動時餓死實時時鐘
+  const ready = clockAccumSec >= REALTIME_MIN_INTERVAL_SEC && (!didCrossCell || clockAccumSec >= REALTIME_MIN_INTERVAL_SEC + 0.1)
+  if (ready) {
     const ticks = Math.min(3, Math.floor(clockAccumSec / REALTIME_MIN_INTERVAL_SEC))
     if (ticks > 0) {
       clockAccumSec -= ticks * REALTIME_MIN_INTERVAL_SEC
@@ -860,6 +1005,7 @@ onMounted(() => {
       onOverlayFrame: (items: StreetOverlayItem[]) => {
         overlays.value = items
       },
+      onOverlayPositions,
       resolveHuntQuestGroup,
       onClockTick,
       onOverviewChange: (isOv: boolean) => {
@@ -872,6 +1018,7 @@ onMounted(() => {
     })
     view.populate(people.value)
     view.syncMonsters(monsterMetas.value)
+    if (props.suspended) view.setSuspended(true)
     if (game.activeDebate) {
       view.setDebateStage({
         npcId: game.activeDebate.npcId,
@@ -892,7 +1039,8 @@ onMounted(() => {
   window.addEventListener('orientationchange', onOrientationChange)
 })
 
-// ── 響應式同步：NPC 名冊、怪物、小隊領隊/跟班、動態交互點、外部位置變動
+// ── 響應式同步：NPC 名冊、怪物、小隊領隊/跟班、動態交互點、暫停渲染、外部位置變動
+watch(() => props.suspended, (val) => view?.setSuspended(Boolean(val)))
 watch(peopleRosterSig, () => view?.populate(people.value))
 watch(monsterSig, () => view?.syncMonsters(monsterMetas.value))
 watch(partySprites, (ps) => view?.setPartySprites(ps.leader, ps.followers), { deep: true })
@@ -981,6 +1129,9 @@ onBeforeUnmount(() => {
   clearTimeout(gyroProbeTimer)
   disableGyro(true)
   window.removeEventListener('orientationchange', onOrientationChange)
+  overlayAnchorEls.clear()
+  overlayCommEls.clear()
+  latestOverlayPos.clear()
   view?.dispose()
 })
 
@@ -997,8 +1148,8 @@ defineExpose({ reset, toggleOverview })
       <div
         v-for="item in overlays"
         :key="item.id"
+        :ref="(el) => setOverlayAnchorRef(item.id, el as HTMLElement | null)"
         class="so-anchor"
-        :style="{ transform: `translate(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px)`, zIndex: item.zIndex ?? 10 }"
       >
         <div class="so-stack">
           <template v-if="item.kind === 'npc'">
@@ -1033,10 +1184,10 @@ defineExpose({ reset, toggleOverview })
       <template v-for="item in overlays" :key="`comm-${item.id}`">
         <button
           v-if="item.kind === 'npc' && (item.commissionBadge === 'offer' || item.commissionBadge === 'ready') && item.commX !== undefined && item.commY !== undefined"
+          :ref="(el) => setOverlayCommRef(item.id, el as HTMLElement | null)"
           type="button"
           class="so-comm-bubble"
           :class="item.commissionBadge"
-          :style="{ transform: `translate(${item.commX.toFixed(1)}px, ${item.commY.toFixed(1)}px)`, zIndex: (item.zIndex ?? 10) + 25 }"
           :title="item.commissionBadge === 'ready' ? `${item.name}：臨時委託可交付` : `${item.name}：有臨時委託（點擊上前詢問）`"
           @pointerdown.stop
           @click.stop="onOverlayClick(item)"
@@ -1211,9 +1362,7 @@ defineExpose({ reset, toggleOverview })
   min-height: 28px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(18, 13, 10, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(18, 13, 10, 0.9);
   border: 1px solid rgba(214, 174, 102, 0.48);
   color: #f7e6bf;
   font-size: 11.5px;
@@ -1380,10 +1529,8 @@ defineExpose({ reset, toggleOverview })
 }
 .hint.passive {
   padding: 4px 13px;
-  background: rgba(18, 13, 10, 0.36);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  border: 1px solid rgba(214, 174, 102, 0.22);
+  background: rgba(18, 13, 10, 0.8);
+  border: 1px solid rgba(214, 174, 102, 0.28);
   color: rgba(244, 232, 206, 0.82);
   font-size: 12px;
   letter-spacing: 0.03em;
@@ -1416,8 +1563,7 @@ defineExpose({ reset, toggleOverview })
 }
 .hint.interactive {
   padding: 6px 15px 6px 10px;
-  background: linear-gradient(180deg, rgba(44, 30, 18, 0.9), rgba(24, 16, 10, 0.92));
-  backdrop-filter: blur(8px);
+  background: linear-gradient(180deg, rgba(44, 30, 18, 0.94), rgba(24, 16, 10, 0.96));
   border: 1.5px solid #ddb05c;
   color: #fff0cb;
   font-size: 13.5px;
@@ -1653,9 +1799,7 @@ defineExpose({ reset, toggleOverview })
   gap: 8px;
   padding: 5px 10px 5px 14px;
   border-radius: 999px;
-  background: rgba(22, 16, 11, 0.9);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(22, 16, 11, 0.94);
   border: 1px solid rgba(226, 184, 104, 0.72);
   color: #ffefc8;
   font-size: 12.5px;

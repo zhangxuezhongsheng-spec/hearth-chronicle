@@ -14,7 +14,7 @@ import { attachParasite, changeCorruption, detachParasite, tameParasite } from '
 import { pcBodyAllowed, tagsAllowed } from './content'
 import { characterBody } from './look'
 import { addItem } from './state'
-import { abilities, classAbilities, classes, enemies, itemDef, locationById, masterEventPool, perkDef, slaveryRules, type AbilityDef, type AttrId, type LewdKey, type LockGrade, type MasterEventPool } from './data'
+import { abilities, canonicalReputationFaction, classAbilities, classes, enemies, itemDef, locationById, masterEventPool, perkDef, slaveryRules, type AbilityDef, type AttrId, type LewdKey, type LockGrade, type MasterEventPool } from './data'
 import { currentArea } from './grid'
 import { ownHomeOfArea } from './homes'
 import { fillPerkOptions, grantPerk, losePerk, offerPerks } from './perks'
@@ -260,10 +260,13 @@ export function applyEffects(state: GameState, report: Report, effects: RewardEf
         addAffinity(state, report, e.npc, e.delta, e.reason)
         break
       }
-      case 'reputation':
-        // local：所在地的勢力（和商店交易的 expandTokens 同一條規則），沒有勢力的地方算冒險者公會
-        if (e.delta) (c.reputation ??= []).push({ faction: e.faction === 'local' ? locationById(state.location).faction ?? 'guild' : e.faction, delta: Math.round(e.delta) })
+      case 'reputation': {
+        // local：所在地的勢力（和商店交易的 expandTokens 同一條規則），沒有勢力的地方算冒險者公會；人類分國統一歸入 human_alliance
+        const rawFac = e.faction === 'local' ? locationById(state.location).faction ?? 'guild' : e.faction
+        const fac = canonicalReputationFaction(rawFac) ?? rawFac
+        if (e.delta) (c.reputation ??= []).push({ faction: fac, delta: Math.round(e.delta) })
         break
+      }
       case 'xp': {
         const targets = e.target ? state.party.filter((m) => m.id === e.target) : state.party
         for (const m of targets) (c.xp ??= []).push({ actor: m.id, amount: Math.round(e.amount) })

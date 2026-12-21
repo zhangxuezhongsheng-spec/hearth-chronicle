@@ -6,7 +6,7 @@
 // 4. 勢力聲望門檻特質：各地勢力聲望達 25（友好）／ 60（崇敬）時自動授予對應特質與傳奇銘印並觸發 AI 正文。
 
 import {
-  behavioralMasteryByPerkId, geography, perkDef, perkSourceRules,
+  behavioralMasteryByPerkId, canonicalReputationFaction, geography, perkDef, perkSourceRules,
   type BehavioralMasteryDef, type GuildRank, type PerkDef,
 } from './data'
 import { fillPerkOptions, grantPerk, hasPerk, offerPerks } from './perks'
@@ -163,15 +163,16 @@ export function checkFactionReputationPerks(
   factionId: string,
   report?: Report,
 ): string[] {
-  const cfg = perkSourceRules.faction_perks[factionId]
+  const fid = canonicalReputationFaction(factionId) ?? factionId
+  const cfg = perkSourceRules.faction_perks[fid]
   if (!cfg) return []
-  const rep = state.reputation[factionId] ?? 0
+  const rep = state.reputation[fid] ?? 0
   const pc = pcOf(state)
-  const factionName = geography.factions.find((f) => f.id === factionId)?.name ?? factionId
+  const factionName = geography.factions.find((f) => f.id === fid)?.name ?? fid
   const notes: string[] = []
 
   if (cfg.friendly && rep >= cfg.friendly.threshold) {
-    const flagKey = `faction_perk:${factionId}:friendly`
+    const flagKey = `faction_perk:${fid}:friendly`
     if (!state.flags[flagKey]) {
       state.flags[flagKey] = true
       const granted = grantPerk(pc, cfg.friendly.perk_id, report)
@@ -186,7 +187,7 @@ export function checkFactionReputationPerks(
   }
 
   if (cfg.honored && rep >= cfg.honored.threshold) {
-    const flagKey = `faction_perk:${factionId}:honored`
+    const flagKey = `faction_perk:${fid}:honored`
     if (!state.flags[flagKey]) {
       state.flags[flagKey] = true
       const granted = grantPerk(pc, { ...cfg.honored.custom, custom: true }, report)

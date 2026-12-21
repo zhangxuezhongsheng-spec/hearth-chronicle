@@ -105,6 +105,21 @@ export function slideMove(
     ry = ny
     movedAny = true
   }
+  if (!movedAny && !isPointWalkable(area, from.x, from.y, radius)) {
+    const slim = Math.min(0.05, radius)
+    if (isPointWalkable(area, nx, ny, slim)) {
+      rx = nx
+      ry = ny
+      movedAny = true
+    } else {
+      const snap = nearestWalkablePoint(area, { x: nx, y: ny }, radius)
+      if (snap) {
+        rx = snap.x
+        ry = snap.y
+        movedAny = Math.hypot(rx - from.x, ry - from.y) > 1e-5
+      }
+    }
+  }
   const moved = Math.hypot(rx - from.x, ry - from.y)
   return { pos: { x: rx, y: ry }, moved, blocked: !movedAny }
 }
@@ -179,6 +194,30 @@ const DIRS_8: readonly [number, number, number][] = [
   [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2],
 ]
 
+// A* 共用 TypedArray 緩衝池（單調遞增戳記法，單次尋路零 TypedArray 分配、零 .fill()）
+let astarCap = 0
+let astarG = new Float32Array(0)
+let astarF = new Float32Array(0)
+let astarFrom = new Int32Array(0)
+let astarStamp = new Uint32Array(0)
+let astarClosed = new Uint32Array(0)
+let astarHeap = new Int32Array(0)
+let astarCurStamp = 0
+
+function ensureAstarBuffers(total: number): void {
+  if (total > astarCap) {
+    astarCap = Math.max(total, astarCap * 2, 1024)
+    astarG = new Float32Array(astarCap)
+    astarF = new Float32Array(astarCap)
+    astarFrom = new Int32Array(astarCap)
+    astarStamp = new Uint32Array(astarCap)
+    astarClosed = new Uint32Array(astarCap)
+    if (astarHeap.length < astarCap * 2) {
+      astarHeap = new Int32Array(astarCap * 2)
+    }
+  }
+}
+
 /**
  * 計算任意起點到任意終點的連續平滑自由路徑：
  * - 若直線上完全無障礙：直接回傳 [goal]，走任意角度直線！
@@ -213,46 +252,62 @@ export function findSmoothPath(
   const startKey = sy * w + sx
   const goalKey = ty * w + tx
 
-  const gScore = new Float32Array(total)
-  gScore.fill(Infinity)
-  const fScore = new Float32Array(total)
-  fScore.fill(Infinity)
-  const cameFrom = new Int32Array(total)
-  cameFrom.fill(-1)
-  // 0 = unvisited, 1 = inOpen, 2 = closed
-  const nodeState = new Uint8Array(total)
+  ensureAstarBuffers(total)
+  if (++astarCurStamp >= 0xfffffff0) {
+    astarStamp.fill(0)
+    astarClosed.fill(0)
+    astarCurStamp = 1
+  }
+  const stamp = astarCurStamp
+  const gScore = astarG
+  const fScore = astarF
+  const cameFrom = astarFrom
+  const visitedStamp = astarStamp
+  const closedStamp = astarClosed
 
+  visitedStamp[startKey] = stamp
   gScore[startKey] = 0
   fScore[startKey] = Math.hypot(tx - sx, ty - sy)
-  nodeState[startKey] = 1
+  cameFrom[startKey] = -1
 
-  // Binary min-heap of node keys ordered by fScore[k]
-  const heap: number[] = [startKey]
+  // Binary min-heap in pooled Int32Array ordered by fScore[k]
+  let heapLen = 1
+  astarHeap[0] = startKey
   const heapPush = (k: number) => {
-    heap.push(k)
-    let i = heap.length - 1
+    if (heapLen >= astarHeap.length) {
+      const nextHeap = new Int32Array(astarHeap.length * 2)
+      nextHeap.set(astarHeap)
+      astarHeap = nextHeap
+    }
+    let i = heapLen++
+    astarHeap[i] = k
     while (i > 0) {
       const p = (i - 1) >> 1
-      if (fScore[heap[p]!]! <= fScore[heap[i]!]!) break
-      const tmp = heap[p]!; heap[p] = heap[i]!; heap[i] = tmp
+      const pk = astarHeap[p]!
+      const ik = astarHeap[i]!
+      if (fScore[pk]! <= fScore[ik]!) break
+      astarHeap[p] = ik
+      astarHeap[i] = pk
       i = p
     }
   }
   const heapPop = (): number => {
-    const top = heap[0]!
-    const last = heap.pop()!
-    if (heap.length > 0) {
-      heap[0] = last
+    const top = astarHeap[0]!
+    const last = astarHeap[--heapLen]!
+    if (heapLen > 0) {
+      astarHeap[0] = last
       let i = 0
-      const n = heap.length
+      const n = heapLen
       while (true) {
         const l = (i << 1) + 1
         const r = l + 1
         let smallest = i
-        if (l < n && fScore[heap[l]!]! < fScore[heap[smallest]!]!) smallest = l
-        if (r < n && fScore[heap[r]!]! < fScore[heap[smallest]!]!) smallest = r
+        if (l < n && fScore[astarHeap[l]!]! < fScore[astarHeap[smallest]!]!) smallest = l
+        if (r < n && fScore[astarHeap[r]!]! < fScore[astarHeap[smallest]!]!) smallest = r
         if (smallest === i) break
-        const tmp = heap[i]!; heap[i] = heap[smallest]!; heap[smallest] = tmp
+        const tmp = astarHeap[i]!
+        astarHeap[i] = astarHeap[smallest]!
+        astarHeap[smallest] = tmp
         i = smallest
       }
     }
@@ -262,11 +317,11 @@ export function findSmoothPath(
   const maxNodes = opts.maxNodes ?? Math.max(900, total * 2)
   let expanded = 0
 
-  while (heap.length && expanded < maxNodes) {
+  while (heapLen > 0 && expanded < maxNodes) {
     const cur = heapPop()
-    if (nodeState[cur] === 2) continue
+    if (closedStamp[cur] === stamp) continue
     if (cur === goalKey) break
-    nodeState[cur] = 2
+    closedStamp[cur] = stamp
     expanded++
 
     const cx = cur % w
@@ -281,28 +336,28 @@ export function findSmoothPath(
       const ny = cy + dy
       if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
       const nk = ny * w + nx
-      if (nodeState[nk] === 2) continue
+      if (closedStamp[nk] === stamp) continue
       if (!walkable(cells[nk])) continue
       // 嚴禁穿對角牆角：斜走時兩個相鄰正交格也必須可通行
       if (dx !== 0 && dy !== 0) {
         if (!walkable(cells[cy * w + nx]) || !walkable(cells[ny * w + cx])) continue
       }
       const tentative = curG + dir[2]
-      if (tentative < gScore[nk]!) {
+      if (visitedStamp[nk] !== stamp || tentative < gScore[nk]!) {
+        visitedStamp[nk] = stamp
         cameFrom[nk] = cur
         gScore[nk] = tentative
         fScore[nk] = tentative + Math.hypot(tx - nx, ty - ny)
-        nodeState[nk] = 1
         heapPush(nk)
       }
     }
   }
 
-  if (cameFrom[goalKey] === -1) return null
+  if (visitedStamp[goalKey] !== stamp || cameFrom[goalKey] === -1) return null
 
   const rawWaypoints: Vec2[] = []
   let k = goalKey
-  while (k !== -1 && k !== startKey) {
+  while (k !== -1 && k !== startKey && rawWaypoints.length <= total) {
     const kx = k % w
     rawWaypoints.push({ x: kx + 0.5, y: (k - kx) / w + 0.5 })
     k = cameFrom[k]!
@@ -464,6 +519,8 @@ export interface NpcSimAgent {
   combatCooldown: number
   /** 尋路失敗後的冷卻秒數（避免樹林／障礙隔開時 60fps 反覆跑 A* 燒滿手機 CPU） */
   repathCooldown?: number
+  /** 跟隨主人或隊長時的距離遲滯狀態（避免在門檻邊界微幅抖動） */
+  following?: boolean
   seedState: number
 }
 
@@ -1156,6 +1213,7 @@ function pickPurposeTarget(
   agent: NpcSimAgent,
   allAgents: readonly NpcSimAgent[],
   spots: readonly AreaPurposeSpot[],
+  pathBudget?: { left: number },
 ): { spot: AreaPurposeSpot; path: Vec2[] } | null {
   if (!spots.length) return null
   const occupied = new Map<string, number>()
@@ -1180,6 +1238,10 @@ function pickPurposeTarget(
 
   // 最多嘗試 4 個按權重抽出的候選點，找到一條順暢可達的路徑
   for (let attempt = 0; attempt < Math.min(4, scored.length); attempt++) {
+    if (pathBudget) {
+      if (pathBudget.left <= 0) return null
+      pathBudget.left--
+    }
     let roll = nextRand(agent) * totalW
     let chosenIdx = scored.length - 1
     for (let i = 0; i < scored.length; i++) {
@@ -1217,7 +1279,7 @@ function findNearestPurposeSpot(spots: readonly AreaPurposeSpot[], fx: number, f
 }
 
 /** 駐守攤主／掌櫃專屬的攤前小範圍踱步：只在自己攤位正面左右走動理貨與迎客，絕不離開自己的攤位（<= 1.0 格） */
-function pickStallPacePath(area: Area, agent: NpcSimAgent): Vec2[] | null {
+function pickStallPacePath(area: Area, agent: NpcSimAgent, pathBudget?: { left: number }): Vec2[] | null {
   const candidates: Vec2[] = []
   // 優先沿自己攤位正面左右小幅踱步，偶爾向前邁半步招呼路人，絕不繞去別家攤位
   const offsets: readonly [number, number][] = [
@@ -1244,13 +1306,17 @@ function pickStallPacePath(area: Area, agent: NpcSimAgent): Vec2[] | null {
     const tmp = candidates[i]!; candidates[i] = candidates[j]!; candidates[j] = tmp
   }
   for (const pt of candidates.slice(0, 4)) {
+    if (pathBudget) {
+      if (pathBudget.left <= 0) return null
+      pathBudget.left--
+    }
     const path = findSmoothPath(area, { x: agent.fx, y: agent.fy }, pt, { radius: 0.2, maxNodes: 140, allowGoalSnap: false })
     if (path && path.length) return path
   }
   return null
 }
 
-function pickWanderPath(area: Area, agent: NpcSimAgent): Vec2[] | null {
+function pickWanderPath(area: Area, agent: NpcSimAgent, pathBudget?: { left: number }): Vec2[] | null {
   const radius = agent.anchored
     ? 0.65
     : agent.role === 'staff'
@@ -1266,11 +1332,13 @@ function pickWanderPath(area: Area, agent: NpcSimAgent): Vec2[] | null {
               : 4.0
 
   for (let tries = 0; tries < 10; tries++) {
+    if (pathBudget && pathBudget.left <= 0) return null
     const angle = nextRand(agent) * Math.PI * 2
     const dist = (0.45 + nextRand(agent) * 0.55) * radius
     const tx = agent.homeX + Math.cos(angle) * dist
     const ty = agent.homeY + Math.sin(angle) * dist
     if (!isPointWalkable(area, tx, ty, 0.22)) continue
+    if (pathBudget) pathBudget.left--
     const path = findSmoothPath(area, { x: agent.fx, y: agent.fy }, { x: tx, y: ty }, { radius: 0.22, maxNodes: 260, allowGoalSnap: false })
     if (path && path.length) return path
   }
@@ -1279,10 +1347,12 @@ function pickWanderPath(area: Area, agent: NpcSimAgent): Vec2[] | null {
   const fallbackDists = agent.role === 'staff' ? [0.85, 1.35, 0.55] : [1.4, 2.2, 0.85]
   for (const dist of fallbackDists) {
     for (let i = 0; i < 8; i++) {
+      if (pathBudget && pathBudget.left <= 0) return null
       const ang = baseAngle + (i * Math.PI) / 4
       const tx = agent.fx + Math.cos(ang) * dist
       const ty = agent.fy + Math.sin(ang) * dist
       if (!isPointWalkable(area, tx, ty, 0.22)) continue
+      if (pathBudget) pathBudget.left--
       const path = findSmoothPath(area, { x: agent.fx, y: agent.fy }, { x: tx, y: ty }, { radius: 0.22, maxNodes: 180, allowGoalSnap: false })
       if (path && path.length) return path
     }
@@ -1353,26 +1423,30 @@ export function tickNpcAgents(
     // 正在依世界時鐘實際追趕新座標中的 NPC 保持時鐘路線，不插播隨機漫步
     if (clockDrivenIds?.has(a.id)) continue
 
-    // 奴隸隨從：寸步不離緊跟綁定的貴族／皇族主人（遇牆或家具自動 A* 繞障，絕不卡牆掉隊蒸發）
+    // 奴隸隨從：寸步不離緊跟綁定的貴族／皇族主人（距離遲滯 startDist=1.35 / stopDist=0.85，杜絕門檻抖動；遇牆自動 A* 繞障）
     if (a.followMasterId) {
       const master = agents.get(a.followMasterId)
       if (master) {
         const dx = master.fx - a.fx
         const dy = master.fy - a.fy
         const d = Math.hypot(dx, dy)
-        if (d > 1.05) {
+        const startDist = 1.35
+        const stopDist = 0.85
+        if (a.following ? d > stopDist : d > startDist) {
+          a.following = true
           const step = Math.max(a.speed, master.speed * 1.08) * dt
           const clear = hasClearLine(area, { x: a.fx, y: a.fy }, { x: master.fx, y: master.fy }, 0.22)
           if (clear) {
             a.path = []
-            const vx = (dx / d) * Math.min(step, d - 0.72)
-            const vy = (dy / d) * Math.min(step, d - 0.72)
+            const moveDist = Math.min(step, Math.max(0, d - stopDist))
+            const vx = (dx / d) * moveDist
+            const vy = (dy / d) * moveDist
             const res = slideMove(area, { x: a.fx, y: a.fy }, vx, vy, 0.22)
             a.fx = res.pos.x
             a.fy = res.pos.y
             a.dir = dirFromVector(dx, dy, a.dir)
-            a.walking = !res.blocked
-            a.state = 'walk'
+            a.walking = !res.blocked && moveDist > 1e-4
+            a.state = a.walking ? 'walk' : 'idle'
           } else {
             if (!a.path.length && !(a.repathCooldown && a.repathCooldown > 0) && (!pathBudget || pathBudget.left > 0)) {
               if (pathBudget) pathBudget.left--
@@ -1398,6 +1472,7 @@ export function tickNpcAgents(
             }
           }
         } else {
+          a.following = false
           a.walking = false
           a.state = 'idle'
           a.path = []
@@ -1405,28 +1480,33 @@ export function tickNpcAgents(
         }
         continue
       }
+      a.following = false
     }
 
-    // 固定冒險者小隊隊員（如曙光勇者團、星屑三重奏）：與隊長同區時平滑結伴跟行（遇牆自動繞障），避免隊長走遠後隊員卡牆落單
+    // 固定冒險者小隊隊員（如曙光勇者團、星屑三重奏）：與隊長同區時平滑結伴跟行（距離遲滯 + 停步後直接 continue 不落入隨機亂逛）
     if (a.followLeaderId) {
       const leader = agents.get(a.followLeaderId)
       if (leader) {
         const dx = leader.fx - a.fx
         const dy = leader.fy - a.fy
         const d = Math.hypot(dx, dy)
-        if (d > 1.45) {
+        const startDist = 1.35
+        const stopDist = 0.85
+        if (a.following ? d > stopDist : d > startDist) {
+          a.following = true
           const step = Math.max(a.speed, leader.speed * 1.1) * dt
           const clear = hasClearLine(area, { x: a.fx, y: a.fy }, { x: leader.fx, y: leader.fy }, 0.22)
           if (clear) {
             a.path = []
-            const vx = (dx / d) * Math.min(step, d - 0.95)
-            const vy = (dy / d) * Math.min(step, d - 0.95)
+            const moveDist = Math.min(step, Math.max(0, d - stopDist))
+            const vx = (dx / d) * moveDist
+            const vy = (dy / d) * moveDist
             const res = slideMove(area, { x: a.fx, y: a.fy }, vx, vy, 0.22)
             a.fx = res.pos.x
             a.fy = res.pos.y
             a.dir = dirFromVector(dx, dy, a.dir)
-            a.walking = !res.blocked
-            a.state = 'walk'
+            a.walking = !res.blocked && moveDist > 1e-4
+            a.state = a.walking ? 'walk' : 'idle'
           } else {
             if (!a.path.length && !(a.repathCooldown && a.repathCooldown > 0) && (!pathBudget || pathBudget.left > 0)) {
               if (pathBudget) pathBudget.left--
@@ -1451,9 +1531,16 @@ export function tickNpcAgents(
               }
             }
           }
-          continue
+        } else {
+          a.following = false
+          a.walking = false
+          a.state = 'idle'
+          a.path = []
+          a.dir = leader.dir
         }
+        continue
       }
+      a.following = false
     }
 
     // 主角靠近且停下時，非敵對 NPC 僅短暫禮貌停步轉身致意（~1.6秒），隨後進入冷卻並繼續自由漫步，絕不會被永久定身！
@@ -1633,10 +1720,13 @@ export function tickNpcAgents(
       // ~50%：在自己攤位正面周邊小範圍左右踱步理貨／迎客，始終守在自家攤位前（<= 1.0 格）
       if (actRoll < 0.74 && (!pathBudget || pathBudget.left > 0)) {
         const distHome = Math.hypot(a.fx - a.homeX, a.fy - a.homeY)
-        const path = distHome > 0.65
-          ? findSmoothPath(area, { x: a.fx, y: a.fy }, { x: a.homeX, y: a.homeY }, { radius: 0.2, maxNodes: 140, allowGoalSnap: true })
-          : pickStallPacePath(area, a)
-        if (pathBudget) pathBudget.left--
+        let path: Vec2[] | null
+        if (distHome > 0.65) {
+          if (pathBudget) pathBudget.left--
+          path = findSmoothPath(area, { x: a.fx, y: a.fy }, { x: a.homeX, y: a.homeY }, { radius: 0.2, maxNodes: 140, allowGoalSnap: true })
+        } else {
+          path = pickStallPacePath(area, a, pathBudget)
+        }
         if (path && path.length) {
           a.path = path
           a.state = 'walk'
@@ -1713,8 +1803,7 @@ export function tickNpcAgents(
           a.timer = 0.35 + nextRand(a) * 0.55
           continue
         }
-        if (pathBudget) pathBudget.left--
-        const nextGoal = pickPurposeTarget(area, a, list, purposeSpots)
+        const nextGoal = pickPurposeTarget(area, a, list, purposeSpots, pathBudget)
         if (nextGoal) {
           a.path = nextGoal.path
           a.pendingPurpose = nextGoal.spot
@@ -1763,8 +1852,7 @@ export function tickNpcAgents(
         a.timer = 0.25 + nextRand(a) * 0.45
         continue
       }
-      if (pathBudget) pathBudget.left--
-      const path = pickWanderPath(area, a)
+      const path = pickWanderPath(area, a, pathBudget)
       if (path && path.length) {
         a.path = path
         a.state = a.role === 'child' ? 'play' : 'walk'
@@ -1995,30 +2083,34 @@ export function syncMonsterAgents(
   return next
 }
 
-function pickMonsterWanderPath(area: Area, m: MonsterSimAgent): Vec2[] | null {
+function pickMonsterWanderPath(area: Area, m: MonsterSimAgent, pathBudget?: { left: number }): Vec2[] | null {
   const radius = m.questId ? (area.indoor || area.kind === 'settlement' ? 1.15 : 2.4) : (m.tier === 'elite' ? 4.2 : 5.0)
   for (let tries = 0; tries < 10; tries++) {
+    if (pathBudget && pathBudget.left <= 0) return null
     const angle = nextMonsterRand(m) * Math.PI * 2
     const dist = (0.45 + nextMonsterRand(m) * 0.55) * radius
     const tx = m.homeX + Math.cos(angle) * dist
     const ty = m.homeY + Math.sin(angle) * dist
     if (!isPointWalkable(area, tx, ty, 0.24)) continue
+    if (pathBudget) pathBudget.left--
     const path = findSmoothPath(area, { x: m.fx, y: m.fy }, { x: tx, y: ty }, { radius: 0.24, maxNodes: 260, allowGoalSnap: false })
     if (path && path.length) return path
   }
   return null
 }
 
-function pickFleePath(area: Area, agent: NpcSimAgent, threat: Vec2): Vec2[] | null {
+function pickFleePath(area: Area, agent: NpcSimAgent, threat: Vec2, pathBudget?: { left: number }): Vec2[] | null {
   const awayX = agent.fx - threat.x
   const awayY = agent.fy - threat.y
   const baseAngle = Math.atan2(awayY || 0.01, awayX || 0.01)
   const offsets = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35]
   for (const off of offsets) {
     for (const dist of [4.6, 3.4, 2.4]) {
+      if (pathBudget && pathBudget.left <= 0) return null
       const tx = agent.fx + Math.cos(baseAngle + off) * dist
       const ty = agent.fy + Math.sin(baseAngle + off) * dist
       if (!isPointWalkable(area, tx, ty, 0.22)) continue
+      if (pathBudget) pathBudget.left--
       const path = findSmoothPath(area, { x: agent.fx, y: agent.fy }, { x: tx, y: ty }, { radius: 0.22, maxNodes: 220, allowGoalSnap: false })
       if (path && path.length) return path
     }
@@ -2194,8 +2286,7 @@ export function tickWorldEcosystem(
         }
         const fleeSpeed = a.speed * 1.38
         if (!a.path.length && !(a.repathCooldown && a.repathCooldown > 0) && pathBudget.left > 0) {
-          pathBudget.left--
-          const p = pickFleePath(area, a, { x: threat.fx, y: threat.fy })
+          const p = pickFleePath(area, a, { x: threat.fx, y: threat.fy }, pathBudget)
           if (p && p.length) a.path = p
           else a.repathCooldown = 1.0
         }
@@ -2463,8 +2554,7 @@ export function tickWorldEcosystem(
         m.timer = 0.35 + nextMonsterRand(m) * 0.55
         continue
       }
-      pathBudget.left--
-      const path = pickMonsterWanderPath(area, m)
+      const path = pickMonsterWanderPath(area, m, pathBudget)
       if (path && path.length) {
         m.path = path
         m.state = 'walk'

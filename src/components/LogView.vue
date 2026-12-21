@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Report } from '@/engine/types'
 import { useGame } from '@/stores/game'
 import { useSettings } from '@/stores/settings'
@@ -62,12 +62,16 @@ const shown = ref(PAGE)
 const feed = ref<HTMLElement | null>(null)
 // token 用量分三份：目前的日誌、已封存的日誌、不屬於任何日誌的呼叫（酒館候選人、商店清單、談判方式等）
 const usageSplit = computed(() => {
-  const sum = (keys: (k: string) => boolean) => Object.entries(game.usage).filter(([k]) => keys(k)).reduce((t, [, e]) => t + e.input + e.output, 0)
-  return {
-    log: sum((k) => k !== OTHER_USAGE && k !== ARCHIVE_USAGE),
-    archive: sum((k) => k === ARCHIVE_USAGE),
-    other: sum((k) => k === OTHER_USAGE),
+  let log = 0
+  let archive = 0
+  let other = 0
+  for (const [k, e] of Object.entries(game.usage)) {
+    const total = e.input + e.output
+    if (k === ARCHIVE_USAGE) archive += total
+    else if (k === OTHER_USAGE) other += total
+    else log += total
   }
+  return { log, archive, other }
 })
 // 用量明細預設收起；展開與否記在這個瀏覽器（elondia.folds）
 const FOLDS = 'elondia.folds'
@@ -102,6 +106,8 @@ const reports = computed(() => all.value.slice(-shown.value))
 const latest = computed(() => game.state?.reports.at(-1)?.report_id)
 const streamingText = computed(() => (latest.value ? game.narrations[latest.value]?.text.length ?? 0 : 0))
 
+let scrollThrottleTimer: ReturnType<typeof setTimeout> | undefined
+
 function nearBottom(): boolean {
   const el = feed.value
   return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 160
@@ -113,12 +119,23 @@ async function toBottom(force = false) {
   feed.value?.scrollTo({ top: feed.value.scrollHeight, behavior: force ? 'auto' : 'smooth' })
 }
 
+function scheduleStreamScroll() {
+  if (scrollThrottleTimer !== undefined) return
+  scrollThrottleTimer = setTimeout(() => {
+    scrollThrottleTimer = undefined
+    void toBottom()
+  }, 120)
+}
+
 watch(latest, () => toBottom(true))
 // 擲完骰、等待判定的行動出現在最下面
 watch(() => !!game.state?.pendingAction || !!game.state?.pendingMark, (on) => { if (on) void toBottom(true) })
-// 串流敘事時，若玩家正在看最新的內容就跟著捲動
-watch(streamingText, () => toBottom())
+// 串流敘事時節流跟隨捲動，避免每個 SSE chunk 都強制讀取 scrollHeight 造成連續排版重排
+watch(streamingText, () => scheduleStreamScroll())
 onMounted(() => toBottom(true))
+onBeforeUnmount(() => {
+  if (scrollThrottleTimer !== undefined) clearTimeout(scrollThrottleTimer)
+})
 </script>
 
 <template>

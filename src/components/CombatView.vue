@@ -3249,8 +3249,8 @@ button.end-turn-btn.end-turn-ready,
 }
 .m3d-cam-btn {
   width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%;
-  border: 1px solid rgba(224, 180, 96, 0.65); background: rgba(18, 12, 8, 0.82); color: #fce5b0;
-  font-size: 0.9rem; font-weight: 800; display: grid; place-items: center; backdrop-filter: blur(4px);
+  border: 1px solid rgba(224, 180, 96, 0.65); background: rgba(18, 12, 8, 0.9); color: #fce5b0;
+  font-size: 0.9rem; font-weight: 800; display: grid; place-items: center;
 }
 .m-3d-overlay-bar {
   position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 22;
@@ -3259,16 +3259,16 @@ button.end-turn-btn.end-turn-ready,
 .m3d-ticker {
   pointer-events: auto; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
   padding: 5px 10px; min-height: 32px; border-radius: 999px;
-  border: 1px solid rgba(208, 166, 86, 0.5); background: rgba(16, 11, 8, 0.82); color: #f2e2c2;
-  font-size: 0.74rem; text-align: left; backdrop-filter: blur(5px);
+  border: 1px solid rgba(208, 166, 86, 0.5); background: rgba(16, 11, 8, 0.9); color: #f2e2c2;
+  font-size: 0.74rem; text-align: left;
 }
 .m3d-ticker-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m3d-ticker-more { flex: none; color: var(--accent); font-weight: 700; }
 .m3d-roster-btn {
   pointer-events: auto; flex: none; display: inline-flex; align-items: center; gap: 4px;
   padding: 5px 10px; min-height: 32px; border-radius: 999px;
-  border: 1px solid rgba(226, 180, 92, 0.68); background: rgba(34, 22, 14, 0.9); color: #ffe7ac;
-  font-size: 0.74rem; font-weight: 700; white-space: nowrap; backdrop-filter: blur(5px);
+  border: 1px solid rgba(226, 180, 92, 0.68); background: rgba(34, 22, 14, 0.95); color: #ffe7ac;
+  font-size: 0.74rem; font-weight: 700; white-space: nowrap;
 }
 .m-roster-sheet { display: flex; flex-direction: column; gap: 10px; }
 .m-roster-sheet .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

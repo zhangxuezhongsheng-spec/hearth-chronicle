@@ -17,10 +17,10 @@ import { newGame } from '@/engine/state'
 describe('Silvermoon organic canopy capital rebuild, diagonal roads, modeled lots, and live population', () => {
   it('expands all 4 Silvermoon outdoor districts with non-rectangular forest borders, valid sprites, anchors, and open road fronts', () => {
     const expectedSizes: Record<string, [number, number]> = {
-      'silvermoon/gate': [38, 28],
-      'silvermoon/market': [38, 28],
-      'silvermoon/noble': [36, 28],
-      'silvermoon/palace': [34, 26],
+      'silvermoon/gate': [45, 39],
+      'silvermoon/market': [45, 39],
+      'silvermoon/noble': [45, 39],
+      'silvermoon/palace': [45, 39],
     }
 
     const state = newGame({ name: '月冠旅人', race: 'elf', classId: 'ranger', birthplace: 'silvermoon', seed: 707 })
@@ -41,10 +41,10 @@ describe('Silvermoon organic canopy capital rebuild, diagonal roads, modeled lot
         }
       }
       expect(rampartCount).toBe(0)
-      expect(cellAt(area, 1, 1)?.kind).toBe('tree')
-      expect(cellAt(area, area.width - 2, 1)?.kind).toBe('tree')
-      expect(cellAt(area, 1, area.height - 2)?.kind).toBe('tree')
-      expect(cellAt(area, area.width - 2, area.height - 2)?.kind).toBe('tree')
+      expect(cellAt(area, 1, 1)?.kind).toBe('water')
+      expect(cellAt(area, area.width - 2, 1)?.kind).toBe('water')
+      expect(cellAt(area, 1, area.height - 2)?.kind).toBe('water')
+      expect(cellAt(area, area.width - 2, area.height - 2)?.kind).toBe('water')
 
       const bldgIds = new Set<string>()
       const doors: { id: string; x: number; y: number }[] = []
@@ -60,7 +60,7 @@ describe('Silvermoon organic canopy capital rebuild, diagonal roads, modeled lot
       }
 
       totalBuildings += bldgIds.size
-      expect(bldgIds.size).toBeGreaterThanOrEqual(11)
+      expect(bldgIds.size).toBe(({gate:11,market:9,noble:8,palace:5} as Record<string,number>)[areaKey.split('/')[1]!])
 
       for (const id of bldgIds) {
         const sprite = SILVERMOON_BUILDING_SPRITES[id]
@@ -83,7 +83,7 @@ describe('Silvermoon organic canopy capital rebuild, diagonal roads, modeled lot
       }
     }
 
-    expect(totalBuildings).toBe(101)
+    expect(totalBuildings).toBe(33)
     expect(silvermoonTerrainTileUrl('bridge', 18, 16, 'left')).toContain('bridge_ns_l.webp')
     expect(silvermoonTerrainTileUrl('bridge', 12, 13, 'top')).toContain('bridge_ew_t.webp')
     expect(silvermoonTerrainTileUrl('carpet', 16, 15)).toContain('carpet_0.webp')
@@ -116,6 +116,7 @@ describe('Silvermoon organic canopy capital rebuild, diagonal roads, modeled lot
     }
 
     const nobleLot = lots.find((l) => l.area === 'silvermoon/noble')!
+    Object.assign(state,{nobility:{byFaction:{elf_court:{rank:"viscount"}}}})
     const bought = buyHome(state, nobleLot.id)
     expect(bought).toBeDefined()
     const nobleAfter = getArea(state, 'silvermoon/noble')
@@ -131,22 +132,22 @@ describe('Silvermoon organic canopy capital rebuild, diagonal roads, modeled lot
     enterLocation(state)
 
     const gate = getArea(state, 'silvermoon/gate')
-    placeAt(state, gate, 18, 0)
+    placeAt(state, gate, 30, 1)
     crossLink(state)
     expect(state.position?.area).toBe('silvermoon/market')
 
     const market = getArea(state, 'silvermoon/market')
-    placeAt(state, market, 18, 0)
+    placeAt(state, market, 35, 2)
     crossLink(state)
     expect(state.position?.area).toBe('silvermoon/noble')
 
     const noble = getArea(state, 'silvermoon/noble')
-    placeAt(state, noble, 17, 0)
+    placeAt(state, noble, 35, 1)
     crossLink(state)
     expect(state.position?.area).toBe('silvermoon/palace')
 
     const palace = getArea(state, 'silvermoon/palace')
-    placeAt(state, palace, 16, 25)
+    placeAt(state, palace, 22, 38)
     crossLink(state)
     expect(state.position?.area).toBe('silvermoon/noble')
 

@@ -80,12 +80,42 @@ export interface Route {
   note?: string
 }
 
-export interface Faction { id: string; name: string; desc?: string; /** 首都（地點 id） */ capital?: string }
+export interface Faction { id: string; name: string; desc?: string; /** 所屬上層聯邦（如人類諸國統一歸入 human_alliance） */ parent?: string; /** 首都（地點 id） */ capital?: string }
 export const geography = geographyJson as unknown as {
   factions: Faction[]
   regions: Region[]
   locations: Location[]
   routes: Route[]
+}
+
+/** 統一後的人類諸國聯邦勢力 ID（萊茵帝國／晨曦王國／奧德聯邦／聖環教廷均歸一至此） */
+export const HUMAN_ALLIANCE_ID = 'human_alliance'
+
+const HUMAN_SUB_FACTION_IDS = new Set<string>([
+  'rhine_empire',
+  'dawn_kingdom',
+  'aude_federation',
+  'holy_ring',
+])
+
+/** 是否為已併入「人類諸國聯邦」的舊人類分國勢力 ID */
+export function isMergedHumanSubFaction(factionId?: string | null): boolean {
+  if (!factionId) return false
+  if (HUMAN_SUB_FACTION_IDS.has(factionId)) return true
+  const def = geography.factions.find((f) => f.id === factionId)
+  return def?.parent === HUMAN_ALLIANCE_ID
+}
+
+/** 將任意勢力 ID 規範化為聲望／爵位／通緝統一歸口 ID（全人類分國統一映射為 human_alliance） */
+export function canonicalReputationFaction(factionId?: string | null): string | undefined {
+  if (!factionId) return undefined
+  if (factionId === HUMAN_ALLIANCE_ID || isMergedHumanSubFaction(factionId)) return HUMAN_ALLIANCE_ID
+  return factionId
+}
+
+/** 供勢力聲望面板、爵位面板與事件清單展示的去重主勢力清單（人類僅保留統一的「人類諸國聯邦」） */
+export function listReputationFactions(): Faction[] {
+  return geography.factions.filter((f) => !isMergedHumanSubFaction(f.id))
 }
 
 export interface NpcDef {

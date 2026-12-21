@@ -20,7 +20,10 @@ it('village doors',()=>{
  const doors=a.cells.flatMap((c,i)=>c.doorKind?[i]:[])
  for(const [x,z] of [[-9,21],[-9,25],[-2,20],[18,0],[28,0],[30,20],[19,12],[0,10]] as const)
    expect(findSmoothPath(a,{x:16.5,y:21.5},{x:x+16.5,y:z+10.5},{allowGoalSnap:false})?.length).toBeGreaterThan(0)
- expect(doors.length).toBe(12)
+ // The smith and general merchant now trade outside, without a room transition.
+ expect(doors.map(i=>a.cells[i]!.doorKind).sort()).toEqual(
+  ['guild','temple','tailor','jeweler','tavern','informant','magic','brothel','inn','bank'].sort())
+ for(const kind of ['smithy','shop'])expect(a.cells.some(c=>c.kind===kind&&!c.link)).toBe(true)
  for(const i of doors){
  const x=i%a.width,y=Math.floor(i/a.width)
  const path=findSmoothPath(a,{x:16.5,y:21.5},{x:x+.5,y:y+.5},{allowGoalSnap:false})

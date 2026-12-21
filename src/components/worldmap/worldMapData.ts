@@ -547,8 +547,20 @@ export const REGION_LABELS: { id: string; name: string; px: number; py: number }
   { id: 'yanhua_north', name: '炎華北原', px: 1395, py: 245 },
 ]
 
-/** 構建完整的 3D 世界節點清單（含 32 座聚落與所有掛接於路線上的地下城） */
+let cachedWorldGraphKey = ''
+let cachedWorldGraph: { nodes: WorldNode[]; routes: WorldRoute3D[]; nodeMap: Map<string, WorldNode> } | null = null
+
+/** 構建完整的 3D 世界節點清單（含 32 座聚落與所有掛接於路線上的地下城；按路線與地點簽章快取復用） */
 export function buildWorldGraph(): { nodes: WorldNode[]; routes: WorldRoute3D[]; nodeMap: Map<string, WorldNode> } {
+  const locs = geography.locations
+  const rts = geography.routes
+  const lastLocId = locs.length > 0 ? locs[locs.length - 1]!.id : ''
+  const lastRoute = rts.length > 0 ? rts[rts.length - 1]! : null
+  const graphKey = `${locs.length}|${rts.length}|${geography.regions.length}|${lastLocId}|${lastRoute ? `${lastRoute.a}>${lastRoute.b}` : ''}`
+  if (cachedWorldGraph && cachedWorldGraphKey === graphKey) {
+    return cachedWorldGraph
+  }
+
   // Atlas-only coordinates. Routes, labels and attached locations use the same bank anchor.
   const places:Record<string,number[]> = {...overview.places,
     rhineburg:[427,323], dawnlight:[672,422], albena:[494,560], silvermoon:[207,422],
@@ -693,5 +705,7 @@ export function buildWorldGraph(): { nodes: WorldNode[]; routes: WorldRoute3D[];
     })
   }
 
-  return { nodes, routes, nodeMap }
+  cachedWorldGraphKey = graphKey
+  cachedWorldGraph = { nodes, routes, nodeMap }
+  return cachedWorldGraph
 }

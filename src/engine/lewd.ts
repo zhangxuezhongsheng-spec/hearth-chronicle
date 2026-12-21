@@ -5,7 +5,7 @@ import { familyRules, lactatingNow } from './pregMarks'
 import { pcTagMult } from './pcTags'
 import { recordFusedWear } from './fusion'
 import { residents, trainingRoomOf } from './homes'
-import { abilities, lewdRules, locationById, stories, lockedByThing, type LewdKey, type LewdTitleDef, type NpcSexSeed } from './data'
+import { abilities, canonicalReputationFaction, lewdRules, locationById, stories, lockedByThing, type LewdKey, type LewdTitleDef, type NpcSexSeed } from './data'
 import { experienceLewdness, npcSexSeed } from './sexRecord'
 import { charmExposureMult, chasingRegions, spreadExposure } from './charm'
 import { gearLewdOf, gearRules, type VacuumSide } from './gear'
@@ -217,7 +217,7 @@ export function lewdTitles(state: Pick<GameState, 'exposure' | 'location' | 'rep
   if (!t) return []
   const v = lewdOf(c)
   const exposure = exposureAt(state, c.id, currentRegion(state))
-  const faction = locationById(state.location).faction
+  const faction = canonicalReputationFaction(locationById(state.location).faction)
   const rep = faction ? state.reputation?.[faction] ?? 0 : 0
   const inRange = (x: number, r: { min?: number; max?: number } | undefined) => !r || ((r.min === undefined || x >= r.min) && (r.max === undefined || x <= r.max))
   return t.list.filter((d) => {

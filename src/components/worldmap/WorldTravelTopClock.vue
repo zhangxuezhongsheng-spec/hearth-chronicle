@@ -21,7 +21,8 @@ const emit = defineEmits<{
 
 const elapsedDays = computed(() => Math.floor((props.journey?.elapsedHours ?? 0) / 24))
 const elapsedRemHours = computed(() => Math.floor((props.journey?.elapsedHours ?? 0) % 24))
-const progressPct = computed(() => Math.round(Math.max(0, Math.min(1, props.journey?.overallRatio ?? 0)) * 100))
+const progressRatio = computed(() => Math.max(0, Math.min(1, props.journey?.overallRatio ?? 0)))
+const progressPct = computed(() => Math.round(progressRatio.value * 100))
 
 /** 24 小時制刻度盤指針旋轉角（0 點在正下方 180°，12 點正午在正上方 0°，符合《天國：拯救》日晷直覺！） */
 const handDeg = computed(() => {
@@ -130,7 +131,7 @@ const ticks = Array.from({ length: 24 }, (_, i) => ({
           </div>
 
           <div class="tick-bar" aria-hidden="true">
-            <div class="tick-fill" :style="{ width: `${progressPct}%` }" />
+            <div class="tick-fill" :style="{ transform: `scaleX(${progressRatio})` }" />
             <span v-for="k in 9" :key="k" class="bar-notch" :style="{ left: `${k * 10}%` }" />
           </div>
 
@@ -337,9 +338,12 @@ const ticks = Array.from({ length: 24 }, (_, i) => ({
   overflow: hidden;
 }
 .tick-fill {
+  width: 100%;
   height: 100%;
+  transform-origin: left center;
   background: linear-gradient(90deg, #7d5d2e, #c89f56);
-  transition: width 0.08s linear;
+  transition: transform 0.1s linear;
+  will-change: transform;
 }
 .bar-notch {
   position: absolute;

@@ -1,7 +1,7 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, toRaw, watch } from 'vue'
 import { shortestPath, type Path } from '@/engine/world'
 import { openFor } from '@/engine/storyFlags'
-import { roadJourneySnapshot, type RoadJourneySnapshot, type RoadScoutInfo } from '@/engine/road'
+import { ROAD_KEY, roadJourneySnapshot, type RoadJourneySnapshot, type RoadScoutInfo } from '@/engine/road'
 import { pickTravelActivity } from '@/engine/travelActivities'
 import { useGame } from '@/stores/game'
 
@@ -52,7 +52,40 @@ export function useFastTravelController(options?: {
   let focusSentForCell = -1
   let ambientCooldown = 0
   let stuckMoveCount = 0
+  let subStepRaw = 0
+  let encounterCountdownRaw = 0
+  let cachedScoutKey = ''
+  let cachedScoutResult: RoadScoutInfo | null = null
   const recentAmbientTexts: string[] = []
+
+  function setSubStep(next: number) {
+    subStepRaw = next
+    if (subStep.value !== next) subStep.value = next
+  }
+
+  function invalidateScoutCache() {
+    cachedScoutKey = ''
+    cachedScoutResult = null
+  }
+
+  function resetEncounterCountdown(seconds = 0) {
+    encounterCountdownRaw = seconds
+    if (encounterCountdownLeft.value !== seconds) {
+      encounterCountdownLeft.value = seconds
+    }
+  }
+
+  /** 純路由鍵（僅隨起點／終點變化，與 60fps subStep 完全隔離） */
+  const routeKey = computed(() => {
+    const r = game.state?.road
+    return r ? `${r.from}|${r.to}` : ''
+  })
+
+  /** 是否正處於大世界官道路段（獨立於 subStep，不隨 60fps 行進失效） */
+  const isOnWorldMap = computed(() => {
+    const s = game.state
+    return !!s?.road && !s.side && !s.special && !s.combat && game.area.kind === 'road'
+  })
 
   const journey = computed<RoadJourneySnapshot | null>(() => {
     // 訂閱時間、位置與旅途紀事變動
@@ -66,8 +99,21 @@ export function useFastTravelController(options?: {
     return roadJourneySnapshot(game.state, subStep.value)
   })
 
-  const isFastTravelling = computed(() => !!journey.value?.active)
-  const isMovingOnWorldMap = computed(() => !!journey.value?.onWorldMap)
+  const isFastTravelling = computed(() => !!game.state?.road)
+  const isMovingOnWorldMap = isOnWorldMap
+
+  /** 非響應式讀取當前格內平滑流逝天數，供 3D 大世界 NPC 旅人 60fps 連續推進而不觸發 Vue computed 連鎖重算 */
+  function getSubElapsedDays(): number {
+    const rawState = game.state ? toRaw(game.state) : null
+    if (!rawState?.road || rawState.side || rawState.special || rawState.combat) return 0
+    const area = rawState.areas?.[ROAD_KEY]
+    if (!area || rawState.position?.area !== ROAD_KEY) return 0
+    const cellIndex = Math.max(0, Math.min(area.cells.length - 1, rawState.position.x))
+    const nextCell = area.cells[Math.min(area.cells.length - 1, cellIndex + 1)]
+    if (!nextCell?.road || nextCell.road.paid) return 0
+    const clampedSub = Math.max(0, Math.min(0.999, subStepRaw))
+    return (nextCell.road.hours * clampedSub) / 24
+  }
 
   const encounterCountdownRatio = computed(() => {
     if (!activeEncounter.value || ENCOUNTER_DECISION_SECONDS <= 0) return 0
@@ -75,9 +121,15 @@ export function useFastTravelController(options?: {
   })
 
   const activeRoutePath = computed<Path | null>(() => {
-    const j = journey.value
-    if (!j || !game.state) return null
-    return shortestPath(j.fromId, j.toId, openFor(game.state))
+    const key = routeKey.value
+    const st = game.state
+    if (!key || !st) return null
+    void st.flags
+    void st.party[0]?.level
+    const sep = key.indexOf('|')
+    const fromId = key.slice(0, sep)
+    const toId = key.slice(sep + 1)
+    return shortestPath(fromId, toId, openFor(toRaw(st)))
   })
 
   function rollNextAmbientActivity(j: RoadJourneySnapshot | null) {
@@ -105,11 +157,12 @@ export function useFastTravelController(options?: {
       return `${s.road.from}->${s.road.to}|side:${s.side?.area ?? 'none'}`
     },
     (key, prevKey) => {
+      invalidateScoutCache()
       if (!key) {
-        subStep.value = 0
+        setSubStep(0)
         slowingForEvent.value = false
         activeEncounter.value = null
-        encounterCountdownLeft.value = 0
+        resetEncounterCountdown(0)
         currentAmbientActivity.value = ''
         ambientCooldown = 0
         recentAmbientTexts.length = 0
@@ -122,11 +175,11 @@ export function useFastTravelController(options?: {
       const prevBase = (prevKey ?? '').split('|side:')[0]!
       if (baseKey !== prevBase || !lastJourneyKey) {
         // 全新啟程
-        subStep.value = 0
+        setSubStep(0)
         pausedByUser.value = false
         slowingForEvent.value = false
         activeEncounter.value = null
-        encounterCountdownLeft.value = 0
+        resetEncounterCountdown(0)
         followTraveler.value = true
         focusSentForCell = -1
         recentAmbientTexts.length = 0
@@ -134,10 +187,10 @@ export function useFastTravelController(options?: {
         rollNextAmbientActivity(roadJourneySnapshot(game.state, 0))
       } else if (prevKey?.includes('|side:') && !prevKey.endsWith('|side:none') && key.endsWith('|side:none')) {
         // 剛從隨機生成的局部遭遇地圖返回大世界！重置子步進並恢復跟隨主角繼續向終點行軍
-        subStep.value = 0
+        setSubStep(0)
         slowingForEvent.value = false
         activeEncounter.value = null
-        encounterCountdownLeft.value = 0
+        resetEncounterCountdown(0)
         followTraveler.value = true
         ambientCooldown = 1.6
         rollNextAmbientActivity(roadJourneySnapshot(game.state, 0))
@@ -204,28 +257,36 @@ export function useFastTravelController(options?: {
         // 容錯：結算異常不應拖死 RAF
       }
       if (!game.state?.road) {
-        subStep.value = 0
+        invalidateScoutCache()
+        setSubStep(0)
         slowingForEvent.value = false
         activeEncounter.value = null
-        encounterCountdownLeft.value = 0
+        resetEncounterCountdown(0)
         stuckMoveCount = 0
         options?.onArrived?.(destBefore)
       }
       return
     }
 
-    // 檢查下一格是否有需要停車詢問「參與 / 不參與」的遭遇事件
-    const scout = game.peekRoadEncounter()
+    // 檢查下一格是否有需要停車詢問「參與 / 不參與」的遭遇事件（依格鍵快取，杜絕每格 60fps 重複偵察與 NPC 偶遇重擲）
+    const nextCell = s.areas?.[ROAD_KEY]?.cells[curX + 1]
+    const scoutKey = `${s.road.from}|${s.road.to}|${curX}|${nextCell?.kind ?? ''}|${nextCell?.done ? 1 : 0}|${nextCell?.event?.template ?? nextCell?.event?.story ?? ''}|${nextCell?.group?.length ?? 0}|${s.road.pendingNpcMeeting?.npcId ?? ''}|${s.roadEvent?.template ?? ''}`
+    let scout: RoadScoutInfo | null
+    if (scoutKey === cachedScoutKey) {
+      scout = cachedScoutResult
+    } else {
+      scout = game.peekRoadEncounter()
+      cachedScoutKey = scoutKey
+      cachedScoutResult = scout
+    }
     if (scout) {
-      if (subStep.value < 0.34 && !pausedByUser.value) {
-        subStep.value = Math.min(0.34, subStep.value + dt * 0.85 * speedMode.value)
-      } else if (!pausedByUser.value || slowingForEvent.value) {
-        // 進入遭遇減速聚焦階段：開始減速的同一幀立刻彈出事件窗，不再先減速等一會兒才彈！
+      const alreadyPopped = activeEncounter.value?.cellIndex === scout.cellIndex
+      if (!alreadyPopped && subStepRaw < 0.34 && !pausedByUser.value) {
+        setSubStep(Math.min(0.34, subStepRaw + dt * 0.85 * speedMode.value))
+      } else if (alreadyPopped || !pausedByUser.value || slowingForEvent.value) {
+        // 遭遇抉擇窗彈出當幀即凍結 subStep，不再於懸浮窗顯示期間每幀無意義緩爬觸發 60fps Vue 重算
         slowingForEvent.value = true
         followTraveler.value = true
-        const remain = Math.max(0, 0.86 - subStep.value)
-        const slowFactor = Math.max(0.14, remain * 0.95)
-        subStep.value = Math.min(0.86, subStep.value + dt * 0.55 * slowFactor)
 
         if (travelerPose && focusSentForCell !== scout.cellIndex) {
           focusSentForCell = scout.cellIndex
@@ -237,15 +298,17 @@ export function useFastTravelController(options?: {
             forceFollow: true,
           })
         }
-        const justPopped = activeEncounter.value?.cellIndex !== scout.cellIndex
-        if (justPopped) {
+        if (!alreadyPopped) {
           activeEncounter.value = scout
-          encounterCountdownLeft.value = ENCOUNTER_DECISION_SECONDS
-        } else if (activeEncounter.value && activeEncounter.value.cellIndex === scout.cellIndex) {
-          // 事件窗已彈出：倒計時平滑遞減，歸零則自動默認不參與事件、直接繼續行動！
-          encounterCountdownLeft.value = Math.max(0, encounterCountdownLeft.value - dt)
-          if (encounterCountdownLeft.value <= 0) {
+          resetEncounterCountdown(ENCOUNTER_DECISION_SECONDS)
+        } else {
+          // 事件窗已彈出：內部精確遞減倒計時，對外響應式 prop 節流至 ~10fps（每 0.1s 同步一次）
+          encounterCountdownRaw = Math.max(0, encounterCountdownRaw - dt)
+          if (encounterCountdownRaw <= 0) {
+            resetEncounterCountdown(0)
             chooseBypass('timeout')
+          } else if (Math.abs(encounterCountdownLeft.value - encounterCountdownRaw) >= 0.1) {
+            encounterCountdownLeft.value = Math.round(encounterCountdownRaw * 10) / 10
           }
         }
       }
@@ -255,7 +318,7 @@ export function useFastTravelController(options?: {
     slowingForEvent.value = false
     if (activeEncounter.value) {
       activeEncounter.value = null
-      encounterCountdownLeft.value = 0
+      resetEncounterCountdown(0)
     }
     if (pausedByUser.value) return
 
@@ -268,14 +331,17 @@ export function useFastTravelController(options?: {
 
     // 正常暢通行軍：平滑推進至下一格
     const baseRate = 0.84 * speedMode.value
-    subStep.value += dt * baseRate
-    if (subStep.value >= 1.0) {
-      subStep.value = Math.max(0, subStep.value - 1.0)
+    const nextSub = subStepRaw + dt * baseRate
+    if (nextSub < 1.0) {
+      setSubStep(nextSub)
+    } else {
+      setSubStep(Math.max(0, nextSub - 1.0))
+      invalidateScoutCache()
       const destBefore = s.road.to
       const beforeX = game.state?.position?.x ?? curX
       let forcedArrive = false
       try {
-        game.move(1, 0)
+        game.move(1, 0, { fastRoadStep: true })
       } catch {
         // 旅途被推到底（例如前面繞過了終點格的偶遇，再往前走就沒有下一格）：直接結算抵達。
         // 若讓例外往外拋，RAF 每幀都會在 tickFastTravel 炸掉，畫面上就是「進度條不動、整個大世界卡死」
@@ -286,8 +352,8 @@ export function useFastTravelController(options?: {
       // 若呼叫後仍留在同一格且沒有新的外部事件攔截，代表被阻擋或已走到終點邊界，必須介入防止永久卡死
       if (game.state?.road && !hasExternalBlocker() && (game.state.position?.x ?? beforeX) === beforeX) {
         const roadArea = game.state.areas?.road
-        const nextCell = roadArea?.cells[beforeX + 1]
-        if (!nextCell || nextCell.kind === 'arrive') {
+        const nextRoadCell = roadArea?.cells[beforeX + 1]
+        if (!nextRoadCell || nextRoadCell.kind === 'arrive') {
           forcedArrive = true
         } else {
           stuckMoveCount += 1
@@ -306,10 +372,11 @@ export function useFastTravelController(options?: {
       }
       if (!game.state?.road) {
         // 已順利抵達終點！
-        subStep.value = 0
+        invalidateScoutCache()
+        setSubStep(0)
         slowingForEvent.value = false
         activeEncounter.value = null
-        encounterCountdownLeft.value = 0
+        resetEncounterCountdown(0)
         stuckMoveCount = 0
         options?.onArrived?.(destBefore)
       }
@@ -320,10 +387,11 @@ export function useFastTravelController(options?: {
   function chooseBypass(reason: 'manual' | 'timeout' = 'manual') {
     if (!game.state?.road) return
     const destBefore = game.state.road.to
+    invalidateScoutCache()
     activeEncounter.value = null
-    encounterCountdownLeft.value = 0
+    resetEncounterCountdown(0)
     slowingForEvent.value = false
-    subStep.value = 0
+    setSubStep(0)
     stuckMoveCount = 0
     followTraveler.value = true
     try {
@@ -339,10 +407,11 @@ export function useFastTravelController(options?: {
   /** 玩家點擊右側《魔獸爭霸3》事件窗的【參與】：進入隨機生成的局部遭遇地圖 */
   function chooseEngage() {
     if (!game.state?.road) return
+    invalidateScoutCache()
     activeEncounter.value = null
-    encounterCountdownLeft.value = 0
+    resetEncounterCountdown(0)
     slowingForEvent.value = false
-    subStep.value = 0
+    setSubStep(0)
     followTraveler.value = true
     try {
       game.engageRoadEncounter()
@@ -372,6 +441,8 @@ export function useFastTravelController(options?: {
 
   return {
     subStep,
+    routeKey,
+    isOnWorldMap,
     speedMode,
     pausedByUser,
     slowingForEvent,
@@ -385,6 +456,7 @@ export function useFastTravelController(options?: {
     isFastTravelling,
     isMovingOnWorldMap,
     activeRoutePath,
+    getSubElapsedDays,
     tickFastTravel,
     chooseBypass,
     chooseEngage,

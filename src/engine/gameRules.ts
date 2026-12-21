@@ -74,7 +74,7 @@ export const RULE_DEFS: Record<NumericRule, RuleDef> = {
   xpAbilityMult: { group: 'growth', label: '鑽研技能的花費倍率', hint: `每鑽研一次技能，下一次的花費乘上這個倍率（預設 ${sinks.ability.mult}）。1 表示每次一樣。`, default: sinks.ability.mult, min: 1, max: 5, step: 0.1, unit: '倍' },
   moneyMult: { group: 'growth', label: '報酬與戰利品的錢', hint: '委託報酬、特殊任務與事件給的錢、戰鬥與寶箱撿到的錢乘上這個倍率；賣東西與打工的收入、物價不變。', default: 1, min: 0.25, max: 5, step: 0.25, unit: '倍' },
   ambushMult: { group: 'time', label: '休息時被襲擊的機率', hint: `在野外、地下城、旅途上休息時被魔物襲擊的機率乘上這個倍率（預設：近郊 ${pct(companionRules.rest.ambush.wild)}、冒險區域 ${pct(companionRules.rest.ambush.dungeon)}、旅途 ${pct(companionRules.rest.ambush.road)}）。0 表示不會被襲擊；安全房與城裡一直是 0。`, default: 1, min: 0, max: 3, step: 0.25, unit: '倍', zero: '不會被襲擊' },
-  travelEventMult: { group: 'adventure', label: '旅途事件的頻率', hint: '旅途上每天發生事件的機率乘上這個倍率（預設依路況 25%～55%，最高 100%）。0 表示一路平安。', default: 1, min: 0, max: 3, step: 0.25, unit: '倍', zero: '一路平安' },
+  travelEventMult: { group: 'adventure', label: '旅途事件的頻率', hint: '旅途上每天發生正式事件與官道偶遇的機率乘上這個倍率（預設基礎每日 4%，單趟一般事件上限 2 次）。0 表示一路平安。', default: 1, min: 0, max: 3, step: 0.25, unit: '倍', zero: '一路平安' },
   deadlineMult: { group: 'time', label: '委託的期限', hint: '公會委託的期限乘上這個倍率（預設城內 3 天、近郊 5 天、冒險區域 7 天＋路程每天 2 天）。0 表示不限期限。只影響之後接的委託；特殊任務的期限不變。', default: 1, min: 0, max: 5, step: 0.25, unit: '倍', zero: '不限期限' },
   shortRestHours: { group: 'time', label: '短休的時間', hint: `短休花幾小時（預設 ${companionRules.rest.short_hours}）。`, default: companionRules.rest.short_hours, min: 0.5, max: 4, step: 0.5, unit: '小時' },
   longRestHours: { group: 'time', label: '長休的時間', hint: `長休花幾小時（預設 ${companionRules.rest.long_hours}）。住旅店照樣住到隔天早上。`, default: companionRules.rest.long_hours, min: 2, max: 12, step: 1, unit: '小時' },

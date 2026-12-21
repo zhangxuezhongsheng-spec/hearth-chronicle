@@ -250,24 +250,6 @@ export function buildRiver({area,bank,season=null,scene,boxes,B,house,roofs,labe
    B(post,1,z,.115,2,.115,wood)
    label(post,1.77,z+.1,bank?'议事区 ↑':'河岸区 ↓')
   }
-  if(k==='gate'){
-   // 在西門（最左）與東門（最右）各築一座石基木樑鎮門牌坊與暖燈路牌
-   const isEast=i>w/2
-   const gx=isEast?x+.55:x-.55
-   for(const dz of [-1.25,1.25]){
-    B(gx,.32,z+dz,.52,.64,.52,stone)
-    B(gx,1.65,z+dz,.24,2.2,.24,wood)
-    B(gx,2.78,z+dz,.34,.18,.34,oak)
-    lamps.push([gx+(isEast?-.22:.22),2.15,z+dz])
-    B(gx+(isEast?-.22:.22),2.15,z+dz,.2,.26,.2,0xffd67a)
-   }
-   B(gx,2.62,z,.28,.24,2.85,wood)
-   B(gx,2.92,z,.46,.22,3.15,0x9b452c)
-   const signX=isEast?x+.15:x+1.35
-   const signZ=isEast?z+1.25:z-1.2
-   B(signX,1,signZ,.115,2,.115,wood)
-   label(signX,1.77,signZ+.1,isEast?'东门 · 驿道':'西门 · 驿道')
-  }
  }
  for(let i=-1;i<=w;i+=2){
   if(!bank||i<27||i>36)trees.push([i-16,-10-rand()*2,4+rand()*3,pickTreeKind(i)])

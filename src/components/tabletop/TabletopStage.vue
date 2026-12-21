@@ -5,7 +5,7 @@ import { computeTabletopHudScale } from './hudScale'
 import mapUrl from '../../../assets/map/elondia-map.webp'
 import eastMapUrl from '../../../assets/map/yanhua-map.webp'
 import worldOverviewUrl from '../../../assets/map/world-overview.webp'
-import { attrName, geography, locationById } from '@/engine/data'
+import { attrName, geography, listReputationFactions, locationById } from '@/engine/data'
 import { cellName, effectiveKind, findTriggerCellInRange, GATE_TRIGGER_RADIUS, linkTargetName, position, questRunnableHere, type CellKind } from '@/engine/grid'
 import { questSpot } from '@/engine/town'
 import { sceneSpots } from '@/engine/landmarks'
@@ -21,6 +21,10 @@ import { useAchievements } from '@/stores/achievements'
 import { totalPendingLifePerks } from '@/engine/lifeSkills'
 import AppDialog from '@/components/AppDialog.vue'
 import VillageStreet from './VillageStreet.vue'
+import ManorEstatePanel from '@/components/home/ManorEstatePanel.vue'
+import { evaluateManorPurchase, isManorAreaKey, parseManorAreaKey } from '@/engine/manor'
+import Dungeon3DStage from '@/components/dungeon3d/Dungeon3DStage.vue'
+import { is3DDungeonArea, pendingDungeonModeChoice } from '@/engine/dungeonMeta'
 import AreaMap from '@/components/AreaMap.vue'
 import CombatView from '@/components/CombatView.vue'
 import ExpeditionBar from '@/components/ExpeditionBar.vue'
@@ -51,15 +55,28 @@ import { formatMoney } from '@/engine/money'
 import WorldMapHud from '@/components/worldmap/WorldMapHud.vue'
 import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonModels'
 import { useFastTravelController } from '@/components/worldmap/useFastTravelController'
-import { seedWorldNpcJourneys, worldNpcTravelers } from '@/engine/worldNpcTravel'
+import { prewarmWorldAtlasCache } from '@/components/worldmap/worldAtlas3D'
+import { seedWorldNpcJourneys, worldNpcTravelers, type WorldNpcTraveler } from '@/engine/worldNpcTravel'
 import { storyMarks } from '@/engine/story'
 import { checkNobilityPromotion, supportsNobilityFaction } from '@/engine/nobility'
 import { activeWorldEvents } from '@/engine/worldModifiers'
 import { getTrackedNewspaperArticle } from '@/engine/newspaperActions'
+import { eventDialogOpen } from '@/components/events/eventQueue'
 import type { CharTab } from '@/components/party/memberInfo'
+import { worldCity } from './worldCities.js'
+
+const VILLAGE_FLIGHT_LOCATIONS = new Set(['novice_village', 'rivervale', 'soriel', 'dawnlight', 'rhineburg'])
+const PASSIVE_SPOT_KINDS = new Set([
+  'floor', 'grass', 'tallgrass', 'trail', 'alley', 'plaza', 'bridge', 'carpet',
+  'sand', 'snow', 'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground', 'road',
+])
+const EMPTY_STR_ARR: string[] = []
+const EMPTY_NEWS_ARR: { id: string; tag: string; headline: string; major: boolean }[] = []
+const EMPTY_TRAVELERS: WorldNpcTraveler[] = []
 
 const props = defineProps<{
   cutsceneActive?: boolean
+  appModalOpen?: boolean
   moneyShown: number
   crime: { text: string; title: string } | null
   eventCount: number
@@ -92,15 +109,20 @@ const emit = defineEmits<{
 
 const game = useGame()
 const nobilityCanPromote = computed(() => {
-  void game.stepTick
   const st = game.state
   if (!st) return false
-  return geography.factions.some((f) => supportsNobilityFaction(f.id) && checkNobilityPromotion(st, f.id)?.canPromote)
+  void st.reputation
+  void st.nobility
+  void st.money_cc
+  void st.worldFame
+  return listReputationFactions().some((f) => supportsNobilityFaction(f.id) && checkNobilityPromotion(st, f.id)?.canPromote)
 })
+const pendingLifePerks = computed(() => totalPendingLifePerks(game.pc))
 const villageFlat = ref(false)
+const dungeonFlat = ref(false)
 const streetKey = computed(() => {
   if (game.area.key.startsWith('camp/')) return `${game.area.key}-${game.state?.campSession?.layoutSeed ?? 0}`
-  const seasonSuffix = !game.area.indoor && game.area.key.startsWith('rivervale/')
+  const seasonSuffix = !game.area.indoor && game.area.key!=='dawnlight/palace' && game.area.key!=='sm/sm_idol_backstage'
     ? `-${stateCalendar(game.state).season}`
     : ''
   const base = game.area.key === 'rivervale/bank' && game.area.cells.some(c => String(c.kind) === 'lm_idol_backstage')
@@ -108,10 +130,51 @@ const streetKey = computed(() => {
     : game.area.key
   return `${base}${seasonSuffix}`
 })
-const villageArea = computed(()=>game.area.key.startsWith('camp/') || game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
-const streetOpacity=ref(1)
-const villageView = computed(()=>villageArea.value && !villageFlat.value && (!boardHoisted.value || atlasPhase.value==='transition'))
-const streetBlend=computed(()=>atlasPhase.value==='transition'?streetOpacity.value:1)
+const villageArea = computed(()=>game.area.kind==='wild'||worldCity(game.area.key) || game.area.key.startsWith('camp/') || game.area.key.startsWith('manor/') || game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
+const streetWrapRef = ref<HTMLElement | null>(null)
+let streetOpacityRaw = 1
+const flightStreetVisible = ref(true)
+function applyStreetFlightStyle(opacity: number) {
+  const el = streetWrapRef.value
+  if (!el) return
+  if (opacity >= 0.999) {
+    el.style.opacity = ''
+    el.style.transform = ''
+  } else {
+    const clamped = Math.max(0, Math.min(1, opacity))
+    el.style.opacity = String(clamped)
+    el.style.transform = `scale(${(0.83 + clamped * 0.17).toFixed(4)})`
+  }
+}
+function onVillageFlight(opacity: number) {
+  streetOpacityRaw = opacity
+  const visible = opacity > 0.01
+  if (flightStreetVisible.value !== visible) {
+    flightStreetVisible.value = visible
+  }
+  applyStreetFlightStyle(opacity)
+}
+const canUseVillageFlight = computed(
+  () =>
+    VILLAGE_FLIGHT_LOCATIONS.has(loc.value.id)
+    && villageArea.value
+    && !villageFlat.value
+    && !inCombat.value
+    && !storyHere.value
+    && !dungeon3dView.value
+    && mapBoardOpen.value,
+)
+const villageFlightMounted = computed(
+  () =>
+    canUseVillageFlight.value
+    && flightStreetVisible.value
+    && (atlasPhase.value === 'transition' || (worldMapMode.value && atlasPhase.value === 'idle')),
+)
+const villageView = computed(
+  () => (villageArea.value && !villageFlat.value && !boardHoisted.value) || villageFlightMounted.value,
+)
+const dungeon3dArea = computed(() => is3DDungeonArea(game.area) && !game.state?.road)
+watch(() => game.state?.location, () => { dungeonFlat.value = false })
 const settings = useSettings()
 const achievements = useAchievements()
 const s = computed(() => game.state!)
@@ -135,11 +198,12 @@ const sealGlyph = computed(() => {
   if (res === 'defeat' || res === 'fail') return { text: '敗', tone: 'bad' }
   return null
 })
+const currentSceneSpots = computed(() => sceneSpots(s.value))
 const slateSpotLabel = computed(() => {
   const c = game.cell
   if (c.kind === 'link') return linkTargetName(s.value) ?? '通道'
   const p = position(s.value)
-  const spotName = sceneSpots(s.value).get(`${p.x},${p.y}`)
+  const spotName = currentSceneSpots.value.get(`${p.x},${p.y}`)
   if (spotName) return spotName
   return c.name || cellName(effectiveKind(c)) || game.area.name
 })
@@ -148,12 +212,16 @@ const combatProjection = shallowRef<CombatProjection | null>(null)
 provide(combatProjectionKey, combatProjection)
 const loc = computed(() => locationById(s.value.location))
 /** 有任務點在地點牌上的地點（近郊／地下城／官道／特殊地圖）：世界地圖的地點牌會亮 ★ */
-const storyLocations = computed(() => (s.value ? [...storyMarks(s.value).locations] : []))
+const storyLocations = computed(() => {
+  if (!inWorldMapView.value || !s.value) return EMPTY_STR_ARR
+  return [...storyMarks(s.value).locations]
+})
 /** 當前活躍月度大事件事發城邦與已追蹤《白鸛月報》實景新聞目標城邦（世界輿圖節點旁渲染暗紅火漆 📰 標） */
 const newsLocations = computed<{ id: string; tag: string; headline: string; major: boolean }[]>(() => {
+  if (!inWorldMapView.value) return EMPTY_NEWS_ARR
   void game.stepTick
   const st = s.value
-  if (!st?.worldNews) return []
+  if (!st?.worldNews) return EMPTY_NEWS_ARR
   const byId = new Map<string, { id: string; tag: string; headline: string; major: boolean }>()
   for (const ev of activeWorldEvents(st)) {
     const tag = ev.tier === 'black_swan' ? '特大異變' : ev.tier === 'unexpected' ? '突發變局' : '大陸時局'
@@ -199,11 +267,59 @@ const onWorldRoad = computed(() => !!s.value.road && game.area.kind === 'road' &
 const worldMapMode = ref(onWorldRoad.value)
 const atlasPhase = ref<AtlasPhasePublic>('idle')
 const inWorldMapView = computed(() => worldMapMode.value || atlasPhase.value !== 'idle')
+const manorPanelCityId = ref<string | null>(null)
+const inManorArea = computed(() => isManorAreaKey(game.area.key))
+const currentManorParsed = computed(() => parseManorAreaKey(game.area.key))
+const currentManorCityName = computed(() => {
+  const cid = currentManorParsed.value?.cityId
+  if (!cid) return '本城'
+  try {
+    return locationById(cid).name
+  } catch {
+    return '本城'
+  }
+})
+const manorPanelEval = computed(() => {
+  void game.stepTick
+  if (!manorPanelCityId.value || !game.state) return null
+  return evaluateManorPurchase(game.state, manorPanelCityId.value)
+})
+function openManorPanel(cityId: string) {
+  manorPanelCityId.value = cityId
+}
+function visitManorFromPanel(cityId: string) {
+  manorPanelCityId.value = null
+  worldMapMode.value = false
+  villageFlat.value = false
+  game.enterManor(cityId, 'grounds')
+}
+function buyManorFromPanel(cityId: string) {
+  game.purchaseManor(cityId)
+}
+function enterManorHallFromPanel() {
+  const cityId = manorPanelCityId.value || currentManorParsed.value?.cityId || 'dawnlight'
+  manorPanelCityId.value = null
+  worldMapMode.value = false
+  villageFlat.value = false
+  game.enterManor(cityId, 'hall_1f')
+}
+function leaveManorFromPanel() {
+  manorPanelCityId.value = null
+  openWorldMap()
+}
+function leaveManorToHostCity(cityId?: string) {
+  manorPanelCityId.value = null
+  worldMapMode.value = false
+  villageFlat.value = false
+  game.leaveManorToCity(cityId || currentManorParsed.value?.cityId)
+}
+
 const atlasFrame = shallowRef<AtlasFramePayload>({
   screenLabels: [],
   regionLabels: [],
   realmLabels: [],
   npcTravelerLabels: [],
+  manorLabels: [],
   activeDioramaNode: null,
   camDist: 390,
   camYaw: 0,
@@ -228,7 +344,7 @@ const partyVisuals = computed(() =>
     outfitContext: {
       state: game.state,
       area: game.area,
-      ...(fastTravel.journey.value?.onWorldMap ? { outskirts: true } : {}),
+      ...(fastTravel.isOnWorldMap.value ? { outskirts: true } : {}),
     },
   }),
 )
@@ -242,7 +358,7 @@ const atlasTravelerState = computed<AtlasTravelerInput | null>(() => {
     toId: j.legToId,
     progress: j.legProgress,
     mode: j.legMode,
-    moving: !fastTravel.pausedByUser.value && (!fastTravel.activeEncounter.value || fastTravel.subStep.value < 0.84),
+    moving: !fastTravel.pausedByUser.value && !fastTravel.activeEncounter.value && !fastTravel.slowingForEvent.value,
     alert: fastTravel.slowingForEvent.value || !!fastTravel.activeEncounter.value,
     followCamera: fastTravel.followTraveler.value,
     party: partyVisuals.value,
@@ -258,37 +374,109 @@ watch(
   { immediate: true },
 )
 
-const atlasNpcTravelers = computed(() => {
-  if (!worldMapMode.value && !fastTravel.isFastTravelling.value) return []
+const atlasNpcTravelers = computed<WorldNpcTraveler[]>(() => {
+  if (!inWorldMapView.value && !fastTravel.isFastTravelling.value) return EMPTY_TRAVELERS
   const st = game.state
-  if (!st) return []
+  if (!st) return EMPTY_TRAVELERS
   void st.time.day
   void st.time.hour
   void st.time.minute
-  void st.npcJourneys
-  // 將子步進時間量化至 0.04 天步階，避免 60fps 每一幀重算全大陸旅人陣列引發卡頓
-  const rawExtraDays = fastTravel.journey.value?.onWorldMap
-    ? fastTravel.journey.value.subElapsedDays
-    : 0
-  const extraDays = Math.round(rawExtraDays * 25) / 25
-  return worldNpcTravelers(st, extraDays)
+  void st.position?.x
+  void st.location
+  void st.road?.from
+  void st.road?.to
+  void st.npcJourneys?.length
+  // 基礎旅人名單僅在離散遊戲時間／格位／行程變動時重算；60fps 連續平滑插值由 setAtlasTravelExtraDays 直接傳入 3D 場景
+  return worldNpcTravelers(st, 0)
 })
 
 let lastAtlasUiUpdateAt = 0
+let lastTravelerWorld: { wx: number; wz: number } | undefined
+
+function atlasFrameMeaningfullyChanged(prev: AtlasFramePayload, next: AtlasFramePayload): boolean {
+  if (prev.activeDioramaNode !== next.activeDioramaNode) return true
+  if (Math.abs(prev.camDist - next.camDist) > 0.25) return true
+  if (Math.abs(prev.camYaw - next.camYaw) > 0.004) return true
+  if (
+    prev.screenLabels.length !== next.screenLabels.length
+    || prev.regionLabels.length !== next.regionLabels.length
+    || prev.realmLabels.length !== next.realmLabels.length
+    || prev.npcTravelerLabels.length !== next.npcTravelerLabels.length
+    || prev.manorLabels.length !== next.manorLabels.length
+  ) {
+    return true
+  }
+  for (let i = 0; i < next.screenLabels.length; i++) {
+    const a = prev.screenLabels[i]
+    const b = next.screenLabels[i]
+    if (
+      a.id !== b.id
+      || a.visible !== b.visible
+      || a.isHere !== b.isHere
+      || a.isSelected !== b.isSelected
+      || Math.abs(a.x - b.x) > 0.5
+      || Math.abs(a.y - b.y) > 0.5
+      || Math.abs(a.scale - b.scale) > 0.01
+    ) {
+      return true
+    }
+  }
+  for (let i = 0; i < next.npcTravelerLabels.length; i++) {
+    const a = prev.npcTravelerLabels[i]
+    const b = next.npcTravelerLabels[i]
+    if (a.npcId !== b.npcId || a.visible !== b.visible || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5) {
+      return true
+    }
+  }
+  for (let i = 0; i < next.manorLabels.length; i++) {
+    const a = prev.manorLabels[i]
+    const b = next.manorLabels[i]
+    if (
+      a.cityId !== b.cityId
+      || a.visible !== b.visible
+      || a.owned !== b.owned
+      || Math.abs(a.x - b.x) > 0.5
+      || Math.abs(a.y - b.y) > 0.5
+    ) {
+      return true
+    }
+  }
+  for (let i = 0; i < next.regionLabels.length; i++) {
+    const a = prev.regionLabels[i]
+    const b = next.regionLabels[i]
+    if (a.id !== b.id || a.visible !== b.visible || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5) {
+      return true
+    }
+  }
+  for (let i = 0; i < next.realmLabels.length; i++) {
+    const a = prev.realmLabels[i]
+    const b = next.realmLabels[i]
+    if (a.id !== b.id || a.visible !== b.visible || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5) {
+      return true
+    }
+  }
+  return false
+}
+
 function onAtlasFrame(payload: AtlasFramePayload) {
+  if (payload.travelerWorld) lastTravelerWorld = payload.travelerWorld
+  else if (!fastTravel.isOnWorldMap.value) lastTravelerWorld = undefined
+
   if (atlasPhase.value === 'open') {
     fastTravel.tickFastTravel(payload.dt ?? 0.016, payload.travelerWorld)
+    scene3dRef.value?.setAtlasTravelExtraDays(fastTravel.getSubElapsedDays())
   }
-  // 2D 投影標籤與鏡頭數值以 ~30fps 節流刷新，大幅降低大世界移動時的 Vue DOM 重繪壓力
+  // 僅在 3D 場景實際重新投影標籤且畫面標籤／鏡頭有實質變化時才更新響應式 ref，靜止時零 Vue 重繪
+  if (payload.labelsUpdated === false) return
   const now = performance.now()
-  if (
-    now - lastAtlasUiUpdateAt >= 32
-    || payload.activeDioramaNode !== atlasFrame.value.activeDioramaNode
-    || payload.screenLabels.length !== atlasFrame.value.screenLabels.length
-  ) {
-    lastAtlasUiUpdateAt = now
-    atlasFrame.value = payload
-  }
+  const prev = atlasFrame.value
+  const forced = payload.activeDioramaNode !== prev.activeDioramaNode
+    || payload.screenLabels.length !== prev.screenLabels.length
+    || payload.npcTravelerLabels.length !== prev.npcTravelerLabels.length
+  if (!forced && now - lastAtlasUiUpdateAt < 32) return
+  if (!atlasFrameMeaningfullyChanged(prev, payload)) return
+  lastAtlasUiUpdateAt = now
+  atlasFrame.value = payload
 }
 
 /** 大世界快速旅行期間若觸發了需玩家操作的事件（路途事件／主人／寄生／懷孕／對峙／俘虜／待入隊），自動打開事件面板避免旅途默默停住 */
@@ -330,7 +518,7 @@ function onEngageEncounter() {
 
 function onRefocusTraveler() {
   fastTravel.resumeCameraFollow()
-  const tw = atlasFrame.value.travelerWorld
+  const tw = lastTravelerWorld ?? atlasFrame.value.travelerWorld
   if (tw) {
     scene3dRef.value?.atlasFocusPoint(tw.wx, tw.wz, 56, 0.88)
   }
@@ -339,8 +527,14 @@ function onRefocusTraveler() {
 /** 是否處於「鐵鏈向上拉走」狀態：點 3D 賞桌、進入戰鬥、或打開 3D 桌面世界地圖時，DM 頂欄三卡＋沙盒地圖整體由鐵鏈由下往上拉出畫面 */
 const storyHere=computed(()=> {
   const st=s.value
-  return !!st?.dungeonStory && st.dungeonStory.id===st.location && !st.road && !st.side && !st.special
+  return !!st?.dungeonStory && st.dungeonStory.id===st.location && !st.road && !st.side && !st.special && !pendingDungeonModeChoice(st)
 })
+const dungeon3dView = computed(() =>
+  !storyHere.value
+  && !inCombat.value
+  && !inWorldMapView.value
+  && ((dungeon3dArea.value && !dungeonFlat.value) || pendingDungeonModeChoice(s.value)),
+)
 const reading=computed(()=>storyHere.value && !inCombat.value && !inWorldMapView.value)
 watch(reading,on=>{
   if(on){
@@ -351,7 +545,7 @@ watch(reading,on=>{
 })
 onMounted(()=>{if(reading.value)game.acquireWorldPause('story-book')})
 onBeforeUnmount(()=>game.releaseWorldPause('story-book'))
-const boardHoisted = computed(() => storyHere.value || inCombat.value || !mapBoardOpen.value || inWorldMapView.value)
+const boardHoisted = computed(() => storyHere.value || dungeon3dView.value || inCombat.value || !mapBoardOpen.value || inWorldMapView.value)
 /** 記錄是否發生過收放切換，讓初次進遊戲靜態落位、之後每次開關／戰鬥都播放完整《魔獸爭霸3》鐵鏈升降動畫與音效 */
 const hoistToggled = ref(false)
 watch(boardHoisted, (hoisted) => {
@@ -595,6 +789,10 @@ const pendingWorldFocusNode = ref<string | null>(null)
 function openWorldMap() {
   drawerTab.value = null
   showRestDialog.value = false
+  if (atlasPhase.value === 'idle') {
+    streetOpacityRaw = 1
+    flightStreetVisible.value = true
+  }
   worldMapMode.value = true
 }
 function focusNpcOnWorldMap(locationId: string) {
@@ -606,12 +804,21 @@ function focusNpcOnWorldMap(locationId: string) {
   }
 }
 watch(atlasPhase, (phase) => {
+  if (phase === 'idle' && !worldMapMode.value) {
+    streetOpacityRaw = 1
+    flightStreetVisible.value = true
+    applyStreetFlightStyle(1)
+  }
   if (phase === 'open' && pendingWorldFocusNode.value) {
     const id = pendingWorldFocusNode.value
     pendingWorldFocusNode.value = null
     scene3dRef.value?.atlasFlyToNode(id, true)
   }
 })
+watch(streetWrapRef, (el) => {
+  if (!el) return
+  applyStreetFlightStyle(atlasPhase.value === 'transition' ? streetOpacityRaw : 1)
+}, { flush: 'post' })
 watch(
   () => game.pendingWorldMapFocusLoc,
   async (locId) => {
@@ -650,12 +857,11 @@ const spotInfo = computed(() => {
   if (runnableQ) {
     return { label: `⚡ 執行・${runnableQ.title}`, action: 'place' as const, hot: true }
   }
-  const spotName = sceneSpots(s.value).get(`${p.x},${p.y}`)
+  const spotName = currentSceneSpots.value.get(`${p.x},${p.y}`)
   if (spotName) {
     return { label: `打開・${spotName}`, action: 'place' as const, hot: true }
   }
-  const passive = new Set(['floor', 'grass', 'tallgrass', 'trail', 'alley', 'plaza', 'bridge', 'carpet', 'sand', 'snow', 'grave_ground', 'castle_floor', 'ash_ground', 'swamp_ground', 'road'])
-  if (passive.has(k)) {
+  if (PASSIVE_SPOT_KINDS.has(k)) {
     const nearGate = findTriggerCellInRange(s.value, (x) => x.kind === 'gate' || x.kind === 'exit', GATE_TRIGGER_RADIUS)
     if (nearGate) {
       const gName = nearGate.cell.name || cellName(nearGate.cell.kind) || '城門'
@@ -664,9 +870,9 @@ const spotInfo = computed(() => {
   }
   const name = c.name || cellName(k) || '此處'
   return {
-    label: passive.has(k) ? `場所卷宗` : `打開・${name}`,
+    label: PASSIVE_SPOT_KINDS.has(k) ? `場所卷宗` : `打開・${name}`,
     action: 'place' as const,
-    hot: !passive.has(k),
+    hot: !PASSIVE_SPOT_KINDS.has(k),
   }
 })
 
@@ -701,7 +907,24 @@ function onStageKeyDown(e: KeyboardEvent) {
 }
 
 const isFreeTableView = computed(() => !inCombat.value && !inWorldMapView.value && !mapBoardOpen.value && drawerTab.value === null)
-const scene3dSuspended = computed(() => !!props.cutsceneActive || (villageView.value && !inWorldMapView.value && atlasPhase.value === 'idle'))
+const scene3dSuspended = computed(() => !!props.cutsceneActive || ((villageView.value || dungeon3dView.value) && !inWorldMapView.value && atlasPhase.value === 'idle'))
+const isModalBlockingScene = computed(() => !!(
+  props.appModalOpen
+  || eventDialogOpen.value
+  || s.value?.roadEvent
+  || game.newspaperModalOpen
+  || game.nobilityPanelOpen
+  || game.lifeSkillsDialogOpen
+  || game.campRosterDialogOpen
+  || game.cookingMinigameOpen
+  || game.smithingMinigameOpen
+  || game.guildDialog
+  || showWorldMap.value
+  || showRestDialog.value
+  || showCampNotebook.value
+  || manorPanelCityId.value
+  || drawerTab.value !== null
+))
 
 /** 中世紀酒館原聲與環境音狀態（點擊頁面任意處自動解鎖，支援一鍵靜音與分軌開關） */
 const audioState = ref<TavernAudioState>(tavernAudio.getState())
@@ -754,6 +977,9 @@ function onFirstUserGesture() {
   }
 }
 
+let atlasPrewarmHandle: number | null = null
+let atlasPrewarmUsedIdle = false
+
 onMounted(() => {
   syncViewportSize()
   window.addEventListener('resize', syncViewportSize, { passive: true })
@@ -768,9 +994,37 @@ onMounted(() => {
   window.addEventListener('pointerdown', onFirstUserGesture, { once: true })
   window.addEventListener('keydown', onFirstUserGesture, { once: true })
   window.addEventListener('keydown', onStageKeyDown)
+  if (typeof window !== 'undefined') {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof win.requestIdleCallback === 'function') {
+      atlasPrewarmUsedIdle = true
+      atlasPrewarmHandle = win.requestIdleCallback(() => {
+        atlasPrewarmHandle = null
+        prewarmWorldAtlasCache()
+      }, { timeout: 2500 })
+    } else {
+      atlasPrewarmUsedIdle = false
+      atlasPrewarmHandle = window.setTimeout(() => {
+        atlasPrewarmHandle = null
+        prewarmWorldAtlasCache()
+      }, 1500)
+    }
+  }
 })
 
 onBeforeUnmount(() => {
+  if (atlasPrewarmHandle !== null && typeof window !== 'undefined') {
+    const win = window as Window & { cancelIdleCallback?: (id: number) => void }
+    if (atlasPrewarmUsedIdle && typeof win.cancelIdleCallback === 'function') {
+      win.cancelIdleCallback(atlasPrewarmHandle)
+    } else {
+      window.clearTimeout(atlasPrewarmHandle)
+    }
+    atlasPrewarmHandle = null
+  }
   window.removeEventListener('resize', syncViewportSize)
   dmResizeObs?.disconnect()
   dmResizeObs = null
@@ -794,6 +1048,8 @@ onBeforeUnmount(() => {
       :map-url="tableBgUrl"
       :interactive="isFreeTableView"
       :suspended="scene3dSuspended"
+      :modal-paused="isModalBlockingScene"
+      :atlas-popup-open="!!fastTravel.activeEncounter.value || !!s.roadEvent"
       :combat-active="inCombat || reading"
       :story-active="reading"
       :world-map-active="worldMapMode"
@@ -802,23 +1058,86 @@ onBeforeUnmount(() => {
       :atlas-npc-travelers="atlasNpcTravelers"
       @projection-ready="combatProjection = $event"
       @webgl-lost="combatProjection = null"
-      @atlas-phase="atlasPhase = $event" @village-flight="streetOpacity=$event"
+      @atlas-phase="atlasPhase = $event"
+      @village-flight="onVillageFlight"
       @atlas-frame="onAtlasFrame"
       @open-world-map="openWorldMap"
       @atlas-user-pan="fastTravel.detachCameraFollow()"
     />
 
     <!-- 3D 大木桌世界輿圖全屏懸浮 HUD（隔斷門拉開後淡入） -->
-    <VillageStreet v-if="villageView" ref="villageStreetRef" :key="streetKey" :blocked="!!drawerTab || showRestDialog || inWorldMapView || game.campRosterDialogOpen"
-      :style="{opacity:streetBlend,transform:'scale('+(0.83+streetBlend*.17)+')',filter:streetBlend===1?'none':'blur('+((1-streetBlend)*7)+'px) brightness('+(1+.48*(1-streetBlend))+')',pointerEvents:inWorldMapView?'none':'auto'}"
-      @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" @sleep="onBigCampButtonClick" />
+    <Dungeon3DStage
+      v-if="dungeon3dView"
+      :key="`d3d:${game.area.key}:${game.sessionRev}`"
+      :blocked="!!drawerTab || showRestDialog || inWorldMapView || game.campRosterDialogOpen"
+      @flat="dungeonFlat = true"
+      @leave="openWorldMap"
+      @open-inventory="emit('openInventory')"
+      @open-party="emit('openParty')"
+      @rest="showRestDialog = true"
+      @place="openDrawer('place')"
+    />
+    <div v-if="dungeon3dView && game.dialogueNpcId" class="d3d-npc-dialogue-overlay">
+      <TabletopNpcDialogue
+        @open-facility="openFacilityFromNpc"
+        @open-rest="showRestDialog = true"
+        @open-travel="openWorldMap"
+      />
+    </div>
+    <div v-else-if="villageView" ref="streetWrapRef" class="village-street-wrap" :class="{ 'flight-passive': inWorldMapView }">
+      <VillageStreet
+        ref="villageStreetRef"
+        :key="streetKey"
+        :blocked="!!drawerTab || showRestDialog || inWorldMapView || game.campRosterDialogOpen || !!manorPanelCityId"
+        :suspended="inWorldMapView"
+        @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" @sleep="onBigCampButtonClick" @manor="openManorPanel"
+      />
+    </div>
+    <div v-if="inManorArea && !inWorldMapView && !inCombat" class="manor-quick-bar">
+      <button type="button" class="manor-qbtn primary" @click="openManorPanel(currentManorParsed?.cityId || 'dawnlight')">🏛️ 莊園地契</button>
+      <button type="button" class="manor-qbtn primary" @click="leaveManorToHostCity()">🏘️ 返回{{ currentManorCityName }}</button>
+      <button v-if="currentManorParsed?.zone !== 'grounds'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'grounds')">🌳 室外庭院</button>
+      <button v-if="currentManorParsed?.zone !== 'hall_1f'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'hall_1f')">🚪 主宅 1F</button>
+      <button v-if="currentManorParsed?.zone !== 'hall_2f'" type="button" class="manor-qbtn" @click="game.enterManor(currentManorParsed?.cityId || 'dawnlight', 'hall_2f')">🛏️ 主宅 2F</button>
+      <button type="button" class="manor-qbtn" @click="openWorldMap()">🗺️ 世界地圖</button>
+    </div>
+    <ManorEstatePanel
+      v-if="manorPanelEval"
+      :open="!!manorPanelCityId"
+      :city-id="manorPanelEval.def.cityId"
+      :city-name="manorPanelEval.def.cityName"
+      :manor-name="manorPanelEval.def.name"
+      :manor-title="manorPanelEval.def.title"
+      :subtitle="manorPanelEval.def.subtitle"
+      :owned="manorPanelEval.owned"
+      :acquired-via="manorPanelEval.ownedRecord?.acquiredVia"
+      :acquired-day="manorPanelEval.ownedRecord?.acquiredDay"
+      :can-buy="manorPanelEval.canBuy"
+      :meets-rank="manorPanelEval.meetsRank"
+      :current-rank-label="manorPanelEval.currentRankLabel"
+      :price-cc="manorPanelEval.priceCc"
+      :player-money-cc="game.state?.money_cc ?? 0"
+      :has-enough-money="manorPanelEval.hasEnoughMoney"
+      :block-reason="manorPanelEval.reason"
+      :quest-hint="manorPanelEval.questHint"
+      :has-custom3-d="manorPanelEval.def.hasCustom3D"
+      :in-manor-now="inManorArea && currentManorParsed?.cityId === manorPanelEval.def.cityId"
+      @close="manorPanelCityId = null"
+      @visit="visitManorFromPanel"
+      @buy="buyManorFromPanel"
+      @enter-hall="enterManorHallFromPanel"
+      @enter-city="leaveManorToHostCity"
+      @leave-manor="leaveManorFromPanel"
+    />
     <WorldMapHud
       :here="loc.id"
+      :in-manor-city-id="inManorArea ? currentManorParsed?.cityId : undefined"
       :visible="atlasPhase === 'open'"
       :screen-labels="atlasFrame.screenLabels"
       :region-labels="atlasFrame.regionLabels"
       :realm-labels="atlasFrame.realmLabels"
       :npc-traveler-labels="atlasFrame.npcTravelerLabels"
+      :manor-labels="atlasFrame.manorLabels"
       :story-locations="storyLocations"
       :news-locations="newsLocations"
       :active-diorama-node="atlasFrame.activeDioramaNode"
@@ -853,13 +1172,15 @@ onBeforeUnmount(() => {
       @refocus-traveler="onRefocusTraveler"
       @engage-encounter="onEngageEncounter"
       @bypass-encounter="fastTravel.chooseBypass()"
+      @open-manor="openManorPanel"
+      @return-to-city="leaveManorToHostCity"
     />
     <DungeonBook v-if="reading" :key="game.sessionRev" :surface="combatProjection?.surface"
       @settings="emit('openSettings','models')"
       @open-party="emit('openParty')"
       @open-inventory="emit('openInventory')"
       @open-character="(id) => emit('openCharacter', id, 'stats')"
-      @leave="openWorldMap" />
+      @leave="game.suspendDungeonStoryToGate(); openWorldMap()" />
     <div v-if="inCombat && combatProjection" class="combat-orbit-controls" role="group" aria-label="戰典視角控制">
       <span class="orbit-hint">中鍵拖動旋轉・滾輪縮放</span>
       <button type="button" title="向左旋轉" aria-label="向左旋轉戰典視角" @click="combatProjection?.orbit(-0.24, 0)">↶</button>
@@ -875,7 +1196,7 @@ onBeforeUnmount(() => {
 
     <!-- 魔獸爭霸 3 風格鐵鏈吊裝總成：頂部 DM 三欄位＋沙盒世界地圖作為整體，點擊 3D 賞桌或進入戰鬥時由雙鐵鏈垂直拉出畫面，結束／重開時原位垂降歸位 -->
     <div
-      v-if="!storyHere" class="table-center wc3-hoist-stage"
+      v-if="!storyHere && !dungeon3dView" class="table-center wc3-hoist-stage"
       :class="{ 'tome-open': !tomeHidden, 'board-closed': boardHoisted, 'village-centered': villageView, 'camp-centered': inCampMap }"
     >
       <div
@@ -906,6 +1227,7 @@ onBeforeUnmount(() => {
               @focus-world-node="focusNpcOnWorldMap"
             />
             <TabletopNpcDialogue
+              v-if="game.dialogueNpcId"
               @open-facility="openFacilityFromNpc"
               @open-rest="showRestDialog = true"
               @open-travel="openWorldMap"
@@ -965,6 +1287,7 @@ onBeforeUnmount(() => {
 
             <div class="board-map-shell">
               <button v-if="villageArea" @click="villageFlat=false">返回 2.5D 街景</button>
+              <button v-else-if="dungeon3dArea" @click="dungeonFlat=false">🗡️ 返回 3D 越肩探索</button>
               <AreaMap />
             </div>
 
@@ -1041,7 +1364,7 @@ onBeforeUnmount(() => {
               @click="game.openLifeSkillsDialog('skills')"
             >
               <span>⚒️ 生活技藝</span>
-              <small v-if="totalPendingLifePerks(game.pc) > 0" class="dock-num">{{ totalPendingLifePerks(game.pc) }}</small>
+              <small v-if="pendingLifePerks > 0" class="dock-num">{{ pendingLifePerks }}</small>
             </button>
           </div>
 
@@ -1132,8 +1455,8 @@ onBeforeUnmount(() => {
 
     <!-- 探索模式：左右懸浮 HUD 與卷宗抽屜 -->
     <template v-if="!storyHere && !inCombat && !inWorldMapView">
-      <!-- 左上角懸浮 HUD（時鐘星盤 + 追蹤任務 + 隊伍成員名牌） -->
-      <div class="float-tl">
+      <!-- 左上角懸浮 HUD（時鐘星盤 + 追蹤任務 + 隊伍成員名牌；3D 越肩地下城模式使用專屬概念圖極簡 HUD） -->
+      <div v-if="!dungeon3dView" class="float-tl">
         <TabletopTopHud
           :crime="crime"
           :event-count="eventCount"
@@ -1178,7 +1501,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 左下角懸浮主角檔案卡 -->
-      <div class="float-bl">
+      <div v-if="!dungeon3dView" class="float-bl">
         <TabletopHeroCard
           :money-shown="moneyShown"
           @open-character="(id, tab) => emit('openCharacter', id, tab)"
@@ -1187,7 +1510,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 懸浮「場所／人物」羊皮紙卷宗抽屜 -->
-      <div v-show="drawerTab !== null" class="drawer-backdrop" @click.self="drawerTab = null">
+      <div v-if="drawerTab !== null" class="drawer-backdrop" @click.self="drawerTab = null">
         <section class="drawer-sheet parchment">
           <header class="drawer-head">
             <nav class="drawer-tabs">
@@ -1201,8 +1524,8 @@ onBeforeUnmount(() => {
             <button type="button" class="drawer-close" aria-label="關閉卷宗" @click="drawerTab = null">✕</button>
           </header>
           <div class="drawer-body">
-            <div v-show="drawerTab === 'place'"><PlacePanel /></div>
-            <div v-show="drawerTab === 'people'"><PeoplePanel /></div>
+            <div v-if="drawerTab === 'place'"><PlacePanel /></div>
+            <div v-else-if="drawerTab === 'people'"><PeoplePanel /></div>
           </div>
         </section>
       </div>
@@ -1210,7 +1533,7 @@ onBeforeUnmount(() => {
 
     <!-- 右側「帶呼吸感的懸浮羊皮紙古籍窗口」（四邊離屏懸浮，透出 3D 星空與雕花木桌！新手村 3D 街道模式下自動縮為右下角半透明可拖曳縮放日誌窗） -->
     <div
-      v-if="!storyHere && !inCombat && !inWorldMapView && !tomeHidden"
+      v-if="!storyHere && !dungeon3dView && !inCombat && !inWorldMapView && !tomeHidden"
       class="floating-tome"
       :class="{ 'village-compact': villageView, resizing: villageTomeResizing }"
       :style="villageTomeStyle"
@@ -1263,7 +1586,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <button
-      v-else-if="!storyHere && !inCombat && !inWorldMapView"
+      v-else-if="!storyHere && !dungeon3dView && !inCombat && !inWorldMapView"
       type="button"
       class="tome-restore-tab"
       :class="{ 'village-compact': villageView }"
@@ -1335,7 +1658,7 @@ onBeforeUnmount(() => {
     </nav>
 
     <!-- 主介面最右側專屬醒目大按鈕耳欄：「人際關係」＋「AI 敘事」懸浮視窗總控（其他沙盒地區維持原樣） -->
-    <nav v-if="!storyHere && !inCombat && !inWorldMapView && !villageView" class="right-edge-dock" aria-label="主介面右側快捷功能">
+    <nav v-if="!storyHere && !dungeon3dView && !inCombat && !inWorldMapView && !villageView" class="right-edge-dock" aria-label="主介面右側快捷功能">
       <button
         type="button"
         class="edge-dock-btn rel-btn"
@@ -1437,7 +1760,7 @@ onBeforeUnmount(() => {
     />
 
     <!-- 8 人營地編隊與後勤整備彈窗 -->
-    <CampRosterDialog />
+    <CampRosterDialog v-if="game.campRosterDialogOpen" />
 
     <!-- 長休準備轉圈＋Galgame 雙框夜話＋入睡漸變過場 -->
     <CampRestTheatre />
@@ -1460,6 +1783,16 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #050814;
   z-index: 10;
+}
+.village-street-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+}
+.village-street-wrap.flight-passive {
+  pointer-events: none;
+  will-change: opacity, transform;
 }
 
 .combat-orbit-controls {
@@ -1623,14 +1956,13 @@ onBeforeUnmount(() => {
   bottom: calc(16px * var(--hud-scale, 1));
   right: calc(16px * var(--hud-scale, 1));
   transform-origin: bottom right;
-  background: rgba(20, 14, 10, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(20, 14, 10, 0.9);
   border: 1.5px solid rgba(214, 174, 102, 0.56);
   color: #f6e4bc;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
 }
 
-/* 僅新手村 3D 街道模式：右上角極簡暗金磨砂膠囊快捷列（與左上角時間卡對稱齊平） */
+/* 僅新手村 3D 街道模式：右上角極簡暗金膠囊快捷列（與左上角時間卡對稱齊平） */
 .village-top-right-bar {
   position: absolute;
   top: calc(16px * var(--hud-scale, 1));
@@ -1641,9 +1973,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 4px 6px;
   border-radius: 999px;
-  background: rgba(20, 14, 10, 0.66);
-  backdrop-filter: blur(10px) saturate(1.12);
-  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  background: rgba(20, 14, 10, 0.88);
   border: 1.5px solid rgba(210, 170, 98, 0.45);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 232, 176, 0.14);
   pointer-events: auto;
@@ -2476,11 +2806,9 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(28, 20, 14, 0.86), rgba(16, 11, 8, 0.92));
+  background: linear-gradient(180deg, rgba(28, 20, 14, 0.93), rgba(16, 11, 8, 0.96));
   border: 1px solid rgba(196, 152, 76, 0.45);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 232, 174, 0.16);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   z-index: 9;
   pointer-events: auto;
 }
@@ -2795,8 +3123,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 25;
-  background: rgba(6, 7, 12, 0.52);
-  backdrop-filter: blur(2px);
+  background: rgba(6, 7, 12, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2862,6 +3189,52 @@ onBeforeUnmount(() => {
 .wm-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
 .wm-tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .wm-img { width: 100%; border-radius: var(--radius); }
+.d3d-npc-dialogue-overlay {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  width: min(760px, 94vw);
+  pointer-events: auto;
+}
+.manor-quick-bar {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(20, 14, 10, 0.92);
+  border: 1px solid rgba(212, 168, 83, 0.62);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+}
+.manor-qbtn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 168, 83, 0.42);
+  background: rgba(42, 29, 18, 0.9);
+  color: #f6e4bc;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+.manor-qbtn:hover {
+  border-color: #f4d382;
+  background: rgba(68, 46, 24, 0.96);
+}
+.manor-qbtn.primary {
+  border-color: rgba(192, 132, 252, 0.78);
+  background: linear-gradient(180deg, rgba(78, 44, 96, 0.92), rgba(46, 24, 62, 0.94));
+  color: #f3e8ff;
+}
 </style>
 
 

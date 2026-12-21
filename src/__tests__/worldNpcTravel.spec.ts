@@ -66,11 +66,11 @@ describe('大世界跨城旅行 NPC 展示與官道偶遇系統', () => {
     }
   })
 
-  it('rollWorldNpcMeeting 按約 25%~30% 機率觸發，且同一趟旅途對同一 NPC 只判定一次', () => {
+  it('rollWorldNpcMeeting 按調低後的約 4%~8% 機率觸發，且同一趟旅途最多觸發 1 次、同一 NPC 只判定一次', () => {
     const pair = findRoadPair()
     let knownHits = 0
     let strangerHits = 0
-    const trials = 160
+    const trials = 320
 
     for (let i = 0; i < trials; i++) {
       const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed: 1000 + i, birthplace: pair.from })
@@ -120,12 +120,12 @@ describe('大世界跨城旅行 NPC 展示與官道偶遇系統', () => {
 
     const knownRate = knownHits / (trials / 2)
     const strangerRate = strangerHits / (trials / 2)
-    expect(WORLD_NPC_KNOWN_CHANCE).toBeCloseTo(0.30)
-    expect(WORLD_NPC_STRANGER_CHANCE).toBeCloseTo(0.25)
-    expect(knownRate).toBeGreaterThan(0.14)
-    expect(knownRate).toBeLessThan(0.48)
-    expect(strangerRate).toBeGreaterThan(0.10)
-    expect(strangerRate).toBeLessThan(0.42)
+    expect(WORLD_NPC_KNOWN_CHANCE).toBeCloseTo(0.08)
+    expect(WORLD_NPC_STRANGER_CHANCE).toBeCloseTo(0.04)
+    expect(knownRate).toBeGreaterThan(0.02)
+    expect(knownRate).toBeLessThan(0.18)
+    expect(strangerRate).toBeGreaterThan(0.005)
+    expect(strangerRate).toBeLessThan(0.12)
   })
 
   it('官道偶遇端到端：上前攀談會把該 NPC 真實擺進局部官道地圖並寫入足跡，離開後無縫回到大世界；選擇揮手致意則直接繼續趕路', () => {
