@@ -1886,7 +1886,7 @@ onBeforeUnmount(() => {
   right: calc(82px * var(--hud-scale, 1));
   height: calc((100% - 40px * var(--hud-scale, 1)) / var(--hud-scale, 1));
   width: var(--journal-width);
-  z-index: 16;
+  z-index: 22;
   display: flex;
   pointer-events: auto;
   transform-origin: top right;
@@ -1910,17 +1910,17 @@ onBeforeUnmount(() => {
 }
 .tome-resize-left {
   position: absolute;
-  top: 16px;
+  top: 12px;
   bottom: 12px;
-  left: -4px;
+  left: -7px;
   width: 9px;
   cursor: ew-resize;
   z-index: 12;
 }
 .tome-resize-top {
   position: absolute;
-  top: -4px;
-  left: 16px;
+  top: -7px;
+  left: 12px;
   right: 12px;
   height: 9px;
   cursor: ns-resize;
@@ -1928,20 +1928,20 @@ onBeforeUnmount(() => {
 }
 .tome-resize-corner {
   position: absolute;
-  top: -4px;
-  left: -4px;
-  width: 22px;
-  height: 22px;
+  top: -6px;
+  left: -6px;
+  width: 15px;
+  height: 15px;
   cursor: nwse-resize;
   z-index: 14;
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
-  padding: 5px;
+  padding: 3px;
 }
 .tome-resize-corner .corner-grip {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-top: 2px solid rgba(234, 194, 114, 0.62);
   border-left: 2px solid rgba(234, 194, 114, 0.62);
   border-top-left-radius: 3px;
@@ -1957,7 +1957,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(18px * var(--hud-scale, 1));
   right: calc(82px * var(--hud-scale, 1));
-  z-index: 18;
+  z-index: 23;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -2271,7 +2271,7 @@ onBeforeUnmount(() => {
   padding-right: calc(86px * var(--hud-scale, 1));
 }
 .table-center.has-dialogue {
-  z-index: 22;
+  z-index: 21;
 }
 
 .table-center.board-closed {

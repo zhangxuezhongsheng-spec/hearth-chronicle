@@ -52,7 +52,7 @@ describe('2.5D post-dialogue unlock regression', () => {
 
     const stage = readSrc('src/components/tabletop/TabletopStage.vue')
     expect(stage).toContain("'has-dialogue': !!game.dialogueNpcId")
-    expect(stage).toMatch(/\.table-center\.has-dialogue\s*\{\s*z-index:\s*22;/s)
+    expect(stage).toMatch(/\.table-center\.has-dialogue\s*\{\s*z-index:\s*21;/s)
     expect(stage).toContain('stopTomeResize?.()')
 
     const people = readSrc('src/components/PeoplePanel.vue')

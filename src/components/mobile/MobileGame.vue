@@ -78,6 +78,10 @@ function openLogDrawer() {
 function closeLogDrawer() {
   logOpen.value = false
 }
+function toggleLogDrawer() {
+  if (logOpen.value) closeLogDrawer()
+  else openLogDrawer()
+}
 
 // ── 氣泡球位置與自由拖動（支援任意移動與記憶位置，旋轉螢幕自動防越界）
 const LOG_ORB_POS_KEY = 'elondia.mobileLogOrbPos'
@@ -108,12 +112,37 @@ function loadOrbPos() {
 }
 const orbPos = ref(loadOrbPos())
 const orbDragging = ref(false)
+const ORB_DRAG_THRESHOLD = 14
 let orbDragState: { pointerId: number; startX: number; startY: number; origX: number; origY: number; moved: boolean } | null = null
+let skipNextClick = false
+let skipClickTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearSkipNextClick() {
+  skipNextClick = false
+  if (skipClickTimer !== null) {
+    clearTimeout(skipClickTimer)
+    skipClickTimer = null
+  }
+}
+function armSkipNextClick() {
+  clearSkipNextClick()
+  skipNextClick = true
+  skipClickTimer = setTimeout(() => {
+    skipNextClick = false
+    skipClickTimer = null
+  }, 400)
+}
+function releaseOrbCapture(el: EventTarget | null, pointerId: number) {
+  try {
+    (el as HTMLElement | null)?.releasePointerCapture?.(pointerId)
+  } catch {
+    // 忽略 WebView 釋放指標捕獲時的例外
+  }
+}
 
 function onOrbPointerDown(e: PointerEvent) {
   if (e.button !== 0 && e.pointerType === 'mouse') return
-  const el = e.currentTarget as HTMLElement | null
-  el?.setPointerCapture?.(e.pointerId)
+  clearSkipNextClick()
   orbDragState = {
     pointerId: e.pointerId,
     startX: e.clientX,
@@ -122,12 +151,18 @@ function onOrbPointerDown(e: PointerEvent) {
     origY: orbPos.value.y,
     moved: false,
   }
+  const el = e.currentTarget as HTMLElement | null
+  try {
+    el?.setPointerCapture?.(e.pointerId)
+  } catch {
+    // 忽略部分 Android WebView setPointerCapture 例外，避免阻斷後續點擊
+  }
 }
 function onOrbPointerMove(e: PointerEvent) {
   if (!orbDragState || orbDragState.pointerId !== e.pointerId) return
   const dx = e.clientX - orbDragState.startX
   const dy = e.clientY - orbDragState.startY
-  if (!orbDragState.moved && Math.hypot(dx, dy) >= 6) {
+  if (!orbDragState.moved && Math.hypot(dx, dy) >= ORB_DRAG_THRESHOLD) {
     orbDragState.moved = true
     orbDragging.value = true
   }
@@ -138,8 +173,10 @@ function onOrbPointerMove(e: PointerEvent) {
 function onOrbPointerUp(e: PointerEvent) {
   if (!orbDragState || orbDragState.pointerId !== e.pointerId) return
   const wasMoved = orbDragState.moved
+  releaseOrbCapture(e.currentTarget, e.pointerId)
   orbDragState = null
   orbDragging.value = false
+  armSkipNextClick()
   if (wasMoved) {
     try {
       localStorage.setItem(LOG_ORB_POS_KEY, JSON.stringify(orbPos.value))
@@ -147,13 +184,20 @@ function onOrbPointerUp(e: PointerEvent) {
       // 忽略寫入失敗
     }
   } else {
-    if (logOpen.value) closeLogDrawer()
-    else openLogDrawer()
+    toggleLogDrawer()
   }
 }
-function onOrbPointerCancel() {
+function onOrbPointerCancel(e?: PointerEvent) {
+  if (e) releaseOrbCapture(e.currentTarget, e.pointerId)
   orbDragState = null
   orbDragging.value = false
+}
+function onOrbClick() {
+  if (skipNextClick) {
+    clearSkipNextClick()
+    return
+  }
+  toggleLogDrawer()
 }
 function onViewportResize() {
   orbPos.value = clampOrbPos(orbPos.value.x, orbPos.value.y)
@@ -369,6 +413,7 @@ onMounted(() => {
   window.addEventListener('resize', onViewportResize)
 })
 onBeforeUnmount(() => {
+  clearSkipNextClick()
   unsubAudio?.()
   unsubAudio = null
   window.removeEventListener('resize', onViewportResize)
@@ -493,6 +538,7 @@ onBeforeUnmount(() => {
         @pointermove="onOrbPointerMove"
         @pointerup="onOrbPointerUp"
         @pointercancel="onOrbPointerCancel"
+        @click="onOrbClick"
       >
         <span v-if="logGlow || isNarratingNow" class="log-fab-halo" aria-hidden="true" />
         <GameIcon name="book" :size="20" />

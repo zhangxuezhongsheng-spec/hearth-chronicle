@@ -460,6 +460,9 @@ function removeItem(item: FavoriteLogEntry) {
   background: transparent;
   overflow: auto;
 }
+.fav-lightbox:not([open]) {
+  display: none;
+}
 .fav-lightbox[open] {
   display: grid;
   place-items: center;
