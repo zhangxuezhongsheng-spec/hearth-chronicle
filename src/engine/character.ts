@@ -151,16 +151,18 @@ export function maxHpFor(level: number, attrs: Attrs): number {
   return r.base + level * Math.max(r.min_per_level, r.per_level + statBonus)
 }
 
-/** 行動點上限 = base + floor(等級 / 5) + trunc((mod(靈巧) + mod(魅力)) / 2)，至少 min */
+/** 行動點上限 = clamp(base + floor(等級 / every_levels) + min(attr_bonus_cap, trunc((mod(靈巧) + mod(魅力)) / attr_bonus_div)), min, max) */
 export function apMaxFor(level: number, attrs: Attrs): number {
   const r = combatRules.ap
-  return Math.max(r.min, r.base + Math.floor(level / r.every_levels) + Math.trunc((mod(attrs.dex) + mod(attrs.cha)) / 2))
+  const rawAttr = Math.trunc((mod(attrs.dex) + mod(attrs.cha)) / (r.attr_bonus_div ?? 3))
+  const attrBonus = Math.min(r.attr_bonus_cap ?? 3, rawAttr)
+  return Math.min(r.max ?? 9, Math.max(r.min, r.base + Math.floor(level / r.every_levels) + attrBonus))
 }
 
-/** 每回合回復的行動點 */
+/** 每回合基礎回復的行動點（受 regen_cap 封頂） */
 export function apRegenFor(level: number): number {
   const r = combatRules.ap
-  return r.regen + Math.floor(level / r.regen_every_levels)
+  return Math.min(r.regen_cap ?? 4, r.regen + Math.floor(level / r.regen_every_levels))
 }
 
 /** 法術環上限（索引 0 = 1 環）。依職業的施法者類型查表，再加上智力與信仰帶來的額外法術環。
@@ -259,8 +261,9 @@ export function combatBonuses(c: Character): Record<BonusKey, { total: number; p
     dr: out([{ src: '防具', v: armor.dr }, ...shared('dr')]),
     save: out(shared('save')),
     ap_regen: (() => {
+      const cap = combatRules.ap.total_regen_cap ?? 6
       const r = out([{ src: '基本', v: apRegenFor(c.level) }, ...shared('ap_regen')])
-      return { ...r, total: Math.max(0, r.total) }
+      return { ...r, total: Math.min(cap, Math.max(0, r.total)) }
     })(),
   }
 }

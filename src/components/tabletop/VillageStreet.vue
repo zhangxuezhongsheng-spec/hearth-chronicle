@@ -696,7 +696,14 @@ function startAutoRouteSegment() {
 const REALTIME_MIN_INTERVAL_SEC = 1.0
 let clockAccumSec = 0
 function onClockTick(dt: number, _moving: boolean, didCrossCell: boolean) {
-  if (document.hidden || game.dialogueNpcId || game.worldPaused) {
+  if (
+    document.hidden
+    || game.dialogueNpcId
+    || game.worldPaused
+    || game.activeDebate
+    || game.debateLoading
+    || game.campTheatre
+  ) {
     clockAccumSec = 0
     return
   }

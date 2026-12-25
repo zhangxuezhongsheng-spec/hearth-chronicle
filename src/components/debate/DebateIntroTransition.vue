@@ -4,8 +4,7 @@ import Avatar from '@/components/ui/Avatar.vue'
 import { charSpriteUrl } from '@/components/ui/charSprites'
 import { classifyNpcSprite } from '@/components/ui/npcSprites'
 import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonModels'
-import type { DebateEnemyArchetype, DebateVenueKind } from '@/engine/debate'
-import { npcRecord } from '@/engine/npcs'
+import { resolveDebateNpcRecord, type DebateEnemyArchetype, type DebateVenueKind } from '@/engine/debate'
 import { playDebateIntroReady, playDebateIntroStart } from '@/fx/debateSfx'
 import { useGame } from '@/stores/game'
 
@@ -20,6 +19,8 @@ const isReady = computed(() => meta.value?.stage === 'ready')
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 const progress = ref(0)
 const tipIndex = ref(0)
+const showCancelBtn = ref(false)
+let cancelRevealTimer: number | undefined
 
 const ARCHETYPE_LABEL: Record<DebateEnemyArchetype, string> = {
   merchant: '精明商賈',
@@ -77,7 +78,12 @@ const enemySpriteImg = computed(() => {
   const st = game.state
   const m = meta.value
   if (!st || !m) return ''
-  const rec = npcRecord(st, m.npcId)
+  const member = [...st.party, ...(st.campReserve ?? [])].find((p) => p.id === m.npcId && !p.isPlayer)
+  if (member) {
+    const memberSid = extractPartyVisualMembers([member])[0]?.spriteId
+    if (memberSid) return charSpriteUrl(memberSid, 'idle_left' as never)
+  }
+  const rec = resolveDebateNpcRecord(st, m.npcId)
   const sid = rec ? classifyNpcSprite(rec).spriteId : 'commoner_m'
   return charSpriteUrl(sid, 'idle_left' as never)
 })
@@ -220,10 +226,22 @@ watch(
   (on, wasOn) => {
     if (on && !wasOn) {
       tipIndex.value = Math.floor(Math.random() * TACTICAL_TIPS.length)
+      showCancelBtn.value = false
+      if (cancelRevealTimer) window.clearTimeout(cancelRevealTimer)
+      cancelRevealTimer = window.setTimeout(() => {
+        if (meta.value && meta.value.stage === 'analyzing') {
+          showCancelBtn.value = true
+        }
+      }, 3500)
       playDebateIntroStart()
       startProgressAnim()
       window.setTimeout(() => startParticles(), 16)
     } else if (!on) {
+      showCancelBtn.value = false
+      if (cancelRevealTimer) {
+        window.clearTimeout(cancelRevealTimer)
+        cancelRevealTimer = undefined
+      }
       stopProgressAnim()
       stopParticles()
     }
@@ -242,6 +260,10 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  if (cancelRevealTimer) {
+    window.clearTimeout(cancelRevealTimer)
+    cancelRevealTimer = undefined
+  }
   stopProgressAnim()
   stopParticles()
 })
@@ -361,6 +383,9 @@ onBeforeUnmount(() => {
         </div>
 
         <p class="tactical-tip">{{ TACTICAL_TIPS[tipIndex] }}</p>
+        <div v-if="showCancelBtn && !isReady" class="cancel-row">
+          <button type="button" class="intro-cancel-btn" @click="game.cancelDebateLoading()">取消並返回</button>
+        </div>
       </footer>
     </div>
   </Teleport>
@@ -657,6 +682,16 @@ onBeforeUnmount(() => {
   margin: 0; padding-top: 6px; border-top: 1px dashed rgba(212, 161, 77, 0.25);
   font-size: 12px; color: #d8c096; text-align: center;
 }
+.cancel-row {
+  display: flex; justify-content: center; margin-top: 4px;
+}
+.intro-cancel-btn {
+  padding: 5px 16px; border-radius: 999px; cursor: pointer;
+  font-size: 12px; font-weight: 800; letter-spacing: 1px;
+  color: #ffe2c6; background: rgba(76, 30, 22, 0.9);
+  border: 1px solid rgba(255, 164, 128, 0.65);
+}
+.intro-cancel-btn:hover { filter: brightness(1.15); }
 
 @media (max-width: 900px) {
   .versus-wings { grid-template-columns: 1fr; padding: 8px 16px; gap: 8px; }

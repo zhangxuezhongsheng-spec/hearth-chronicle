@@ -338,8 +338,9 @@ export function resolveAtmosphere(
   state: Pick<GameState, 'seed' | 'time' | 'location' | 'flags' | 'options'> | undefined,
   area?: Pick<Area, 'kind' | 'indoor' | 'lighting' | 'location'>,
 ): AtmosphereState {
+  const outdoor = isOpenSky(area)
   const hour = state?.time.hour ?? 9
-  const minute = state?.time.minute ?? 0
+  const minute = outdoor ? (state?.time.minute ?? 0) : 0
   const day = state?.time.day ?? 1
   const seed = state?.seed ?? 1
   const locId = area?.location ?? state?.location ?? 'dawnlight'
@@ -349,7 +350,6 @@ export function resolveAtmosphere(
   const override = typeof rawOverride === 'string' && rawOverride in WEATHER_LABEL ? (rawOverride as WeatherKind) : undefined
   const weather = resolveWeather(seed, { day, hour }, locId, phase, override, cal.season)
 
-  const outdoor = isOpenSky(area)
   const underground = !!area && !outdoor && (area.kind === 'dungeon' || area.kind === 'side' || area.kind === 'special' || area.lighting === 'dark')
   const indoor = !!area && !outdoor && !underground
 

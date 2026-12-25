@@ -917,7 +917,7 @@ export function advanceTime(state: GameState, hours: number, frozenIds?: Readonl
       // 玩家在特殊事件地圖／地下城／臨時地圖／私宅時，同日不需每跨一格就重算不可見聚落的街頭步行；
       // 跨日或回到聚落／近郊時再由 syncWorldNpcMovement 依時間差一次無縫追平。
       const areaKey = state.position?.area ?? ''
-      const offTown = areaKey.startsWith('sm/') || areaKey.startsWith('side/') || areaKey.startsWith('home/') || areaKey.includes('/layer_')
+      const offTown = areaKey.startsWith('sm/') || areaKey.startsWith('side/') || areaKey.startsWith('home/') || areaKey.startsWith('camp/') || areaKey.includes('/layer_')
       if (!offTown || state.time.day !== prevDay) syncWorldNpcMovement(rawState, frozenIds)
     }
   }

@@ -227,12 +227,18 @@ export interface DungeonFrameHudPayload {
   nearActions: DungeonNearAction[]
 }
 
+export const DUNGEON_MOUSE_YAW_SENS = 0.0046
+export const DUNGEON_MOUSE_PITCH_SENS = 0.0028
+export const DUNGEON_TOUCH_YAW_SENS = 0.0115
+export const DUNGEON_TOUCH_PITCH_SENS = 0.0062
+
 export interface MountDungeon3DOptions {
   container: HTMLElement
   area: Area
   startGrid: { x: number; y: number }
   leaderSprite: string
   followerSprites: string[]
+  mobileMode?: boolean
   isCellRevealed?: (gx: number, gy: number) => boolean
   onTouchMonster?: (gx: number, gy: number, tier: 'monster' | 'elite' | 'boss') => void
   getFlags?: () => Record<string, unknown> | undefined
@@ -1551,6 +1557,7 @@ export function mountDungeon3DScene(opts: MountDungeon3DOptions) {
   let walkRefX = physics.heroPos.x
   let walkRefZ = physics.heroPos.z
   let dragPointerId: number | null = null
+  let dragIsTouch = false
   let dragLastX = 0
   let dragLastY = 0
   let dragMoved = 0
@@ -1614,10 +1621,15 @@ export function mountDungeon3DScene(opts: MountDungeon3DOptions) {
   function onPointerDown(e: PointerEvent) {
     if (e.target !== renderer.domElement) return
     dragPointerId = e.pointerId
+    dragIsTouch = e.pointerType === 'touch' || e.pointerType === 'pen' || !!opts.mobileMode
     dragLastX = e.clientX
     dragLastY = e.clientY
     dragMoved = 0
-    renderer.domElement.setPointerCapture?.(e.pointerId)
+    try {
+      renderer.domElement.setPointerCapture?.(e.pointerId)
+    } catch {
+      // 忽略部分行動端瀏覽器不支援 pointer capture 時的例外
+    }
   }
 
   function onPointerMove(e: PointerEvent) {
@@ -1628,16 +1640,24 @@ export function mountDungeon3DScene(opts: MountDungeon3DOptions) {
     dragLastY = e.clientY
     dragMoved += Math.hypot(dx, dy)
     if (dragMoved > 3) {
-      rig.targetYaw -= dx * 0.0046
-      rig.targetPitch = THREE.MathUtils.clamp(rig.targetPitch - dy * 0.0028, -0.36, 0.28)
+      const yawSens = dragIsTouch ? DUNGEON_TOUCH_YAW_SENS : DUNGEON_MOUSE_YAW_SENS
+      const pitchSens = dragIsTouch ? DUNGEON_TOUCH_PITCH_SENS : DUNGEON_MOUSE_PITCH_SENS
+      rig.targetYaw -= dx * yawSens
+      rig.targetPitch = THREE.MathUtils.clamp(rig.targetPitch - dy * pitchSens, -0.36, 0.28)
     }
   }
 
   function onPointerUp(e: PointerEvent) {
     if (dragPointerId !== e.pointerId) return
-    renderer.domElement.releasePointerCapture?.(e.pointerId)
-    const wasClick = dragMoved <= 6 && e.button === 0
+    try {
+      renderer.domElement.releasePointerCapture?.(e.pointerId)
+    } catch {
+      // 忽略已遺失的 pointer capture
+    }
+    const tapSlop = dragIsTouch ? 10 : 6
+    const wasClick = dragMoved <= tapSlop && (e.button === 0 || dragIsTouch)
     dragPointerId = null
+    dragIsTouch = false
     if (!wasClick || opts.isPaused()) return
 
     const rect = renderer.domElement.getBoundingClientRect()

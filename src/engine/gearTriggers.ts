@@ -251,7 +251,7 @@ export function runGearOnHit(
       effects.push({ type: 'note', target: actor.id, text: `✨ 詞條【${t.name}】吸取 ${healAmt} HP` })
     }
     if (t.ap_gain) {
-      actor.ap = Math.min(actor.apMax + 2, actor.ap + t.ap_gain)
+      actor.ap = Math.min(actor.apMax, actor.ap + t.ap_gain)
       effects.push({ type: 'note', target: actor.id, text: `✨ 詞條【${t.name}】回復 ${t.ap_gain} AP` })
     }
     if (t.damage && host.isActive(target)) {
@@ -276,7 +276,7 @@ export function runGearOnHit(
     markProc(actor, `s:${setId}`)
 
     if (s.ap_gain) {
-      actor.ap = Math.min(actor.apMax + 2, actor.ap + s.ap_gain)
+      actor.ap = Math.min(actor.apMax, actor.ap + s.ap_gain)
       effects.push({ type: 'note', target: actor.id, text: `✨ 套裝【${s.name}】時序回溯：返還 ${s.ap_gain} AP` })
     }
     if (s.lifesteal_ratio && dealtDamage > 0) {
@@ -313,7 +313,7 @@ export function runGearOnCast(actor: Combatant, rng: Rng, effects: Effect[]) {
     if (s.chance !== undefined && !rng.chance(s.chance)) continue
     markProc(actor, `s:${setId}`)
     if (s.ap_gain) {
-      actor.ap = Math.min(actor.apMax + 2, actor.ap + s.ap_gain)
+      actor.ap = Math.min(actor.apMax, actor.ap + s.ap_gain)
       effects.push({ type: 'note', target: actor.id, text: `✨ 套裝【${s.name}】時序回溯：施法返還 ${s.ap_gain} AP` })
     }
   }
@@ -397,7 +397,7 @@ export function runGearOnKill(
     if (!t || t.hook !== 'on_kill') continue
     if (!canProc(attacker, `t:${tid}`, t.per_turn, t.per_combat)) continue
     markProc(attacker, `t:${tid}`)
-    if (t.ap_gain) attacker.ap = Math.min(attacker.apMax + 2, attacker.ap + t.ap_gain)
+    if (t.ap_gain) attacker.ap = Math.min(attacker.apMax, attacker.ap + t.ap_gain)
     if (t.heal_ratio) {
       const amt = Math.max(5, Math.round(attacker.maxHp * t.heal_ratio))
       host.heal(combat, rng, attacker, attacker, amt, effects, { isTriggered: true })
@@ -409,7 +409,7 @@ export function runGearOnKill(
     if (!s || s.hook !== 'on_kill') continue
     if (!canProc(attacker, `s:${setId}`, s.per_turn)) continue
     markProc(attacker, `s:${setId}`)
-    if (s.ap_gain) attacker.ap = Math.min(attacker.apMax + 2, attacker.ap + s.ap_gain)
+    if (s.ap_gain) attacker.ap = Math.min(attacker.apMax, attacker.ap + s.ap_gain)
     if (s.heal_ratio) {
       const amt = Math.max(5, Math.round(attacker.maxHp * s.heal_ratio))
       host.heal(combat, rng, attacker, attacker, amt, effects, { isTriggered: true })

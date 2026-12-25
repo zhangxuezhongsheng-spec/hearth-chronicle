@@ -282,13 +282,17 @@ describe('Tactical 7x12 grid combat system', () => {
   it('has enemy AI pathfind around obstacles toward the party instead of attacking out of range', () => {
     const state = makeTestState('fighter', 99)
     const combat = startCombat(state, [['goblin', 1]], { tactical: true, surprise: 'party' })
-    combat.grid!.tiles.fill('ground')
+    const g = combat.grid!
+    g.tiles.fill('ground')
+    if (g.elevations) g.elevations.fill(0)
+    if (g.rampDirs) g.rampDirs.fill(null)
     const pc = combatant(combat, 'pc')
     const gob = combat.combatants.find((c) => c.side === 'enemy')!
+    const rightX = Math.min(9, g.width - 1)
     pc.pos = { x: 1, y: 3 }
-    gob.pos = { x: 9, y: 3 }
-    // 中間放柱子 (5,3)
-    combat.grid!.tiles[3 * BATTLE_W + 5] = 'obstacle'
+    gob.pos = { x: rightX, y: 3 }
+    // 中間放柱子
+    g.tiles[3 * g.width + Math.floor((1 + rightX) / 2)] = 'obstacle'
 
     expect(currentActor(combat)?.id).toBe('pc')
     const startDist = gridDist(pc.pos, gob.pos)
@@ -417,6 +421,9 @@ describe('Tactical 7x12 grid combat system', () => {
     combat.turn = combat.order.indexOf('pc')
 
     // 1) 驗證移動時會記錄完整逐格 movePath（含起點與終點）
+    for (const c of combat.combatants) {
+      if (c.id !== pc.id && c.pos && c.pos.y === 3 && c.pos.x >= 1 && c.pos.x <= 4) c.pos = { x: 9, y: 5 }
+    }
     pc.pos = { x: 1, y: 3 }
     pc.moveMax = 6
     pc.moveLeft = 6

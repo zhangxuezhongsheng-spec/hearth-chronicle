@@ -106,7 +106,7 @@ function isGuardOrOfficialNpc(npc: NpcRecord): boolean {
 function isNobleOrEminentNpc(npc: NpcRecord): boolean {
   const tags = npc.tags ?? []
   if (tags.some((t) => ['noble', 'royal', 'bishop', 'guild_master', 'mayor'].includes(t))) return true
-  if (npc.nobleRank && (NOBLE_RANK_ORDER[npc.nobleRank] ?? 0) >= 2) return true
+  if (npc.nobleRank && NOBLE_RANK_ORDER.indexOf(npc.nobleRank) >= 1) return true
   const prof = resolveNpcProfession(npc)
   if (prof === 'noble' || prof === 'cleric') return true
   return /公爵|侯爵|伯爵|子爵|男爵|女卿|城主|大主教|主教|會長|大臣|領主/.test(`${npc.occupation ?? ''} ${npc.name}`)
@@ -253,10 +253,10 @@ export function listDebateGoalsForNpc(state: GameState, npc: NpcRecord): DebateG
     })
   }
 
-  // 6) 勸自由冒險者入隊／免佣同行
+  // 6) 勸自由冒險者或符合條件的平民入隊／免佣同行
   const kind = npcKind(npc)
   if (
-    kind === 'adventurer'
+    (kind === 'adventurer' || (kind === 'commoner' && !npc.tags?.includes('child') && !npc.tags?.includes('royal') && !npc.tags?.includes('noble')))
     && !inParty
     && !isInAnyRoster(state, npc.id)
     && !isUnhireable(npc.id)
@@ -271,11 +271,12 @@ export function listDebateGoalsForNpc(state: GameState, npc: NpcRecord): DebateG
     // 允許即使尚未達一般邀請好感門檻也能硬靠嘴炮挑戰，但過濾掉完全不可入隊／滿編情況
     const hardBlocked = refusal && /不能自己邀請|已經在隊伍|不會隨便跟人走|沒辦法跟你們同行|有自己的事/.test(refusal)
     if (!hardBlocked) {
+      const targetDesc = kind === 'adventurer' ? '自由冒險者' : '平民'
       options.push({
         kind: 'recruit_party',
         label: '說服入隊同行',
         icon: '⚔️',
-        goalText: `說服自由冒險者${npc.name}認同你的理念與實力，免費加入你的隊伍`,
+        goalText: `說服${targetDesc}${npc.name}認同你的理念與實力，免費加入你的隊伍`,
         rewardPreview: partyRoom(state) > 0
           ? '勝利後直接免佣加入戰鬥隊伍（若好感偏低則開局處於劣勢）'
           : campReserveRoom(state) > 0
@@ -283,7 +284,7 @@ export function listDebateGoalsForNpc(state: GameState, npc: NpcRecord): DebateG
             : '編制已滿：勝利後大幅提升好感並記住入隊約定',
         blockedStyles: ['intimidate'],
         blockedReasons: {
-          intimidate: '自由冒險者絕不會因為恐嚇威脅而真心把後背交給你！請改用邏輯或魅惑',
+          intimidate: '絕不會有人因為恐嚇威脅而真心把後背交給你！請改用邏輯或魅惑',
         },
         preferredStyle: 'logic',
       })

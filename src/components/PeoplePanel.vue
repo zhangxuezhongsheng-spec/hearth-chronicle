@@ -8,13 +8,15 @@ const filter = moduleRef<'can' | 'all'>('can')
 import { npcPerksOf, perksOf } from '@/engine/perks'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
+  BOND_TIER_META,
   BOND_TYPE_META,
   ensureBondState,
   solidityTier,
   type BondTypeMeta,
   type RelationshipBondState,
 } from '@/engine/bondWeb'
-import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
+import { askingFor, directInvitePreview, proposeDc, squadOptions } from '@/engine/companions'
+import { ensureRelationship } from '@/engine/social'
 import { actionRules, genderName, homeRules, raceName, tagDef } from '@/engine/data'
 import { isBound, partyMax, partyRoom } from '@/engine/party'
 import { cellAt, CELL_NAME, cellName, position } from '@/engine/grid'
@@ -215,7 +217,7 @@ const bondById = computed(() => {
         toColor: toMeta.color,
       }
     }
-    const tipLines: string[] = [`${meta.icon} ${meta.label}｜堅硬度：${tier.label}`]
+    const tipLines: string[] = [`${meta.icon} ${meta.label}${meta.tier >= 0 ? `（${BOND_TIER_META[meta.tier].label}）` : ''}｜堅硬度：${tier.label}`]
     if (bond.causeTag) tipLines.push(`成因：${bond.causeTag}`)
     if (bond.innerView) tipLines.push(`對方眼中：${bond.innerView}`)
     if (transition) {
@@ -248,6 +250,19 @@ function hostile(p: PresentNpc): boolean {
 /** 被制伏、等你處置的人：只能在戰後處置裡處理 */
 function captive(p: PresentNpc): boolean {
   return !!s.value.captives?.npcs.includes(p.rec.id)
+}
+
+/** 是否為目前出戰隊伍成員（隊友互動請走「主動行動」或「舌戰交涉」） */
+const isPartyMember = (id: string) => s.value.party.some((m) => m.id === id)
+
+async function launchDebate(p: PresentNpc) {
+  const res = await game.startDebate(p.rec.id, {
+    playerGoal: text[p.rec.id]?.trim() || `說服${p.rec.name}答應你的請求`,
+    contextKind: 'npc_talk',
+  })
+  if (res && !res.ok && res.error && res.error !== '已取消舌戰準備') {
+    game.flash(res.error, 2600)
+  }
 }
 
 /** 遠處的人在哪裡：方向與格子 */
@@ -284,6 +299,18 @@ const guarded = (p: PresentNpc, kind: 'attack' | 'steal') => isGuarded(p.rec.id,
 // 固定 NPC 的小隊：不拆開雇用，找隊長整隊邀請或請他們帶你同行
 const squadOf = (id: string) => inActiveSquad(s.value, id)
 const squadOpt = (id: string) => squadOptions(s.value, id)
+const inviteInfo = (id: string) => {
+  void game.stepTick
+  const info = directInvitePreview(s.value, id)
+  return info.eligible ? info : null
+}
+function doDirectInvite(p: PresentNpc) {
+  if (busy.value) return
+  if (!s.value.relationships?.[p.rec.id]) {
+    ensureRelationship(s.value, p.rec)
+  }
+  game.requireRoom(1, `邀請${p.rec.name}`, () => interact('invite', p))
+}
 
 function tagsOf(rec: NpcRecord) {
   return (rec.tags ?? []).map((t) => tagDef(t)).filter((t) => !!t)
@@ -479,6 +506,21 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
             <div v-if="rel(p.rec.id)?.toPlayer" class="muted">與你：{{ rel(p.rec.id)!.toPlayer }}</div>
 
             <p v-if="captive(p)" class="muted">{{ p.rec.name }}被你制伏在地上，先在「戰後處置」決定怎麼處置（可以審問、劫財、放過、收為奴隸或處決）。</p>
+            <template v-else-if="isPartyMember(p.rec.id)">
+              <p class="muted">隊友不需要這樣互動，可以用「主動行動」自由對話，或發起「舌戰交涉」。</p>
+              <div class="row acts">
+                <button class="small primary" :disabled="busy" title="與隊友互動請使用主動行動自由描述" @click="toAction(p)"><GameIcon name="d20" :size="13" />主動行動</button>
+                <button
+                  class="small"
+                  :disabled="busy || game.debateLoading || !!debateCooldownBlocked(s, p.rec.id)"
+                  :title="debateCooldownBlocked(s, p.rec.id) ?? '就地發起 2.5D 實景卡牌舌戰（邏輯／威懾／魅惑三路線破防）'"
+                  @click="launchDebate(p)"
+                >
+                  🗣️ {{ debateCooldownBlocked(s, p.rec.id) ? '舌戰（明日）' : '舌戰交涉' }}
+                </button>
+                <button class="small" :disabled="busy" title="打開話術典籍管理收藏的話術卡與牌組" @click="game.openDebateDeckDialog()">📖 話術典籍</button>
+              </div>
+            </template>
             <template v-else-if="!hostile(p)">
               <p v-if="squadOf(p.rec.id) && squadOf(p.rec.id)!.leader !== p.rec.id" class="muted">是{{ squadOf(p.rec.id)!.name }}的隊員，不單獨受雇；要找隊長整隊邀請，或請他們帶你同行。</p>
               <input v-model="text[p.rec.id]" placeholder="想說什麼、怎麼做（選填，會交給 AI 判定）" />
@@ -505,6 +547,17 @@ function squadAct(kind: 'invite' | 'squad_join', p: PresentNpc) {
                 </template>
                 <button v-else-if="p.kind === 'adventurer' && !p.staff && !squadOf(p.rec.id) && !isUnhireable(p.rec.id)" class="small" :disabled="busy || (bound && partyFull)" @click="startHire(p.rec.id)">
                   <GameIcon name="hand" :size="13" />{{ hiring === p.rec.id ? '收起' : bound ? '向主人提議雇用' : '雇用' }}
+                </button>
+                <button
+                  v-if="inviteInfo(p.rec.id)"
+                  class="small"
+                  :disabled="busy || !inviteInfo(p.rec.id)!.canInvite"
+                  :title="inviteInfo(p.rec.id)!.canInvite
+                    ? `邀請${p.rec.name}直接入隊・魅力檢定，參考 DC ${inviteInfo(p.rec.id)!.dc}${inviteInfo(p.rec.id)!.isCommoner ? '（平民非戰鬥職業）' : ''}`
+                    : (inviteInfo(p.rec.id)!.reason ?? '暫時無法邀請入隊')"
+                  @click="doDirectInvite(p)"
+                >
+                  <GameIcon name="feather" :size="13" />邀請入隊
                 </button>
                 <template v-if="hasHomeHere && p.kind === 'commoner' && !p.staff && !p.rec.staff && !bound">
                   <select v-model="staffJob[p.rec.id]" class="small" aria-label="請他做什麼">

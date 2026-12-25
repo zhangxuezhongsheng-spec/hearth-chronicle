@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
+  BOND_TIER_META,
   BOND_TYPE_META,
   ensureBondState,
   solidityTier,
@@ -8,7 +9,7 @@ import {
   type RelationshipBondState,
 } from '@/engine/bondWeb'
 import { evaluateNpcAge, MAX_EDITABLE_AGE, MIN_EDITABLE_AGE, npcAgeTooltip } from '@/engine/age'
-import { askingFor, proposeDc, squadOptions } from '@/engine/companions'
+import { askingFor, directInvitePreview, proposeDc, squadOptions } from '@/engine/companions'
 import { actionRules, attrName, genderName, homeRules, raceName, STAFF_JOBS, tagDef, type ShopType, type StaffJob } from '@/engine/data'
 import {
   COMMISSION_CATEGORY_NAME,
@@ -36,6 +37,7 @@ import { canMarry, isSpouse } from '@/engine/marriage'
 import { isInCampMap } from '@/engine/campMaps'
 import { allRosterMembers, previewCampCommonerRecruit } from '@/engine/campRoster'
 import { LIFE_SKILL_DEFS } from '@/engine/lifeSkills'
+import { ensureRelationship } from '@/engine/social'
 import { npcPerksOf, perksOf } from '@/engine/perks'
 import {
   buyFromCommonerTrader,
@@ -146,13 +148,13 @@ const targetNpc = computed<PresentNpc | null>(() => {
   return game.here.find((p) => p.rec.id === id) ?? null
 })
 
-// 若目標離開區域，自動收起對話面板
+// 若目標離開區域，自動收起對話面板（延後到 post flush，避免元件 setup 同步改寫父層 v-if 條件）
 watch(
   () => [game.dialogueNpcId, targetNpc.value] as const,
   ([id, npc]) => {
     if (id && !npc) game.closeNpcDialogue()
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 
 const busy = computed(() =>
@@ -245,7 +247,7 @@ const targetBondInfo = computed<TargetBondDisplay | null>(() => {
   }
   const meta = BOND_TYPE_META[bond.type]
   const tier = solidityTier(bond.solidity)
-  const tipLines: string[] = [`${meta.icon} ${meta.label}｜${tier.label}`]
+  const tipLines: string[] = [`${meta.icon} ${meta.label}${meta.tier >= 0 ? `（${BOND_TIER_META[meta.tier].label}）` : ''}｜${tier.label}`]
   if (bond.causeTag) tipLines.push(`連線成因：${bond.causeTag}`)
   if (bond.innerView) tipLines.push(`對方眼中：${bond.innerView}`)
 
@@ -546,6 +548,7 @@ const activeDebateGoalOption = computed<DebateGoalOption | null>(() => {
   return opts.find((o) => `${o.kind}:${o.payload?.commissionId ?? ''}` === selectedDebateGoalKey.value) ?? opts[0] ?? null
 })
 watch(() => targetNpc.value?.rec.id, () => {
+  debateOpen.value = false
   selectedDebateGoalKey.value = ''
   debateGoal.value = ''
 })
@@ -559,17 +562,20 @@ function blockedStylesShortLabel(opt: DebateGoalOption): string {
   return `🔒${opt.blockedStyles.map((st) => map[st]).join('/')}無效`
 }
 
-function launchDebate(npc: PresentNpc) {
+async function launchDebate(npc: PresentNpc) {
   const picked = activeDebateGoalOption.value
   const goal = (debateGoal.value.trim() || picked?.goalText || text[npc.rec.id]?.trim() || `說服${npc.rec.name}答應你的請求`)
   debateOpen.value = false
   debateGoal.value = ''
-  void game.startDebate(npc.rec.id, {
+  const res = await game.startDebate(npc.rec.id, {
     playerGoal: goal,
     goalKind: picked?.kind,
     commissionId: picked?.payload?.commissionId,
     contextKind: 'npc_talk',
   })
+  if (res && !res.ok && res.error && res.error !== '已取消舌戰準備') {
+    game.flash(res.error, 2600)
+  }
 }
 
 const nobleSponsorCheck = computed(() => {
@@ -585,6 +591,9 @@ function requestNobleSponsorFromTarget() {
 const partyFull = computed(() => partyRoom(s.value) < 1)
 
 // ---- 隊友關係徽章與好感 ≥ 80 玩家主動告白成為情侶 ----
+const isActivePartyMember = computed(() =>
+  !!targetNpc.value && s.value.party.some((m) => m.id === targetNpc.value!.rec.id),
+)
 const partyMemberOfTarget = computed(() =>
   targetNpc.value ? allRosterMembers(s.value).find((m) => m.id === targetNpc.value!.rec.id && !m.isPlayer) ?? null : null,
 )
@@ -597,6 +606,26 @@ const campRecruitPreview = computed(() => {
   if (targetNpc.value.kind !== 'commoner' || targetNpc.value.staff || partyMemberOfTarget.value) return null
   return previewCampCommonerRecruit(s.value, targetNpc.value.rec)
 })
+const directInviteInfo = computed(() => {
+  void game.stepTick
+  if (!targetNpc.value || bound.value || inCamp.value) return null
+  const info = directInvitePreview(s.value, targetNpc.value.rec.id)
+  return info.eligible ? info : null
+})
+function doDirectInvite(npc: PresentNpc) {
+  if (busy.value) return
+  if (!s.value.relationships?.[npc.rec.id]) {
+    ensureRelationship(s.value, npc.rec)
+  }
+  game.requireRoom(1, `邀請${npc.rec.name}`, () => {
+    void game.perform({
+      kind: 'invite',
+      target: npc.rec.id,
+      text: text[npc.rec.id] ?? '',
+    })
+    text[npc.rec.id] = ''
+  })
+}
 async function doRecruitCampCommoner(npcId: string) {
   if (busy.value) return
   const res = game.recruitCommonerToCamp(npcId)
@@ -780,14 +809,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
 </script>
 
 <template>
-  <Transition name="wc3-dlg-drop" appear>
-    <section
-      v-if="targetNpc"
-      :key="targetNpc.rec.id"
-      class="wc3-npc-dialogue"
-      role="dialog"
-      :aria-label="`與 ${targetNpc.rec.name} 對話`"
-    >
+  <section
+    v-if="targetNpc"
+    :key="targetNpc.rec.id"
+    class="wc3-npc-dialogue"
+    role="dialog"
+    :aria-label="`與 ${targetNpc.rec.name} 對話`"
+  >
       <!-- 魔獸爭霸 3 同款左右雙重鍛鐵鏈，自螢幕頂部垂降並鎖扣在木框頂部 -->
       <div class="dlg-chain left" aria-hidden="true">
         <span class="dlg-chain-links" />
@@ -1143,6 +1171,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   <GameIcon :name="facilityService.icon" :size="12" />{{ facilityService.label }}
                 </button>
                 <button
+                  v-if="!isActivePartyMember"
                   type="button"
                   class="act-btn primary"
                   :disabled="busy"
@@ -1161,7 +1190,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   🗣️ {{ debateCooldownBlocked(s, targetNpc.rec.id) ? '舌戰（明日）' : (debateOpen ? '收起舌戰' : '舌戰交涉') }}
                 </button>
                 <button
-                  v-if="nobleSponsorCheck?.eligibleNpc"
+                  v-if="!isActivePartyMember && nobleSponsorCheck?.eligibleNpc"
                   type="button"
                   class="act-btn noble-sponsor-btn"
                   :class="{ endorsed: nobleSponsorCheck.alreadyEndorsed, ready: nobleSponsorCheck.canRequest }"
@@ -1190,12 +1219,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 <button
                   type="button"
                   class="act-btn"
+                  :class="{ primary: isActivePartyMember }"
                   :disabled="busy"
-                  title="把這個人加進主動行動的對象（第一位是主要對象），自由描述要做的事"
+                  :title="isActivePartyMember ? '與隊友互動請使用主動行動自由描述' : '把這個人加進主動行動的對象（第一位是主要對象），自由描述要做的事'"
                   @click="toAction(targetNpc)"
                 >
                   <GameIcon name="d20" :size="12" />主動行動
                 </button>
+                <template v-if="!isActivePartyMember">
                 <template v-if="squadOf(targetNpc.rec.id)?.leader === targetNpc.rec.id && !bound">
                   <button
                     type="button"
@@ -1224,6 +1255,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   @click="startHire(targetNpc.rec.id)"
                 >
                   <GameIcon name="hand" :size="12" />{{ hiring === targetNpc.rec.id ? '收起雇用' : bound ? '向主人提議雇用' : '雇用' }}
+                </button>
+                <button
+                  v-if="directInviteInfo"
+                  type="button"
+                  class="act-btn"
+                  :disabled="busy || !directInviteInfo.canInvite"
+                  :title="directInviteInfo.canInvite
+                    ? `邀請${targetNpc.rec.name}直接入隊・魅力檢定，參考 DC ${directInviteInfo.dc}${directInviteInfo.isCommoner ? '（平民非戰鬥職業）' : ''}`
+                    : (directInviteInfo.reason ?? '暫時無法邀請入隊')"
+                  @click="doDirectInvite(targetNpc)"
+                >
+                  <GameIcon name="feather" :size="12" />邀請入隊
                 </button>
                 <button
                   v-if="campRecruitPreview"
@@ -1261,6 +1304,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 >
                   <GameIcon name="heart" :size="12" />同居
                 </button>
+                </template>
                 <span v-if="targetIsSpouse" class="spouse-pill">💍 配偶</span>
                 <button
                   v-else-if="canMarryTarget"
@@ -1287,7 +1331,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                   {{ reserveMemberOfTarget?.campOnly ? '⛺ 營地後勤・不參戰' : reserveMemberOfTarget ? '⛺ 營地備戰中' : partyMemberOfTarget?.bond === 'hired' ? '雇傭同行中' : '⚔️ 出戰夥伴' }}
                 </span>
 
-                <details class="more-fold">
+                <details v-if="!isActivePartyMember" class="more-fold">
                   <summary class="act-btn ghost" title="獻媚、誘惑、偷竊、偷襲" aria-label="更多互動">
                     <GameIcon name="more" :size="14" />
                   </summary>
@@ -1352,7 +1396,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 </div>
               </div>
 
-              <div class="gift-group">
+              <div v-if="!isActivePartyMember" class="gift-group">
                 <select v-model="gift[targetNpc.rec.id]" class="mini-select gift-sel" aria-label="選擇禮物">
                   <option :value="undefined">選擇禮物…</option>
                   <option v-for="i in gifts" :key="i.name" :value="i.name">{{ i.name }} ×{{ i.qty }}</option>
@@ -1368,6 +1412,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
                 </button>
                 <span v-if="giftHint(targetNpc.rec)" class="gift-hint">{{ giftHint(targetNpc.rec) }}</span>
               </div>
+              <p v-else class="bio-note">隊友可直接透過「主動行動」自由對話與互動。</p>
             </div>
 
             <!-- 主動求婚輸入條（戀人且好感 ≥ 85，許下誓言結為配偶） -->
@@ -1614,8 +1659,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
           </div>
         </div>
       </AppDialog>
-    </section>
-  </Transition>
+  </section>
 </template>
 
 <style scoped>
@@ -1629,6 +1673,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   z-index: 16;
   pointer-events: auto;
   filter: drop-shadow(0 20px 26px rgba(0, 0, 0, 0.82));
+  animation: wc3-dlg-in 0.54s cubic-bezier(0.2, 0.86, 0.34, 1) both;
 }
 
 /* 魔獸爭霸 3 同款頂部雙重鍛鐵鏈（嚴格與 DM 頂欄 ±176px 鏈位對齊） */
@@ -1676,13 +1721,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
   border: 1px solid #1b1207;
 }
 
-/* 魔獸爭霸 3 經典重物鐵鏈垂降／拉起回彈動效 */
-.wc3-dlg-drop-enter-active {
-  animation: wc3-dlg-in 0.54s cubic-bezier(0.2, 0.86, 0.34, 1) forwards;
-}
-.wc3-dlg-drop-leave-active {
-  animation: wc3-dlg-out 0.34s cubic-bezier(0.58, 0.04, 0.8, 0.24) forwards;
-}
+/* 魔獸爭霸 3 經典重物鐵鏈垂降回彈動效（改用純 CSS 動畫，避免 Vue Transition 包裹含 Teleport/子元件區塊） */
 @keyframes wc3-dlg-in {
   0% {
     transform: translate3d(-50%, -360px, 0);
@@ -2580,10 +2619,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wc3-dlg-drop-enter-active,
-  .wc3-dlg-drop-leave-active {
+  .wc3-npc-dialogue {
     animation: none;
-    transition: opacity 0.16s ease;
   }
   .transition-chip.ceremony {
     animation: none;

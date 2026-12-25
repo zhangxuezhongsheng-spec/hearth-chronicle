@@ -16,7 +16,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 /** 判斷某項能力是否屬於可累積熟練度與自定義進化的基礎技能／戲法 */
 export function isEvolvableAbility(a: AbilityDef | undefined): boolean {
   if (!a) return false
-  if (a.classes.includes('monster') || a.classes.includes('lewd')) return false
+  const hasPlayerClass = a.classes.some((c) => c !== 'monster' && c !== 'lewd')
+  if (!hasPlayerClass || a.classes.includes('lewd')) return false
   if (a.type === 'cantrip') return true
   const t = skillTrackRules.tracks
   if (a.type === 'skill') return (a.unlock ?? 1) <= t.base_max_level
@@ -90,8 +91,14 @@ function baseApOf(a: AbilityDef): number {
   return 2
 }
 
+/** 計算技能帶有的回 AP 總額（避免迅捷手法把回 AP 技壓成 0 淨耗無限連擊） */
+function abilityApReturnOf(a: AbilityDef): number {
+  return (a.ap_gain ?? 0) + (a.ap_gain_on_hit ?? 0)
+}
+
 /** 判斷某條改造詞條是否適用於此技能 */
 export function affixFitsAbility(base: AbilityDef, affix: EvolutionAffixDef): boolean {
+  if ((affix.ap_delta ?? 0) < 0 && abilityApReturnOf(base) > 0) return false
   const hasDamage = !!base.damage?.length
   const isOffensive = hasDamage || base.target === 'enemy' || base.target === 'all_enemies' || base.target === 'random_enemies'
   switch (affix.requires) {
@@ -236,7 +243,9 @@ export function resolveEvolvedAbility(base: AbilityDef, evo?: EvolvedSkillRecord
       out.lifesteal = round2((out.lifesteal ?? 0) + def.lifesteal_delta)
     }
     if (def.ap_delta && out.type !== 'cantrip') {
-      out.ap = Math.max(1, baseApOf(out) + def.ap_delta)
+      const apReturn = abilityApReturnOf(base)
+      const minAp = def.ap_delta < 0 && apReturn > 0 ? Math.max(2, apReturn + 1) : 1
+      out.ap = Math.max(minAp, baseApOf(out) + def.ap_delta)
     }
     if (def.range_delta) {
       out.range = (out.range ?? 1) + def.range_delta

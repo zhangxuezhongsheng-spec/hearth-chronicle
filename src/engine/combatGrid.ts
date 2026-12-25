@@ -912,7 +912,7 @@ export function chargeReachableLineCells(
 /** 根據怪物名稱與武器屬性推斷基礎攻擊射程 */
 export function inferEnemyWeaponRange(defId: string | undefined, name: string, weaponType: string, weaponAttr: AttrId): number {
   const s = `${defId ?? ''} ${name}`
-  if (/弓|箭|弩|射手|狙|投矛|標槍|獵手|archer|ranger|bow|crossbow/.test(s)) return 5
+  if (/弓|箭|弩|射手|狙|投矛|標槍|獵手|獵首|火槍|火銃|火砲|砲手|霹靂砲|遊擊|archer|ranger|bow|crossbow|musketeer|gunner|cannon|huntmaster|skirmisher/.test(s)) return 5
   if (/法師|術士|巫|鬼火|精靈|元素|雷靈|火靈|光泉|魔導|織法|祭司|司祭|眼魔|凝視|mage|wizard|caster|wisp/.test(s)) return 4
   if (weaponType === 'radiant' || weaponType === 'arcane' || weaponType === 'force' || weaponType === 'psychic') return 4
   if (/長槍|長戟|長鞭|觸手|巨蟒|巨人|巨龍|樹妖|藤蔓|長尾|巨魔|spear|halberd|whip|tentacle|giant|dragon/.test(s)) return 2

@@ -135,6 +135,8 @@ export interface TimelineEntry {
   movePath?: { x: number; y: number }[]
   /** 本條紀錄觸發的所有棋子位移（移動／衝鋒／飛躍／後撤／瞬移／推擠／擊退／拉近），供前端按時間軸嚴格依序還原位置與動畫 */
   moves?: { id: string; path: { x: number; y: number }[]; teleport?: boolean }[]
+  /** 本條紀錄召喚入場的戰場增援棋子（供前端播放召喚法陣特效並顯示新單位） */
+  summons?: { id: string; pos: { x: number; y: number } }[]
   /** 側襲（+30%）或背襲（+50%）額外傷害標記，寫入戰鬥紀錄展示 */
   flank?: 'side' | 'back'
   /** 合戰增援／支援入戰紀錄標記 */

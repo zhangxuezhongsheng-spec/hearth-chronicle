@@ -27,6 +27,8 @@ import RoadPanel from '../RoadPanel.vue'
 import CampActivityOverlay from '../camp/CampActivityOverlay.vue'
 import CampRestTheatre from '../camp/CampRestTheatre.vue'
 import GuildQuestBoard3D from '../guild/GuildQuestBoard3D.vue'
+import DebateDeckDialog from '../debate/DebateDeckDialog.vue'
+import DebateStageOverlay from '../debate/DebateStageOverlay.vue'
 import TabletopNpcLocator from '../tabletop/TabletopNpcLocator.vue'
 import { eventDialogOpen, openEvents } from '../events/eventQueue'
 import GameIcon from '../ui/GameIcon.vue'
@@ -310,6 +312,15 @@ watch(inCombat, (on) => {
 watch(storyVisible, (on) => {
   if (on) logOpen.value = false
 })
+watch(
+  () => !!game.activeDebate || game.debateLoading,
+  (on) => {
+    if (on) {
+      sheet.value = null
+      logOpen.value = false
+    }
+  },
+)
 // 3D 街道點擊公會櫃檯時展開設施抽屜；委託公告欄走全螢幕 3D 物理木板（GuildQuestBoard3D），不拉出底部抽屜
 watch(() => game.guildDialog, (v) => { if (v === 'desk' && !sheet.value) sheet.value = 'place' })
 watch(sheet, (v) => { if (!v && game.guildDialog === 'desk') game.guildDialog = null })
@@ -502,6 +513,7 @@ onBeforeUnmount(() => {
             <VillageStreet
               :key="area.indoor || area.key.startsWith('camp/') || area.key==='dawnlight/palace' ? area.key : area.key+'-'+stateCalendar(game.state).season"
               :blocked="!!sheet || logOpen || villageTravel || storyTravel"
+              :suspended="!!game.activeDebate || game.debateLoading || !!game.campTheatre"
               mobile-mode
               :expanded="villageExpand"
               @atlas="villageTravel = true"
@@ -599,6 +611,10 @@ onBeforeUnmount(() => {
 
     <!-- 全螢幕 3D 物理木製冒險者公會委託公告欄 -->
     <GuildQuestBoard3D />
+
+    <!-- 全螢幕 3D 爐火舌戰舞台與話術牌組典籍 -->
+    <DebateStageOverlay />
+    <DebateDeckDialog />
 
     <BottomSheet :open="!!sheet" :title="sheetTitle" @close="sheet = null">
       <!-- 這裡：身邊的人、進行中的事（談判、特殊任務、委託）、行動備註；走在街上也看得到 -->

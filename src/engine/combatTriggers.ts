@@ -3,11 +3,15 @@
 // 所有動態層數與每回合觸發上限皆存於 Combatant.passiveState，天然支援存檔序列化，並嚴格防遞迴死循環。
 
 import { mod } from './character'
-import { classPassiveDef, statusDef, type AbilityDef } from './data'
+import { classPassiveDef, combatRules, statusDef, type AbilityDef, type SummonDef } from './data'
 import {
   gearSetDef, runGearCombatStart, runGearOnCast, runGearOnDamaged, runGearOnHeal, runGearOnHit, runGearOnKill,
   runGearTurnStart,
 } from './gearTriggers'
+import {
+  dungeonBossBadgesOf, runDungeonBossCombatStart, runDungeonBossOnAllyDeath, runDungeonBossOnDamaged,
+  runDungeonBossOnHit,
+} from './bossMechanics'
 import type { Rng } from './rng'
 import type { Effect } from './types'
 import type { Combatant, CombatState, FlankKind, StatusInstance } from './combat'
@@ -109,6 +113,7 @@ export interface TriggerHost {
     opts?: { isTriggered?: boolean },
   ) => number
   pushLog: (combat: CombatState, actorId: string, action: string, effects: Effect[], targetId?: string) => void
+  summon?: (combat: CombatState, rng: Rng, caster: Combatant, spec: SummonDef, effects: Effect[], actionLabel?: string) => Combatant[]
 }
 
 function psOf(c: Combatant): CombatPassiveState {
@@ -200,6 +205,7 @@ export function triggerCombatStart(combat: CombatState, host: TriggerHost) {
       host.pushLog(combat, c.id, hasPassives ? '職業核心機制啟動' : '套裝共鳴啟動', effects)
     }
   }
+  runDungeonBossCombatStart(combat, host)
 }
 
 export function triggerTurnStart(
@@ -473,8 +479,12 @@ export function triggerOnHit(
     const ps = psOf(actor)
     if ((ps.critProcTurn ?? 0) < 2) {
       ps.critProcTurn = (ps.critProcTurn ?? 0) + 1
+      const cap = combatRules.ap.max_bonus_ap_per_turn ?? 4
+      const roomTurn = Math.max(0, cap - (actor.apGainedTurn ?? 0))
       const before = actor.ap
-      actor.ap = Math.min(actor.apMax, actor.ap + 1)
+      const gain = Math.min(1, roomTurn, Math.max(0, actor.apMax - actor.ap))
+      actor.ap += gain
+      if (gain > 0) actor.apGainedTurn = (actor.apGainedTurn ?? 0) + gain
       if (host.isActive(target)) {
         host.inflict(target, { id: 'bleeding', turns: 2, source: actor.id }, effects, { combat, rng, source: actor })
       }
@@ -534,6 +544,8 @@ export function triggerOnHit(
 
   // 8. Phase 5：裝備觸發詞條與套裝（on_hit / on_crit / on_action_echo）
   runGearOnHit(combat, rng, actor, target, { crit, dealtDamage: ctx.dealtDamage ?? 0, effects }, host)
+  // 9. 地牢層主專屬命中機制（追獵點名追傷／印記引爆／汲魂續命）
+  runDungeonBossOnHit(combat, rng, actor, target, { dealtDamage: ctx.dealtDamage ?? 0, effects }, host)
 }
 
 // ---- 受擊觸發器 onDamaged ----
@@ -545,8 +557,17 @@ export function triggerOnDamaged(
   target: Combatant,
   effects: Effect[],
   host: TriggerHost,
+  hitMeta?: { damageTypes?: string[]; flank?: FlankKind },
 ) {
   runGearOnDamaged(combat, rng, attacker, target, effects, host)
+  runDungeonBossOnDamaged(
+    combat,
+    rng,
+    attacker,
+    target,
+    { damageTypes: hitMeta?.damageTypes ?? [], flank: hitMeta?.flank ?? 'front', effects },
+    host,
+  )
 }
 
 // ---- 擊殺觸發器 onKill ----
@@ -559,6 +580,7 @@ export function triggerOnKill(
   rng?: Rng,
   host?: TriggerHost,
 ) {
+  runDungeonBossOnAllyDeath(combat, target, effects, rng, host)
   if (!attacker || attacker.side === target.side) return
   if (hasClassPassive(attacker, 'fighter')) {
     const ps = psOf(attacker)
@@ -750,6 +772,9 @@ export function passiveBadgesOf(c: Combatant): PassiveBadge[] {
   for (const setId of c.gearSets ?? []) {
     const s = gearSetDef(setId)
     if (s) out.push({ key: `set_${setId}`, label: `套裝・${s.name}`, title: s.desc, tone: 'buff' })
+  }
+  for (const b of dungeonBossBadgesOf(c)) {
+    out.push(b)
   }
   if (c.bossState) {
     if (c.bossState.phaseShield > 0 && c.bossState.shieldWindowTurns > 0) {

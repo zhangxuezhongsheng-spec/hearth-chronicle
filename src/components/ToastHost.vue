@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGame } from '@/stores/game'
 import { copyText } from '@/utils/clipboard'
-import GameIcon from './ui/GameIcon.vue'
+import { ICON_PATHS } from './ui/iconPaths'
 
 // 錯誤泡泡：從右上角跳出，先只顯示摘要，細節收在「詳細」裡（stores/game.ts 的 toasts；narrator/errorText.ts）。
 // 開著對話框（showModal）時，對話框以外的東西都點不到，所以泡泡搬進最上面那個對話框裡顯示（Teleport），沒有對話框時放在 body。
@@ -11,13 +11,13 @@ const game = useGame()
 const target = ref<HTMLElement | string>('body')
 let observer: MutationObserver | undefined
 function retarget(opened?: HTMLElement) {
-  if (opened) {
+  if (opened && opened.isConnected && opened.hasAttribute('open')) {
     target.value = opened
     return
   }
   const cur = target.value
   if (cur instanceof HTMLElement && cur.isConnected && cur.hasAttribute('open')) return
-  const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')]
+  const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.isConnected)
   target.value = open.at(-1) ?? 'body'
 }
 onMounted(() => {
@@ -26,7 +26,7 @@ onMounted(() => {
     let opened: HTMLElement | undefined
     for (const r of records) {
       const el = r.target as HTMLElement
-      if (r.type === 'attributes' && el.tagName === 'DIALOG' && el.hasAttribute('open')) opened = el
+      if (r.type === 'attributes' && el.tagName === 'DIALOG' && el.isConnected && el.hasAttribute('open')) opened = el
     }
     retarget(opened)
   })
@@ -73,20 +73,18 @@ async function copy(text: string) {
 <template>
   <Teleport :to="target">
   <div class="toasts" role="region" aria-label="錯誤訊息" aria-live="polite">
-    <TransitionGroup name="toast">
-      <div v-for="t in game.toasts" :key="t.id" class="toast" role="alert" @mouseenter="hovered = t.id" @mouseleave="hovered = null; schedule(t.id)">
-        <div class="head">
-          <GameIcon name="warning" :size="15" class="ic" />
-          <span class="sum">{{ t.summary }}<span v-if="t.count > 1" class="count">×{{ t.count }}</span></span>
-          <button class="ghost close" aria-label="關閉" @click="game.dismissToast(t.id)"><GameIcon name="close" :size="12" /></button>
-        </div>
-        <details v-if="t.detail" @toggle="toggle(t.id, ($event.target as HTMLDetailsElement).open)">
-          <summary>詳細</summary>
-          <p class="detail">{{ t.detail }}</p>
-          <button class="small ghost" @click="copy(t.text)">複製訊息</button>
-        </details>
+    <div v-for="t in game.toasts" :key="t.id" class="toast" role="alert" @mouseenter="hovered = t.id" @mouseleave="hovered = null; schedule(t.id)">
+      <div class="head">
+        <svg class="game-icon ic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON_PATHS.warning" /></svg>
+        <span class="sum">{{ t.summary }}<span v-if="t.count > 1" class="count">×{{ t.count }}</span></span>
+        <button class="ghost close" aria-label="關閉" @click="game.dismissToast(t.id)"><svg class="game-icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path :d="ICON_PATHS.close" /></svg></button>
       </div>
-    </TransitionGroup>
+      <details v-if="t.detail" @toggle="toggle(t.id, ($event.target as HTMLDetailsElement).open)">
+        <summary>詳細</summary>
+        <p class="detail">{{ t.detail }}</p>
+        <button class="small ghost" @click="copy(t.text)">複製訊息</button>
+      </details>
+    </div>
   </div>
   </Teleport>
 </template>
@@ -103,7 +101,9 @@ async function copy(text: string) {
   pointer-events: auto; background: var(--toast-bg); color: var(--toast-text);
   border: 1px solid var(--toast-red); border-left-width: 4px; border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, .25); padding: 8px 10px; display: grid; gap: 4px;
+  animation: toast-in .2s ease-out;
 }
+.game-icon { fill: currentColor; flex: none; vertical-align: -0.2em; shape-rendering: crispEdges; }
 .head { display: flex; align-items: flex-start; gap: 8px; }
 .ic { color: var(--toast-red); flex: none; margin-top: 2px; }
 .sum { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
@@ -113,7 +113,6 @@ details { font-size: var(--fs-xs); }
 details summary { cursor: pointer; color: var(--toast-muted); }
 .toast button { color: var(--toast-text); }
 .detail { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; line-height: 1.5; }
-.toast-enter-active, .toast-leave-active { transition: opacity .2s, transform .2s; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(16px); }
-@media (prefers-reduced-motion: reduce) { .toast-enter-active, .toast-leave-active { transition: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 </style>

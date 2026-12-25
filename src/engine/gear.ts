@@ -8,7 +8,7 @@
 
 import gearJson from '@data/rules/gear.json'
 import {
-  armorDef, attrName, className, raceName, damageTypeName, damageTypes, DUNGEON_LAYER_IDS, dungeonEncounters, enemies, equipment, geography, itemDef, itemRules, lewdRules, weaponDef, wildEncounters, mulResist,
+  armorDef, attrName, className, combatRules, raceName, damageTypeName, damageTypes, DUNGEON_LAYER_IDS, dungeonEncounters, enemies, equipment, geography, itemDef, itemRules, lewdRules, weaponDef, wildEncounters, mulResist,
   type AffinityMap, type AttrId, type BindKind, type EncounterGroup, type LockGrade, type Mods, type WeaponDef,
 } from './data'
 import { itemKey, itemLabel, sameShape } from './itemKey'
@@ -560,6 +560,11 @@ export function gearBonuses(c: Pick<Character, 'gear'>): { mods: Mods; resist: A
   addMods(mods, setBonus.mods)
   mulResist(resist, setBonus.resist)
   addMap(offense, setBonus.offense)
+  // 全身裝備靜態 ap_regen 封頂（允許負值，正值受 gear_regen_cap 約束以防無限回 AP 堆疊）
+  const gearApCap = combatRules.ap.gear_regen_cap ?? 2
+  if (mods.ap_regen !== undefined && mods.ap_regen > gearApCap) {
+    mods.ap_regen = gearApCap
+  }
   return { mods, resist, offense, threat: Math.round(threat * 100) / 100 }
 }
 

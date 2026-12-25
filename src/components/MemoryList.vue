@@ -84,6 +84,13 @@ function isCoreMemory(m: Memory): boolean {
   if (!tag || isCatalyst(m)) return false
   const target = BOND_MEMORY_TAG_META[tag].targetBond
   if (target === props.coreBondType) return true
+  if (props.coreBondType === 'confidant' && tag === 'heart_talk') return true
+  if (
+    props.coreBondType === 'kin' &&
+    (tag === 'household' || tag === 'heart_talk' || tag === 'rescue')
+  ) {
+    return true
+  }
   if (
     props.coreBondType === 'spouse' &&
     (tag === 'romance' || tag === 'heart_talk' || tag === 'household' || tag === 'rescue')

@@ -932,6 +932,8 @@ const isModalBlockingScene = computed(() => !!(
   || game.cookingMinigameOpen
   || game.smithingMinigameOpen
   || game.guildDialog
+  || !!game.activeDebate
+  || game.debateLoading
   || showWorldMap.value
   || showRestDialog.value
   || showCampNotebook.value
@@ -1098,12 +1100,12 @@ onBeforeUnmount(() => {
         @open-travel="openWorldMap"
       />
     </div>
-    <div v-else-if="villageView" ref="streetWrapRef" class="village-street-wrap" :class="{ 'flight-passive': inWorldMapView }">
+    <div v-if="!dungeon3dView && villageView" ref="streetWrapRef" class="village-street-wrap" :class="{ 'flight-passive': inWorldMapView }">
       <VillageStreet
         ref="villageStreetRef"
         :key="streetKey"
         :blocked="!!drawerTab || showRestDialog || inWorldMapView || game.campRosterDialogOpen || !!manorPanelCityId"
-        :suspended="inWorldMapView"
+        :suspended="inWorldMapView || !!game.activeDebate || game.debateLoading || !!game.campTheatre"
         @flat="villageFlat=true" @atlas="openWorldMap" @place="openDrawer('place')" @bag="emit('openInventory')" @rest="showRestDialog=true" @sleep="onBigCampButtonClick" @manor="openManorPanel"
       />
     </div>

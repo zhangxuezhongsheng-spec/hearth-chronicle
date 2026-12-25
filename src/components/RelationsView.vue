@@ -6,6 +6,7 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import {
   BOND_MEMORY_TAG_META,
+  BOND_TIER_META,
   BOND_TYPE_META,
   buildBondGraphData,
   classifyMemoryTag,
@@ -729,9 +730,9 @@ function addMemory() {
             >
               <div class="dbc-label">對方眼中的你</div>
               <div class="dbc-hero">
-                <span class="bond-medallion" :title="selectedMeta.desc">
+                <span class="bond-medallion" :title="`${selectedMeta.tier >= 0 ? `${BOND_TIER_META[selectedMeta.tier].label}｜` : ''}${selectedMeta.desc}`">
                   <span class="bm-ic">{{ selectedMeta.icon }}</span>
-                  <span>{{ selectedMeta.label }}</span>
+                  <span>{{ selectedMeta.label }}<template v-if="selectedMeta.tier >= 0"> · {{ BOND_TIER_META[selectedMeta.tier].shortLabel }}</template></span>
                 </span>
                 <span v-if="selectedBond.causeTag" class="dbc-cause">「{{ selectedBond.causeTag }}」</span>
               </div>
@@ -987,9 +988,9 @@ function addMemory() {
 
           <!-- 關係色帶徽章 ＋ 成因短簽 -->
           <div class="rc-bond-line">
-            <span class="bond-medallion sm">
+            <span class="bond-medallion sm" :title="BOND_TYPE_META[bondOf(r).type].tier >= 0 ? BOND_TIER_META[BOND_TYPE_META[bondOf(r).type].tier].label : BOND_TYPE_META[bondOf(r).type].label">
               <span>{{ BOND_TYPE_META[bondOf(r).type].icon }}</span>
-              <span>{{ BOND_TYPE_META[bondOf(r).type].label }}</span>
+              <span>{{ BOND_TYPE_META[bondOf(r).type].label }}<template v-if="BOND_TYPE_META[bondOf(r).type].tier >= 0"> · {{ BOND_TIER_META[BOND_TYPE_META[bondOf(r).type].tier].shortLabel }}</template></span>
             </span>
             <span v-if="bondOf(r).causeTag" class="rc-cause" :title="bondOf(r).causeTag">
               「{{ bondOf(r).causeTag }}」

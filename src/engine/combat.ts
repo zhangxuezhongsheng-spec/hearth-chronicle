@@ -24,7 +24,7 @@ import {
   abilities, abilityDef, armorDef, ATTR_IDS, attrName, PARK_STAMP_PREFIX, townQuestTemplates, classDef, combatRules, companionRules, contractDef, damageType, damageTypeName, damageTypes, dungeonEncounters, DUNGEON_LAYER_IDS, enemies, isLayerBoss, itemDef,
   geography, lewdRules, locationById, monsterTraits, outskirtsDef, population, regionById, specialMapOfKey, statusDef, statuses, subClassRules, wildEncounters, type EnemyDef,
   type AbilityDef, type AffinityMap, type ApplyDef, type AttrId, type Attrs, type DamagePart, type DungeonLayerId, type EncounterGroup,
-  type ItemDef, type LockGrade, type LuckRoll, type Mods, type MonsterAi, type WeaponDef,
+  type ItemDef, type LockGrade, type LuckRoll, type Mods, type MonsterAi, type SummonDef, type WeaponDef,
   itemRules, mulResist,
 } from './data'
 import { awardSubClassMastery } from './subclasses'
@@ -39,8 +39,8 @@ import {
   type CombatPassiveState, type TriggerHost,
 } from './combatTriggers'
 import {
-  bossBrokenDamageMult, checkBossPhaseTransition, clampBossPhaseHpLoss, tickBossTurnStart,
-  trackBossShieldAbsorption, type CombatBossState,
+  bossBrokenDamageMult, bossDirectionalDamageMult, checkBossPhaseTransition, clampBossPhaseHpLoss,
+  dungeonBossProfileFor, tickBossTurnStart, trackBossShieldAbsorption, type CombatBossState,
 } from './bossMechanics'
 import { collectEquippedTriggersAndSets } from './gearTriggers'
 import { characterFor, npcRecord, registerNpc, weightedPick } from './npcs'
@@ -79,9 +79,10 @@ import { rollBossPermanentElixir } from './elixirs'
 import { flushCombatPerkMastery, grantWorldBossSlayerPerk } from './perkMastery'
 import { invalidateWorldBossFlow } from './population'
 import { rollBreakdown, sumParts } from './rollParts'
+import { chooseTacticalAction, runTacticalTurn, type CombatAiHost } from './combatAi'
 import {
   abilityNeedsTile, abilityRangeFor, aoeCells, assignInitialPositions, BATTLE_H, BATTLE_W, battleThemeFor,
-  canMeleeAcrossElevation, canStepBetween, chargeDestination, chargeLinePath, chargeReachableLineCells, DEPLOY_MAX_X,
+  canMeleeAcrossElevation, canOccupyFootprint, canStepBetween, chargeDestination, chargeLinePath, chargeReachableLineCells, DEPLOY_MAX_X,
   ELEVATION_TIER_NAME, elevationAt, elevationCombatMod, elevationDiff, elevationTier, elevationTierName,
   FACING_NAME, facingFromDelta, findBestApproachPath, FLANK_MULT, flankRelation, footprintCells, generateBattleGrid, gridDist, hasCover, hasLineOfSight,
   inferEnemyWeaponRange, inGrid, isPassableTile, isSlopeTile, isVoidTile, moveRangeFor, normalizeBattleTheme, posKey, pullDestination, pushDestination,
@@ -186,6 +187,8 @@ export interface Combatant {
   usedTurn: Record<string, number>
   usedCombat: Record<string, number>
   usedRest: Record<string, number>
+  /** 本回合透過技能或觸發器額外獲得的行動點累計（受單回合上限約束，杜絕無限連擊） */
+  apGainedTurn?: number
   /** 正在維持專注的能力 */
   concentration?: string
   fled?: boolean
@@ -258,6 +261,14 @@ export interface Combatant {
   reactionUsed?: boolean
   /** 戰棋作戰朝向（N/S/E/W），決定側襲 +30% 與背襲 +50% 判定 */
   facing?: Facing
+  /** 額外每回合移動力加成（高速首領／飛行怪物專用） */
+  moveBonus?: number
+  /** 怪物／首領戰術 AI 風格傾向 */
+  aiStyle?: EnemyDef['ai_style']
+  /** 戰鬥中動態召喚出來的增援單位（不重複計算戰後經驗與金幣掉落） */
+  summoned?: boolean
+  /** 召喚者的參戰 ID */
+  summonedBy?: string
 }
 
 export type CombatAction =
@@ -836,7 +847,7 @@ export function startCombat(state: GameState, group?: EncounterGroup, opts: Comb
     for (const f of fighters) {
       f.pos = initPos.get(f.id) ?? { x: f.side === 'party' ? 1 : grid.width - 2, y: 3 }
       f.facing = f.side === 'party' ? 'E' : 'W'
-      const mr = moveRangeFor(f.attrs.dex)
+      const mr = moveRangeFor(f.attrs.dex) + (f.moveBonus ?? 0)
       f.moveMax = mr
       f.moveLeft = mr
     }
@@ -1035,7 +1046,12 @@ export function fieldCombatBonuses(state: GameState | null | undefined, c: Chara
   for (const k of Object.keys(base) as BonusKey[]) {
     const parts = [...base[k].parts, ...extras.map(({ src, mods }) => ({ src, v: mods[k] ?? 0 })).filter((p) => p.v)]
     const total = parts.reduce((sum, p) => sum + p.v, 0)
-    out[k] = { parts, total: k === 'ap_regen' ? Math.max(0, total) : total }
+    out[k] = {
+      parts,
+      total: k === 'ap_regen'
+        ? Math.min(combatRules.ap.total_regen_cap ?? 6, Math.max(0, total))
+        : total,
+    }
   }
   return out
 }
@@ -1138,23 +1154,36 @@ function fromEnemy(id: string, defId: string, suffix: string, rng: Rng, bonus = 
     ...(eliteMods.damage ? { damage: eliteMods.damage } : {}),
     ...((gcHit + (eliteMods.hit ?? 0)) ? { hit: gcHit + (eliteMods.hit ?? 0) } : {}),
   }
+  const isWorldBoss = isWorldBossEnemy(defId)
+  const defaultApRegen = isWorldBoss
+    ? Math.min(6, Math.max(3, 2 + Math.floor(def.level / 6)))
+    : (def.level >= 16 ? 4 : def.level >= 8 ? 3 : combatRules.ap.regen)
+  const initAi: MonsterAi | undefined = (def.ignore_threat || def.ai_prefer || def.ai_style === 'backline_hunter')
+    ? {
+        ...(def.ignore_threat || def.ai_style === 'backline_hunter' ? { ignore_threat: true, focus: 0 } : {}),
+        ...(def.ai_prefer ? { prefer: def.ai_prefer } : def.ai_style === 'backline_hunter' ? { prefer: 'backline' } : {}),
+      }
+    : undefined
   const c: Combatant = {
     id, name: def.name + suffix, side: 'enemy', level: def.level, attrs: { ...def.attrs }, prof: proficiency(def.level),
     hp, maxHp: hp, tempHp: 0,
-    ap: def.ap, apMax: def.ap, apRegen: combatRules.ap.regen,
+    ap: def.ap, apMax: def.ap, apRegen: def.ap_regen ?? defaultApRegen,
     slots: [], slotMax: [], abilities: [...(def.abilities ?? [])],
     weapon: { name: '攻擊', ...def.weapon, range: def.weapon.range ?? inferEnemyWeaponRange(defId, def.name, def.weapon.type, def.weapon.attr) }, armorEvade: def.evade, armorDr: def.dr + (isEliteUnit ? 1 : 0),
     resist: { ...(def.resist ?? {}) }, offense: enemyOffense, baseMods,
     castingAttr: 'fai',
     statuses: [],
-    initiative: roll(rng, '1d20').total + mod(def.attrs.dex),
+    initiative: roll(rng, '1d20').total + mod(def.attrs.dex) + (def.init_bonus ?? 0),
     usedTurn: {}, usedCombat: {}, usedRest: {},
     defId, threat: 0, threatMult: 1,
+    ...(initAi ? { ai: initAi } : {}),
+    ...(def.move_bonus ? { moveBonus: def.move_bonus } : {}),
+    ...(def.ai_style ? { aiStyle: def.ai_style } : {}),
     ...(def.footprint ? { footprint: { ...def.footprint } } : {}),
     ...(def.ability_hp_below && Object.keys(def.ability_hp_below).length ? { hpGates: { ...def.ability_hp_below } } : {}),
     ...(isBoss ? { boss: true } : {}),
     ...(isEliteUnit ? { elite: true } : {}),
-    ...(isWorldBossEnemy(defId) ? { headliner: true } : {}),
+    ...(isWorldBoss ? { headliner: true } : {}),
     gcHitApplied: gcHit,
     ...(Math.abs(totalDmgMult - 1) > 0.001 ? { dmgMult: totalDmgMult } : {}),
     ...(coef.damage !== 1 ? { diffDmgMult: coef.damage } : {}),
@@ -1239,8 +1268,8 @@ export function applyTraits(c: Combatant, traits: string[]) {
     mulResist(c.resist, t.resist)
     for (const [k, v] of Object.entries(t.offense ?? {})) c.offense[k] = (c.offense[k] ?? 0) + (v ?? 0)
     if (t.xp_mult) c.xpMult = (c.xpMult ?? 1) * t.xp_mult
-    if (t.ai?.focus !== undefined) ai.focus = (ai.focus ?? 1) * t.ai.focus
-    if (t.ai?.prefer) ai.prefer = t.ai.prefer
+    if (t.ai?.focus !== undefined && !ai.ignore_threat) ai.focus = (ai.focus ?? 1) * t.ai.focus
+    if (t.ai?.prefer && !ai.prefer) ai.prefer = t.ai.prefer
     if (t.ai?.flee_below) ai.flee_below = Math.max(ai.flee_below ?? 0, t.ai.flee_below)
     if (t.ai?.never_flee) ai.never_flee = true
     if (t.ai?.lust) ai.lust = (ai.lust ?? 1) * t.ai.lust
@@ -1343,7 +1372,7 @@ export function ensureCombatGrid(combat: CombatState): BattleGrid {
     combat.grid.theme = normalizeBattleTheme(combat.grid.theme)
     for (const c of combat.combatants) {
       if (!c.pos) c.pos = { x: c.side === 'party' ? 2 : 8, y: 3 }
-      if (c.moveMax === undefined) c.moveMax = moveRangeFor(c.attrs.dex)
+      if (c.moveMax === undefined) c.moveMax = moveRangeFor(c.attrs.dex) + (c.moveBonus ?? 0)
       if (c.moveLeft === undefined) c.moveLeft = c.moveMax
     }
     return combat.grid
@@ -1450,11 +1479,11 @@ export function moveProvokesOpportunity(combat: CombatState, actor: Combatant, p
   return triggered
 }
 
-/** 推擠目標：同高度相鄰 1 格內的存活敵人 */
+/** 推擠目標：同高度相鄰 1 格內的活躍敵人 */
 export function shoveTargets(combat: CombatState, actor: Combatant): Combatant[] {
-  if (!combat.grid || !actor.pos) return foesOf(combat, actor)
+  if (!combat.grid || !actor.pos) return foesOf(combat, actor).filter(isActive)
   return foesOf(combat, actor).filter((f) =>
-    f.pos && gridDist(actor.pos!, f.pos) <= 1 && canMeleeAcrossElevation(combat.grid!, actor.pos!, f.pos, actor.footprint, f.footprint, 1),
+    isActive(f) && f.pos && gridDist(actor.pos!, f.pos) <= 1 && canMeleeAcrossElevation(combat.grid!, actor.pos!, f.pos, actor.footprint, f.footprint, 1),
   )
 }
 
@@ -1472,7 +1501,7 @@ export function validCastTiles(combat: CombatState, actor: Combatant, a: Ability
       const d = gridDist(actor.pos, p)
       if (isTeleport) {
         if (d < 1 || d > (a.move?.dist ?? range)) continue
-        if (!isPassableTile(tileAt(grid, x, y)) || all.has(posKey(x, y))) continue
+        if (!canOccupyFootprint(grid, p, actor.footprint, all)) continue
         out.push(p)
       } else if (a.aoe) {
         if (a.aoe.shape === 'line' || a.aoe.shape === 'cone') {
@@ -1571,12 +1600,31 @@ export function unusableReason(combat: CombatState, actor: Combatant, abilityId:
   if (abilityApCost(a) > actor.ap) return '行動點不足'
   if (a.type === 'spell' && castCircle(actor, a, circle) === null) return circle !== undefined && circle > (a.circle ?? 1) ? `沒有 ${circle} 環的法術環` : '沒有法術環'
   if (a.recover_slot && recoverableSlot(actor) === null) return '沒有可回復的法術環'
+  if (a.summon) {
+    const isPureSummon = !a.damage?.length && !a.heal && !a.apply?.length && !a.shield
+    if (isPureSummon && availableSummonSlots(combat, actor, a.summon) <= 0) return '召喚數量已達上限'
+  }
   if ((a.target === 'enemy' || a.target === 'all_enemies' || a.target === 'random_enemies') && foesOf(combat, actor).length === 0) return '沒有目標'
   // 戰棋射程檢查
   if (combat.grid && actor.pos) {
     if (a.move?.kind === 'teleport' || a.move?.kind === 'leap') {
       if (isRooted(actor) && a.move.kind === 'leap') return '無法移動'
-      if (validCastTiles(combat, actor, a).length === 0) return '範圍內沒有空地'
+      const tiles = validCastTiles(combat, actor, a)
+      if (tiles.length === 0) return '範圍內沒有空地'
+      if (a.target === 'enemy') {
+        const atkRange = Math.max(1, abilityRangeOf(actor, a))
+        const foes = foesOf(combat, actor)
+        const canHitFromAny = tiles.some((p) =>
+          foes.some((f) => {
+            if (!f.pos) return false
+            if (unitGridDist(p, actor.footprint, f.pos, f.footprint) > atkRange) return false
+            if (atkRange <= 2 && !canMeleeAcrossElevation(combat.grid!, p, f.pos, actor.footprint, f.footprint, atkRange)) return false
+            if (!a.ignore_los && atkRange >= 3 && !hasLineOfSight(combat.grid!, p, f.pos)) return false
+            return true
+          }),
+        )
+        if (!canHitFromAny) return '瞬移後仍無法觸及敵人'
+      }
     } else if (a.target === 'enemy' || a.target === 'ally' || a.target === 'ally_or_downed') {
       if (validTargets(combat, actor.id, a).length === 0) {
         const range = abilityRangeOf(actor, a)
@@ -2449,7 +2497,7 @@ function perform(combat: CombatState, actor: Combatant, action: CombatAction, rn
       const grid = ensureCombatGrid(combat)
       const target = combatant(combat, action.target)
       if (!isActive(target) || target.side === actor.side) throw new Error('無效的推擠目標')
-      if (actor.pos && target.pos && gridDist(actor.pos, target.pos) > 1) throw new Error('目標不在相鄰 1 格內')
+      if (actor.pos && target.pos && unitGridDist(actor.pos, actor.footprint, target.pos, target.footprint) > 1) throw new Error('目標不在相鄰 1 格內')
       actor.ap -= 1
       const actorMod = Math.max(mod(actor.attrs.str), mod(actor.attrs.dex))
       const targetMod = Math.max(mod(target.attrs.str), mod(target.attrs.dex))
@@ -2679,7 +2727,11 @@ function useItem(combat: CombatState, rng: Rng, actor: Combatant, name: string, 
   const use = itemDef(name)?.use
   const target = itemTargets(combat, name).find((t) => t.id === targetId)
   if (!use || !target) throw new Error('不能對這個目標使用')
+  if (use.ap && (actor.usedTurn['__item_ap__'] ?? 0) >= 1) {
+    throw new Error('本回合已使用過回復行動點的藥劑')
+  }
   actor.ap -= cost
+  if (use.ap) actor.usedTurn['__item_ap__'] = (actor.usedTurn['__item_ap__'] ?? 0) + 1
   const effects: Effect[] = []
   if (use.escape) {
     combat.status = 'fled'
@@ -2800,9 +2852,18 @@ function decayThreat(combat: CombatState) {
  */
 export function targetWeightFor(actor: Combatant | undefined, c: Combatant): number {
   const ai = actor?.ai
-  let w = combatRules.threat.floor + (c.threat ?? 0) * (ai?.focus ?? 1)
+  const ignoreThreat = !!ai?.ignore_threat || actor?.aiStyle === 'backline_hunter'
+  let w = ignoreThreat
+    ? combatRules.threat.floor
+    : combatRules.threat.floor + (c.threat ?? 0) * (ai?.focus ?? 1)
   if (ai?.prefer === 'weakest') w *= 1 + 2 * (1 - Math.max(0, c.hp) / Math.max(1, c.maxHp))
-  if (ai?.prefer === 'caster' && c.slotMax.length > 0) w *= 2
+  if (ai?.prefer === 'caster' && c.slotMax.length > 0) w *= 2.4
+  if (ai?.prefer === 'healer' && (c.classId === 'cleric' || c.classId === 'bard' || c.classId === 'druid')) w *= 2.8
+  if (ai?.prefer === 'backline' || ignoreThreat) {
+    const isSquishy = c.armorDr <= 2 || c.slotMax.length > 0 || c.classId === 'cleric' || c.classId === 'wizard' || c.classId === 'xianshi' || c.classId === 'ranger' || c.classId === 'bard'
+    if (isSquishy) w *= 2.8
+    if (c.classId === 'cleric' || c.classId === 'wizard' || c.classId === 'xianshi') w *= 1.4
+  }
   // 瀕死中的隊友權重較低，讓敵人優先處理仍站立的威脅，但若無人攔截或嗜血敵人仍有機會補刀！
   if (isDying(c)) w *= ai?.prefer === 'weakest' ? 0.55 : 0.28
   return Math.max(0.1, w)
@@ -3137,7 +3198,8 @@ function dealDamage(
       continue
     }
     const brokenMult = bossBrokenDamageMult(target)
-    let amount = Math.max(0, Math.floor(r.amount * off * (opts.mult ?? 1) * xianshiMult * flankMult * def * dmgMult * brokenMult))
+    const dirGuard = bossDirectionalDamageMult(combat, attacker, target, r.type, flank, !!(opts.dot || opts.skipTriggers))
+    let amount = Math.max(0, Math.floor(r.amount * off * (opts.mult ?? 1) * xianshiMult * flankMult * def * dmgMult * brokenMult * dirGuard.mult))
     if (opts.half) amount = Math.floor(amount / 2)
     // 攻擊加成與目標的受傷倍率分開寫，標籤才不會把攻擊方的倍率說成目標的抵抗
     const round2 = (x: number) => Math.round(x * 100) / 100
@@ -3145,6 +3207,7 @@ function dealDamage(
       ...(flank === 'back' ? ['背襲 +50%'] : flank === 'side' ? ['側襲 +30%'] : []),
       ...(xianshiMult > 1 ? ['五行相生 +20%'] : []),
       ...(brokenMult > 1 ? ['破防震盪 +25%'] : []),
+      ...(dirGuard.mult < 1 && dirGuard.label ? [`${dirGuard.label} ×${round2(dirGuard.mult)}`] : []),
       ...(opts.ignorePhysicalDr && damageType(r.type).group === 'physical' ? ['無視物理減傷'] : []),
       ...(Math.abs(off - 1) > 0.001 ? [`${off > 1 ? '攻擊加成' : '攻擊削弱'} ×${round2(off)}`] : []),
       ...(Math.abs(diffLabel - 1) > 0.001 ? [`難度 ×${round2(diffLabel)}`] : []),
@@ -3162,6 +3225,7 @@ function dealDamage(
       ...(Math.abs(def - 1) > 0.001 ? [{ label: multLabel(def) || (def > 1 ? '弱點' : '抗性'), mult: round2(def) }] : []),
       ...(Math.abs(dmgMult - 1) > 0.001 ? [{ label: Math.abs(diffLabel - 1) > 0.001 ? '難度與規則倍率' : '戰鬥規則倍率', mult: round2(dmgMult) }] : []),
       ...(brokenMult > 1 ? [{ label: '破防震盪', mult: round2(brokenMult) }] : []),
+      ...(dirGuard.mult < 1 && dirGuard.label ? [{ label: dirGuard.label, mult: round2(dirGuard.mult) }] : []),
       ...(opts.half ? [{ label: '豁免減半', mult: 0.5 }] : []),
     ]
     const elemName = damageTypeName(r.type)
@@ -3236,7 +3300,10 @@ function dealDamage(
           checkBossPhaseTransition(combat, rng, target, effects, triggerHost)
         }
         if (attacker && attacker.id !== target.id) {
-          triggerOnDamaged(combat, rng, attacker, target, effects, triggerHost)
+          triggerOnDamaged(combat, rng, attacker, target, effects, triggerHost, {
+            damageTypes: rolls.map((x) => x.type),
+            flank,
+          })
         }
       }
       if (target.side === 'party' && !target.ally) {
@@ -3311,7 +3378,7 @@ function applyHpLoss(combat: CombatState, rng: Rng, target: Combatant, amount: n
   const absorbed = Math.min(target.tempHp, amount)
   target.tempHp -= absorbed
   if (absorbed > 0 && target.side === 'enemy' && target.bossState) {
-    trackBossShieldAbsorption(target, absorbed, effects)
+    trackBossShieldAbsorption(target, absorbed, effects, combat.round)
   }
   const netLoss = Math.max(0, amount - absorbed)
 
@@ -3417,6 +3484,124 @@ const triggerHost: TriggerHost = {
   dealDamage: (combat, rng, attacker, target, rolls, effects, opts) => dealDamage(combat, rng, attacker, target, rolls, effects, opts),
   heal: (combat, rng, healer, target, amount, effects, opts) => applyHeal(combat, rng, healer, target, amount, effects, opts),
   pushLog: (combat, actorId, action, effects, targetId) => push(combat, { actor: actorId, action, ...(targetId ? { target: targetId } : {}), result: 'none', effects }),
+  summon: (combat, rng, caster, spec, effects, actionLabel) => summonCombatants(combat, rng, caster, spec, effects, actionLabel),
+}
+
+/** 計算同一召喚者目前還可召喚幾個活躍增援單位 */
+export function availableSummonSlots(combat: CombatState, caster: Combatant, spec: SummonDef): number {
+  if (!enemies[spec.enemy]) return 0
+  const maxActive = Math.max(1, spec.max_active ?? 2)
+  const ownActive = combat.combatants.filter((c) => c.summonedBy === caster.id && isActive(c)).length
+  const sideActive = combat.combatants.filter((c) => c.side === caster.side && isActive(c)).length
+  const sideCap = caster.side === 'enemy' ? MAX_ENEMY_COMBATANTS : MAX_PARTY_COMBATANTS + 4
+  return Math.max(0, Math.min(spec.count, maxActive - ownActive, sideCap - sideActive))
+}
+
+/** 在施法者周圍尋找最適合召喚物落腳的空格（優先鄰近且同高度） */
+function findSummonPositions(combat: CombatState, caster: Combatant, count: number, fp?: UnitFootprint): BattlePos[] {
+  const grid = combat.grid
+  if (!grid || count <= 0) return []
+  const occ = new Set<string>()
+  for (const c of combat.combatants) {
+    if (!isActive(c) || !c.pos) continue
+    for (const cell of footprintCells(c.pos, c.footprint)) occ.add(posKey(cell.x, cell.y))
+  }
+  const anchor = caster.pos ?? { x: Math.floor(grid.width / 2), y: Math.floor(grid.height / 2) }
+  const anchorElev = elevationAt(grid, anchor.x, anchor.y)
+  const candidates: { pos: BattlePos; score: number }[] = []
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      const p = { x, y }
+      if (!canOccupyFootprint(grid, p, fp, occ)) continue
+      const d = unitGridDist(anchor, caster.footprint, p, fp)
+      const elevDiff = Math.abs(elevationAt(grid, x, y) - anchorElev)
+      // 偏好距離施法者 1~3 格且與施法者相近高度的空地
+      const score = d + elevDiff * 2.5 + (d === 0 ? 10 : 0)
+      candidates.push({ pos: p, score })
+    }
+  }
+  candidates.sort((a, b) => a.score - b.score)
+  const chosen: BattlePos[] = []
+  for (const cand of candidates) {
+    if (chosen.length >= count) break
+    if (!canOccupyFootprint(grid, cand.pos, fp, occ)) continue
+    chosen.push(cand.pos)
+    for (const cell of footprintCells(cand.pos, fp)) occ.add(posKey(cell.x, cell.y))
+  }
+  return chosen
+}
+
+/** 戰鬥中動態召喚戰場增援（受每名召喚者存活上限與戰場敵人總數雙重約束） */
+export function summonCombatants(
+  combat: CombatState,
+  rng: Rng,
+  caster: Combatant,
+  spec: SummonDef,
+  effects: Effect[],
+  actionLabel?: string,
+): Combatant[] {
+  const def = enemies[spec.enemy]
+  if (!def) return []
+  const slots = availableSummonSlots(combat, caster, spec)
+  if (slots <= 0) return []
+  const positions = combat.grid ? findSummonPositions(combat, caster, slots, def.footprint) : Array.from({ length: slots }, () => undefined)
+  const actualCount = combat.grid ? positions.length : slots
+  if (actualCount <= 0) return []
+
+  const diff = DIFFICULTY_DEFS[combat.difficulty ?? 'normal'] ?? DIFFICULTY_DEFS.normal
+  const spawned: Combatant[] = []
+  const summonsMeta: { id: string; pos: BattlePos }[] = []
+  const hpMult = spec.hp_mult ?? 0.85
+
+  for (let i = 0; i < actualCount; i++) {
+    let seq = combat.combatants.length + 1
+    while (combat.combatants.some((c) => c.id === `s${seq}`)) seq++
+    const uid = `s${seq}`
+    const existingSame = combat.combatants.filter((c) => c.defId === spec.enemy).length
+    const suffix = actualCount > 1 || existingSame > 0 ? ` ${String.fromCharCode(65 + (existingSame % 26))}` : ''
+    const unit = fromEnemy(uid, spec.enemy, suffix, rng, 0, diff, 1, ['wounded', 'young', 'old', 'timid', 'rut'])
+    unit.side = caster.side
+    unit.summoned = true
+    unit.summonedBy = caster.id
+    unit.boss = false
+    unit.headliner = false
+    unit.maxHp = Math.max(12, Math.round(unit.maxHp * hpMult))
+    unit.hp = unit.maxHp
+    const pos = positions[i]
+    if (pos) {
+      unit.pos = { x: pos.x, y: pos.y }
+      summonsMeta.push({ id: unit.id, pos: { x: pos.x, y: pos.y } })
+    }
+    unit.facing = caster.facing ?? (unit.side === 'party' ? 'E' : 'W')
+    const mr = moveRangeFor(unit.attrs.dex) + (unit.moveBonus ?? 0)
+    unit.moveMax = mr
+    unit.moveLeft = mr
+    unit.baseInitiative = unit.initiative
+
+    combat.combatants.push(unit)
+    combat.order.push(unit.id)
+    combat.startHp[unit.id] = unit.hp
+    if (!spec.act_immediately) {
+      const acted = (combat.actedThisRound ??= [])
+      if (!acted.includes(unit.id)) acted.push(unit.id)
+    }
+    spawned.push(unit)
+  }
+
+  if (spawned.length > 0) {
+    syncInitiativeOrder(combat)
+    const names = spawned.map((u) => u.name).join('、')
+    const summonText = `召喚了 ${spec.label ? `${spec.label}（${names}）` : names} 加入戰場！`
+    effects.push({ type: 'note', target: caster.id, text: `🌀 ${summonText}` })
+    push(combat, {
+      actor: caster.id,
+      action: actionLabel ?? `召喚・${spec.label ?? def.name}`,
+      result: 'success',
+      effects: [{ type: 'note', target: caster.id, text: `🌀 ${summonText}` }],
+      ...(summonsMeta.length ? { summons: summonsMeta } : {}),
+    })
+  }
+  return spawned
 }
 
 // ---- 命中與豁免 ----
@@ -3820,7 +4005,30 @@ function useAbility(
   if (combat.grid && actor.pos && a.move) {
     if (a.move.kind === 'teleport' || a.move.kind === 'leap') {
       const valid = validCastTiles(combat, actor, a)
-      const dest = (tile && valid.some((p) => p.x === tile.x && p.y === tile.y)) ? tile : valid[0]
+      let dest = (tile && valid.some((p) => p.x === tile.x && p.y === tile.y)) ? tile : undefined
+      if (!dest && a.target === 'enemy' && valid.length > 0) {
+        const wanted = targetId
+          ? combat.combatants.find((c) => c.id === targetId && isActive(c) && c.pos)
+          : foesOf(combat, actor).find((c) => c.pos)
+        const atkRange = Math.max(1, abilityRangeOf(actor, a))
+        if (wanted?.pos) {
+          const candidates = valid.filter((p) => {
+            if (unitGridDist(p, actor.footprint, wanted.pos!, wanted.footprint) > atkRange) return false
+            if (atkRange <= 2 && !canMeleeAcrossElevation(combat.grid!, p, wanted.pos!, actor.footprint, wanted.footprint, atkRange)) return false
+            if (!a.ignore_los && atkRange >= 3 && !hasLineOfSight(combat.grid!, p, wanted.pos!)) return false
+            return true
+          })
+          if (candidates.length > 0) {
+            const rank = (p: BattlePos) => {
+              const fl = wanted.facing ? flankRelation(p, wanted.pos!, wanted.facing) : 'front'
+              return (fl === 'back' ? 100 : fl === 'side' ? 50 : 0) - unitGridDist(p, actor.footprint, wanted.pos!, wanted.footprint) * 2
+            }
+            candidates.sort((p, q) => rank(q) - rank(p))
+            dest = candidates[0]
+          }
+        }
+      }
+      if (!dest) dest = valid[0]
       if (dest) {
         const fromPos = { ...actor.pos }
         actor.facing = facingFromDelta(dest.x - fromPos.x, dest.y - fromPos.y, actor.facing ?? (actor.side === 'party' ? 'E' : 'W'))
@@ -4141,10 +4349,24 @@ function useAbility(
     applyHeal(combat, rng, actor, actor, Math.floor(dealt * a.lifesteal), effects)
     push(combat, { actor: actor.id, action: `${a.name}・吸取`, result: 'success', effects })
   }
-  const gain = (a.ap_gain ?? 0) + (anyHit ? (a.ap_gain_on_hit ?? 0) : 0)
-  if (gain > 0) {
-    actor.ap += gain
-    push(combat, { actor: actor.id, action: `${a.name}・行動點 +${gain}`, result: 'none' })
+  const rawGain = (a.ap_gain ?? 0) + (anyHit ? (a.ap_gain_on_hit ?? 0) : 0)
+  if (rawGain > 0) {
+    // 單回合透過技能／觸發額外獲得的 AP 設有封頂（9 環時間暫停保留其單次爆發額度，其餘均受 max_bonus_ap_per_turn 與 apMax + 2 限制）
+    const bonusCap = a.id === 'time_stop' ? Math.max(rawGain, combatRules.ap.max_bonus_ap_per_turn ?? 4) : (combatRules.ap.max_bonus_ap_per_turn ?? 4)
+    const gainedSoFar = actor.apGainedTurn ?? 0
+    const allowedByTurn = Math.max(0, bonusCap - gainedSoFar)
+    const ceiling = actor.apMax + (a.id === 'time_stop' ? 4 : 2)
+    const allowedByCeiling = Math.max(0, ceiling - actor.ap)
+    const actualGain = Math.min(rawGain, allowedByTurn, allowedByCeiling)
+    if (actualGain > 0) {
+      actor.ap += actualGain
+      actor.apGainedTurn = gainedSoFar + actualGain
+      push(combat, { actor: actor.id, action: `${a.name}・行動點 +${actualGain}`, result: 'none' })
+    }
+  }
+  if (a.summon && isActive(actor)) {
+    const summonEffects: Effect[] = []
+    summonCombatants(combat, rng, actor, a.summon, summonEffects, `${label}・召喚增援`)
   }
   if (!isEcho) {
     // Phase 3：實戰技能熟練度累計（僅我方基礎技能／戲法；觸發暴擊或擊殺額外加熟練）
@@ -4378,6 +4600,7 @@ const LINGERING_CONTROL = new Set(['taunt', 'silence', 'confuse'])
 
 function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
   actor.usedTurn = {}
+  actor.apGainedTurn = 0
   if (actor.lustMods?.allyDown) actor.allyDown = combat.combatants.some((c) => c.side === actor.side && c.id !== actor.id && !c.fled && c.hp <= 0)
   if (actor.lust !== undefined && !actor.statuses.some((s) => statusDef(s.id).lust_hold)) {
     if (actor.statuses.some((s) => statusDef(s.id).lust_dump)) actor.lust = Math.max(0, lustFloor(actor))
@@ -4385,14 +4608,17 @@ function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
   }
   const turnStartEffects: Effect[] = []
   triggerTurnStart(combat, actor, rng, turnStartEffects, triggerHost)
-  actor.ap = Math.min(actor.apMax, actor.ap + Math.max(0, actor.apRegen + modsOf(actor).ap_regen))
-  if (actor.side === 'enemy' && actor.bossState) {
-    tickBossTurnStart(combat, actor, turnStartEffects)
+  const totalRegenCap = combatRules.ap.total_regen_cap ?? 6
+  const rawRegen = Math.max(0, actor.apRegen + modsOf(actor).ap_regen)
+  const effectiveRegen = actor.side === 'party' ? Math.min(totalRegenCap, rawRegen) : rawRegen
+  actor.ap = Math.min(actor.apMax, actor.ap + effectiveRegen)
+  if (actor.side === 'enemy' && (actor.bossState || dungeonBossProfileFor(actor))) {
+    tickBossTurnStart(combat, actor, turnStartEffects, rng, triggerHost)
   }
   if (turnStartEffects.length) {
     push(combat, { actor: actor.id, action: '回合觸發', result: 'none', effects: turnStartEffects })
   }
-  actor.moveMax = moveRangeFor(actor.attrs.dex)
+  actor.moveMax = Math.max(0, moveRangeFor(actor.attrs.dex) + (actor.moveBonus ?? 0))
   actor.dashed = false
   actor.disengaged = false
   actor.reactionUsed = false
@@ -4478,142 +4704,44 @@ function runEnemyTurns(combat: CombatState, rng: Rng) {
   }
 }
 
-/**
- * 敵人 AI（怪物與敵對的冒險者）：
- * - 選目標：被嘲諷時只打嘲諷者；否則依仇恨加權（特徵改變在意程度與偏好）。
- * - 選行動：替每個能用的技能打分數（治療給最需要的隊友、不重複上增益與減益、範圍技能看人數），
- *   武器攻擊是基準分；依分數加權抽選，保留一點不可預測。
- * - 想逃：生命低於特徵的 flee_below 時嘗試撤退。
- */
-/** 敵人 AI 朝目標戰棋尋路：盡可能走到射程內且有視線的位置（會避開障礙與敵人） */
-function moveEnemyToward(combat: CombatState, actor: Combatant, target: Combatant, desiredRange: number, rng: Rng): boolean {
-  const grid = combat.grid
-  if (!grid || !actor.pos || !target.pos || isRooted(actor) || (actor.moveLeft ?? 0) <= 0) return false
-  if (isInRange(combat, actor, target, desiredRange)) return false
-  const { all, allies } = occupiedSets(combat, actor)
-  const reach = actorReachable(combat, actor)
-
-  // 1) 先找本回合移動力內就能進入射程、符合高度規則且具視線的最佳格（遠程偏好高地與距離、近戰必須走至同高度）
-  const needsSameElev = desiredRange <= 2
-  let bestInReach: ReachableCell | null = null
-  let bestScore = -Infinity
-  for (const cell of reach.values()) {
-    const d = unitGridDist(cell, actor.footprint, target.pos, target.footprint)
-    if (d > desiredRange) continue
-    if (needsSameElev && !canMeleeAcrossElevation(grid, cell, target.pos, actor.footprint, target.footprint, desiredRange)) continue
-    if (desiredRange >= 3 && !hasLineOfSight(grid, cell, target.pos)) continue
-    const cover = desiredRange >= 3 && hasCover(grid, target.pos, cell) ? 2 : 0
-    const elevMod = elevationCombatMod(grid, cell, target.pos)
-    const elevBonus = desiredRange >= 3 ? elevMod.adv * 3 + elevMod.hitBonus * 2 : 0
-    const score = desiredRange >= 3 ? d * 2 + cover + elevBonus - cell.cost * 0.2 : elevBonus - cell.cost * 3 - d
-    if (score > bestScore) {
-      bestScore = score
-      bestInReach = cell
-    }
-  }
-  if (bestInReach) {
-    moveCombatant(combat, actor, bestInReach.x, bestInReach.y, rng)
-    return true
-  }
-
-  // 2) 本回合走不到射程內：用全圖最短路沿樓梯／斜坡往前走到本回合能到的最遠一格
-  const fullPath = findBestApproachPath(
-    grid,
-    actor.pos,
-    (p) =>
-      unitGridDist(p, actor.footprint, target.pos!, target.footprint) <= desiredRange
-      && (desiredRange >= 3
-        ? hasLineOfSight(grid, p, target.pos!)
-        : canMeleeAcrossElevation(grid, p, target.pos!, actor.footprint, target.footprint, desiredRange)),
-    all,
-    allies,
-    actor.footprint,
-  )
-  if (fullPath && fullPath.length > 0) {
-    let farthest: ReachableCell | null = null
-    for (const step of fullPath) {
-      const r = reach.get(posKey(step.x, step.y))
-      if (r) farthest = r
-    }
-    if (farthest) {
-      moveCombatant(combat, actor, farthest.x, farthest.y, rng)
-      return true
-    }
-  }
-
-  // 3) 找不到直達空位時，挑本回合可達且離目標最近的格
-  let nearest: ReachableCell | null = null
-  let nearestDist = unitGridDist(actor.pos, actor.footprint, target.pos, target.footprint)
-  for (const cell of reach.values()) {
-    const d = unitGridDist(cell, actor.footprint, target.pos, target.footprint)
-    if (d < nearestDist) {
-      nearestDist = d
-      nearest = cell
-    }
-  }
-  if (nearest) {
-    moveCombatant(combat, actor, nearest.x, nearest.y, rng)
-    return true
-  }
-  return false
+const aiHost: CombatAiHost = {
+  isActive,
+  isDying,
+  isRooted,
+  controls,
+  foesOf,
+  alliesOf,
+  healableAlliesOf,
+  occupiedSets,
+  actorReachable,
+  moveProvokesOpportunity,
+  isThreatened,
+  isInRange,
+  weaponRangeOf,
+  abilityApCost,
+  abilityRangeOf,
+  combatAbilityDef,
+  usableAbilities,
+  validTargets,
+  validCastTiles,
+  previewAoeCells,
+  isFriendlyFireAoe,
+  defenseMult,
+  effectiveLustMax,
+  availableSummonSlots,
+  shoveTargets,
+  pickByThreat,
+  wantsToFlee,
+  perform,
+  moveCombatant,
+  useAbility,
+  weaponAttack,
+  flushReleases,
+  checkEnd,
 }
 
 function enemyTurn(combat: CombatState, actor: Combatant, rng: Rng) {
-  for (let step = 0; step < 6 && combat.status === 'ongoing' && isActive(actor) && !controls(actor).has('stun'); step++) {
-    const foes = foesOf(combat, actor)
-    if (foes.length === 0) return
-    if (wantsToFlee(actor) && actor.ap >= combatRules.action_costs.flee) {
-      perform(combat, actor, { type: 'flee' }, rng)
-      checkEnd(combat)
-      if (actor.fled) return
-      continue
-    }
-    const taunt = actor.statuses.find((s) => statusDef(s.id).control === 'taunt')
-    const taunter = taunt && foes.find((f) => f.id === taunt.source)
-    const target = taunter ?? pickByThreat(rng, foes, actor)
-
-    // 戰棋走位：若目前打不到目標且還有移動力，先走進射程
-    if (combat.grid && actor.pos && target.pos && !isRooted(actor)) {
-      const wRange = weaponRangeOf(actor)
-      const maxSkillRange = actor.abilities
-        .map((id) => combatAbilityDef(actor, id))
-        .filter((a) => a.target !== 'self' && a.target !== 'all_allies' && abilityApCost(a) <= actor.ap)
-        .reduce((m, a) => Math.max(m, abilityRangeOf(actor, a)), wRange)
-      const desired = Math.max(wRange, maxSkillRange)
-      if (!isInRange(combat, actor, target, wRange)) {
-        const moved = moveEnemyToward(combat, actor, target, desired, rng)
-        checkEnd(combat)
-        if (!isActive(actor) || combat.status !== 'ongoing') return
-        // 如果還是構不到且沒疾跑過、有 AP，疾跑追擊
-        if (!isInRange(combat, actor, target, desired) && !actor.dashed && actor.ap >= 1) {
-          perform(combat, actor, { type: 'dash' }, rng)
-          moveEnemyToward(combat, actor, target, desired, rng)
-          checkEnd(combat)
-          if (!isActive(actor) || combat.status !== 'ongoing') return
-        }
-        if (moved && !isInRange(combat, actor, target, wRange) && usableAbilities(combat, actor.id).length === 0) return
-      }
-    }
-
-    const plan = chooseAction(combat, rng, actor, target, !!taunter)
-    if (plan) {
-      useAbility(combat, rng, actor, plan.ability, plan.target, undefined, plan.tile)
-    } else if (actor.ap >= combatRules.action_costs.weapon_attack && (!combat.grid || isInRange(combat, actor, target, weaponRangeOf(actor)))) {
-      actor.ap -= combatRules.action_costs.weapon_attack
-      weaponAttack(combat, rng, actor, target, '攻擊')
-    } else {
-      // 如果剛才 target 打不到，試著打射程內能打到的任何敵人
-      const inReachFoe = combat.grid ? foes.find((f) => isInRange(combat, actor, f, weaponRangeOf(actor))) : undefined
-      if (inReachFoe && actor.ap >= combatRules.action_costs.weapon_attack) {
-        actor.ap -= combatRules.action_costs.weapon_attack
-        weaponAttack(combat, rng, actor, inReachFoe, '攻擊')
-      } else {
-        return
-      }
-    }
-    flushReleases(combat, rng)
-    checkEnd(combat)
-  }
+  runTacticalTurn(combat, actor, rng, aiHost)
 }
 
 export function wantsToFlee(actor: Combatant): boolean {
@@ -4623,116 +4751,9 @@ export function wantsToFlee(actor: Combatant): boolean {
   return !!below && !actor.boss && !actor.ai?.never_flee && actor.hp / Math.max(1, actor.maxHp) < below
 }
 
-const hpRatio = (c: Combatant) => c.hp / Math.max(1, c.maxHp)
-
-/** 能力會不會對某人施加這些狀態（已經有的不算） */
-function freshStatuses(a: AbilityDef, who: Combatant, to: ApplyDef['to'][]): boolean {
-  const list = (a.apply ?? []).filter((x) => to.includes(x.to ?? 'target'))
-  return list.length > 0 && list.some((x) => !who.statuses.some((s) => s.id === x.status))
-}
-
 /** 替能用的技能打分數，挑一個（或回傳 null 表示用武器攻擊） */
 export function chooseAction(combat: CombatState, rng: Rng, actor: Combatant, target: Combatant, taunted: boolean): { ability: AbilityDef; target?: string; tile?: BattlePos } | null {
-  const foes = foesOf(combat, actor)
-  const allies = alliesOf(combat, actor)
-  const options: { ability: AbilityDef; target?: string; tile?: BattlePos; score: number }[] = []
-  for (const a of usableAbilities(combat, actor.id)) {
-    const limited = a.uses?.per_combat !== undefined || a.uses?.per_rest !== undefined || a.type === 'spell' ? 0.3 : 0
-    if (a.lust_relief && !a.damage?.length) {
-      const pool = a.target === 'self' ? [actor] : a.target === 'ally' ? validTargets(combat, actor.id, a) : allies
-      const needy = pool.filter((c) => c.lust !== undefined && c.lust / effectiveLustMax(c) >= 0.5).sort((x, y) => (y.lust ?? 0) / effectiveLustMax(y) - (x.lust ?? 0) / effectiveLustMax(x))
-      if (needy.length) options.push({ ability: a, ...(a.target === 'ally' ? { target: needy[0]!.id } : {}), score: 5 })
-      continue
-    }
-    if (a.damage?.some((d) => d.type === 'lust') && defenseMult(target, 'lust') <= 0 && !a.damage.some((d) => d.pierce)) continue
-    if (a.burst && (actor.lust ?? 0) < effectiveLustMax(actor) * 0.7) continue
-    // 復活：有友軍倒下時優先
-    if (a.revive) {
-      const down = combat.combatants.filter((x) => x.side === actor.side && !x.fled && x.hp <= 0)
-        .filter((x) => a.target === 'all_allies' || isInRange(combat, actor, x, abilityRangeOf(actor, a), !!a.ignore_los))
-      if (down.length) options.push({ ability: a, target: a.target === 'ally_or_downed' ? down[0]!.id : undefined, score: 5 + down.length })
-      continue
-    }
-    // 治療：有隊友瀕死時最優先搶救；否則在有人受傷時給最需要的人
-    if (a.heal) {
-      const pool = a.target === 'self' ? [actor] : a.target === 'all_allies' ? healableAlliesOf(combat, actor)
-        : validTargets(combat, actor.id, a)
-      const dyingAlly = pool.find((x) => isDying(x))
-      if (dyingAlly) {
-        options.push({ ability: a, target: a.target === 'ally' || a.target === 'ally_or_downed' ? dyingAlly.id : undefined, score: 8.5 })
-        continue
-      }
-      const hurt = pool.filter((x) => hpRatio(x) < 0.6).sort((x, y) => hpRatio(x) - hpRatio(y))
-      if (!hurt.length) continue
-      options.push({ ability: a, target: a.target === 'ally' || a.target === 'ally_or_downed' ? hurt[0]!.id : undefined, score: 3 + (1 - hpRatio(hurt[0]!)) * 4 })
-      continue
-    }
-    // 淨化：有隊友身上有減益時
-    if (a.cleanse && !a.damage?.length) {
-      const pool = a.target === 'ally' ? validTargets(combat, actor.id, a) : allies
-      const dirty = pool.find((x) => x.statuses.some((s) => statusDef(s.id).kind === 'debuff'))
-      if (dirty) options.push({ ability: a, target: a.target === 'ally' ? dirty.id : undefined, score: 2.5 })
-      continue
-    }
-    // 純瞬移技能（例如迷蹤步）：只在被貼臉且本身偏遠程／血低時拿來拉開距離
-    if (a.move?.kind === 'teleport' && !a.damage?.length) {
-      if (isThreatened(combat, actor) && (weaponRangeOf(actor) >= 3 || hpRatio(actor) < 0.45)) {
-        const tiles = validCastTiles(combat, actor, a)
-        if (tiles.length && target.pos) {
-          const far = [...tiles].sort((p, q) => gridDist(q, target.pos!) - gridDist(p, target.pos!))[0]
-          if (far) options.push({ ability: a, tile: far, score: 2.8 })
-        }
-      }
-      continue
-    }
-    const harmful = !!a.damage?.length || a.target === 'enemy' || a.target === 'all_enemies' || a.target === 'random_enemies'
-    if (!harmful) {
-      // 增益：已經有的不再上；第一、二回合比較想先上
-      const who = a.target === 'self' ? [actor] : a.target === 'all_allies' ? allies : [actor]
-      if (!who.some((w) => freshStatuses(a, w, ['self', 'allies', 'target']) || a.shield)) continue
-      if (a.target === 'self' && taunted) continue
-      options.push({ ability: a, target: a.target === 'ally' ? actor.id : undefined, score: 1.6 + (combat.round <= 2 ? 0.8 : 0) - limited })
-      continue
-    }
-    const lustBonus = actor.ai?.lust && (a.damage?.some((d) => d.type === 'lust') || a.lust_gain || a.apply?.some((x) => statusDef(x.status).dot?.type === 'lust')) ? actor.ai.lust : 1
-    if (a.target === 'enemy') {
-      const valid = validTargets(combat, actor.id, a)
-      const chosen = valid.find((v) => v.id === target.id) ?? (taunted ? undefined : valid[0])
-      if (!chosen) continue
-      // 純減益：對方已經有就不用；威壓這類只對等級低的人有效
-      if (!a.damage?.length && !freshStatuses(a, chosen, ['target'])) continue
-      if (!a.damage?.length && a.apply?.every((x) => x.if_weaker) && chosen.level >= actor.level) continue
-      const score = ((a.damage?.length ? 2.4 : 2) + limited) * lustBonus
-      if (score > 0) options.push({ ability: a, target: chosen.id, score })
-      continue
-    }
-    // 範圍或隨機目標：挑覆蓋最多敵人且避免誤傷自己同伴的地格
-    if (combat.grid && a.aoe) {
-      const bestTile = defaultAoeTile(combat, actor, a, target.id)
-      const hitUnits = bestTile ? previewAoeCells(combat, actor, a, bestTile).targets : []
-      const foeCount = hitUnits.filter((u) => u.side !== actor.side).length
-      const allyCount = hitUnits.filter((u) => u.side === actor.side && u.id !== actor.id).length
-      if (foeCount === 0 || (allyCount > 0 && foeCount <= allyCount)) continue
-      const score = Math.max(0.5, (foeCount >= 2 ? 2 + 0.7 * (foeCount - 1) : 1.1) - allyCount * 1.4 + limited) * lustBonus
-      options.push({ ability: a, tile: bestTile, score })
-      continue
-    }
-    const score = ((foes.length >= 2 ? 2 + 0.7 * (foes.length - 1) : 1) + limited) * lustBonus
-    if (score > 0) options.push({ ability: a, score })
-  }
-  if (!options.length) return null
-  // 生命低時才解開的技能（狂暴、垂死反撲）：解開了就比較想用
-  for (const o of options) if (actor.hpGates?.[o.ability.id] !== undefined) o.score += 1
-  // 武器攻擊是基準分 2（僅在目標處於武器射程內時納入權重）
-  const canWeapon = actor.ap >= combatRules.action_costs.weapon_attack && (!combat.grid || isInRange(combat, actor, target, weaponRangeOf(actor)))
-  const weaponScore = canWeapon ? 2 : 0
-  const total = options.reduce((s, o) => s + o.score ** 2, 0) + weaponScore ** 2
-  let r = rng.next() * total
-  for (const o of options) {
-    r -= o.score ** 2
-    if (r < 0) return { ability: o.ability, ...(o.target ? { target: o.target } : {}), ...(o.tile ? { tile: o.tile } : {}) }
-  }
-  return null
+  return chooseTacticalAction(combat, rng, actor, target, taunted, aiHost)
 }
 
 // ---- 結束戰鬥與戰報 ----
@@ -4821,7 +4842,7 @@ export function finishCombat(state: GameState): Report {
   /** 從人形的敵人身上搜到的圖紙（R21，docs/CRAFTING.md 2.2 節） */
   const blueprints: string[] = []
   const h = population.hostility
-  const xpOf = (f: Combatant) => Math.round((f.npcId ? h.xp_per_level * f.level : enemies[f.defId!]?.xp ?? 0) * (f.xpMult ?? 1))
+  const xpOf = (f: Combatant) => f.summoned ? 0 : Math.round((f.npcId ? h.xp_per_level * f.level : enemies[f.defId!]?.xp ?? 0) * (f.xpMult ?? 1))
   const xpTotal = victory ? defeated.reduce((sum, f) => sum + xpOf(f), 0) : 0
   const gain = (name: string, qty = 1) => {
     const existing = items.find((i) => i.name === name)
@@ -4832,6 +4853,7 @@ export function finishCombat(state: GameState): Report {
   withRng(state, (rng) => {
     if (!victory) return
     for (const f of defeated) {
+      if (f.summoned) continue
       if (f.npcId) {
         money += rng.int(h.money_per_level[0], h.money_per_level[1]) * f.level
         // 敵對冒險者：身上的裝備有機會留下來

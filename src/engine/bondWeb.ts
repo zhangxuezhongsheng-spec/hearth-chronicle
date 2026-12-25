@@ -1,7 +1,8 @@
 // 記憶驅動羈絆關係網（engine/bondWeb.ts）。
 //
 // 核心理念：
-// - 角色與主角之間不再只是單一的「好感度數字」，而是由真實共同記憶驅動演化的 12 種立體關係。
+// - 角色與主角之間不再只是單一的「好感度數字」，而是由真實共同記憶驅動演化的 14 種立體關係（嚴格 5 級階梯）。
+// - 關係階梯：Lv.0 路人 → Lv.1 合作夥伴 → Lv.2 朋友／夥伴 → Lv.3 摯友 → Lv.4 親人／情侶；正常情況只升不降、不允許同級互相轉換。
 // - 好感度保留在底層供規則判定與 AI 參考；前台呈現「對方眼中的關係」「堅硬程度」「成因金句」「內心獨白」與「轉變軌道」。
 // - 單向敵意規則：仇敵（enemy）與嫌隙（rival）無需雙方確認，重大背叛或隱性好感跌穿門檻立即生效並崩斷正面轉變。
 // - 轉變鎖定軌道：正式關係向另一正面關係轉變時會鎖定方向，完成前不會被其他雜訊分叉；往戀人（lover）轉變滿格後進入儀式等待（長休夜話／當面表白定情）。
@@ -13,17 +14,30 @@ import type { GameState, GameTime, NpcRecord } from './types'
 
 // ---- 核心型別 ----
 
+export type BondTier = -1 | 0 | 1 | 2 | 3 | 4
+
+export const BOND_TIER_META: Record<BondTier, { tier: BondTier; label: string; shortLabel: string; desc: string }> = {
+  [-1]: { tier: -1, label: '敵對', shortLabel: '敵對', desc: '單向敵意關係：嫌隙宿怨或仇敵。' },
+  0: { tier: 0, label: 'Lv.0 路人', shortLabel: '路人', desc: '初逢一面或數面之緣，尚未建立正式關係。' },
+  1: { tier: 1, label: 'Lv.1 合作夥伴', shortLabel: '夥伴', desc: '因商貿、賞識、師徒或家計往來建立的合作關係。' },
+  2: { tier: 2, label: 'Lv.2 朋友／夥伴', shortLabel: '朋友', desc: '彼此信任的相識好友或並肩作戰的戰友。' },
+  3: { tier: 3, label: 'Lv.3 摯友', shortLabel: '摯友', desc: '可交付真心或過命相護的深厚羈絆。' },
+  4: { tier: 4, label: 'Lv.4 親人／情侶', shortLabel: '至親', desc: '至親家人、心動戀人與結髮眷侶等最高親密關係。' },
+}
+
 export type BondType =
-  | 'acquaintance' // 萍水相逢（未確立正式關係）
-  | 'business'     // 生意夥伴
-  | 'comrade'      // 並肩戰友
-  | 'confidant'    // 知心摯友
-  | 'lover'        // 心動戀人
-  | 'spouse'       // 結髮眷侶
-  | 'patron'       // 賞識與引薦（貴族／權貴認可，銜接爵位系統）
-  | 'benefactor'   // 恩情與守護
-  | 'mentor'       // 師徒授業
-  | 'household'    // 家僕與後勤
+  | 'acquaintance' // 萍水相逢（Lv.0 路人）
+  | 'business'     // 生意夥伴（Lv.1 合作夥伴）
+  | 'patron'       // 賞識與引薦（Lv.1 合作夥伴）
+  | 'mentor'       // 師徒授業（Lv.1 合作夥伴）
+  | 'household'    // 家僕與後勤（Lv.1 合作夥伴）
+  | 'friend'       // 相識好友（Lv.2 朋友／夥伴）
+  | 'comrade'      // 並肩戰友（Lv.2 朋友／夥伴）
+  | 'confidant'    // 知心摯友（Lv.3 摯友）
+  | 'benefactor'   // 恩情與守護（Lv.3 摯友）
+  | 'lover'        // 心動戀人（Lv.4 親人／情侶）
+  | 'spouse'       // 結髮眷侶（Lv.4 親人／情侶）
+  | 'kin'          // 至親家人（Lv.4 親人／情侶）
   | 'rival'        // 嫌隙宿怨（單向生效，無需確認）
   | 'enemy'        // 仇敵（單向生效，無需確認！）
 
@@ -70,6 +84,7 @@ export interface RelationshipBondState {
 
 export interface BondTypeMeta {
   id: BondType
+  tier: BondTier
   label: string
   shortLabel: string
   icon: string
@@ -168,6 +183,7 @@ export interface BondGraphData {
 export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   acquaintance: {
     id: 'acquaintance',
+    tier: 0,
     label: '萍水相逢',
     shortLabel: '初識',
     icon: '🌫️',
@@ -181,6 +197,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   business: {
     id: 'business',
+    tier: 1,
     label: '生意夥伴',
     shortLabel: '商夥',
     icon: '⚖️',
@@ -192,8 +209,23 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
     desc: '以信用、貨源與酬金維繫的務實同盟，商場上彼此看重分寸。',
     advanceHint: '持續交易、議價與履約可加固商譽；若轉入談心或共赴險境，亦會萌生更深羈絆。',
   },
+  friend: {
+    id: 'friend',
+    tier: 2,
+    label: '相識好友',
+    shortLabel: '好友',
+    icon: '🤝',
+    color: '#60d394',
+    glowColor: 'rgba(96, 211, 148, 0.42)',
+    lineStyle: 'solid',
+    ring: 2,
+    group: 'comrade',
+    desc: '日常相處融洽、願意寒暄照應的朋友，尚未深到無話不談的知心摯友。',
+    advanceHint: '持續傾心交談、長久陪伴與共同經歷大事，才能逐步昇華為知心摯友。',
+  },
   comrade: {
     id: 'comrade',
+    tier: 2,
     label: '並肩戰友',
     shortLabel: '戰友',
     icon: '⚔️',
@@ -207,6 +239,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   confidant: {
     id: 'confidant',
+    tier: 3,
     label: '知心摯友',
     shortLabel: '摯友',
     icon: '🕯️',
@@ -220,6 +253,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   lover: {
     id: 'lover',
+    tier: 4,
     label: '心動戀人',
     shortLabel: '戀人',
     icon: '❤️',
@@ -233,6 +267,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   spouse: {
     id: 'spouse',
+    tier: 4,
     label: '結髮眷侶',
     shortLabel: '眷侶',
     icon: '💍',
@@ -244,8 +279,23 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
     desc: '立下白首誓約、同舟共濟且休戚與共的人生伴侶。',
     advanceHint: '此誓不因日常瑣事而動搖，唯有無盡陪伴能令其銘刻骨血。',
   },
+  kin: {
+    id: 'kin',
+    tier: 4,
+    label: '至親家人',
+    shortLabel: '親人',
+    icon: '🏡',
+    color: '#fbbf24',
+    glowColor: 'rgba(251, 191, 36, 0.54)',
+    lineStyle: 'double',
+    ring: 1,
+    group: 'intimate',
+    desc: '血脈相連或如家人般相守、彼此視為歸宿的至親。',
+    advanceHint: '家人之情深厚穩固，唯有長久的照應與守護能令其歷久彌堅。',
+  },
   patron: {
     id: 'patron',
+    tier: 1,
     label: '賞識與引薦',
     shortLabel: '賞識',
     icon: '👑',
@@ -259,6 +309,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   benefactor: {
     id: 'benefactor',
+    tier: 3,
     label: '恩情與守護',
     shortLabel: '恩護',
     icon: '🛡️',
@@ -272,6 +323,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   mentor: {
     id: 'mentor',
+    tier: 1,
     label: '師徒授業',
     shortLabel: '師徒',
     icon: '📜',
@@ -285,6 +337,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   household: {
     id: 'household',
+    tier: 1,
     label: '家僕與後勤',
     shortLabel: '家計',
     icon: '🏡',
@@ -298,6 +351,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   rival: {
     id: 'rival',
+    tier: -1,
     label: '嫌隙宿怨',
     shortLabel: '嫌隙',
     icon: '⚡',
@@ -311,6 +365,7 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
   enemy: {
     id: 'enemy',
+    tier: -1,
     label: '仇敵',
     shortLabel: '仇敵',
     icon: '🩸',
@@ -324,6 +379,18 @@ export const BOND_TYPE_META: Record<BondType, BondTypeMeta> = {
   },
 }
 
+export function bondTierOf(type: BondType): BondTier {
+  return BOND_TYPE_META[type]?.tier ?? 0
+}
+
+/** 嚴格單調關係階梯：正常互動只允許升級（或戀人 → 配偶），不允許降級或同級互相轉換 */
+export function canTransitionBond(from: BondType, to: BondType): boolean {
+  if (from === to) return false
+  if (isHostileBond(from) || isHostileBond(to)) return false
+  if (from === 'lover' && to === 'spouse') return true
+  return bondTierOf(to) > bondTierOf(from)
+}
+
 export const BOND_MEMORY_TAG_META: Record<
   BondMemoryTag,
   { label: string; icon: string; targetBond: BondType | null; color: string }
@@ -331,7 +398,7 @@ export const BOND_MEMORY_TAG_META: Record<
   meet: { label: '初逢相識', icon: '👋', targetBond: null, color: '#94a3b8' },
   trade: { label: '商貿往來', icon: '⚖️', targetBond: 'business', color: '#eab308' },
   combat: { label: '並肩征戰', icon: '⚔️', targetBond: 'comrade', color: '#34d399' },
-  heart_talk: { label: '傾心交談', icon: '🕯️', targetBond: 'confidant', color: '#fb923c' },
+  heart_talk: { label: '傾心交談', icon: '🕯️', targetBond: 'friend', color: '#60d394' },
   romance: { label: '情愫定情', icon: '🌹', targetBond: 'lover', color: '#f43f5e' },
   noble_favor: { label: '權貴賞識', icon: '👑', targetBond: 'patron', color: '#c084fc' },
   rescue: { label: '危難救命', icon: '🛡️', targetBond: 'benefactor', color: '#38bdf8' },
@@ -414,7 +481,7 @@ const RE_MENTOR = /授業|授业|請教|请教|傳授|传授|指導|指导|教�
 const RE_HOUSEHOLD_INDELIBLE = /搬進|搬进|同居|聘為家僕|聘为家仆|入住.*宅|住進.*家|住进.*家/
 const RE_HOUSEHOLD = /家僕|家仆|營地後勤|营地后勤|後勤|后勤|備戰營地|备战营地|管家|廚娘|園丁|女僕|僕役|打理家務|打理家务|家裡|家里|起居|安家|留守家中|照看房屋|居家|持家|下廚|料理營地|營地整備/
 const RE_DEBATE = /舌戰|舌战|辯論|辩论|唇槍舌劍|唇枪舌剑|論辯|论辩|說服對決|以理服人|據理力爭|据理力争|駁倒|驳倒|話術對決/
-const RE_TRADE = /買賣|买卖|交易|商貿|商贸|採購|采购|批發|批发|貨品|货品|砍價|砍价|議價|议价|商舖|商铺|商店|店鋪|店铺|貨款|進貨|进货|出貨|售出|買下|买下|購買|购买|成交|商隊|商队|生意|訂單|订单|打造委託|拍賣|拍卖|酬金|報酬|报酬|工錢|結帳|结账|折扣|行商|談判|谈判|市集|貨物|交付委託|交付委托/
+const RE_TRADE = /買賣|买卖|交易|商貿|商贸|採購|采购|批發|批发|貨品|货品|砍價|砍价|議價|议价|討價還價|讨价还价|商舖|商铺|商店|店鋪|店铺|貨款|進貨|进货|出貨|售出|買下|买下|購買|购买|成交|商隊|商队|生意|訂單|订单|打造委託|拍賣|拍卖|酬金|報酬|报酬|工錢|結帳|结账|折扣|行商|談判|谈判|市集|貨物|交付委託|交付委托/
 const RE_COMBAT_INDELIBLE = /首領|頭目|层主|層主|魔龍|魔龙|世界首領|魔王|巨龍|巨龙|擊潰強敵|生死一戰/
 const RE_COMBAT = /戰鬥|战斗|討伐|讨伐|地下城|擊敗|击败|擊退|击退|擊殺|击杀|伏擊|伏击|激戰|激战|血戰|血战|迎戰|迎战|交戰|交战|突圍|突围|魔物|怪物|強盜|盜匪|哥布林|狼群|巨鼠|骷髏|冒險|探索|清剿|護衛|巡邏|並肩作戰|并肩作战|戰勝|战胜|獲勝|获胜|加入隊伍|加入了隊伍|入隊|並肩同行|結伴同行|同行冒險/
 const RE_HEART_TALK = /談心|谈心|長談|长谈|交談|交谈|聊得|投機|投机|知己|聊天|閒聊|闲聊|送禮|送礼|禮物|礼物|贈送|赠送|夜話|夜话|營火|营火|長休|长休|陪伴|安撫|安抚|傾訴|倾诉|吐露|心事|秘密|怕水|往事|過往|安慰|鼓勵|鼓励|共飲|喝酒|把酒|敘舊|叙旧|慶功|庆功|散步|看星|賞月|交心|信任|道謝|感謝|感谢|關心|关心|幫忙|帮助|幫助|說開|说开/
@@ -497,7 +564,7 @@ export function classifyMemoryTag(
 
   // 8. 商貿／交易／砍價／委託交付
   if (reportKind === 'trade' || hasTag(TRADE_TAGS) || RE_TRADE.test(text)) {
-    return finish('trade', false, 16)
+    return finish('trade', false, 10)
   }
 
   // 9. 戰鬥／討伐／地下城／並肩入隊
@@ -544,6 +611,8 @@ function isFormalPositiveBond(type: BondType): boolean {
 function isCoreTagForBond(tag: BondMemoryTag, bondType: BondType): boolean {
   const target = BOND_MEMORY_TAG_META[tag].targetBond
   if (target === bondType) return true
+  if (bondType === 'confidant' && tag === 'heart_talk') return true
+  if (bondType === 'kin' && (tag === 'household' || tag === 'heart_talk' || tag === 'rescue')) return true
   if (bondType === 'spouse' && (tag === 'romance' || tag === 'heart_talk' || tag === 'household' || tag === 'rescue')) {
     return true
   }
@@ -659,6 +728,12 @@ function deriveCauseTag(
       if (/生死/.test(summary)) return clampCauseTag(place ? `${place}生死與共` : '刀鋒之下生死與共')
       if (RE_COMBAT_INDELIBLE.test(summary)) return clampCauseTag(place ? `${place}聯手斬強敵` : '並肩力戰強敵首領')
       return clampCauseTag(place ? `${place}並肩作戰` : '同舟共濟並肩作戰')
+    case 'friend':
+      if (/夜話|營火|長休/.test(summary)) return clampCauseTag(place ? `${place}燈下相談甚歡` : '爐火閒談相處融洽')
+      if (/送禮|禮物|贈送/.test(summary)) return clampCauseTag(place ? `${place}贈禮結下友誼` : '禮尚往來結為好友')
+      return clampCauseTag(place ? `${place}往來投緣相識` : '日常相處漸成好友')
+    case 'kin':
+      return clampCauseTag(place ? `${place}同舟共守至親` : '血脈相依至親家人')
     case 'confidant':
       if (/夜話|營火|長休/.test(summary)) return clampCauseTag(place ? `${place}燈下長談交心` : '爐火夜話互吐心聲')
       if (/送禮|禮物|贈送/.test(summary)) return clampCauseTag(place ? `${place}贈禮傾心相交` : '贈禮敘舊知心相交')
@@ -703,6 +778,14 @@ function deriveInnerView(
       return ratio >= 0.55
         ? '「心底那層窗戶紙早已薄如蟬翼，只要再走近一步，怕就再也收不回來了。」'
         : '「近來只要看見你的身影，心跳便莫名快了半拍，連自己都覺得有些不對勁……」'
+    }
+    if (transition.to === 'friend') {
+      return ratio >= 0.55
+        ? `「幾回往來相處下來頗為投緣，已悄悄把你當成能照應彼此的朋友了。」`
+        : `「從前不過是${fromShort}，近來倒是覺得跟你聊上幾句挺舒心。」`
+    }
+    if (transition.to === 'kin') {
+      return '「早已不只是外人，你在這方屋簷下的位置，幾乎與至親無異。」'
     }
     if (transition.to === 'confidant') {
       return ratio >= 0.55
@@ -755,6 +838,12 @@ function deriveInnerView(
       if (tier >= 4) return '「刀山火海都一起趟過來了，只要你點頭，前面是龍潭虎穴我也陪你闖。」'
       if (tier >= 3) return '「把後背交給你，我從沒擔心過你會先退一步。」'
       return '「一起揮過劍、擋過招，算是靠得住的同行戰友。」'
+    case 'friend':
+      if (tier >= 4) return '「一路交往下來始終舒心踏實，你早已是我最信賴的老朋友了。」'
+      if (tier >= 3) return '「平常碰面打個招呼、聊上幾句都格外順耳，算是很投緣的好友。」'
+      return '「相處起來輕鬆自在，是有空可以多聊聊的朋友。」'
+    case 'kin':
+      return '「無論外面風雨如何，只要想起有你這位至親相守，心裡便格外踏實。」'
     case 'confidant':
       if (tier >= 4) return '「無論風光還是落魄，我知道世間總有你這麼一個能交付真心的去處。」'
       if (tier >= 3) return '「世上能聽懂弦外之音的人不多，你正是我最信重的知心摯友。」'
@@ -790,11 +879,60 @@ function deriveInnerView(
   }
 }
 
-function calcMemoryGain(memory: Memory, classifiedWeight: number): number {
+function calcMemoryGain(memory: Memory, classifiedWeight: number, bondTag?: BondMemoryTag): number {
   const base = memory.weight ?? classifiedWeight
-  if (memory.importance >= 3 || memory.indelible) return Math.max(24, Math.min(36, Math.round(base * 1.1)))
-  if (memory.importance === 2) return Math.max(20, Math.min(28, Math.round(base * 1.05)))
-  return Math.max(10, Math.min(18, Math.round(base * 0.78)))
+  if (memory.importance >= 3 || memory.indelible) return Math.max(18, Math.min(30, Math.round(base * 1.0)))
+  if (memory.importance === 2) return Math.max(12, Math.min(18, Math.round(base * 0.9)))
+  if (bondTag === 'trade' && memory.importance <= 1) return Math.min(8, Math.max(4, Math.round(base * 0.6)))
+  return Math.max(6, Math.min(10, Math.round(base * 0.65)))
+}
+
+function resolveStepTargetBond(
+  from: BondType,
+  rawTarget: BondType,
+  bondTag: BondMemoryTag,
+  rel: Relationship,
+  solidity: number,
+  memory: Memory,
+): BondType | null {
+  if (bondTag === 'heart_talk') {
+    const tier = bondTierOf(from)
+    if (tier < 2) return 'friend'
+    if (tier === 2) {
+      if ((rel.affinity >= 45 && solidity >= 35) || (memory.indelible && rel.affinity >= 35)) {
+        return 'confidant'
+      }
+      return null
+    }
+    return null
+  }
+  return rawTarget
+}
+
+function transitionRequirement(from: BondType, to: BondType, solidity: number): number {
+  const tier = bondTierOf(to)
+  if (tier === 1) return 42
+  if (tier === 2) return from === 'acquaintance' ? 58 : Math.round(62 + solidity * 0.45)
+  if (tier === 3) return to === 'benefactor' ? 45 : Math.round(90 + solidity * 0.55)
+  if (tier === 4) return Math.round(100 + solidity * 0.55)
+  return Math.round(62 + solidity * 0.45)
+}
+
+function completionAffinityGate(to: BondType, isIndelibleOrRomance: boolean): number {
+  switch (to) {
+    case 'patron': return 18
+    case 'household': return 0
+    case 'business':
+    case 'mentor': return 10
+    case 'comrade': return 12
+    case 'friend': return 20
+    case 'benefactor': return 15
+    case 'confidant': return 55
+    case 'lover':
+    case 'spouse':
+    case 'kin': return isIndelibleOrRomance ? 30 : 55
+    default: return 10
+  }
 }
 
 // ---- 羈絆狀態初始化與舊存檔推導 ----
@@ -810,9 +948,15 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
   // 若已建立過 bond，補全必要欄位並同步硬狀態（已結婚／已確認戀人／敵對旗標）
   if (rel.bond) {
     const bond = rel.bond
-    // 防禦非法舊值（如歷史 typo 'friend'）避免 UI 查表崩潰
+    // 防禦非法舊值避免 UI 查表崩潰
     if (!BOND_TYPE_META[bond.type]) {
-      bond.type = rel.affinity >= 35 ? 'confidant' : 'acquaintance'
+      bond.type = rel.affinity >= 65 ? 'confidant' : rel.affinity >= 25 ? 'friend' : 'acquaintance'
+    }
+    // 舊存檔自癒：清理不符單調階梯規則（降級／同級橫跳）的殘留轉變軌道
+    if (bond.transition && !canTransitionBond(bond.type, bond.transition.to)) {
+      bond.transition = null
+      delete bond.aiRefinedDay
+      bond.innerView = deriveInnerView(bond.type, clampSolidity(bond.solidity ?? 10), null)
     }
     const clampedSol = clampSolidity(bond.solidity ?? 10)
     if (bond.solidity !== clampedSol) bond.solidity = clampedSol
@@ -873,7 +1017,7 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
           ? 'spouse'
           : isLoverHard
             ? 'lover'
-            : (restored ?? (pm?.bond === 'voluntary' || pm?.bond === 'hired' || pm?.bond === 'ally' ? 'comrade' : rel.affinity >= 35 ? 'confidant' : 'acquaintance'))
+            : (restored ?? (pm?.bond === 'voluntary' || pm?.bond === 'hired' || pm?.bond === 'ally' ? 'comrade' : rel.affinity >= 65 ? 'confidant' : rel.affinity >= 25 ? 'friend' : 'acquaintance'))
         bond.type = fallbackType
         bond.pastBonds = bond.pastBonds.filter((b) => b !== bond.type)
         // 不繼承敵對態的仇恨穩固度，改以當前好感與正面關係重建合理穩固度
@@ -959,14 +1103,14 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
   } else if (isHouseholdNpc(state, npcId, npcRec)) {
     type = 'household'
   } else if (partyMember && (partyMember.bond === 'voluntary' || partyMember.bond === 'ally')) {
-    type = (tagWeights.heart_talk ?? 0) > (tagWeights.combat ?? 0) + 20 && rel.affinity >= 65
+    type = (tagWeights.heart_talk ?? 0) > (tagWeights.combat ?? 0) + 30 && rel.affinity >= 65
       ? 'confidant'
       : 'comrade'
-  } else if (isNobleNpc(npcRec) && (rel.affinity >= 25 || (tagWeights.noble_favor ?? 0) > 0)) {
+  } else if (isNobleNpc(npcRec) && (rel.affinity >= 25 || (tagWeights.noble_favor ?? 0) >= 26)) {
     type = 'patron'
-  } else if (isMerchantNpc(state, npcId, npcRec) && ((tagWeights.trade ?? 0) > 0 || rel.affinity >= 10)) {
+  } else if (isMerchantNpc(state, npcId, npcRec) && (tagWeights.trade ?? 0) >= 36 && rel.affinity >= 10) {
     type = 'business'
-  } else if (npcRec?.mentor && ((tagWeights.mentorship ?? 0) > 0 || rel.affinity >= 20)) {
+  } else if (npcRec?.mentor && ((tagWeights.mentorship ?? 0) >= 20 || rel.affinity >= 25)) {
     type = 'mentor'
   } else {
     // 依記憶權重最高的主導方向推導（不跳過戀人定情儀式）
@@ -979,15 +1123,17 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
         bestTag = k
       }
     }
-    if (bestTag && bestWeight >= 16) {
+    if (bestTag && bestWeight >= 40) {
       const target = BOND_MEMORY_TAG_META[bestTag].targetBond
-      if (target === 'lover') {
-        type = 'confidant'
+      if (bestTag === 'heart_talk') {
+        type = rel.affinity >= 60 && bestWeight >= 70 ? 'confidant' : 'friend'
+      } else if (target === 'lover') {
+        type = rel.affinity >= 55 ? 'confidant' : 'friend'
         transition = {
-          from: 'confidant',
+          from: type,
           to: 'lover',
           progress: Math.min(50, bestWeight),
-          required: 60,
+          required: 100,
           startedDay: rel.firstMet?.time.day ?? state.time.day,
           lastAdvanceDay: rel.lastSeen?.time.day ?? state.time.day,
           catalystMemoryIds: relatedMemories
@@ -997,10 +1143,12 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
       } else if (target && !isHostileBond(target)) {
         type = target
       }
-    } else if (rel.affinity >= 60) {
+    } else if (rel.affinity >= 65) {
       type = 'confidant'
     } else if (partyMember && partyMember.bond === 'hired' && rel.affinity >= 25) {
       type = 'comrade'
+    } else if (rel.affinity >= 25) {
+      type = 'friend'
     } else {
       type = 'acquaintance'
     }
@@ -1099,7 +1247,7 @@ export function applyMemoryToBonds(
   const bondTag = memory.bondTag
   const targetBond = BOND_MEMORY_TAG_META[bondTag].targetBond
   const day = memory.time?.day ?? state.time.day
-  const gain = calcMemoryGain(memory, cls.weight)
+  const gain = calcMemoryGain(memory, cls.weight, bondTag)
   const uniqueParticipants = [...new Set(memory.participants)]
   const nonPcParticipants = uniqueParticipants.filter((id) => id !== 'pc')
 
@@ -1322,90 +1470,29 @@ export function applyMemoryToBonds(
       continue
     }
 
-    // ---- 規則 C：異質正面記憶觸發／推進轉變軌道（鎖定方向）----
-    if (bond.type === 'acquaintance') {
-      const required = 20
-
-      if (!bond.transition) {
-        if (gain >= required) {
-          if (targetBond === 'lover') {
-            bond.transition = {
-              from: 'acquaintance',
-              to: 'lover',
-              progress: required,
-              required,
-              startedDay: day,
-              lastAdvanceDay: day,
-              awaitingCeremony: true,
-              catalystMemoryIds: [memory.id],
-            }
-            bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
-            bond.innerView = deriveInnerView(bond.type, bond.solidity, bond.transition)
-            events.push({ npcId, event: 'ceremony_ready', from: 'acquaintance', to: 'lover' })
-          } else {
-            bond.type = targetBond
-            bond.solidity = clampSolidity(Math.min(45, Math.max(20, Math.round(bond.solidity * 0.5 + gain * 0.85))))
-            bond.transition = null
-            bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
-            bond.causeTag = deriveCauseTag(state, rel, targetBond, relatedMemories, memory)
-            bond.innerView = deriveInnerView(targetBond, bond.solidity, null)
-            events.push({ npcId, event: 'established', from: 'acquaintance', to: targetBond })
-          }
-        } else {
-          bond.transition = {
-            from: 'acquaintance',
-            to: targetBond,
-            progress: gain,
-            required,
-            startedDay: day,
-            lastAdvanceDay: day,
-            catalystMemoryIds: [memory.id],
-          }
-          bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
-          bond.innerView = deriveInnerView(bond.type, bond.solidity, bond.transition)
-          events.push({ npcId, event: 'transition_started', from: 'acquaintance', to: targetBond })
-        }
-      } else if (bond.transition.to === targetBond) {
-        const t = bond.transition
-        if (!t.catalystMemoryIds.includes(memory.id)) t.catalystMemoryIds.push(memory.id)
-        t.lastAdvanceDay = day
-        bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
-
-        if (t.awaitingCeremony) continue
-
-        t.progress += gain
-        if (t.progress >= t.required) {
-          if (t.to === 'lover') {
-            t.progress = t.required
-            t.awaitingCeremony = true
-            bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
-            events.push({ npcId, event: 'ceremony_ready', from: 'acquaintance', to: 'lover' })
-          } else {
-            const to = t.to
-            bond.type = to
-            bond.solidity = clampSolidity(Math.min(45, Math.max(22, Math.round(bond.solidity * 0.5 + t.progress * 0.8))))
-            bond.transition = null
-            bond.causeTag = deriveCauseTag(state, rel, to, relatedMemories, memory)
-            bond.innerView = deriveInnerView(to, bond.solidity, null)
-            events.push({ npcId, event: 'established', from: 'acquaintance', to })
-          }
-        } else {
-          bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
-          events.push({ npcId, event: 'transition_advanced', from: 'acquaintance', to: t.to })
-        }
+    // ---- 規則 C：嚴格單調 5 級階梯轉變軌道（只升不降、禁同級互轉、鎖定方向）----
+    const effectiveTarget = resolveStepTargetBond(bond.type, targetBond, bondTag, rel, bond.solidity, memory)
+    if (!effectiveTarget || !canTransitionBond(bond.type, effectiveTarget)) {
+      // 不允許降級或同級橫跳：轉為溫和加固當前關係的堅硬程度
+      const softGain = memory.importance >= 3 || memory.indelible ? 6 : memory.importance === 2 ? 4 : 2
+      bond.solidity = clampSolidity(bond.solidity + softGain)
+      bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, day)
+      if (!bond.aiRefinedDay) {
+        bond.innerView = deriveInnerView(bond.type, bond.solidity, bond.transition)
       }
-      // 若已有進行中的轉變且方向不同：嚴格鎖定，不切換目標
       continue
     }
 
-    // 已有正式正面關係 → 轉向另一正式正面關係
+    const req = transitionRequirement(bond.type, effectiveTarget, bond.solidity)
+    const affGate = completionAffinityGate(effectiveTarget, !!memory.indelible || bondTag === 'romance')
+    const isEstablish = bond.type === 'acquaintance'
+
     if (!bond.transition) {
-      const required = Math.round(45 + bond.solidity * 0.55)
       const t: BondTransition = {
         from: bond.type,
-        to: targetBond,
+        to: effectiveTarget,
         progress: gain,
-        required,
+        required: req,
         startedDay: day,
         lastAdvanceDay: day,
         catalystMemoryIds: [memory.id],
@@ -1415,26 +1502,38 @@ export function applyMemoryToBonds(
 
       if (t.progress >= t.required) {
         if (t.to === 'lover') {
-          t.progress = t.required
-          t.awaitingCeremony = true
+          if (rel.affinity < affGate) {
+            t.progress = Math.max(0, t.required - 1)
+            bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
+            events.push({ npcId, event: 'transition_started', from: bond.type, to: t.to })
+          } else {
+            t.progress = t.required
+            t.awaitingCeremony = true
+            bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
+            events.push({ npcId, event: 'ceremony_ready', from: bond.type, to: 'lover' })
+          }
+        } else if (rel.affinity < affGate) {
+          t.progress = Math.max(0, t.required - 1)
           bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
-          events.push({ npcId, event: 'ceremony_ready', from: bond.type, to: 'lover' })
+          events.push({ npcId, event: 'transition_started', from: bond.type, to: t.to })
         } else {
           const from = bond.type
           const to = t.to
-          pushPastBond(bond.pastBonds, from)
+          if (!isEstablish) pushPastBond(bond.pastBonds, from)
           bond.type = to
-          bond.solidity = clampSolidity(Math.min(55, Math.max(22, Math.round(bond.solidity * 0.45 + 18))))
+          bond.solidity = isEstablish
+            ? clampSolidity(Math.min(45, Math.max(20, Math.round(bond.solidity * 0.5 + gain * 0.85))))
+            : clampSolidity(Math.min(55, Math.max(22, Math.round(bond.solidity * 0.45 + 18))))
           bond.transition = null
           bond.causeTag = deriveCauseTag(state, rel, to, relatedMemories, memory)
           bond.innerView = deriveInnerView(to, bond.solidity, null)
-          events.push({ npcId, event: 'transition_completed', from, to })
+          events.push({ npcId, event: isEstablish ? 'established' : 'transition_completed', from, to })
         }
       } else {
         bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
-        events.push({ npcId, event: 'transition_started', from: bond.type, to: targetBond })
+        events.push({ npcId, event: 'transition_started', from: bond.type, to: effectiveTarget })
       }
-    } else if (bond.transition.to === targetBond) {
+    } else if (bond.transition.to === effectiveTarget) {
       const t = bond.transition
       if (!t.catalystMemoryIds.includes(memory.id)) t.catalystMemoryIds.push(memory.id)
       t.lastAdvanceDay = day
@@ -1445,27 +1544,39 @@ export function applyMemoryToBonds(
       t.progress += gain
       if (t.progress >= t.required) {
         if (t.to === 'lover') {
-          t.progress = t.required
-          t.awaitingCeremony = true
+          if (rel.affinity < affGate) {
+            t.progress = Math.max(0, t.required - 1)
+            bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
+            events.push({ npcId, event: 'transition_advanced', from: bond.type, to: t.to })
+          } else {
+            t.progress = t.required
+            t.awaitingCeremony = true
+            bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
+            events.push({ npcId, event: 'ceremony_ready', from: bond.type, to: 'lover' })
+          }
+        } else if (rel.affinity < affGate) {
+          t.progress = Math.max(0, t.required - 1)
           bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
-          events.push({ npcId, event: 'ceremony_ready', from: bond.type, to: 'lover' })
+          events.push({ npcId, event: 'transition_advanced', from: bond.type, to: t.to })
         } else {
           const from = bond.type
           const to = t.to
-          pushPastBond(bond.pastBonds, from)
+          if (!isEstablish) pushPastBond(bond.pastBonds, from)
           bond.type = to
-          bond.solidity = clampSolidity(Math.min(55, Math.max(22, Math.round(bond.solidity * 0.45 + 18))))
+          bond.solidity = isEstablish
+            ? clampSolidity(Math.min(45, Math.max(22, Math.round(bond.solidity * 0.5 + t.progress * 0.8))))
+            : clampSolidity(Math.min(55, Math.max(22, Math.round(bond.solidity * 0.45 + 18))))
           bond.transition = null
           bond.causeTag = deriveCauseTag(state, rel, to, relatedMemories, memory)
           bond.innerView = deriveInnerView(to, bond.solidity, null)
-          events.push({ npcId, event: 'transition_completed', from, to })
+          events.push({ npcId, event: isEstablish ? 'established' : 'transition_completed', from, to })
         }
       } else {
         bond.innerView = deriveInnerView(bond.type, bond.solidity, t)
         events.push({ npcId, event: 'transition_advanced', from: bond.type, to: t.to })
       }
     }
-    // 若 bond.transition.to !== targetBond：嚴格鎖定，不切換目標、不破壞原進度條
+    // 若 bond.transition.to !== effectiveTarget：嚴格鎖定，不切換目標、不破壞原進度條
   }
 
   return events

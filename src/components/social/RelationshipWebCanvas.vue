@@ -104,12 +104,14 @@ function safeId(raw: string): string {
   return `${clean}_${hashStr(raw).toString(36)}`
 }
 
-// ---- 同圈同類聚合排序（12 種關係完整涵蓋） ----
+// ---- 同圈同類聚合排序（14 種關係完整涵蓋） ----
 const CLUSTER_ORDER: Record<BondType, number> = {
   spouse: 1,
-  lover: 2,
-  confidant: 3,
-  benefactor: 4,
+  kin: 2,
+  lover: 3,
+  confidant: 4,
+  benefactor: 5,
+  friend: 9,
   comrade: 10,
   mentor: 11,
   patron: 12,
@@ -123,7 +125,7 @@ const CLUSTER_ORDER: Record<BondType, number> = {
 type EdgeStyleKind = 'acquaintance' | 'romantic' | 'textured' | 'hostile' | 'standard'
 
 function edgeStyleKindOf(type: BondType): EdgeStyleKind {
-  if (type === 'lover' || type === 'spouse') return 'romantic'
+  if (type === 'lover' || type === 'spouse' || type === 'kin') return 'romantic'
   if (type === 'rival' || type === 'enemy') return 'hostile'
   if (type === 'comrade' || type === 'patron' || type === 'benefactor') return 'textured'
   if (type === 'acquaintance') return 'acquaintance'

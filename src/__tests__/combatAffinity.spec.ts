@@ -68,10 +68,12 @@ describe('戰鬥給的親密度', () => {
     for (let turn = 0; turn < 40 && heals < 3 && state.combat?.status === 'ongoing'; turn++) {
       const who = currentActor(state.combat)
       if (!who) break
-      if (who.id === pc.id) {
+      if (who.id === pc.id && (who.slots[0] ?? 0) > 0) {
         const before = state.combat.timeline.length
         act(state, { type: 'ability', ability: 'healing_word', target: mate.id })
         if (state.combat.timeline.length > before) heals++
+      } else if (who.id === pc.id) {
+        break
       } else act(state, { type: 'defend' })
     }
     expect(heals).toBeGreaterThanOrEqual(2)

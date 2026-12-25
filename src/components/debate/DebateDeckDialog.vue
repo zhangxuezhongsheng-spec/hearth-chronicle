@@ -6,11 +6,21 @@ import {
   DEBATE_DECK_MIN,
   ensureDebateProfile,
 } from '@/engine/debate'
-import { DEBATE_CARDS, resolveCardStats, type DebateCardRarity, type DebateStyle } from '@/engine/debateCards'
+import {
+  DEBATE_BUILD_META,
+  DEBATE_CARDS,
+  resolveCardStats,
+  type DebateBuildArchetype,
+  type DebateCardRarity,
+  type DebatePresetId,
+  type DebateStyle,
+} from '@/engine/debateCards'
 import { useGame } from '@/stores/game'
 
 const game = useGame()
 const filterStyle = ref<'all' | DebateStyle>('all')
+const filterBuild = ref<'all' | DebateBuildArchetype>('all')
+const BUILD_LIST = Object.values(DEBATE_BUILD_META)
 const draftDeck = ref<string[]>([])
 const deckError = ref('')
 const page = ref(0)
@@ -40,7 +50,14 @@ watch(
 )
 
 const allPoolCards = computed(() =>
-  Object.values(DEBATE_CARDS).filter((c) => c.source === 'starter' || c.source === 'pool' || c.source === 'class'),
+  Object.values(DEBATE_CARDS).filter(
+    (c) =>
+      c.source === 'starter' ||
+      c.source === 'pool' ||
+      c.source === 'class' ||
+      c.source === 'heritage' ||
+      c.source === 'content',
+  ),
 )
 
 const RARITY_RANK: Record<DebateCardRarity, number> = {
@@ -54,6 +71,7 @@ const filteredCards = computed(() => {
   const col = profile.value?.collection ?? {}
   return allPoolCards.value
     .filter((c) => filterStyle.value === 'all' || c.style === filterStyle.value)
+    .filter((c) => filterBuild.value === 'all' || c.buildTag === filterBuild.value)
     .sort((a, b) => {
       const aHas = a.id in col ? 1 : 0
       const bHas = b.id in col ? 1 : 0
@@ -125,6 +143,13 @@ function switchTab(tab: 'all' | DebateStyle) {
   triggerBookFlipSfx()
 }
 
+function switchBuildFilter(b: 'all' | DebateBuildArchetype) {
+  if (filterBuild.value === b) return
+  filterBuild.value = b
+  page.value = 0
+  triggerBookFlipSfx()
+}
+
 function goPage(delta: -1 | 1) {
   const next = page.value + delta
   if (next < 0 || next >= totalPages.value) return
@@ -167,7 +192,7 @@ function removeCardFromDraft(cardId: string) {
   }
 }
 
-function applyPreset(preset: 'balanced' | 'logic' | 'intimidate' | 'charm') {
+function applyPreset(preset: DebatePresetId) {
   deckError.value = ''
   game.switchDebatePreset(preset)
   if (profile.value) {
@@ -214,11 +239,38 @@ function saveDraft() {
             <section class="book-page left-page" :class="flipAnim ? `flip-${flipAnim}` : ''">
               <header class="page-head">
                 <div class="page-title">
-                  <h2>📜 話術典籍・卡牌收藏</h2>
-                  <small>已收錄 {{ unlockedCount }}/{{ allPoolCards.length }} 張・稀有度：⚪普通 🔵精良 🟣稀有 🟠傳說</small>
+                  <h2>📜 話術典籍・萬象構築收藏</h2>
+                  <small>已收錄 {{ unlockedCount }}/{{ allPoolCards.length }} 張・八大體系 × 大世界職業／種族／爵位／莊園／生活連動</small>
                 </div>
                 <div class="record-seal">{{ profile.wins }} 勝 / {{ profile.losses }} 負</div>
               </header>
+
+              <!-- 8 大構築體系篩選晶片列＋當前體系核心機制說明 -->
+              <div class="build-filter-bar">
+                <button
+                  type="button"
+                  class="bf-chip"
+                  :class="{ on: filterBuild === 'all' }"
+                  @click="switchBuildFilter('all')"
+                >
+                  ✨ 全部體系
+                </button>
+                <button
+                  v-for="bm in BUILD_LIST"
+                  :key="bm.id"
+                  type="button"
+                  class="bf-chip"
+                  :class="{ on: filterBuild === bm.id }"
+                  :title="bm.summary"
+                  @click="switchBuildFilter(bm.id)"
+                >
+                  {{ bm.icon }} {{ bm.short }}
+                </button>
+              </div>
+              <p v-if="filterBuild !== 'all'" class="build-summary-banner">
+                <strong>{{ DEBATE_BUILD_META[filterBuild].icon }} {{ DEBATE_BUILD_META[filterBuild].name }}：</strong>
+                {{ DEBATE_BUILD_META[filterBuild].summary }}
+              </p>
 
               <div class="cards-showcase">
                 <div
@@ -243,7 +295,9 @@ function saveDraft() {
                       <span class="p-cnt">已編 {{ copiesInDraft(c.id) }}/{{ maxCopiesOf(c.id) }}</span>
                       <button type="button" class="p-act" :disabled="copiesInDraft(c.id) >= maxCopiesOf(c.id) || draftDeck.length >= DEBATE_DECK_MAX" @click="addCardToDraft(c.id)">＋</button>
                     </template>
-                    <span v-else class="p-lock">🔒 戰後頓悟解鎖</span>
+                    <span v-else class="p-lock" :title="c.unlockHint || '舌戰戰後頓悟收錄'">
+                      🔒 {{ c.unlockHint || '戰後頓悟解鎖' }}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -270,12 +324,25 @@ function saveDraft() {
                 </span>
               </header>
 
-              <!-- 快速流派預設 -->
+              <!-- 快速流派預設 + 8 大體系一鍵組牌 -->
               <div class="preset-strip">
                 <button type="button" class="pre-btn" :class="{ on: profile.activePreset === 'balanced' }" @click="applyPreset('balanced')">⚖️ 均衡</button>
                 <button type="button" class="pre-btn" :class="{ on: profile.activePreset === 'logic' }" @click="applyPreset('logic')">📘 邏輯</button>
                 <button type="button" class="pre-btn" :class="{ on: profile.activePreset === 'intimidate' }" @click="applyPreset('intimidate')">🔥 威懾</button>
                 <button type="button" class="pre-btn" :class="{ on: profile.activePreset === 'charm' }" @click="applyPreset('charm')">💖 魅惑</button>
+              </div>
+              <div class="preset-strip build-preset-strip">
+                <button
+                  v-for="bm in BUILD_LIST"
+                  :key="`pre-${bm.id}`"
+                  type="button"
+                  class="pre-btn pre-build"
+                  :class="{ on: profile.activePreset === bm.id }"
+                  :title="`一鍵按【${bm.name}】體系組牌：${bm.summary}`"
+                  @click="applyPreset(bm.id)"
+                >
+                  {{ bm.icon }}{{ bm.short }}
+                </button>
               </div>
 
               <!-- 法力費用曲線 -->
@@ -461,7 +528,30 @@ function saveDraft() {
 }
 .p-act:disabled { opacity: 0.35; cursor: not-allowed; }
 .p-cnt { font-weight: 800; }
-.p-lock { font-size: 11px; color: #7d6245; font-style: italic; }
+.p-lock {
+  font-size: 10.5px; color: #705232; font-weight: 700; text-align: center;
+  max-width: 176px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.build-filter-bar {
+  display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
+}
+.bf-chip {
+  padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(138, 98, 52, 0.55);
+  background: rgba(255, 248, 232, 0.75); color: #4a2f16; font-size: 11px; font-weight: 800; cursor: pointer;
+  transition: background 0.14s, transform 0.12s;
+}
+.bf-chip:hover { background: #fff4da; transform: translateY(-1px); }
+.bf-chip.on {
+  background: linear-gradient(180deg, #6e3f19, #46250c); color: #fff4d8; border-color: #d9a44e;
+}
+.build-summary-banner {
+  margin: 6px 0 0; padding: 5px 10px; border-radius: 7px;
+  background: rgba(110, 68, 28, 0.11); border-left: 3px solid #b57b32;
+  font-size: 11.5px; color: #3d2510; line-height: 1.38;
+}
+.build-preset-strip { margin-top: 5px; }
+.pre-build { font-size: 10.5px; padding: 3px 2px; }
 
 .page-pager {
   display: flex; align-items: center; justify-content: space-between;

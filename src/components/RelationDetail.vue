@@ -3,6 +3,7 @@
 // 下面分成「概況」「共同記憶」「近況與性經歷」三個分頁。由星圖卷軸／名冊卡片點開。
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
+  BOND_TIER_META,
   BOND_TYPE_META,
   ensureBondState,
   solidityTier,
@@ -391,9 +392,9 @@ const showLife = computed(
           :style="{ '--bond-c': bondMeta.color, '--bond-glow': bondMeta.glowColor }"
         >
           <div class="bond-hero-top">
-            <span class="bond-medallion" :title="bondMeta.desc">
+            <span class="bond-medallion" :title="`${bondMeta.tier >= 0 ? `${BOND_TIER_META[bondMeta.tier].label}｜` : ''}${bondMeta.desc}`">
               <span class="bm-ic">{{ bondMeta.icon }}</span>
-              <span class="bm-lbl">{{ bondMeta.label }}</span>
+              <span class="bm-lbl">{{ bondMeta.label }}<template v-if="bondMeta.tier >= 0"> · {{ BOND_TIER_META[bondMeta.tier].shortLabel }}</template></span>
             </span>
             <span v-if="bond.causeTag" class="bond-cause" :title="`羈絆成因：${bond.causeTag}`">
               「{{ bond.causeTag }}」

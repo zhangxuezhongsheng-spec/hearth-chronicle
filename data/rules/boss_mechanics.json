@@ -124,7 +124,7 @@
         {
           "hp_below": 65,
           "title": "孢子狂潮",
-          "shield_ratio": 0.11,
+          "shield_ratio": 0.045,
           "cleanse_debuffs": 1,
           "heal_ratio": 0.04,
           "shockwave": {
@@ -139,7 +139,7 @@
         {
           "hp_below": 30,
           "title": "枯榮逆轉",
-          "shield_ratio": 0.12,
+          "shield_ratio": 0.06,
           "cleanse_debuffs": 2,
           "heal_ratio": 0.06,
           "buff_mods": {
@@ -272,6 +272,91 @@
           "log": "釋放終焉坍縮，深淵威壓迫使所有人直面滅亡！"
         }
       ]
+    },
+    "swift_predator": {
+      "name": "疾風掠殺型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "獵殺加速",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "evade": 2,
+            "crit": 2,
+            "initiative": 4
+          },
+          "shockwave": {
+            "dice": "2d10",
+            "type": "slashing",
+            "scale_level": 0.65,
+            "status": "bleeding",
+            "turns": 2
+          },
+          "log": "進入極速掠殺姿態，身形化作殘影並展開高速相位護盾！"
+        },
+        {
+          "hp_below": 30,
+          "title": "絕影狂獵",
+          "shield_ratio": 0.13,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 5,
+            "crit": 3,
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "3d10",
+            "type": "slashing",
+            "scale_level": 0.85,
+            "status": "bleeding",
+            "turns": 2
+          },
+          "log": "綻放壓倒性獵殺本能，暴擊與機動威脅全線飆升！"
+        }
+      ]
+    },
+    "summoner_lord": {
+      "name": "統帥召喚型",
+      "phases": [
+        {
+          "hp_below": 65,
+          "title": "軍勢號召",
+          "shield_ratio": 0.12,
+          "cleanse_debuffs": 1,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "dr": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "force",
+            "scale_level": 0.6
+          },
+          "log": "吹響統帥戰號重整軍勢，構築指揮官相位護盾並強化全軍威壓！"
+        },
+        {
+          "hp_below": 30,
+          "title": "背水總攻",
+          "shield_ratio": 0.14,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 5,
+            "hit": 2,
+            "crit": 2
+          },
+          "shockwave": {
+            "dice": "3d8",
+            "type": "necrotic",
+            "scale_level": 0.8
+          },
+          "log": "傾盡所有麾下力量發動背水總攻，戰場壓力驟升！"
+        }
+      ]
     }
   },
   "mythic_bosses": {
@@ -295,7 +380,14 @@
             "status": "burning",
             "turns": 2
           },
-          "log": "【灰燼皇冠・索拉里斯】高舉焦灼王冠，日蝕之環燃起黑金聖焰，展開「日蝕燃甲」相位護盾！"
+          "log": "【灰燼皇冠・索拉里斯】高舉焦灼王冠，日蝕之環燃起黑金聖焰，展開「日蝕燃甲」相位護盾！",
+          "summon": {
+            "enemy": "mythic_starborn_knight",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.75,
+            "label": "日蝕聖衛"
+          }
         },
         {
           "hp_below": 35,
@@ -338,7 +430,14 @@
             "status": "chilled",
             "turns": 2
           },
-          "log": "【深海歸墟・利維坦】掀起萬丈淵潮，萬年玄冰覆滿巨軀形成「淵冰甲殼」相位護盾！"
+          "log": "【深海歸墟・利維坦】掀起萬丈淵潮，萬年玄冰覆滿巨軀形成「淵冰甲殼」相位護盾！",
+          "summon": {
+            "enemy": "mythic_frost_leviathan_spawn",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.75,
+            "label": "歸墟幼獸"
+          }
         },
         {
           "hp_below": 35,
@@ -380,7 +479,14 @@
             "type": "force",
             "scale_level": 0.95
           },
-          "log": "【蝕時古龍・克羅諾瓦】撥動懸浮星盤，時間短暫倒流修復龍鱗，並展開「時序凝滯」護盾！"
+          "log": "【蝕時古龍・克羅諾瓦】撥動懸浮星盤，時間短暫倒流修復龍鱗，並展開「時序凝滯」護盾！",
+          "summon": {
+            "enemy": "mythic_chronos_sentinel",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.75,
+            "label": "時序哨兵"
+          }
         },
         {
           "hp_below": 35,
@@ -424,7 +530,14 @@
             "status": "bleeding",
             "turns": 3
           },
-          "log": "【永夜血后・卡米拉】張開血紅月蝕，鮮血帷幕籠罩祭壇並奪取眾生血氣！"
+          "log": "【永夜血后・卡米拉】張開血紅月蝕，鮮血帷幕籠罩祭壇並奪取眾生血氣！",
+          "summon": {
+            "enemy": "mythic_bloodmoon_archon",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.75,
+            "label": "血月裁決官"
+          }
         },
         {
           "hp_below": 35,
@@ -486,7 +599,14 @@
             "type": "psychic",
             "scale_level": 1.15
           },
-          "log": "【星界織夢者・阿斯特瑞亞】撕開星海維度裂縫，萬象法則開始向中心坍縮！"
+          "log": "【星界織夢者・阿斯特瑞亞】撕開星海維度裂縫，萬象法則開始向中心坍縮！",
+          "summon": {
+            "enemy": "mythic_astral_sovereign_guard",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.75,
+            "label": "星界禁衛"
+          }
         },
         {
           "hp_below": 20,
@@ -506,6 +626,4418 @@
             "scale_level": 1.35
           },
           "log": "【星界織夢者・阿斯特瑞亞】啟動終極神諭「萬象歸零」——這是埃隆迪亞大陸的終末試煉！"
+        }
+      ]
+    }
+  },
+  "dungeon_bosses": {
+    "smuggler_boss": {
+      "name": "護貨黑幫陣",
+      "summary": "場上有同伴存活時獲得減傷 +1；率先清掉護衛可令走私頭目慌神並暴露破綻 2 回合。",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "on_break": "falter",
+        "log": "走私頭目躲在私藏貨箱與洞穴護衛身後指揮，死守滿洞贓貨！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "死守贓貨",
+          "shield_ratio": 0.07,
+          "cleanse_debuffs": 0,
+          "buff_mods": {
+            "evade": 1
+          },
+          "log": "走私頭目退到私藏木箱後翻出暗藏護具，死也不肯放棄洞裡的貨物！"
+        }
+      ]
+    },
+    "serpent_alpha": {
+      "name": "雙牙催毒爆",
+      "summary": "攻擊已處於「中毒」的目標時會引爆體內蛇毒追加 1d6 毒素傷害；及時解毒或抗毒即可化解。",
+      "mechanic": {
+        "kind": "detonate_mark",
+        "prime_status": "poisoned",
+        "pop_dice": "1d6",
+        "pop_type": "poison",
+        "log": "雄蛇魔昂起巨軀亮出滴落濃毒的雙牙，伺機催化並引爆獵物體內蛇毒！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "護巢凶鱗",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d4",
+            "type": "poison",
+            "scale_level": 0.25
+          },
+          "log": "雄蛇魔昂起巨軀死死擋在母巢通道前，甩出腥臭毒沫逼退進犯者！"
+        }
+      ]
+    },
+    "serpent_matriarch": {
+      "name": "青銅絞鱗反噬",
+      "summary": "無護盾貼身近戰攻擊她時，會被粗大青銅毒鱗刮傷並可能中毒；建議以遠程火力或掛盾進攻。",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 2,
+        "scale_level": 0.2,
+        "damage_type": "poison",
+        "inflict_status": "poisoned",
+        "inflict_chance": 0.35,
+        "log": "溪蛇魔母盤起泛著青銅光澤的粗大蛇軀，貼身進犯者將遭毒鱗反絞！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "青銅蛇威",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d4",
+            "type": "bludgeoning",
+            "scale_level": 0.25
+          },
+          "log": "溪蛇魔母收緊盤踞巢穴的粗大蛇軀，拍擊暗河水面激起護身水幕！"
+        }
+      ]
+    },
+    "serpent_progenitor": {
+      "name": "暗河漩渦盤潮",
+      "summary": "地底湖暗流每輪將眾人向始祖拉近 1 格並附加妨礙；注意保持站位距離並以寒冰弱點反擊。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "pull",
+        "dist": 1,
+        "field_status": "hindered",
+        "log": "蛇魔始祖攪動暗河盡頭的地底湖漩渦，冰冷激流將闖入者拽向祭壇中央！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "古蛻星鱗",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "serpent_elder",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "地底湖古蛇裔"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "poison",
+            "scale_level": 0.45,
+            "status": "poisoned",
+            "turns": 2
+          },
+          "log": "蛇魔始祖蛻去舊皮露出如夜空閃爍的古鱗，暗河深水湧出古蛇護衛！"
+        },
+        {
+          "hp_below": 32,
+          "title": "淵湖活祭",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "poison",
+            "scale_level": 0.45,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "整座地底湖隨始祖之怒翻湧咆哮，重演遠古活祭之夜的致命絞殺！"
+        }
+      ]
+    },
+    "grave_robber_chief": {
+      "name": "摸金盯梢鎖財",
+      "summary": "每回合鎖定血量最低的目標施加「印記」並追加 2 點傷害；被盯上的角色採取「防禦」即可化解額外傷害。",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "lowest_hp",
+        "mark_status": "marked",
+        "mark_turns": 1,
+        "bonus_damage": 2,
+        "log": "盜墓團首領掂量著獵物身上的行頭，陰冷目光鎖定最虛弱的一人！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "陪葬護符",
+          "shield_ratio": 0.07,
+          "cleanse_debuffs": 0,
+          "buff_mods": {
+            "evade": 1
+          },
+          "log": "盜墓團首領捏碎胸前順來的古墓陪葬金飾，借殘存墓氣護住周身！"
+        }
+      ]
+    },
+    "crypt_necromancer": {
+      "name": "活體禁術汲髓",
+      "summary": "每輪命中帶有減益的目標時吸取生機回血；以「神聖」傷害命中可壓制其汲魂禁術 1 回合。",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 4,
+        "scale_level": 0.2,
+        "counter_element": "radiant",
+        "log": "墓穴死靈術士病態地凝視受咒者的軀體，透過骨杖汲取一縷鮮活生機！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "骸骨障壁",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d4",
+            "type": "necrotic",
+            "scale_level": 0.25
+          },
+          "log": "墓穴死靈術士引燃石棺殘魂，在黑袍外凝起一層慘白骨盾！"
+        }
+      ]
+    },
+    "crypt_general": {
+      "name": "鎮陵重鎧陣",
+      "summary": "正面受擊減免 25% 傷害；繞至側背夾擊或以「神聖」傷害打擊可震裂古鎧並使其暴露破綻 2 回合。",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.25,
+        "counter_element": "radiant",
+        "flank_expose_turns": 2,
+        "log": "亡靈將軍以鎮陵重鎧硬擋正面鋒芒，唯有繞背夾擊或神聖之光方能破甲！"
+      },
+      "phases": [
+        {
+          "hp_below": 53,
+          "title": "封陵死令",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "cold",
+            "scale_level": 0.35
+          },
+          "log": "亡靈將軍橫起千年佩劍死守底層封印，徹骨寒意席捲整座墓室！"
+        }
+      ]
+    },
+    "emperor_of_whispers": {
+      "name": "兩百年前敕令",
+      "summary": "每回合累積「血誓敕令」，滿 2 層釋放全場暗影震波與恐懼；以「神聖」傷害命中可打斷低語清零蓄能並扣減其 1 AP。",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "血誓敕令",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "necrotic",
+        "pulse_status": "frightened",
+        "pulse_turns": 1,
+        "counter_element": "radiant",
+        "log": "低語皇帝空洞地重複著兩百年前那一夜的處決皇詔，死寂黑潮自王座轟然擴散！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "禁衛聽詔",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "imperial_revenant",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "奉詔亡靈禁衛"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "necrotic",
+            "scale_level": 0.45
+          },
+          "log": "低語皇帝扶正腐朽冠冕低聲宣詔，黑鋼禁衛自棺槨陰影中應召護駕！"
+        },
+        {
+          "hp_below": 32,
+          "title": "不朽血誓",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "bane",
+            "turns": 2
+          },
+          "log": "吞噬神智的遠古魔族血誓徹底湧現，整座帝陵再度重演兩百年前的不死慘劇！"
+        }
+      ]
+    },
+    "mad_bellringer": {
+      "name": "破鐘報曉蓄音",
+      "summary": "每滿 3 回合敲響破碎晨鐘釋放 1d6 雷鳴震波；以「神聖」傷害命中可安撫亡魂，清零蓄音並使其下回合 -1 AP。",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "破鐘蓄音",
+        "max_stacks": 3,
+        "pulse_dice": "1d6",
+        "pulse_type": "thunder",
+        "pulse_status": "concussed",
+        "pulse_turns": 1,
+        "counter_element": "radiant",
+        "log": "瘋狂的敲鐘人準時敲響早已碎裂的修道院晨鐘，刺耳雷鳴震波席捲鐘樓！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "晨禱狂鐘",
+          "shield_ratio": 0.07,
+          "cleanse_debuffs": 0,
+          "buff_mods": {
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d4",
+            "type": "thunder",
+            "scale_level": 0.25
+          },
+          "log": "瘋狂的敲鐘人死死抱住破碎銅鐘連番猛槌，淒厲鐘鳴在晨霧間炸響！"
+        }
+      ]
+    },
+    "heretic_saint": {
+      "name": "霧禱悲憫輪轉",
+      "summary": "單數回合沐浴「晨霧聖輝」（祝福），雙數回合隱入「迷霧隱禱」（朦朧）；雙數回合改用必中或豁免法術進攻最有效。",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "晨霧聖輝",
+        "odd_status": "blessed",
+        "even_label": "迷霧隱禱",
+        "even_status": "blur",
+        "log": "異端聖女在晨霧與微光間流轉祈禱姿態，以悲憫神情賜福眾生。"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "禁書聖詠",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "log": "異端聖女翻開禁忌祈禱書最後一頁，灰白霧光在她周身凝為聖潔光幕！"
+        }
+      ]
+    },
+    "fallen_abbot": {
+      "name": "殘典告解奪魂",
+      "summary": "每輪命中帶有減益的目標時汲取靈魂化為臨時護盾；以「神聖」傷害命中可封禁其奪魂儀式 1 回合。",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 7,
+        "scale_level": 0.3,
+        "to_shield": true,
+        "counter_element": "radiant",
+        "log": "墮落院長以扭曲告解詞抽取受苦者的精魂，在腐朽法衣外凝成陰暗護盾！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "暗霧彌撒",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "save": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "necrotic",
+            "scale_level": 0.35
+          },
+          "log": "墮落院長高舉晨霧聖典殘頁主持亡者彌撒，陰冷黑霧籠罩整座禮拜堂！"
+        }
+      ]
+    },
+    "forbidden_saint": {
+      "name": "無名神蹟反照",
+      "summary": "每輪首次受到正面攻擊時以霧羽光輪反射神聖傷害；繞至背後出擊或使其暈眩／沉默即可破解反射。",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 5,
+        "scale_level": 0.4,
+        "damage_type": "radiant",
+        "log": "禁忌的聖者身後霧羽光輪如鏡面流轉，將正面攻勢化為刺目神蹟反照而回！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "霧羽神蹟",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "heretic_inquisitor",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "護秘異端審判官"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "radiant",
+            "scale_level": 0.45
+          },
+          "log": "被教廷抹去名字的聖者展開熾天使霧羽，守護秘密的審判官自濃霧中現身！"
+        },
+        {
+          "hp_below": 32,
+          "title": "無名聖約",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "radiant",
+            "scale_level": 0.45,
+            "status": "blinded",
+            "turns": 1
+          },
+          "log": "禁忌經卷無風自燃，不容於世的終極神蹟照徹修道院最深處的廢墟！"
+        }
+      ]
+    },
+    "pit_overseer": {
+      "name": "督役鐵鞭陣",
+      "summary": "場上有熔皮傀儡護衛時獲得減傷 +1 與命中 +1；先擊碎傀儡即可瓦解督役陣並使其暴露破綻 2 回合。",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "guard_hit": 1,
+        "on_break": "falter",
+        "log": "深贖監工揮響鐵鞭驅使熔皮傀儡擋在礦道前列，構築嚴酷督役防線！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "暴君督戰",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "log": "深贖監工甩響鐵鞭怒喝督戰，舉起黑鐵礦盾把闖入者當作新勞役鎮壓！"
+        }
+      ]
+    },
+    "atonement_priest": {
+      "name": "贖罪銘文審判",
+      "summary": "每回合審判仇恨最高者施加「破綻」並追加 3 點傷害；被審判者採取「防禦」姿態即可抵銷審判追傷。",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "highest_threat",
+        "mark_status": "exposed",
+        "mark_turns": 1,
+        "bonus_damage": 3,
+        "log": "贖罪銘文祭司舉起石板拓片宣讀罪狀，將刺目罪印烙在最具威脅的闖入者身上！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "銘文律令",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "hit": 1,
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "force",
+            "scale_level": 0.35
+          },
+          "log": "岩壁上的古老矮人贖罪銘文齊聲共鳴，幽藍奧光凝為不可違逆的審判護盾！"
+        }
+      ]
+    },
+    "blackiron_jailer": {
+      "name": "三代封爐重鎧",
+      "summary": "熔鐵胸鎧減免 28% 正面傷害；繞至側背夾擊或以導電的「閃電」傷害轟擊可貫穿鐵甲使其暴露破綻 2 回合。",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.28,
+        "counter_element": "lightning",
+        "flank_expose_turns": 2,
+        "log": "黑鐵獄主正面熔鐵重鎧卸開直擊，唯有繞過鐐銬側背或以閃電導穿鐵軀方能破防！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "胸爐開閘",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.4
+          },
+          "log": "黑鐵獄主扯開胸口燒紅的熔爐鐵柵，滾燙火浪與鐵漿凝成厚重護壁！"
+        },
+        {
+          "hp_below": 28,
+          "title": "萬銬鎮獄",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.4,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "三代矮人打入地脈的封印鎖鏈寸寸崩斷，黑鐵獄主全力催動赤紅爐心！"
+        }
+      ]
+    },
+    "blackiron_tyrant": {
+      "name": "吞罪熔爐蓄壓",
+      "summary": "每回合累積「吞罪爐壓」，滿 2 層噴發全場烈焰與燃燒；以「寒冰」傷害冷卻爐心可清零爐壓並扣減其 1 AP。",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "吞罪爐壓",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "fire",
+        "pulse_status": "burning",
+        "pulse_turns": 2,
+        "counter_element": "cold",
+        "log": "黑鐵暴君腹中吞下的萬千罪魂沸騰炸裂，失控的白熱爐火席捲整座深獄！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "怨鐵沸騰",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "blackiron_overseer",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "爐心鑄造獄卒長"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.45
+          },
+          "log": "熔爐之心翻湧歷代黑鐵怨靈的哀嚎，溢出的赤紅鐵漿凝鑄為獄卒長！"
+        },
+        {
+          "hp_below": 32,
+          "title": "無盡吞噬",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "fire",
+            "scale_level": 0.45,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "不言不聽的熔爐暴君徹底敞開深淵爐口，誓將一切闖入者化為新的黑鐵怨靈！"
+        }
+      ]
+    },
+    "dwarf_seal_keeper": {
+      "name": "死守裂谷遺誓",
+      "summary": "血量首次跌破 30% 時觸發一次矮人隊長遺誓，展開護盾並獲得「堅守」2 回合；預留神聖爆發可迅速擊破。",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 30,
+        "shield_ratio": 0.08,
+        "buff_status": "steadfast",
+        "buff_turns": 2,
+        "heal_ratio": 0.04,
+        "log": "矮人探險隊長的亡魂緊握封印護符拄錘死守，誓死不讓回聲裂谷洞開！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "封符重燃",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1
+          },
+          "log": "封印守衛亡魂緊握胸前矮人封印護符，殘破重鎧再度凝起鎮谷岩壁！"
+        }
+      ]
+    },
+    "echo_spirit": {
+      "name": "裂谷亡音回返",
+      "summary": "每輪首次受到正面攻擊時藉峽谷音壁反射雷鳴傷害；繞至靈體背後進攻或施加沉默／暈眩即可阻斷回音。",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 3,
+        "scale_level": 0.3,
+        "damage_type": "thunder",
+        "log": "回聲之靈將正面襲來的聲響折射入裂谷岩壁，化作亡者悲鳴反震攻擊者！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "千谷疊音",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1,
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "thunder",
+            "scale_level": 0.35
+          },
+          "log": "回聲之靈散入四壁冰冷岩縫，重重疊疊的亡者低喚匯聚成無形音障！"
+        }
+      ]
+    },
+    "rift_matriarch": {
+      "name": "寒晶振翼暴風",
+      "summary": "巨翼掀起的峽谷寒流每輪交替推拉隊伍 1 格並附加寒霜；穩住後排陣型並以「火焰」弱點迎擊母后。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "alternate",
+        "dist": 1,
+        "field_status": "chilled",
+        "log": "寒晶翼獸母后猛振冰冠雙翼，刺骨峽谷旋風將戰場陣列吹得搖晃移位！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "冰晶羽鎧",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.4,
+            "status": "chilled",
+            "turns": 1
+          },
+          "log": "寒晶翼獸母后昂首長嘯，漫天冰晶覆上雙翼凝成晶瑩霜鎧！"
+        },
+        {
+          "hp_below": 28,
+          "title": "護嗣寒嵐",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.4,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "為守護裂谷深處的所有子嗣，翼獸母后頭頂冰冠迸發凍結血脈的極寒風暴！"
+        }
+      ]
+    },
+    "spirit_of_echoes": {
+      "name": "萬古亡音疊振",
+      "summary": "每回合累積「凝固回聲」，滿 2 層引爆全場雷鳴震盪；以「神聖」傷害命中可淨化虛音清零蓄能並扣減其 1 AP。",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "凝固回聲",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "thunder",
+        "pulse_status": "concussed",
+        "pulse_turns": 1,
+        "counter_element": "radiant",
+        "log": "回聲之靈的本體將千萬道無人回應的遺言疊至極限，凝固音爆轟然炸裂！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "凝音巨像",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "echo_colossus",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "凝固回聲巨像"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "thunder",
+            "scale_level": 0.45
+          },
+          "log": "裂谷深處不肯散去的往昔回響凝固成形，沉重的回聲巨像破霧而出！"
+        },
+        {
+          "hp_below": 32,
+          "title": "絕響重演",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "thunder",
+            "scale_level": 0.45,
+            "status": "concussed",
+            "turns": 1
+          },
+          "log": "無形無相的回聲源頭將歷史之龍留下的悲鳴推至巔峰，整座裂谷隨之崩鳴！"
+        }
+      ]
+    },
+    "ice_troll_chief": {
+      "name": "寒血嗜傷再生",
+      "summary": "每輪命中流血或帶減益的獵物時激發巨魔血再生；以巨魔最畏懼的「火焰」傷害灼燒可封鎖其再生 1 回合。",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 4,
+        "scale_level": 0.2,
+        "counter_element": "fire",
+        "log": "冰霜巨魔酋長嗅到獵物傷口的血腥味，冰藍皮膚下的巨魔熱血迅速癒合傷勢！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "巨魔沸血",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "log": "冰霜巨魔酋長咆哮著舉起巨人肋骨重槌胸膛，寒霜戰意凝成厚實冰皮！"
+        }
+      ]
+    },
+    "storm_colossus": {
+      "name": "雷紋石膚電弧",
+      "summary": "石軀纏繞暴風雷雲，無護盾貼身近戰攻擊會遭受閃電電弧反震；建議以遠程攻擊或重鈍器掛盾破石。",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 3,
+        "scale_level": 0.25,
+        "damage_type": "lightning",
+        "log": "風暴巨像石髮間纏繞著暴風雨夜的雷雲，觸碰石軀者將遭高壓電弧反震！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "暴風引雷",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "lightning",
+            "scale_level": 0.35
+          },
+          "log": "風暴巨像胸口雷紋核心全面甦醒，狂暴雷光在石像外織成高壓護盾！"
+        }
+      ]
+    },
+    "frost_giant": {
+      "name": "撼山霜步輪轉",
+      "summary": "單數回合架起「冰川磐守」（鐵布衫物理減傷），雙數回合邁出「震山巨力」（巨人之力增傷）；把握雙數回合防禦並以火焰反擊。",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "冰川磐守",
+        "odd_status": "iron_shirt",
+        "even_label": "震山巨力",
+        "even_status": "giant_might",
+        "log": "冰霜巨人隨沉重呼吸在冰岩防禦與撼山猛攻間切換架勢，每一步都令山脊顫動！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "永凍山鎧",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.4
+          },
+          "log": "冰霜巨人抓起整塊萬年凍岩覆於肩頭，極寒霜氣化為厚重冰甲！"
+        },
+        {
+          "hp_below": 28,
+          "title": "崩山霜怒",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "bludgeoning",
+            "scale_level": 0.4,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "巨人的冰霜之心迸發刺骨白霧，震耳欲聾的咆哮引動雪崩般的重擊！"
+        }
+      ]
+    },
+    "primordial_giant": {
+      "name": "山脊不死古怒",
+      "summary": "血量跌破 30% 時整座巨人之嵴山脈與其脊骨共鳴，獲得護盾、回血與「不倒」2 回合；留好爆發技能破盾收尾。",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 30,
+        "shield_ratio": 0.11,
+        "buff_status": "undying",
+        "buff_turns": 2,
+        "heal_ratio": 0.06,
+        "log": "整座巨人之嵴山脈與遠古之王的脊骨共鳴，無言古怒支撐王軀屹立不倒！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "山脈共震",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "rune_titan",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "護脊符文泰坦"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "bludgeoning",
+            "scale_level": 0.45
+          },
+          "log": "山體深處傳來沉悶心跳，剝落的遠古符文石板化為泰坦巨人護衛王座！"
+        },
+        {
+          "hp_below": 32,
+          "title": "無言古怒",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "bludgeoning",
+            "scale_level": 0.45,
+            "status": "concussed",
+            "turns": 1
+          },
+          "log": "遠古巨人之王戴正白骨王冠，跨越紀元的無言怒火令整片山腹地動山搖！"
+        }
+      ]
+    },
+    "hellhound_alpha": {
+      "name": "三首圍獵群嘯",
+      "summary": "犬群在場時享有圍獵減傷 +1 與命中 +1；若部下全滅則進入孤狼狂暴，可選擇優先集火頭犬或備好防禦清場。",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "guard_hit": 1,
+        "on_break": "enrage",
+        "log": "地獄犬首領率領犬群包抄獵物，三顆頭顱輪流噴吐火舌伺機挑食！"
+      },
+      "phases": [
+        {
+          "hp_below": 53,
+          "title": "三首齊燃",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "fire",
+            "scale_level": 0.35
+          },
+          "log": "地獄犬首領脖頸上的三頭項圈亮起赤紅魔紋，三道火舌交織成護身火環！"
+        }
+      ]
+    },
+    "flame_weaver": {
+      "name": "火線纏身引爆",
+      "summary": "攻擊已處於「燃燒」的目標時會扯緊火線引爆 2d6 火焰傷害；及時驅散燃燒或飲用抗火藥劑即可反制。",
+      "mechanic": {
+        "kind": "detonate_mark",
+        "prime_status": "burning",
+        "pop_dice": "2d6",
+        "pop_type": "fire",
+        "log": "魔焰織法者十指纏繞裂隙原初火線，隨時準備收緊火絲引爆烈焰！"
+      },
+      "phases": [
+        {
+          "hp_below": 55,
+          "title": "焰紋織網",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "hit": 1,
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "fire",
+            "scale_level": 0.35
+          },
+          "log": "魔焰織法者抖開焰紋法袍，漫天赤紅火絲在裂隙熱風中織成護體火網！"
+        }
+      ]
+    },
+    "primordial_balor": {
+      "name": "熔岩魔軀灼反",
+      "summary": "肌膚如熔岩透紅，無護盾貼身近戰攻擊會遭受烈焰反噬；建議以神聖／寒冰遠程打擊或掛盾接戰。",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 4,
+        "scale_level": 0.3,
+        "damage_type": "fire",
+        "log": "原初炎魔全身如沸騰熔岩般透出紅光，貼身揮砍將濺起灼熱魔血！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "燃翼傲臨",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.4
+          },
+          "log": "原初炎魔高昂巨大黑角振開燃燒雙翼，傲慢魔威凝為赤紅熔岩甲冑！"
+        },
+        {
+          "hp_below": 28,
+          "title": "原初貪焰",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.4,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "體內原初魔焰之核徹底暴走，餘燼裂隙之主掀起焚盡萬物的火海！"
+        }
+      ]
+    },
+    "heart_of_flame": {
+      "name": "原初熱嵐對流",
+      "summary": "裂隙底層的高熱氣浪每輪將隊伍向外推開 1 格並附加妨礙；善用突進位移與「寒冰／神聖」遠程火力壓制。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "push",
+        "dist": 1,
+        "field_status": "hindered",
+        "log": "無面無聲的魔焰之源翻湧原初火河，炙熱氣浪將逼近者猛烈推開！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "餘燼塑形",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "ember_titan",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "源火餘燼泰坦"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.45
+          },
+          "log": "流淌於裂隙最底下的原初魔焰劇烈翻騰，不滅餘燼塊自火河站起化為泰坦！"
+        },
+        {
+          "hp_below": 32,
+          "title": "魔能初火",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "fire",
+            "scale_level": 0.45,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "魔族傳說中一切魔能的源頭綻放純白火光，將回響的遠古歲月再度焚燒殆盡！"
+        }
+      ]
+    },
+    "blood_leech_queen": {
+      "name": "飢渴吸盤吮血",
+      "summary": "每輪命中流血或帶減益的目標時吸取鮮血回補血囊；以水蛭畏懼的「火焰」傷害灼燒可封住其吸血 1 回合。",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 7,
+        "scale_level": 0.3,
+        "counter_element": "fire",
+        "log": "盤踞聖所入口的血蛭女王貼緊獵物傷口貪婪吮吸，暗紅血囊隨之鼓脹癒合！"
+      },
+      "phases": [
+        {
+          "hp_below": 53,
+          "title": "血囊鼓脹",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "necrotic",
+            "scale_level": 0.35
+          },
+          "log": "血蛭女王震動飽吸闖入者鮮血的柔軟巨軀，噴出腥甜血霧護住周身！"
+        }
+      ]
+    },
+    "bloodsworn_captain": {
+      "name": "血紋戰旗共誓",
+      "summary": "血誓同伴在場時以自身鮮血強化戰陣（減傷 +1、命中 +1）；同伴倒下後隊長將燃血狂暴孤身死戰。",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "guard_hit": 1,
+        "on_break": "enrage",
+        "log": "血誓隊長高舉染血戰旗，以自身魔血與同袍結成嚴酷的血誓戰陣！"
+      },
+      "phases": [
+        {
+          "hp_below": 55,
+          "title": "血旗不折",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "necrotic",
+            "scale_level": 0.35
+          },
+          "log": "血誓隊長割破掌心將魔血抹滿鎧甲血紋，猩紅戰氣凝為堅實血盾！"
+        }
+      ]
+    },
+    "fallen_demon_lord": {
+      "name": "古王血契束命",
+      "summary": "每回合以血誓王冠鎖定後排施加「死亡印記」，命中時追加傷害並吸血；被標記者採取「防禦」即可切斷血契。",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "backline",
+        "mark_status": "death_mark",
+        "mark_turns": 1,
+        "bonus_damage": 4,
+        "lifesteal_ratio": 0.3,
+        "log": "戰敗的魔族古王頭頂血誓王冠亮起紅芒，以古老血契鎖定後排闖入者的性命！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "血岩王鎧",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "necrotic",
+            "scale_level": 0.4
+          },
+          "log": "魔族古王按住血誓王冠，聖所四壁血岩共鳴凝成鎮守深淵的護身障壁！"
+        },
+        {
+          "hp_below": 28,
+          "title": "封叛死誓",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.4,
+            "status": "bane",
+            "turns": 2
+          },
+          "log": "為死死鎮住聖所最底下的背誓罪人，戰敗古王燃盡殘存王血釋放威壓！"
+        }
+      ]
+    },
+    "first_oathbreaker": {
+      "name": "守誓背棄殘響",
+      "summary": "在歷史回響中單數回合披掛「昔日血誓」（信仰護盾加閃避），雙數回合揮動「噬盟叛刃」（狂熱優勢猛攻）；雙數回合注意舉盾減傷。",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "昔日血誓",
+        "odd_status": "faith_shield",
+        "even_label": "噬盟叛刃",
+        "even_status": "zealous",
+        "log": "最初的背誓者在無聲歲月中反覆重演立誓與背叛的一瞬，血光與暗刃交替流轉！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "叛盟殘影",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "blood_oath_paladin",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "殉誓血騎幻影"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "necrotic",
+            "scale_level": 0.45
+          },
+          "log": "最初的背誓者無聲抬手，當年隨他一同墜入聖所最底層的血誓聖騎自血晶現身！"
+        },
+        {
+          "hp_below": 32,
+          "title": "失語終局",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "bleeding",
+            "turns": 2
+          },
+          "log": "令遠古魔族戰敗覆滅的背叛之夜再度重演，崩碎的血晶化作吞沒一切的猩紅風暴！"
+        }
+      ]
+    },
+    "mad_gardener": {
+      "name": "催肥劇毒孢種",
+      "summary": "園丁再次命中已處於「中毒」狀態的目標時，會催熟引爆其體表的變異孢囊造成額外 1d6 毒素傷害；及時淨化中毒或分散承傷即可化解。",
+      "mechanic": {
+        "kind": "detonate_mark",
+        "prime_status": "poisoned",
+        "pop_dice": "1d6",
+        "pop_type": "poison",
+        "log": "瘋狂園丁呵呵低笑著剪開毒囊，目標身上的變異孢種轟然催熟爆裂！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "狂熱追肥",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "poison",
+            "scale_level": 0.35,
+            "status": "poisoned",
+            "turns": 1
+          },
+          "log": "瘋狂的溫室園丁打翻整桶變異營養液，周身騰起濃烈腐臭的催肥毒霧護盾！"
+        }
+      ]
+    },
+    "greenhouse_warden": {
+      "name": "鐵棘共生護甲",
+      "summary": "金屬骨架間纏滿倒刺鐵荊棘，1 格近戰命中魔像時將遭受穿刺反傷並機率流血；建議改用遠程、法術或持護盾進攻。",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 3,
+        "scale_level": 0.25,
+        "damage_type": "piercing",
+        "inflict_status": "bleeding",
+        "inflict_chance": 0.35,
+        "log": "溫室守衛魔像外殼的共生鐵荊棘猛然彈刺，劃破了近身攻擊者的護甲！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "除草規程啟動",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "piercing",
+            "scale_level": 0.35
+          },
+          "log": "魔像胸腔核心亮起刺目紅光，金屬骨架間暴長出密密麻麻的倒刺荊棘裝甲！"
+        }
+      ]
+    },
+    "garden_heart": {
+      "name": "花蕊養分汲取",
+      "summary": "每輪命中帶有減益狀態的獵物時會吸取生機化為花瓣護盾；使用「火焰」傷害灼燒花蕊可封鎖其養分汲取 1 回合！",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 10,
+        "scale_level": 0.3,
+        "to_shield": true,
+        "counter_element": "fire",
+        "log": "溫室之心的根鬚鑽入受創獵物的影子汲取養分，凝結出一層鮮豔的花瓣護盾！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "盛放育種室",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "poison",
+            "scale_level": 0.4,
+            "status": "poisoned",
+            "turns": 2
+          },
+          "log": "巨花花冠轟然盛開，甜膩醉人的育種花粉席捲整座溫室！"
+        },
+        {
+          "hp_below": 28,
+          "title": "狂花噬魂",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.4
+          },
+          "log": "溫室之心發出刺耳的尖嘯，整座實驗場的藤蔓瘋狂抽搐著反撲入侵者！"
+        }
+      ]
+    },
+    "first_experiment": {
+      "name": "零號失控增殖",
+      "summary": "每回合累積「失控增殖」，蓄滿 2 層即噴發強酸脈衝腐蝕全場；以「火焰」傷害燒灼新生芽體可將計數歸零並扣除其 1 點行動點！",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "失控增殖",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "acid",
+        "pulse_status": "hindered",
+        "pulse_turns": 2,
+        "counter_element": "fire",
+        "log": "第零號實驗體無聲地瘋狂膨脹，體表裂開無數酸液花苞向全場噴濺腐蝕漿液！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "封存破繭",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "chimera_prototype",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "增殖合成芽體"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "acid",
+            "scale_level": 0.45
+          },
+          "log": "莉莎爾留下的封印鐵鏈寸寸崩斷，第零號實驗體分裂出一具扭曲的合成芽體！"
+        },
+        {
+          "hp_below": 32,
+          "title": "編年殘響・無盡暴長",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "acid",
+            "scale_level": 0.45,
+            "status": "poisoned",
+            "turns": 2
+          },
+          "log": "重演失控當日的滅頂慘劇，第零號實驗體化作吞噬整座溫室的碧綠酸海！"
+        }
+      ]
+    },
+    "fallen_elf_captain": {
+      "name": "月紋精靈哨陣",
+      "summary": "麾下墮落精靈弓手存活時，隊長獲得減傷與命中掩護；優先擊倒護衛弓手即可瓦解哨陣，令隊長陷入 2 回合「破綻」！",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "guard_hit": 1,
+        "on_break": "falter",
+        "log": "墮落精靈哨陣被擊破，失去掩護的隊長身形一滯露出了破綻！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "黑銀月誓",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1
+          },
+          "log": "墮落精靈隊長按住額前月紋頭環，披風翻湧間凝起幽暗月影護盾！"
+        }
+      ]
+    },
+    "moonshadow_huntmaster": {
+      "name": "夜狩鎖喉追獵",
+      "summary": "每回合開始時優先鎖定我方後排烙下「獵人標記」並附帶額外追獵傷害；被標記者主動使用「防禦」即可化解追獵加傷！",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "backline",
+        "mark_status": "hunter_mark",
+        "mark_turns": 1,
+        "bonus_damage": 3,
+        "log": "月影獵首在幽暗樹根間拉緊弓弦，冷酷地將準星鎖定在後排獵物咽喉上！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "暗夜追獵",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "hit": 2,
+            "evade": 1
+          },
+          "log": "月影獵首翻身隱入根穴陰影，夜色斗篷鼓盪出凌厲的獵殺氣息！"
+        }
+      ]
+    },
+    "moon_shard_avatar": {
+      "name": "碎月折光幻障",
+      "summary": "周身漂浮的月之碎片每輪會反射首次正面攻擊造成力場反傷；繞至側背夾擊或施加暈眩／沉默即可關閉折光反射！",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 3,
+        "scale_level": 0.3,
+        "damage_type": "force",
+        "log": "化身髮間漂浮的月之碎片驟然折射，將正面襲來的勁力化作銀白星芒反彈回去！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "禁忌月華溢流",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "save": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "force",
+            "scale_level": 0.35
+          },
+          "log": "月之碎片的化身雙眸泛起冷冽銀輝，禁忌魔力如潮水般向外傾瀉！"
+        }
+      ]
+    },
+    "moon_fragment_core": {
+      "name": "朔望月相律動",
+      "summary": "原石隨奇偶回合在「望月盈輝（精準強襲）」與「朔月蝕影（偏轉防禦）」兩種月相間交替流轉；在望月回合注意減傷，趁朔月過渡破盾進攻！",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "望月盈輝",
+        "odd_status": "precise",
+        "even_label": "朔月蝕影",
+        "even_status": "deflecting",
+        "log": "月之碎片的本源流轉月相光影，根穴內的魔力潮汐隨明暗交替變換！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "半影月蝕",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "lunar_knight",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "月蝕護法幻影"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "force",
+            "scale_level": 0.45
+          },
+          "log": "原石表面浮現半影月蝕紋路，凝出月蝕護法幻影並張開厚重月華障壁！"
+        },
+        {
+          "hp_below": 32,
+          "title": "永夜血月共鳴",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "force",
+            "scale_level": 0.45,
+            "status": "exposed",
+            "turns": 2
+          },
+          "log": "封印原石徹底染上血月赤芒，古老墜月之夜的毀滅魔潮在根穴底層重演！"
+        }
+      ]
+    },
+    "thorn_hag": {
+      "name": "眠夢荊棘衣",
+      "summary": "蔓魔半身纏繞帶刺夢藤，1 格近戰攻擊命中她時會被荊棘反刺並機率遲滯；使用遠程或法術攻擊即可安全規避。",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 2,
+        "scale_level": 0.2,
+        "damage_type": "piercing",
+        "inflict_status": "hindered",
+        "inflict_chance": 0.35,
+        "log": "荊棘蔓魔裙襬下的迷夢藤刺悄然回捲，刺痛了貼身揮擊的冒險者！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "迷夢藤繭",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1
+          },
+          "log": "荊棘蔓魔慈祥又詭異地輕笑起來，周身藤蔓交織成一層柔韌的夢境藤繭！"
+        }
+      ]
+    },
+    "mirror_self": {
+      "name": "心鏡映招",
+      "summary": "鏡中的你熟知正面招式，每輪會反射首次正面攻擊造成心靈反噬；繞至其身後背擊或使其暈眩／沉默即可打破鏡像預判！",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 3,
+        "scale_level": 0.3,
+        "damage_type": "psychic",
+        "log": "鏡中的你同步揮出完全相同的架勢，將正面攻勢化作直刺心防的鏡影反擊！"
+      },
+      "phases": [
+        {
+          "hp_below": 55,
+          "title": "裂鏡重影",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 2,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "psychic",
+            "scale_level": 0.35
+          },
+          "log": "鏡面碎裂成無數片重疊倒影，每一道碎片都映照出你心底最不願面對的恐懼！"
+        }
+      ]
+    },
+    "nature_trial": {
+      "name": "翠木試煉堅心",
+      "summary": "生命首度跌破 30% 時會激發女神賜予的試煉生機，展開護盾並獲得 2 回合「堅守」；保留爆發技能一舉擊穿護盾即可通過考驗。",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 30,
+        "shield_ratio": 0.1,
+        "buff_status": "steadfast",
+        "buff_turns": 2,
+        "heal_ratio": 0.05,
+        "log": "自然女神的試煉者露出讚許而莊嚴的神色，翠綠新芽在傷口綻放並凝成最後的試煉壁壘！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "古樹威儀",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "log": "試煉者的樹皮肌膚泛起翡翠光澤，整條荊棘迴廊的枝葉隨她的呼吸肅然起舞！"
+        }
+      ]
+    },
+    "nature_goddess_shadow": {
+      "name": "映心神鏡幻域",
+      "summary": "每回合映照人心深處的渴慕，提升慾望並機率附加「媚香微熱」；以「神聖」傷害照破虛妄倒影可令其暴露破綻！",
+      "mechanic": {
+        "kind": "glamour_stage",
+        "lust_gain": 7,
+        "stage_status": "charm_glow",
+        "status_chance": 0.45,
+        "counter_element": "radiant",
+        "log": "自然女神的倒影在鏡光中輕聲嘆息，溫柔的幻影挑動著眾人心底最隱秘的渴望與怯意！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "心淵倒影",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "memory_devourer",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "噬憶鏡獸"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.45
+          },
+          "log": "鏡面深處浮現啃食過往記憶的噬憶鏡獸，女神倒影展開一層流光鏡幕！"
+        },
+        {
+          "hp_below": 32,
+          "title": "終極試煉・真偽莫辨",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "confused",
+            "turns": 1
+          },
+          "log": "迴廊萬鏡齊鳴，恐懼與溫存交織的終極心魔試煉籠罩全場！"
+        }
+      ]
+    },
+    "mushroom_king": {
+      "name": "菌傘爆裂毒孢",
+      "summary": "蘑菇王再次命中已處於「中毒」狀態的敵人時會引爆附著的熒光孢子，追加 1d6 毒素傷害；保持距離或解除中毒即可輕鬆反制。",
+      "mechanic": {
+        "kind": "detonate_mark",
+        "prime_status": "poisoned",
+        "pop_dice": "1d6",
+        "pop_type": "poison",
+        "log": "蘑菇王拍打菌褶震出共鳴波，目標身上附著的熒光菌孢噼啪炸裂！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "熒光散孢",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 0,
+          "buff_mods": {
+            "dr": 1
+          },
+          "log": "蘑菇王鼓起肥厚的王冠菌傘，層層菌褶間湧出彈性十足的孢子軟墊護盾！"
+        }
+      ]
+    },
+    "corrupted_treant": {
+      "name": "半腐古樹盾皮",
+      "summary": "正面殘存的世界樹健康硬皮可減免 25% 正面傷害；繞向灰白腐化的側背夾擊或使用「火焰」灼燒即可破甲令其陷入破綻！",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.25,
+        "counter_element": "fire",
+        "flank_expose_turns": 2,
+        "log": "腐化樹人灰白鬆脆的腐菌木側翼遭到重創，裂開一道深可見芯的破綻！"
+      },
+      "phases": [
+        {
+          "hp_below": 53,
+          "title": "灰菌侵木",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "log": "灰白菌絲瞬間爬滿腐化樹人全身，乾枯巨木在哀鳴中迸發出狂暴蠻力！"
+        }
+      ]
+    },
+    "rot_root_heart": {
+      "name": "腐根脈動吸髓",
+      "summary": "每輪命中處於「中毒」狀態的敵人時會吸取精血治療心臟；以「火焰」傷害灼燒腐根可截斷其生機汲取 1 回合！",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "poisoned",
+        "heal_flat": 7,
+        "scale_level": 0.3,
+        "to_shield": false,
+        "counter_element": "fire",
+        "log": "腐化樹根之心劇烈搏動，順著中毒者體內的孢子將生機源源吸回樹根心臟！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "心脈逆流",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "poison",
+            "scale_level": 0.35,
+            "status": "poisoned",
+            "turns": 1
+          },
+          "log": "巨大的樹根心臟猛然收縮，墨綠毒血順著遍布洞窟的根脈噴湧而出！"
+        }
+      ]
+    },
+    "otherworld_gate": {
+      "name": "異界裂隙引力",
+      "summary": "長在世界樹根上的裂縫持續產生虛空吸力，每回合將全場冒險者拉近 1 格並沾染遲滯孢塵；後排需注意保持距離以免被捲入毒霧。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "pull",
+        "dist": 1,
+        "field_status": "hindered",
+        "log": "異界之門彼端傳來幽邃吸力，飄散的異界孢霧拽著眾人向樹根裂縫滑去！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "裂縫擴張",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "otherworld_spawn",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "跨界孢子母體"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "necrotic",
+            "scale_level": 0.45
+          },
+          "log": "世界樹巨根上的異界裂口再度撕裂，一團蠕動的跨界孢子母體擠過門扉降臨！"
+        },
+        {
+          "hp_below": 32,
+          "title": "異界狂潮倒灌",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "frightened",
+            "turns": 1
+          },
+          "log": "彼岸不可名狀的幽暗風景在裂縫中浮現，滅世級的腐化孢潮倒灌整座空洞！"
+        }
+      ]
+    },
+    "tide_siren": {
+      "name": "忘息海妖歌台",
+      "summary": "洞口迴盪的海妖歌聲每回合撩撥慾望並機率附加「敏感」；以「心靈」傷害打斷其歌律即可令女妖露出破綻！",
+      "mechanic": {
+        "kind": "glamour_stage",
+        "lust_gain": 4,
+        "stage_status": "sensitized",
+        "status_chance": 0.35,
+        "counter_element": "psychic",
+        "log": "潮汐女妖撥弄濕漉長髮婉轉吟唱，甜美迷離的潮音令眾人呼吸漸促、防線鬆動！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "潮沫迷歌",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1
+          },
+          "log": "潮汐女妖潛入翻湧的晶瑩浪沫之中，歌聲愈發空靈縹緲！"
+        }
+      ]
+    },
+    "ancestor_tide_spirit": {
+      "name": "留魂海淵汲取",
+      "summary": "祖靈每輪命中帶有「寒霜」的凡人時會抽取其體溫凝為深海護盾；使用「神聖」傷害可驅散寒怨並封鎖汲魂 1 回合！",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "chilled",
+        "heal_flat": 7,
+        "scale_level": 0.3,
+        "to_shield": true,
+        "counter_element": "radiant",
+        "log": "祖靈潮汐之影低語著留客的古咒，從寒霜纏身者體內抽走溫熱凝為潮水護盾！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "古海沉魂咒",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "save": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "cold",
+            "scale_level": 0.35,
+            "status": "chilled",
+            "turns": 1
+          },
+          "log": "古老海族祖靈張開雙臂，冰冷刺骨的海底亡靈潮水在洞窟中驟然暴漲！"
+        }
+      ]
+    },
+    "abyss_watcher": {
+      "name": "深淵巨眼凝視",
+      "summary": "每回合鎖定仇恨最高的目標施加「破綻」凝視，對其造成額外傷害並吸取少許生命；被凝視者主動「防禦」即可抵消深淵加傷！",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "highest_threat",
+        "mark_status": "exposed",
+        "mark_turns": 1,
+        "bonus_damage": 3,
+        "lifesteal_ratio": 0.25,
+        "log": "祖忘之淵的守望者緩緩轉動如深淵般的巨瞳，死死盯住了最前線的冒險者！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "淵瞳怒張",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "cold",
+            "scale_level": 0.35
+          },
+          "log": "深淵巨獸探出半截漆黑身軀，巨眼怒張間湧出令人窒息的深海重壓！"
+        }
+      ]
+    },
+    "sea_god_remnant": {
+      "name": "神骸漲落冥潮",
+      "summary": "古海神殘念的一呼一吸化作漲退交替的冥潮，奇偶回合將全場推開或捲近 1 格並附加「寒霜」；請隨時預留走位空間穩住陣線。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "alternate",
+        "dist": 1,
+        "field_status": "chilled",
+        "log": "整座潮隕洞窟隨古海神殘念的呼吸劇烈漲落，刺骨冥潮推拽著戰場上的每一個人！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "神骸甦醒・深海大潮",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "abyssal_leviathan_spawn",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "海神眷族幼獸"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.45,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "洞窟骸骨石壁發出悠遠鯨鳴，深淵海獸幼體隨滔天寒潮破水而出！"
+        },
+        {
+          "hp_below": 32,
+          "title": "潮隕末日殘響",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "cold",
+            "scale_level": 0.45
+          },
+          "log": "古海神殞落當日的滅世海嘯在阿契隆的回響中重現，萬頃寒淵傾覆而下！"
+        }
+      ]
+    },
+    "pirate_bosun": {
+      "name": "登船抓丁哨令",
+      "summary": "有鹽化骷髏水手在場聽哨助陣時，水手長獲得減傷與命中提升；先擊碎隨行骷髏水手即可讓水手長慌亂露出破綻！",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "guard_hit": 1,
+        "on_break": "falter",
+        "log": "手下的骷髏水手散成一地碎骨，亡靈水手長吹著空哨氣急敗壞地露出了破綻！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "緊急吹哨",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "log": "亡靈水手長猛吹銅哨怒吼著「通通給老子上船」，周身騰起鹽霧護盾！"
+        }
+      ]
+    },
+    "pirate_mate": {
+      "name": "鹽晶船板重鎧",
+      "summary": "胸前覆蓋厚重海鹽結晶與橡木船板，正面受擊減傷 25%；繞至側背夾擊或以「神聖」傷害轟擊即可震碎鹽甲使其暴露破綻！",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.25,
+        "counter_element": "radiant",
+        "flank_expose_turns": 2,
+        "log": "亡靈大副身上的海鹽結晶護甲在夾擊與聖光下轟然崩裂，露出肋骨間的致命空隙！"
+      },
+      "phases": [
+        {
+          "hp_below": 53,
+          "title": "死戰甲板令",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "log": "亡靈大副撕開航海日誌仰天狂吼，厚重的白鹽結晶再度覆滿全身骸骨！"
+        }
+      ]
+    },
+    "pirate_king": {
+      "name": "守財亡王執念",
+      "summary": "海盜王死守黃金絕不瞑目，生命首度跌破 30% 時會凝結幽靈金幣護盾並進入 2 回合「狂熱」強攻；留好破盾手段即可一舉斬滅亡魂。",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 30,
+        "shield_ratio": 0.1,
+        "buff_status": "zealous",
+        "buff_turns": 2,
+        "heal_ratio": 0.05,
+        "log": "「誰也別想碰本王的金子！」海盜王亡魂按住頭頂金冠，滿地幽靈金幣飛旋凝成不滅戰鎧！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "黑旗黃金咒",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "necrotic",
+            "scale_level": 0.35
+          },
+          "log": "鹽化古堡的黃金寶庫發出刺骨怨鳴，海盜王亡魂燃起幽綠冥火！"
+        }
+      ]
+    },
+    "kraken_of_skull_isle": {
+      "name": "深海吸盤鎖獵",
+      "summary": "巨妖每回合盯上生命最低的虛弱獵物施加「印記」，追加重擊傷害並吸取生命；被標記者立刻採取「防禦」姿態即可掙脫吸盤猛擊！",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "lowest_hp",
+        "mark_status": "marked",
+        "mark_turns": 1,
+        "bonus_damage": 5,
+        "lifesteal_ratio": 0.3,
+        "log": "骷髏潮島的巨妖昂起如山頭顱，無數吸盤觸手齊齊鎖定場上氣息最虛弱的獵物！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "骸島震動・萬觸浮海",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "salt_lich_captain",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "守寶巫妖船長"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.45
+          },
+          "log": "整座骷髏潮島劇烈搖晃——原來腳下岩層正是巨妖頭冠，沉船中的巫妖船長隨浪潮浮出助陣！"
+        },
+        {
+          "hp_below": 32,
+          "title": "沉船漩渦狂怒",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "bludgeoning",
+            "scale_level": 0.45,
+            "status": "prone",
+            "turns": 1
+          },
+          "log": "看守寶藏的遠古巨妖掀起吞沒艦隊的深淵大漩渦，狂暴觸手拍碎整片岩岸！"
+        }
+      ]
+    },
+    "outcast_chief": {
+      "name": "夜爪挑獵血印",
+      "summary": "叛族首領每回合挑選生命最低的目標烙下「印記」展開追擊；被盯上的隊員使用「防禦」即可擋下夜爪額外傷勢！",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "lowest_hp",
+        "mark_status": "marked",
+        "mark_turns": 1,
+        "bonus_damage": 2,
+        "log": "叛族首領豎起帶咬痕的貓耳，舔了舔短刃鎖定住隊伍裡受傷最重的獵物！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "夜爪狂嘯",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1
+          },
+          "log": "叛族首領甩動長尾躍上峽谷岩石，在呼嘯谷風中擺出迅捷獵殺架勢！"
+        }
+      ]
+    },
+    "echo_lord": {
+      "name": "峭壁音障回響",
+      "summary": "峽谷回音主宰每輪會將首次正面攻勢化作雷鳴回音反彈；繞至其身後死角進攻或施加沉默／暈眩即可阻斷回音反震！",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 3,
+        "scale_level": 0.3,
+        "damage_type": "thunder",
+        "log": "正面擊出的聲浪在兩側峭壁間層層放大，化作震耳欲聾的雷鳴回音反彈而回！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "萬壑悲鳴共振",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "thunder",
+            "scale_level": 0.35
+          },
+          "log": "峽谷回音主宰與四面岩壁產生劇烈共鳴，層層疊疊的遠古哭號凝為音障護盾！"
+        }
+      ]
+    },
+    "ancient_totem_beast": {
+      "name": "始祖圖騰血盟",
+      "summary": "圖騰獸眷族在場時獸王獲得護衛減傷；若先擊殺所有眷族，獸王將觸發「孤王狂怒」提升攻勢——可斟酌控場小怪直接集火獸王！",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "guard_hit": 1,
+        "on_break": "enrage",
+        "log": "見子嗣倒在先祖獸骨之上，遠古圖騰獸王身上的漆黑圖騰燃起孤憤狂怒！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "先祖獸骨共鳴",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "thunder",
+            "scale_level": 0.35
+          },
+          "log": "遠古圖騰獸王踏碎谷底骸骨發出沉渾咆哮，守護深淵入口的古老圖騰全面甦醒！"
+        }
+      ]
+    },
+    "voice_of_catastrophe": {
+      "name": "浩劫終末音律",
+      "summary": "每回合累積「浩劫音律」，蓄滿 2 層即釋放震碎耳膜的雷鳴脈衝並附加震盪；以「神聖」傷害轟擊可淨化邪音、重置蓄音並扣其 1 點行動點！",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "浩劫音律",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "thunder",
+        "pulse_status": "concussed",
+        "pulse_turns": 1,
+        "counter_element": "radiant",
+        "log": "浩劫之聲蓄滿毀滅音階，當年令山河崩裂的禁忌周波再度席捲整座谷底！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "第一樂章・裂谷悲鳴",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "catastrophe_echo",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "浩劫殘響體"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "thunder",
+            "scale_level": 0.45
+          },
+          "log": "深淵石壁裂開無數發光音痕，一道凝成實體的浩劫殘響自音浪中分離而出！"
+        },
+        {
+          "hp_below": 32,
+          "title": "終末樂章・天地失聲",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "thunder",
+            "scale_level": 0.45,
+            "status": "concussed",
+            "turns": 1
+          },
+          "log": "萬籟俱寂一瞬後爆發出震天動地的終末強音，連空氣本身都在浩劫之聲下碎裂！"
+        }
+      ]
+    },
+    "scarab_queen": {
+      "name": "黃金聖甲背殼",
+      "summary": "堅硬如金的正面甲殼可減免 20% 正面傷害；繞至腹部側背夾擊或使用「火焰」烘烤甲殼縫隙即可破防使其露出破綻！",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.2,
+        "counter_element": "fire",
+        "flank_expose_turns": 1,
+        "log": "甲蟲女王閃耀黃金的背殼縫隙遭到側襲與烈火炙烤，甲片翻起露出了柔軟腹甲！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "金甲振翅",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 0,
+          "buff_mods": {
+            "dr": 1
+          },
+          "log": "甲蟲女王張開黃金鞘翅發出嗡鳴，分泌出金黃甲殼素加固背甲護盾！"
+        }
+      ]
+    },
+    "tomb_architect": {
+      "name": "日晷光影校準",
+      "summary": "建造者撥動陵墓日晷機關，奇數回合「日晷聚光（精準命中）」、偶數回合「碑影匿跡（朦朧閃避）」交替切換；趁其聚光回合集中火力反擊！",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "日晷聚光",
+        "odd_status": "precise",
+        "even_label": "碑影匿跡",
+        "even_status": "blur",
+        "log": "陵墓建造者亡魂撥動金字塔天窗的日晷齒輪，殿內光束與方尖碑陰影隨之移位！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "金字塔機關重組",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "hit": 2,
+            "save": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "force",
+            "scale_level": 0.35
+          },
+          "log": "建造者攤開浮空的秘銀機關圖，四周石磚翻轉重組並撐起符文防護罩！"
+        }
+      ]
+    },
+    "last_pharaoh": {
+      "name": "王陵流沙陷坑",
+      "summary": "黃金棺槨四周湧動受詛咒的流沙漩渦，每回合將全場冒險者拉近 1 格並附加「妨礙」；注意拉開站位以免被拖入法老近身咒域。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "pull",
+        "dist": 1,
+        "field_status": "hindered",
+        "log": "聖殿地磚縫隙湧出滾滾黃沙，受詛咒的流沙漩渦將驚擾王眠者拖向黃金棺槨！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "黃金面具甦醒",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "save": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "radiant",
+            "scale_level": 0.35
+          },
+          "log": "末代法老臉上的黃金面具迸射出灼熱神輝，古老王朝的威嚴化作金光護盾！"
+        }
+      ]
+    },
+    "sun_god_avatar": {
+      "name": "日冕烈陽蓄耀",
+      "summary": "背後日輪每回合匯聚「日冕蓄耀」，蓄滿 2 層即爆發烈焰耀斑焚燒全場；以「寒冰」傷害冷卻日輪可將計數歸零並扣除其 1 點行動點！",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "日冕蓄耀",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "fire",
+        "pulse_status": "burning",
+        "pulse_turns": 2,
+        "counter_element": "cold",
+        "log": "太陽神化身背後的黃金日輪蓄滿正午烈焰，無處可躲的日冕熱浪瞬間席捲整座聖殿！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "正午無影烈陽",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "solar_guardian",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "日輪神殿金衛"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "radiant",
+            "scale_level": 0.45
+          },
+          "log": "聖殿內連最後一絲影子都被強光蒸發，黃金神殿守衛沐浴著日輪輝光踏入戰場！"
+        },
+        {
+          "hp_below": 32,
+          "title": "古國獻祭・焚世日冕",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "fire",
+            "scale_level": 0.45,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "重現赫塔尼古國舉國獻祭當日的焚天烈日，金色日冕化作吞沒沙漠的太陽風暴！"
+        }
+      ]
+    },
+    "hr_boss_standard_bearer": {
+      "name": "戰壕重演潮",
+      "summary": "斷旗揮動間重演兩百年前衝向戰壕的時流，奇偶回合交替拉近與推離全場角色並施加妨礙；穩住陣線並以神聖傷害壓制旗手。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "alternate",
+        "dist": 1,
+        "field_status": "hindered",
+        "log": "斷折的戰旗在時隙中獵獵作響，兩百年前衝向戰壕的時流強行牽引全場位置！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "斷旗再舉",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "hr_echo_crossbowman",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "重演的弩手"
+          },
+          "log": "旗手握緊折斷的旗桿再度勒馬列陣，從時間裂隙中喚回重演的弩手齊射掩護！"
+        },
+        {
+          "hp_below": 32,
+          "title": "永劫衝鋒",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "force",
+            "scale_level": 0.45,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "「衝過去——！」旗手發出跨越兩百年的嘶吼，時隙震波席捲整道戰壕！"
+        }
+      ]
+    },
+    "hr_boss_last_castellan": {
+      "name": "城破再守誓",
+      "summary": "生命跌至 32% 時，歷史裂縫會將守城將軍回溯至燃燒的城頭觸發一次不屈重守（展開護盾、回血並獲得堅守）；預留爆發火力於回溯後一舉擊破。",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 32,
+        "shield_ratio": 0.11,
+        "buff_status": "steadfast",
+        "buff_turns": 2,
+        "heal_ratio": 0.06,
+        "log": "城門崩塌的鐘聲再度倒轉——守城將軍踏著燃燒的城磚重新站起：「只要本將還在，城就還沒破！」"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "烽火登陴",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "hr_burning_shade",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "燒城的火影"
+          },
+          "log": "城樓烈火在裂縫中重燃，燒城的火影自殘垣間浮現助陣！"
+        },
+        {
+          "hp_below": 32,
+          "title": "孤城末刻",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "fire",
+            "scale_level": 0.45,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "陷落那一刻的滔天火海再度吞沒城頭，將軍揮出決死守城的一刀！"
+        }
+      ]
+    },
+    "hr_boss_unending_battle": {
+      "name": "兩軍交鋒錄",
+      "summary": "兩百年前交戰雙方在同一靈體中交替重演：奇數回合吹響「進軍號角」（狂熱），偶數回合結成「死守殘陣」（堅守）；趁奇數回合減傷較低時全力集火。",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "進軍號角",
+        "odd_status": "zealous",
+        "even_label": "死守殘陣",
+        "even_status": "steadfast",
+        "log": "兩百年前攻守雙方的吶喊交疊迴盪——戰役集合體切換了重演戰陣！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "萬軍重疊",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "hr_layered_dead",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "重疊的亡兵"
+          },
+          "log": "無數陣亡將士的殘影重疊聚合，戰場深處再度湧出重疊的亡兵！"
+        },
+        {
+          "hp_below": 32,
+          "title": "終局不歇",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "frightened",
+            "turns": 1
+          },
+          "log": "不肯結束的號角撕裂時空，兩百年前全軍同歸於盡的悲鳴席捲全場！"
+        }
+      ]
+    },
+    "hc_boss_nameless_chronicler": {
+      "name": "抹名編年錄",
+      "summary": "史官每回合翻動編年書頁蓄力，集滿 2 層便釋放抹名奧術衝擊並震盪全場；以火焰傷害焚燒書頁可歸零蓄力並扣減其 1 點行動點！",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "翻頁抹名",
+        "max_stacks": 2,
+        "pulse_dice": "2d8",
+        "pulse_type": "force",
+        "pulse_status": "concussed",
+        "pulse_turns": 1,
+        "counter_element": "fire",
+        "log": "長廊書架嘩啦翻至末頁——無名史官揮筆抹去此頁生靈，凝固的編年奧術轟然炸裂！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "禁衛護卷",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "hc_dynasty_guard",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "古王朝的禁衛"
+          },
+          "log": "史官翻開覆滅王朝的舊卷，自字裡行間喚出古王朝的禁衛護駕！"
+        },
+        {
+          "hp_below": 32,
+          "title": "佚名終章",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "force",
+            "scale_level": 0.45,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "萬卷編年史同時翻飛暴走，連史官自身姓氏都已湮滅的空白終章壓向眾人！"
+        }
+      ]
+    },
+    "hc_boss_demon_king_shadow": {
+      "name": "虛座古血誓",
+      "summary": "魔王殘影擊中帶有負面狀態的敵人時會依遠古血誓汲取生機化為護盾（每輪一次）；淨化減益或以神聖傷害照射殘影可封鎖汲取 1 回合！",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 14,
+        "scale_level": 0.3,
+        "to_shield": true,
+        "counter_element": "radiant",
+        "log": "端坐空無王座上的魔王影子履行遠古血誓，自受詛者的傷口抽取黑影凝為護盾！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "舊世侍從",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "hc_ancient_retainer",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "遠古魔族的侍從"
+          },
+          "log": "虛空王座投下深淵長影，遠古魔族的侍從自凝固的時光中跪拜現身！"
+        },
+        {
+          "hp_below": 32,
+          "title": "血誓君臨",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "bane",
+            "turns": 2
+          },
+          "log": "魔王之影自不存在的王座上緩緩起身，遠古紀元的暗影威壓籠罩整座迴廊！"
+        }
+      ]
+    },
+    "hc_boss_first_glance": {
+      "name": "初瞳原樣映",
+      "summary": "阿契隆第一眼的殘光會將每輪首次正面攻勢原樣映照反彈為奧術傷害；繞至殘光背後死角攻擊或施加暈眩／沉默即可避開映照反噬！",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 7,
+        "scale_level": 0.4,
+        "damage_type": "force",
+        "log": "「第一眼的殘光」毫無波瀾地映出你的身影，將這一擊原封不動地重演回你身上！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "龍瞳凝影",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "hc_gazed_light",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "被注視過的光"
+          },
+          "log": "迴廊盡頭浮現阿契隆初睜龍瞳時的折射餘暉，被注視過的光自時隙中析出！"
+        },
+        {
+          "hp_below": 32,
+          "title": "開元一瞥",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "blinded",
+            "turns": 1
+          },
+          "log": "歷史之龍最初那一眼的浩瀚記憶全面迸發，刺目殘光令時空與心智同時震顫！"
+        }
+      ]
+    },
+    "terracotta_centurion": {
+      "name": "朱砂彩陶甲",
+      "summary": "正面厚實陶甲可減免 20% 傷害；繞至側背夾擊或使用鈍擊武器敲擊，即可震裂陶土甲片並使其暴露破綻！",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.2,
+        "counter_element": "bludgeoning",
+        "flank_expose_turns": 1,
+        "log": "正面朱砂陶甲擋下了部分力道！從側背夾擊或以鈍擊重敲可震裂陶甲！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "令旗整陣",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 0,
+          "buff_mods": {
+            "dr": 1
+          },
+          "log": "陶俑百夫長高舉陶令旗重整軍容，周身凝起一層薄陶護盾！"
+        }
+      ]
+    },
+    "tomb_beast_king": {
+      "name": "彩角震墓吼",
+      "summary": "鎮墓獸王每回合以彩角積蓄吼聲，滿 3 層將震落墓頂塵石轟擊全場；以鈍擊敲擊彩角可打斷蓄吼並扣減其 1 點行動點！",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "震墓蓄吼",
+        "max_stacks": 3,
+        "pulse_dice": "1d8",
+        "pulse_type": "thunder",
+        "pulse_status": "concussed",
+        "pulse_turns": 1,
+        "counter_element": "bludgeoning",
+        "log": "鎮墓獸王昂首狂嘯，墓頂塵石轟然震落席捲全場！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "鎮門怒鬃",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "thunder",
+            "scale_level": 0.35
+          },
+          "log": "鎮墓獸王踏碎地宮門磚，金箔彩角迸發沉悶雷鳴！"
+        }
+      ]
+    },
+    "sacrificed_marshal": {
+      "name": "抓棺不屈怨",
+      "summary": "曾被活埋於地宮的大將軍在血量降至 30% 時會爆發一次破棺血怨，展開護盾、微幅回血並獲得鐵布衫減傷；預留神聖傷害可迅速擊穿其防線。",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 30,
+        "shield_ratio": 0.09,
+        "buff_status": "iron_shirt",
+        "buff_turns": 2,
+        "heal_ratio": 0.05,
+        "log": "鎧甲內側抓棺的血痕滲出寒煞——殉葬大將軍怒吼著撐起殘軀，絕不肯再入黑暗棺槨！"
+      },
+      "phases": [
+        {
+          "hp_below": 55,
+          "title": "虎符泣血",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "necrotic",
+            "scale_level": 0.35
+          },
+          "log": "大將軍捏碎染血虎符，地宮內迴盪起全軍活埋之夜的悲憤怨嘯！"
+        }
+      ]
+    },
+    "poisoned_zhulong_lord": {
+      "name": "鴆酒毒龍血",
+      "summary": "飲下毒酒的燭龍君體內流淌沸騰鴆血，無護盾近身揮砍會遭飛濺毒血反噬並有機率中毒；改用遠程、法術或維持護盾進攻即可免受反傷！",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 5,
+        "scale_level": 0.3,
+        "damage_type": "poison",
+        "inflict_status": "poisoned",
+        "inflict_chance": 0.35,
+        "log": "燭龍君傷口濺出混著鴆酒與龍火的黑紅毒血，灼蝕了近身攻擊者！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "祭壇毒爵",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "zhulong_guard",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "燭龍衛"
+          },
+          "log": "燭龍君打翻祭壇上的青銅酒爵，披著赤金甲片的燭龍衛自陰影中現身護駕！"
+        },
+        {
+          "hp_below": 32,
+          "title": "末代焚祭",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.45,
+            "status": "poisoned",
+            "turns": 2
+          },
+          "log": "重複千遍的祭文陡然化作焚宮毒火，末代君主的怨焰吞沒整座祖龍祭壇！"
+        }
+      ]
+    },
+    "saggar_crab": {
+      "name": "匣缽碎瓷茬",
+      "summary": "背負的粗陶匣缽嵌滿燒裂的鋒利碎瓷，無護盾近身攻擊會受輕微穿刺反傷；以遠程、法術或閃電攻擊即可無傷拆殼！",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 2,
+        "scale_level": 0.15,
+        "damage_type": "piercing",
+        "log": "匣缽蟹外殼上的碎瓷茬崩飛，輕微扎傷了近身攻擊者！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "縮殼橫行",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 0,
+          "buff_mods": {
+            "dr": 1
+          },
+          "log": "匣缽蟹縮入厚實的粗陶匣缽中，雙螯護在胸前撐起陶殼護盾！"
+        }
+      ]
+    },
+    "failed_potter_spirit": {
+      "name": "投窯執念火",
+      "summary": "老窯工每回合添柴催動窯火蓄溫，集滿 3 層將炸爐噴發烈焰灼燒全場；以神聖傷害安撫怨魂可重置窯溫並扣減其 1 點行動點！",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "窯火蓄溫",
+        "max_stacks": 3,
+        "pulse_dice": "1d8",
+        "pulse_type": "fire",
+        "pulse_status": "burning",
+        "pulse_turns": 1,
+        "counter_element": "radiant",
+        "log": "「火候還不夠……！」老窯工之靈哭喊著掀開爐門，失控的窯膛烈焰轟然噴發！"
+      },
+      "phases": [
+        {
+          "hp_below": 53,
+          "title": "炸窯悲焰",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "fire",
+            "scale_level": 0.35
+          },
+          "log": "三百年前失手那一窯的焦煙翻湧而出，老窯工的怨火愈發熾烈！"
+        }
+      ]
+    },
+    "celadon_general": {
+      "name": "天青開片甲",
+      "summary": "正面平滑堅硬的天青釉甲可減免 25% 傷害；繞至側背死角或以鈍擊重器猛砸，可震裂開片釉紋並使其陷入破綻 2 回合！",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.25,
+        "counter_element": "bludgeoning",
+        "flank_expose_turns": 2,
+        "log": "天青將軍的正面釉甲滑開了刃鋒！唯有繞背夾擊或以鈍擊重錘方能砸裂開片釉面！"
+      },
+      "phases": [
+        {
+          "hp_below": 55,
+          "title": "冰裂重釉",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "force",
+            "scale_level": 0.35
+          },
+          "log": "青瓷將軍全身開片紋路透出窯火紅光，重凝一層晶瑩釉盾鎮守窯神殿門！"
+        }
+      ]
+    },
+    "kiln_god_rampant": {
+      "name": "千年窯變火",
+      "summary": "窯神在奇偶回合間發生釉色窯變：奇數回合「赤銅流火」披掛日盾，偶數回合「天青凝釉」獲得偏轉護體；掌握窯變節奏並以寒冰降溫進攻！",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "赤銅流火",
+        "odd_status": "sun_shield",
+        "even_label": "天青凝釉",
+        "even_status": "deflecting",
+        "log": "窯膛神火流轉窯變，天青與赤銅雙色釉光在窯神身上交替凝結！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "萬窯齊燃",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "kiln_transmutation_spirit",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "窯變之靈"
+          },
+          "log": "千窯谷底萬座廢窯同時呼應，流淌彩釉的窯變之靈自火海中升起！"
+        },
+        {
+          "hp_below": 32,
+          "title": "奪名怒焰",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.45,
+            "status": "burning",
+            "turns": 2
+          },
+          "log": "「記住燒出天青釉的人是誰！」窯神金冠迸發焚谷釉火，熾烈熱浪席捲全場！"
+        }
+      ]
+    },
+    "foreman_ghost": {
+      "name": "血簿點卯令",
+      "summary": "工頭亡魂每回合翻開焦黑點卯簿點名威脅最高者施加印記（增傷 +2）；被點名者採取「防禦」姿態即可抵銷點卯追擊！",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "highest_threat",
+        "mark_status": "marked",
+        "mark_turns": 1,
+        "bonus_damage": 2,
+        "log": "工頭亡魂翻開焦黑的點卯簿嘶聲點名，鎖定了下一個催命目標！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "催工怨吼",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "log": "「還沒點完卯，誰也不准走！」工頭亡魂周身捲起硝煙陰風！"
+        }
+      ]
+    },
+    "iron_fire_puppet": {
+      "name": "心爐蒸汽衝",
+      "summary": "守在庫房門口的鐵火傀儡每輪噴射高壓爐汽，將逼近的敵人推退 1 格並施加妨礙；利用遠程火力或突進貼身以鈍擊重創胸爐！",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "push",
+        "dist": 1,
+        "field_status": "hindered",
+        "log": "鐵火傀儡胸口小鐵爐閥門齊開，滾燙的高壓蒸汽將靠近庫房門口的闖入者強行推退！"
+      },
+      "phases": [
+        {
+          "hp_below": 53,
+          "title": "紅爐鎖門",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "fire",
+            "scale_level": 0.35
+          },
+          "log": "鐵火傀儡胸甲縫隙紅光暴漲，守坊心爐全開撐起赤銅護盾！"
+        }
+      ]
+    },
+    "fire_dragon_rocket": {
+      "name": "黑硝連環爆",
+      "summary": "「火龍出水」命中已處於「燃燒」狀態的目標時會引爆黑火藥造成額外 2d6 火焰爆炸；及時淨化燃燒或散開站位可阻斷連環引爆！",
+      "mechanic": {
+        "kind": "detonate_mark",
+        "prime_status": "burning",
+        "pop_dice": "2d6",
+        "pop_type": "fire",
+        "log": "龍腹飛出的子火箭引燃了目標身上的黑火藥星火，轟然炸出連環爆炎！"
+      },
+      "phases": [
+        {
+          "hp_below": 55,
+          "title": "二級引信",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "evade": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "fire",
+            "scale_level": 0.35
+          },
+          "log": "「火龍出水」尾筒二級火藥引信點燃，龍口噴出密集子火矢在礦道內急速盤旋！"
+        }
+      ]
+    },
+    "thunderbolt_king": {
+      "name": "霹靂雷火核",
+      "summary": "霹靂王每回合積蓄爆炸那夜的雷火引信，滿 2 層即引發礦道大轟炸並電擊全場；以寒冰傷害冷卻雷核可歸零引信並扣減其 1 點行動點！",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "雷火引信",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "thunder",
+        "pulse_status": "shocked",
+        "pulse_turns": 1,
+        "counter_element": "cold",
+        "log": "四年前焚坊那一夜的雷火引信燃至盡頭——霹靂王在礦道最深處轟然炸開！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "地火竄引",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "earthfire_spirit",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "地火之靈"
+          },
+          "log": "礦道焦土裂開赤電縫隙，竄湧的地火之靈順著火藥殘渣聚形助陣！"
+        },
+        {
+          "hp_below": 32,
+          "title": "焚坊驚雷",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "lightning",
+            "scale_level": 0.45,
+            "status": "shocked",
+            "turns": 1
+          },
+          "log": "霹靂王全身炸成刺目雷火狂潮，重演四年前震塌整座火藥坊的滅頂巨響！"
+        }
+      ]
+    },
+    "centurion_ghost_rider": {
+      "name": "鳴鏑聚殘騎",
+      "summary": "隨行亡騎存活時，百夫長結成騎陣獲得減傷 +1；優先擊破隨行亡騎即可瓦解騎陣，令百夫長陷入「破綻」2 回合！",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "on_break": "falter",
+        "log": "百夫長吹響尖嘯鳴鏑與隨行亡騎並轡護衛；一旦麾下亡騎盡歿，孤騎陣型便會潰散露綻！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "孤鏑催馬",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "log": "壕溝邊再度響起淒厲鳴鏑，百夫長勒起亡馬重整衝鋒架勢！"
+        }
+      ]
+    },
+    "iron_pagoda": {
+      "name": "三層鐵浮屠",
+      "summary": "人馬俱披三層漆黑重甲，正面受擊減免 25% 傷害；繞至側背死角或以鈍擊重錘猛擊，方可砸凹重甲使其陷入破綻 2 回合！",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.25,
+        "counter_element": "bludgeoning",
+        "flank_expose_turns": 2,
+        "log": "三層連環黑鐵重甲正面彈開了兵刃！繞向側背或以鈍擊重器猛砸方可破甲！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "死立如塔",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "bludgeoning",
+            "scale_level": 0.35
+          },
+          "log": "二十年未曾倒下的鐵浮屠重重頓蹄，三層黑甲鎖扣咬合凝成鐵壁護盾！"
+        }
+      ]
+    },
+    "kheshig_ghost": {
+      "name": "王帳怯薛誓",
+      "summary": "怯薛親衛長每回合以金箭鎖定威脅最高的闖帳者施加獵人標記（增傷 +4）；被鎖定者採取「防禦」姿態即可擋下親衛追殺！",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "highest_threat",
+        "mark_status": "hunter_mark",
+        "mark_turns": 2,
+        "bonus_damage": 4,
+        "log": "怯薛亡魂拔出胸前折箭指住闖帳者：「誰也別想踏進可汗大帳半步！」"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "擋箭死士",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "log": "怯薛亡魂按住胸口替主君擋箭的舊創，彎刀捲起凜冽冥風！"
+        },
+        {
+          "hp_below": 28,
+          "title": "帳前絕刃",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "necrotic",
+            "scale_level": 0.4
+          },
+          "log": "「保護可汗——！」怯薛長燃盡殘魂死守帳門，悽厲刀氣橫掃四周！"
+        }
+      ]
+    },
+    "nameless_khan": {
+      "name": "無名不歸魂",
+      "summary": "被抹去姓名的可汗無法回歸長生天，生命跌至 30% 時會觸發一次決死重整（展開護盾、回血並獲得 2 回合戰意）；預留神聖爆發壓制其反撲！",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 30,
+        "shield_ratio": 0.11,
+        "buff_status": "battle_trance",
+        "buff_turns": 2,
+        "heal_ratio": 0.06,
+        "log": "「碑上無名，長生天不收——那本汗便在此再戰萬年！」無名可汗重聚黑金戰氣屹立不倒！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "亡軍列陣",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "nameless_khan_army",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "無名可汗的亡軍"
+          },
+          "log": "無名可汗高舉金冠彎刀，古戰場深處再度湧出追隨他至死的無名亡軍！"
+        },
+        {
+          "hp_below": 32,
+          "title": "抹名孤憤",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "frightened",
+            "turns": 1
+          },
+          "log": "被歷史抹去之人的怒吼震徹草原夜空，決戰之日的煞氣全面爆發！"
+        }
+      ]
+    },
+    "white_wolf_alpha": {
+      "name": "獨眼鎖獵嚎",
+      "summary": "獨眼白狼頭領每回合盯住血量最低的獵物施加獵人標記（增傷 +2）；被盯上的隊員採取「防禦」姿態或及時治療即可化解圍獵！",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "lowest_hp",
+        "mark_status": "hunter_mark",
+        "mark_turns": 1,
+        "bonus_damage": 2,
+        "log": "白狼頭領僅剩的獨眼閃過凶光，低吼著鎖定傷勢最重的獵物號令撲咬！"
+      },
+      "phases": [
+        {
+          "hp_below": 50,
+          "title": "冰橋守獵",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 1
+          },
+          "log": "白狼頭領伏低身軀守住冰橋退路，雪白鬃毛炸起寒霜護盾！"
+        }
+      ]
+    },
+    "ice_bear_king": {
+      "name": "冬醒餓熊噬",
+      "summary": "睡醒飢餓的冰原熊王擊中帶有負面狀態的獵物時會撕咬回血（每輪一次）；以火焰傷害灼燒熊王可威懾並封鎖其回血 1 回合！",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 7,
+        "scale_level": 0.3,
+        "counter_element": "fire",
+        "log": "餓了三個冬天的冰原熊王大口撕咬受創獵物，吞嚥熱血恢復體力！"
+      },
+      "phases": [
+        {
+          "hp_below": 54,
+          "title": "碎冰暴怒",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "cold",
+            "scale_level": 0.35
+          },
+          "log": "冰原熊王人立而起雙掌拍碎冰壁，飛濺冰碴在厚毛上凝成霜甲！"
+        }
+      ]
+    },
+    "ice_queen": {
+      "name": "冰晶鏡王座",
+      "summary": "冰后周身環繞如鏡冰晶，每輪首次受到正面攻擊時會折射寒光反傷攻擊者；繞至側背進攻或施加暈眩／沉默即可避開冰鏡反噬！",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 4,
+        "scale_level": 0.35,
+        "damage_type": "cold",
+        "log": "冰晶王座折射出極地寒芒，將正面襲來的攻勢化作刺骨冰凌反彈回去！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "侍雪凝宮",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2
+          },
+          "log": "冰后輕抬玉指，宮殿穹頂垂落萬千冰晶凝成寒霜護盾！"
+        },
+        {
+          "hp_below": 28,
+          "title": "永凍冰雕",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.4,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "「都留下來陪我吧……」冰后自冰座起身，極寒暴雪企圖將眾人盡數凍成王座冰雕！"
+        }
+      ]
+    },
+    "canglang": {
+      "name": "蒼狼祖靈契",
+      "summary": "與「蒼狼之影」並肩時受群狼羈絆庇護（減傷 +2、命中 +1）；當狼影全滅時蒼狼將爆發孤狼祖怒提升傷害與行動力，請預留爆發應對！",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 2,
+        "guard_hit": 1,
+        "on_break": "enrage",
+        "log": "蒼狼與狼影共鳴草原祖靈戰陣；當最後一道狼影消散時，天色巨狼仰天長嘯，爆發孤狼狂怒！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "狼影喚祖",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "canglang_shadow",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "蒼狼之影"
+          },
+          "log": "天色巨狼長嘯震落雪窟冰凌，草原遠古的蒼狼之影踏雪奔來護衛始祖！"
+        },
+        {
+          "hp_below": 32,
+          "title": "天狼審視",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.45,
+            "status": "chilled",
+            "turns": 2
+          },
+          "log": "蒼狼金瞳中映出整片北境荒原的風雪，始祖威壓化作凜冽寒潮席捲雪窟！"
+        }
+      ]
+    },
+    "lp_boss_hound_alpha": {
+      "name": "獸舍群獵號令",
+      "summary": "場上有獸舍護衛存活時，淫犬王獲得減傷與命中加成；優先擊倒護衛可破除群獵掩護並使其暴露「破綻」2 回合。",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 1,
+        "guard_hit": 1,
+        "on_break": "falter",
+        "log": "【獸舍群獵號令】獸欄護衛全數潰散，淫犬王失去犬群掩護，陣腳大亂並暴露破綻！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "獸欄狂吠・破柵撲咬",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "thunder",
+            "scale_level": 0.35,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "【獸舍的淫犬王】撞開鐵柵仰天狂吠，躁動的獸群氣息化作護體屏障震懾全場！"
+        }
+      ]
+    },
+    "lp_boss_white_fox": {
+      "name": "白尾迷情狐霧",
+      "summary": "每回合散發狐仙媚霧提升全場慾望並機率誘發「舞動」失衡；以弱點「寒冰」傷害攻擊可凝結狐霧並使其暴露破綻。",
+      "mechanic": {
+        "kind": "glamour_stage",
+        "lust_gain": 5,
+        "stage_status": "dancing",
+        "status_chance": 0.4,
+        "counter_element": "cold",
+        "log": "【白尾迷情狐霧】白尾狐仙輕搖雪尾，靡麗狐香瀰漫牧場，擾亂眾人步伐與心神！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "雪尾幻火・狐仙惑心",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.4,
+            "status": "confused",
+            "turns": 1
+          },
+          "log": "【牧場的白尾狐仙】掩唇輕笑，白毛流轉粉紅妖火織就幻影護盾，攝魂狐香撲面而來！"
+        },
+        {
+          "hp_below": 28,
+          "title": "白狐媚火・傾城焚心",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "fire",
+            "scale_level": 0.4,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【牧場的白尾狐仙】九道虛影合一，傾城狐火化作滾燙媚浪席捲整座獸欄！"
+        }
+      ]
+    },
+    "lp_boss_stallion": {
+      "name": "無盡黑鬃奔蹄",
+      "summary": "黑鬃每回合累積「狂奔蹄勢」，滿 2 層時踏裂地面震盪全場；以弱點「火焰」驚嚇種馬可清空蓄勢並扣減其 1 點行動點。",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "狂奔蹄勢",
+        "max_stacks": 2,
+        "pulse_dice": "2d6",
+        "pulse_type": "bludgeoning",
+        "pulse_status": "concussed",
+        "pulse_turns": 1,
+        "counter_element": "fire",
+        "log": "【無盡黑鬃奔蹄】種馬「黑鬃」鐵蹄狂踏牧場大地，奔雷般的震波震得眾人頭暈目眩！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "黑鬃暴走・鐵蹄破欄",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "lp_rut_boar",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "破欄種豬"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "bludgeoning",
+            "scale_level": 0.45,
+            "status": "exposed",
+            "turns": 1
+          },
+          "log": "【種馬「黑鬃」】昂首嘶鳴撞碎內欄，發情種豬隨之衝出，渾厚肌肉繃起堅韌護盾！"
+        },
+        {
+          "hp_below": 32,
+          "title": "徹夜狂馳・種馬絕塵",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "bludgeoning",
+            "scale_level": 0.45,
+            "status": "concussed",
+            "turns": 2
+          },
+          "log": "【種馬「黑鬃」】鼻息噴出熾熱白霧，不知疲倦的狂暴耐力全面爆發！"
+        }
+      ]
+    },
+    "lp_boss_slime_mother": {
+      "name": "粉紅媚膠濺射",
+      "summary": "近身無護盾攻擊史萊姆母體時會濺起腐蝕媚膠，遭受強酸反傷並機率陷入「敏感」；建議以遠程或寒冰法術凝結擊破。",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 3,
+        "scale_level": 0.25,
+        "damage_type": "acid",
+        "inflict_status": "sensitized",
+        "inflict_chance": 0.35,
+        "log": "【粉紅媚膠濺射】兵刃劈入粉紅史萊姆母體，溫熱滑膩的酸性媚膠飛濺而出灼傷近戰者！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "黏池沸湧・母體凝膜",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "acid",
+            "scale_level": 0.35,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "【粉紅史萊姆母體】翻湧整座溫室黏液池，厚重粉紅膠膜包裹核心並向四周潑灑酸液！"
+        }
+      ]
+    },
+    "lp_boss_slug_king": {
+      "name": "媚粉菌傘爆孢",
+      "summary": "蛞蝓王攻擊會為目標沾染「媚毒」菌孢，再次命中帶媚毒者將引爆菌傘毒霧造成 2d6 毒素傷害；及時淨化或以火焰焚燒可克制。",
+      "mechanic": {
+        "kind": "detonate_mark",
+        "prime_status": "aphrodisiac",
+        "pop_dice": "2d6",
+        "pop_type": "poison",
+        "log": "【媚粉菌傘爆孢】蛞蝓王背上的菌傘劇烈震顫，引爆目標身上的媚粉孢子炸開腐毒濃霧！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "菌傘開傘・粉霧瀰漫",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "poison",
+            "scale_level": 0.4,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【溫室的蛞蝓王】背脊叢生菌傘齊齊撐開，厚重黏液護盾與粉紅毒霧籠罩溫室！"
+        },
+        {
+          "hp_below": 28,
+          "title": "腐酸狂湧・溫室融池",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "acid",
+            "scale_level": 0.4,
+            "status": "exposed",
+            "turns": 2
+          },
+          "log": "【溫室的蛞蝓王】龐大軟軀劇烈收縮，腐蝕鎧甲的濃酸漿液在腳下炸裂！"
+        }
+      ]
+    },
+    "lp_boss_hive_queen": {
+      "name": "苗床母巢護駕",
+      "summary": "場上有溫室蟲族子嗣存活時，蟲后獲得護巢減傷與命中加成；全數清除子嗣可破除護巢，但會激怒蟲后進入狂暴反撲。",
+      "mechanic": {
+        "kind": "pack_bond",
+        "guard_dr": 2,
+        "guard_hit": 1,
+        "on_break": "enrage",
+        "log": "【苗床母巢護駕】護巢子嗣盡數覆滅，苗床蟲后發出尖銳嘶鳴，張開腹甲與產卵針狂暴反撲！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "蜜蠟破繭・群蟲孵化",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 1,
+            "hit": 1,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "lp_brood_wasp",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "護巢寄生蜂"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "poison",
+            "scale_level": 0.45,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "【苗床的蟲后】震動蜜蠟卵室喚出護巢寄生蜂，濃稠蜂蠟凝為護體甲殼！"
+        },
+        {
+          "hp_below": 32,
+          "title": "母巢狂殖・萬絲纏床",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "piercing",
+            "scale_level": 0.45,
+            "status": "sensitized",
+            "turns": 2
+          },
+          "log": "【苗床的蟲后】傾巢吐出漫天溫熱繭絲，誓將所有闖入者化作新的育卵苗床！"
+        }
+      ]
+    },
+    "lp_boss_tank_octopus": {
+      "name": "水槽虹吸暗流",
+      "summary": "看守章魚每回合開啟水道閘門形成虹吸渦流，將敵人拉近 1 格並施加「妨礙」；注意拉開站位並以弱點「閃電」電擊水槽。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "pull",
+        "dist": 1,
+        "field_status": "hindered",
+        "log": "【水槽虹吸暗流】展示水槽閘門湧出漩渦暗流與滑膩腕足，將窺視者強行拖向深水展櫃！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "墨霧滿槽・八腕齊捲",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "cold",
+            "scale_level": 0.35,
+            "status": "blinded",
+            "turns": 1
+          },
+          "log": "【水槽的看守章魚】噴出濃稠粉墨染黑整座展缸，八條巨腕拍起冰冷水浪護住自身！"
+        }
+      ]
+    },
+    "lp_boss_sea_serpent": {
+      "name": "深槽盤游雙勢",
+      "summary": "奇數回合收緊蛇鱗進入「盤蛇絞鱗勢」（鐵布衫減傷），偶數回合折射潛游進入「滑水游獵勢」（朦朧閃避）；以寒冰豁免法術可穩定克制。",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "盤蛇絞鱗勢",
+        "odd_status": "iron_shirt",
+        "even_label": "滑水游獵勢",
+        "even_status": "blur",
+        "log": "【深槽盤游雙勢】絞纏大海蛇在大水槽折射波光間靈活切換盤絞與潛游姿態！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "巨蛇翻浪・三環絞縛",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.4,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "【絞纏的大海蛇】攪動整槽深水掀起渦流護盾，冰滑蛇鱗在波光中更難捉摸！"
+        },
+        {
+          "hp_below": 28,
+          "title": "狂濤碎缸・窒息蛇吻",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "piercing",
+            "scale_level": 0.4,
+            "status": "exposed",
+            "turns": 2
+          },
+          "log": "【絞纏的大海蛇】撞裂強化玻璃展缸，帶著窒息水壓發動兇猛絞殺！"
+        }
+      ]
+    },
+    "lp_boss_abyss_mother": {
+      "name": "深槽黏膜汲取",
+      "summary": "觸手母體命中帶有減益狀態的目標時，吸盤會汲取生機回復自身生命（每輪一次）；以弱點「閃電」傷害電擊可麻痺吸盤並封鎖汲取 1 回合。",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 13,
+        "scale_level": 0.3,
+        "to_shield": false,
+        "counter_element": "lightning",
+        "log": "【深槽黏膜汲取】無數脈動吸盤緊貼受困獵物，貪婪汲取體溫與生機反哺觸手母體！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "深水肉潮・群腕甦醒",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "lp_deep_tentacle",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "母體分生觸手"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "bludgeoning",
+            "scale_level": 0.45,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【觸手母體】深槽底部的無形肉塊劇烈搏動，整座水族館的管線紛紛探出分生觸手！"
+        },
+        {
+          "hp_below": 32,
+          "title": "潮之新娘・萬腕擁溺",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.45,
+            "status": "hindered",
+            "turns": 2
+          },
+          "log": "【觸手母體】核心心核綻放妖異磷光，傾盡深槽潮水欲將眾人永遠留作潮之新娘！"
+        }
+      ]
+    },
+    "lp_boss_giant_glue": {
+      "name": "花瓣黏膠飛濺",
+      "summary": "近身無護盾攻擊巨型噴膠花時，花囊會受壓噴濺酸液與白膠，造成強酸反傷並機率將攻擊者「膠膜」定身；宜以遠程或火焰焚燒應對。",
+      "mechanic": {
+        "kind": "reactive_thorns",
+        "flat": 3,
+        "scale_level": 0.25,
+        "damage_type": "acid",
+        "inflict_status": "glued",
+        "inflict_chance": 0.35,
+        "log": "【花瓣黏膠飛濺】巨花肉瓣受擊猛然收縮，黏稠發燙的白膠當面噴濺在近戰者身上！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "滿囊爆漿・迷宮封口",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "acid",
+            "scale_level": 0.35,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "【巨型噴膠花】鼓脹花囊全面張開堵死迷宮出口，四濺蜜膠凝成彈性花膜護盾！"
+        }
+      ]
+    },
+    "lp_boss_lotus": {
+      "name": "暖泉迷香蓮霧",
+      "summary": "溫泉蒸騰蓮花媚香，每回合提升全場慾望並機率令敵人酥軟「舞動」（攻防劣勢）；以「神聖」光輝驅散迷霧可使其暴露破綻。",
+      "mechanic": {
+        "kind": "glamour_stage",
+        "lust_gain": 5,
+        "stage_status": "dancing",
+        "status_chance": 0.4,
+        "counter_element": "radiant",
+        "log": "【暖泉迷香蓮霧】粉白蓮瓣在熱泉水霧中舒展，甜膩蒸汽熏得眾人雙腿發軟、眼波迷離！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "水霧迷離・共浴邀約",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "cold",
+            "scale_level": 0.4,
+            "status": "chilled",
+            "turns": 1
+          },
+          "log": "【溫泉的蓮花妖】輕撥泉水揚起漫天水幕護盾，柔聲邀人卸甲入池共浴！"
+        },
+        {
+          "hp_below": 28,
+          "title": "紅蓮盛放・沉醉溫鄉",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.4,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【溫泉的蓮花妖】池中白蓮盡染緋紅，濃烈花蜜香氣化作蝕骨迷夢！"
+        }
+      ]
+    },
+    "lp_boss_flower_queen": {
+      "name": "巨萼王座護瓣",
+      "summary": "千花魅后端坐於巨花王座中，正面厚重花萼減免 30% 傷害；繞至側背夾擊或以弱點「火焰」焚燒花萼，可破防並施加「破綻」2 回合。",
+      "mechanic": {
+        "kind": "directional_guard",
+        "front_cut": 0.3,
+        "counter_element": "fire",
+        "flank_expose_turns": 2,
+        "log": "【巨萼王座護瓣】巨大花座的層疊肉瓣合攏卸力，唯有烈焰或側背奇襲方能掀開花冠！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "萬蕊齊放・群芳聽令",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "summon": {
+            "enemy": "lp_devour_flower",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "王座吞噬花"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【千花魅后】拍響巨花扶手喚醒吞噬花侍衛，整座花園吐出馥郁花粉凝成護盾！"
+        },
+        {
+          "hp_below": 32,
+          "title": "傾國花葬・蜜蕊狂瀾",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "poison",
+            "scale_level": 0.45,
+            "status": "sensitized",
+            "turns": 2
+          },
+          "log": "【千花魅后】座下巨花完全盛放，漫天花雨帶著令人神魂顛倒的蜜毒傾瀉而下！"
+        }
+      ]
+    },
+    "lp_boss_manager": {
+      "name": "票房查帳雙調",
+      "summary": "奇數回合吐出雪茄濃煙進入「雪茄吞雲帳」（偏轉減傷），偶數回合拍桌追討票債進入「催票逼債令」（狂熱強攻）；以弱點「神聖」傷害可高效壓制。",
+      "mechanic": {
+        "kind": "stance_cycle",
+        "odd_label": "雪茄吞雲帳",
+        "odd_status": "deflecting",
+        "even_label": "催票逼債令",
+        "even_status": "zealous",
+        "log": "【票房查帳雙調】劇場經理吐出濃烈雪茄煙圈，翻開欠費帳冊切換迎客與逼債架勢！"
+      },
+      "phases": [
+        {
+          "hp_below": 52,
+          "title": "霸王票追討・後台封門",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1
+          },
+          "shockwave": {
+            "dice": "1d6",
+            "type": "fire",
+            "scale_level": 0.35,
+            "status": "taunted",
+            "turns": 1
+          },
+          "log": "【劇場經理】咬碎雪茄拍響金算盤：「想看白戲還想闖後台？拿身子抵帳吧！」"
+        }
+      ]
+    },
+    "lp_boss_director": {
+      "name": "聚光走位調度",
+      "summary": "夢魔導演每回合切換舞台聚光燈與走位指令，交替牽引或推開全場角色 1 格並使其在強光下暴露「破綻」；善用遠程與神聖傷害打斷排演。",
+      "mechanic": {
+        "kind": "tidal_field",
+        "mode": "alternate",
+        "dist": 1,
+        "field_status": "exposed",
+        "log": "【聚光走位調度】後台聚光燈驟然轉向！「卡——站錯機位了！」導演強行調度眾人走上舞台標記！"
+      },
+      "phases": [
+        {
+          "hp_below": 62,
+          "title": "第二幕・春夢改稿",
+          "shield_ratio": 0.08,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.4,
+            "status": "confused",
+            "turns": 1
+          },
+          "log": "【後台的夢魔導演】揮筆疾書改寫場記板，迷離幻幕化作護盾並顛倒眾人神智！"
+        },
+        {
+          "hp_below": 28,
+          "title": "終幕搶拍・強行加戲",
+          "shield_ratio": 0.1,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.4,
+            "status": "dancing",
+            "turns": 1
+          },
+          "log": "【後台的夢魔導演】高舉擴音魔杖敲響終幕鈴，全場燈光聚焦逼迫所有人即興上演高潮戲碼！"
+        }
+      ]
+    },
+    "lp_boss_queen": {
+      "name": "緋夢壓軸欽點",
+      "summary": "緋夢夫人每回合欽點一名後排角色作為壓軸舞伴並烙下「印記」，對其造成額外傷害與吸血；被欽點者採取「防禦」姿態即可抵銷其壓軸追擊加成。",
+      "mechanic": {
+        "kind": "nemesis_mark",
+        "prefer": "backline",
+        "mark_status": "marked",
+        "mark_turns": 2,
+        "bonus_damage": 5,
+        "lifesteal_ratio": 0.3,
+        "log": "【緋夢壓軸欽點】緋夢夫人拈起黑薔薇指向後排：「今晚的壓軸對手戲，就由你陪我跳到天亮吧。」"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "緋紅帷幕・黑薔薇盛放",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "evade": 1,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "lp_nightmare",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "伴舞夢魘"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【緋夢夫人】天鵝絨帷幕轟然拉開，伴舞夢魘踏入紅毯，滿場薔薇媚香凝為華麗護盾！"
+        },
+        {
+          "hp_below": 32,
+          "title": "破曉謝幕・極樂永夜",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "sensitized",
+            "turns": 2
+          },
+          "log": "【緋夢夫人】踏上全場喝采的最高潮，緋紅夜色化作令人無法喘息的謝幕狂舞！"
+        }
+      ]
+    },
+    "fg_boss_gardener": {
+      "name": "蜜汁催花汲護",
+      "summary": "園丁命中帶有減益狀態的目標時，指尖禁果蜜汁會催生花瓣化為自身臨時護盾（每輪一次）；以弱點「神聖」傷害攻擊可淨化蜜汁並封鎖汲護 1 回合。",
+      "mechanic": {
+        "kind": "soul_siphon",
+        "required_debuff": "any",
+        "heal_flat": 14,
+        "scale_level": 0.3,
+        "to_shield": true,
+        "counter_element": "radiant",
+        "log": "【蜜汁催花汲護】「蜜之手」指尖的金蘋果汁在目標肌膚上開出妖豔花朵，化作甘美花障護住自身！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "芳園閉階・蜜蔓纏足",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "fg_orchard_serpent",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "護階白蛇"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "piercing",
+            "scale_level": 0.45,
+            "status": "hindered",
+            "turns": 1
+          },
+          "log": "【庭園的園丁「蜜之手」】輕嘆著傾倒金壺果汁，白蛇自花叢游出，繁花封鎖通往深處的石階！"
+        },
+        {
+          "hp_below": 32,
+          "title": "三百年澆灌・百花留客",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "poison",
+            "scale_level": 0.45,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【庭園的園丁「蜜之手」】雙手淌落濃郁禁果原汁：「再往深處走就回不去啦……還是留在花叢裡吧。」"
+        }
+      ]
+    },
+    "fg_boss_toybox": {
+      "name": "異界震蛋共鳴",
+      "summary": "玩具箱攻擊會在目標身上吸附高頻「感電」機關，再次命中感電目標將引爆強震共鳴造成 2d8 雷鳴傷害；及時淨化或以弱點「閃電」使其過載可破敵。",
+      "mechanic": {
+        "kind": "detonate_mark",
+        "prime_status": "shocked",
+        "pop_dice": "2d8",
+        "pop_type": "thunder",
+        "log": "【異界震蛋共鳴】玩具箱蓋咔噠開闔，吸附在目標身上的發光粉紫玩具高頻共振，炸開酥麻刺耳的音爆！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "箱蓋大開・滿箱傾瀉",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "fg_buzzing_eggs",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "彈出的粉紅震蛋"
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "thunder",
+            "scale_level": 0.45,
+            "status": "shocked",
+            "turns": 2
+          },
+          "log": "【庭園的玩具箱】異鄉合金鎖扣彈開，成串發亮震動的粉紅蛋滾落滿地，嗡鳴聲震動整座庭園！"
+        },
+        {
+          "hp_below": 32,
+          "title": "異界發條・極限過載",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d6",
+            "type": "lightning",
+            "scale_level": 0.45,
+            "status": "sensitized",
+            "turns": 2
+          },
+          "log": "【庭園的玩具箱】箱底異界發條旋至極限，紫粉電弧與高頻震波瘋狂傾瀉而出！"
+        }
+      ]
+    },
+    "fg_boss_forbidden_tree": {
+      "name": "龍眸古根復生",
+      "summary": "生命首次跌破 30% 時，殘留莉薇婭目光餘韻的古樹根脈將重獲新生，回復生命並展開護木屏障與「堅守」2 回合；預留弱點「火焰」爆發可一舉焚根。",
+      "mechanic": {
+        "kind": "undying_rally",
+        "trigger_hp_pct": 30,
+        "shield_ratio": 0.12,
+        "buff_status": "steadfast",
+        "buff_turns": 2,
+        "heal_ratio": 0.06,
+        "log": "【龍眸古根復生】禁果之樹的主幹雖被斬裂，深埋庭園地底的龍眸根脈卻再度抽芽結出金紅禁果，撐起不朽樹冠！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "龍眸駐影・第一顆禁果",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "dr": 1,
+            "damage": 2,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "fg_fruit_nymph",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "熟落的果精"
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "acid",
+            "scale_level": 0.45,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【禁果之樹】枝頭金紅果實裂開誕下果精，古龍莉薇婭曾駐留一瞬的甘美餘韻化作琥珀樹汁護盾！"
+        },
+        {
+          "hp_below": 32,
+          "title": "萬果熟落・甘美原罪",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "confused",
+            "turns": 1
+          },
+          "log": "【禁果之樹】滿樹禁果同時散發令人目眩神迷的芬芳，整座庭園的根系隨之狂暴抽長！"
+        }
+      ]
+    },
+    "pp_boss_revel_master": {
+      "name": "永夜狂宴祝酒",
+      "summary": "司儀每回合高聲勸酒累積「狂宴祝酒」，滿 2 層敲響金爵引爆全場心靈衝擊並造成「震盪」；以弱點「神聖」傷害可打斷祝酒、清空蓄能並扣減 1 點行動點。",
+      "mechanic": {
+        "kind": "charge_gauge",
+        "gauge_name": "狂宴祝酒",
+        "max_stacks": 2,
+        "pulse_dice": "2d8",
+        "pulse_type": "psychic",
+        "pulse_status": "concussed",
+        "pulse_turns": 1,
+        "counter_element": "radiant",
+        "log": "【永夜狂宴祝酒】狂歡司儀敲響金爵高呼：「不准離席！為今晚最後一位清醒的貴賓乾杯！」哄笑聲化作刺耳心靈狂潮！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "華燈續宴・賓客挽留",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "damage": 2,
+            "dr": 1,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "pp_endless_guest",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "勸酒的狂宴賓客"
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "thunder",
+            "scale_level": 0.45,
+            "status": "taunted",
+            "turns": 1
+          },
+          "log": "【狂歡的司儀】高舉滿溢蜜酒的銀爵喚來狂宴賓客，永不間斷的祝酒聲浪凝成護體屏障！"
+        },
+        {
+          "hp_below": 32,
+          "title": "永不散場・萬眾矚目",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "dancing",
+            "turns": 2
+          },
+          "log": "【狂歡的司儀】嘶啞卻亢奮的嗓音響徹秘宮大廳，整場千年盛宴的狂熱視線盡數壓向眾人！"
+        }
+      ]
+    },
+    "pp_boss_thousand_faces": {
+      "name": "千面妄想心鏡",
+      "summary": "正面凝視並攻擊千面夢魔時，會映出心底最渴求的面容並遭受心靈反噬（每輪一次）；繞至無臉的「背後」襲擊，或施加暈眩／沉默即可破除幻鏡。",
+      "mechanic": {
+        "kind": "mirror_counter",
+        "flat": 6,
+        "scale_level": 0.4,
+        "damage_type": "psychic",
+        "log": "【千面妄想心鏡】千面夢魔的臉龐瞬間化作攻擊者最魂牽夢縈的模樣，遲疑與渴念化作刺痛心魂的反噬！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "百面輪轉・密室低語",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 1,
+          "buff_mods": {
+            "evade": 2,
+            "damage": 2
+          },
+          "summon": {
+            "enemy": "pp_lonely_fancy",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "鏡中妄想"
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "confused",
+            "turns": 1
+          },
+          "log": "【千面的夢魔】臉上千百張舊客的妄想面孔飛速交替，密室鏡影凝成護盾並分裂出活生生的妄想！"
+        },
+        {
+          "hp_below": 32,
+          "title": "無貌真身・萬念噬心",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "hit": 2
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "necrotic",
+            "scale_level": 0.45,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【千面的夢魔】褪去所有假面露出空白的深淵輪廓，將每個人心底最隱秘的慾念同時引爆！"
+        }
+      ]
+    },
+    "pp_boss_succubus_mother": {
+      "name": "原初龍眸餘暉",
+      "summary": "魅魔之母散發古龍莉薇婭殘留的原初歡愉靈氣，每回合大幅提升全場慾望並有半數機率令敵人沉溺「舞動」；以弱點「神聖」光輝攻擊可刺破紗幕並使其暴露「破綻」。",
+      "mechanic": {
+        "kind": "glamour_stage",
+        "lust_gain": 9,
+        "stage_status": "dancing",
+        "status_chance": 0.5,
+        "counter_element": "radiant",
+        "log": "【原初龍眸餘暉】秘宮穹頂流淌下古龍莉薇婭曾久駐的鱗光，層層疊疊的凡間愉悅化作魅魔之母無邪而致命的吐息！"
+      },
+      "phases": [
+        {
+          "hp_below": 66,
+          "title": "原初初啼・萬魅歸源",
+          "shield_ratio": 0.09,
+          "cleanse_debuffs": 2,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1,
+            "hit": 1
+          },
+          "summon": {
+            "enemy": "pp_first_succubus",
+            "count": 1,
+            "max_active": 2,
+            "hp_mult": 0.65,
+            "label": "原初魅魔侍女"
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "psychic",
+            "scale_level": 0.45,
+            "status": "aphrodisiac",
+            "turns": 2
+          },
+          "log": "【魅魔之母】發出宛如初生嬰啼般純粹的嘆息，宮殿石磚裡沉積千年的愉悅凝成最初的魅魔侍女與鱗光護盾！"
+        },
+        {
+          "hp_below": 32,
+          "title": "龍眸久駐・無饜極樂神座",
+          "shield_ratio": 0.11,
+          "cleanse_debuffs": 2,
+          "heal_ratio": 0.05,
+          "ap_bonus": 1,
+          "buff_mods": {
+            "damage": 3,
+            "dr": 1,
+            "hit": 1
+          },
+          "shockwave": {
+            "dice": "2d8",
+            "type": "radiant",
+            "scale_level": 0.45,
+            "status": "sensitized",
+            "turns": 2
+          },
+          "log": "【魅魔之母】展開流溢古龍鱗光的薄翼，不懂悲傷亦不知飽足的原初歡愉洪流席捲整座秘宮！"
         }
       ]
     }

@@ -1340,7 +1340,7 @@ function applyOneEnchantLayer(
           { key: 'dr', cap: 4 },
           { key: 'evade', cap: 3 },
           { key: 'save', cap: 3 },
-          { key: 'ap_regen', cap: 2 },
+          { key: 'ap_regen', cap: 1 },
         ]
         const startIdx = (tier - 1 + r) % order.length
         for (let k = 0; k < order.length; k++) {

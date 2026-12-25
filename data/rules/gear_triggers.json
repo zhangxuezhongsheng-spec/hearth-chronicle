@@ -85,8 +85,8 @@
       "id": "kill_frenzy",
       "name": "斬殺狂熱",
       "hook": "on_kill",
-      "desc": "擊殺敵人時回復 2 點行動點與 15% 最大生命值（每回合限 1 次）。",
-      "ap_gain": 2,
+      "desc": "擊殺敵人時回復 1 點行動點與 15% 最大生命值（每回合限 1 次）。",
+      "ap_gain": 1,
       "heal_ratio": 0.15,
       "per_turn": 1
     },

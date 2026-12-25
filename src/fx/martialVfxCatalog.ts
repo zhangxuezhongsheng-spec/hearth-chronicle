@@ -86,22 +86,22 @@ export function resolveMoveVfx(opts: {
   const name = opts.action.trim()
   const mk = opts.moveKind
 
-  // 1) 影步專屬暗影瞬閃（不走藍紫法師奧術魔法陣）
-  if (/影步/.test(name)) {
+  // 1) 影步／無面影殺／猩紅血步／流沙潛行＆基礎怪瞬移刺殺專屬暗影瞬閃
+  if (/影步|無面影殺|猩紅血步|永夜血影|流沙潛行|影襲切後|暗影絕殺|幽影閃切|潛地突襲|時隙閃回斬|魅影貼身閃|裂隙暗影切殺|血月裁決瞬殺/.test(name)) {
     return {
       preset: 'shadow_blink',
       primary: '#dc2626',
       secondary: '#9333ea',
       core: '#ffe4e6',
       ink: '#180c24',
-      durationMs: 620,
-      shakePx: 2,
+      durationMs: 680,
+      shakePx: 3.5,
     }
   }
 
-  // 2) 直線衝鋒（衝撞／猛衝斬／聖光衝鋒／衝鋒至）
-  if (mk === 'charge' || /衝鋒至|直線衝鋒/.test(name)) {
-    const isHoly = /聖光|神聖|正義|榮光/.test(name)
+  // 2) 直線衝鋒（衝撞／猛衝斬／聖光衝鋒／鐵甲撞擊／怯薛奔襲／隕星聖盾衝鋒）
+  if (mk === 'charge' || /衝鋒至|直線衝鋒|鐵甲撞擊|怯薛奔襲|隕星聖盾衝鋒/.test(name)) {
+    const isHoly = /聖光|神聖|正義|榮光|隕星|聖盾/.test(name)
     return {
       preset: 'charge_rush',
       primary: isHoly ? '#f59e0b' : '#ea580c',
@@ -114,9 +114,9 @@ export function resolveMoveVfx(opts: {
     }
   }
 
-  // 3) 飛躍（野蠻飛躍砸地 vs 疾步輕功騰躍）
-  if (mk === 'leap' || /飛躍至|野蠻飛躍|疾步/.test(name)) {
-    const isWind = /疾步|輕功|踏風/.test(name)
+  // 3) 飛躍（野蠻飛躍砸地／獵殺飛撲／高空俯衝掠襲／輕功掠影斬／霜淵海獸躍襲）
+  if (mk === 'leap' || /飛躍至|野蠻飛躍|疾步|獵殺飛撲|高空俯衝掠襲|超聲波俯衝|輕功掠影斬|霜淵海獸躍襲/.test(name)) {
+    const isWind = /疾步|輕功|踏風|高空|俯衝|超聲波|掠影/.test(name)
     return {
       preset: 'leap_slam',
       primary: isWind ? '#0ea5e9' : '#dc2626',
@@ -130,8 +130,8 @@ export function resolveMoveVfx(opts: {
     }
   }
 
-  // 4) 後撤步法（後躍射擊／花俏步法／後撤至）
-  if (mk === 'retreat' || /後撤至/.test(name)) {
+  // 4) 後撤步法（後躍射擊／後躍撤射／煙幕遁走／花俏步法／後撤至）
+  if (mk === 'retreat' || /後撤至|後躍撤射|煙幕遁走/.test(name)) {
     return {
       preset: 'retreat_vault',
       primary: '#0284c7',
@@ -168,9 +168,9 @@ export function resolveMoveVfx(opts: {
     }
   }
 
-  // 6) 推擠／擊退／拉近／撞牆
-  if (mk === 'knockback' || mk === 'pull' || mk === 'shove' || name === '推擠') {
-    const isPull = mk === 'pull'
+  // 6) 推擠／擊退／拉近／撞牆（涵蓋鉤拉、毒藤拽扯、蛛絲牽縛、觸手拖曳、紅綢牽引、虛空牽引、盾擊撞牆）
+  if (mk === 'knockback' || mk === 'pull' || mk === 'shove' || name === '推擠' || /鉤拉|拽扯|牽縛|拖曳|牽引|盾擊撞牆|核心過載爆破|深淵巨獸碎地/.test(name)) {
+    const isPull = mk === 'pull' || /鉤拉|拽扯|牽縛|拖曳|牽引/.test(name)
     const wall = !!opts.collided
     return {
       preset: 'knockback_shove',
@@ -218,7 +218,7 @@ export function resolveMartialVfx(opts: {
   // 1) 防禦姿態／舉盾／守護系非魔法增益
   if (
     name === '防禦' ||
-    (!hasDamage && /防禦|鐵壁|招架|格擋|堅守|舉盾|先祖守護|守望意志|守護光環|護身陣|盾牆|堅毅/.test(name))
+    (!hasDamage && /防禦|鐵壁|招架|格擋|堅守|舉盾|先祖守護|守望意志|守護光環|護身陣|盾牆|堅毅|符文石甲|聖盾祝福/.test(name))
   ) {
     return {
       preset: 'martial_guard',
@@ -245,12 +245,12 @@ export function resolveMartialVfx(opts: {
     }
   }
 
-  // 3) 戰嚎／戰吼／狂暴／集結號令／鼓舞／戰神之姿／動作如潮／威壓挑釁
+  // 3) 戰嚎／戰吼／狂暴／集結號令／鼓舞／戰神之姿／動作如潮／威壓挑釁／督戰號角
   if (
     !hasDamage &&
-    (isBuff || /戰嚎|戰吼|戰歌|狂暴|戰神之姿|動作如潮|集結號令|狂熱臨場|榮光鼓舞|征服威壓|王冠挑戰|激昂之歌|高等激勵|安可|蓄力|誓言|怒吼|咆哮|威嚇|嘲諷|破釜沉舟|決意|聚氣|內息/.test(name))
+    (isBuff || /戰嚎|戰吼|戰歌|狂暴|戰神之姿|動作如潮|集結號令|狂熱臨場|榮光鼓舞|征服威壓|王冠挑戰|激昂之歌|高等激勵|安可|蓄力|誓言|怒吼|咆哮|威嚇|嘲諷|破釜沉舟|決意|聚氣|內息|督戰號角|狼群呼嘯/.test(name))
   ) {
-    const isFury = /狂暴|戰神|怒|嚎|吼|威壓|咆哮|破釜/.test(name)
+    const isFury = /狂暴|戰神|怒|嚎|吼|威壓|咆哮|破釜|呼嘯/.test(name)
     return {
       preset: 'martial_warcry',
       primary: isFury ? '#dc2626' : '#d97706',
@@ -263,13 +263,13 @@ export function resolveMartialVfx(opts: {
     }
   }
 
-  // 4) 箭雨／天穹之矢／齊射／蟲群等大範圍遠程物理傾瀉
-  if (/箭雨|箭雨風暴|天穹之矢|齊射|潛行者連擊|萬箭|亂箭|蟲群/.test(name)) {
-    const isStorm = /風暴|天穹|萬箭/.test(name)
+  // 4) 箭雨／天穹之矢／齊射／火銃破甲齊射／蟲群／羽刃／霜翎等大範圍遠程物理傾瀉
+  if (/箭雨|箭雨風暴|天穹之矢|齊射|潛行者連擊|萬箭|亂箭|蟲群|羽刃亂射|萬羽霜翎/.test(name)) {
+    const isStorm = /風暴|天穹|萬箭|羽刃|萬羽|火銃/.test(name)
     return {
       preset: 'arrow_rain',
-      primary: isStorm ? '#d97706' : '#0284c7',
-      secondary: isStorm ? '#fde047' : '#bae6fd',
+      primary: /火銃/.test(name) ? '#ea580c' : /萬羽/.test(name) ? '#38bdf8' : isStorm ? '#d97706' : '#0284c7',
+      secondary: /火銃/.test(name) ? '#fde047' : /萬羽/.test(name) ? '#e0f2fe' : isStorm ? '#fde047' : '#bae6fd',
       core: '#ffffff',
       ink: '#1e293b',
       durationMs: isStorm ? 960 : 840,
@@ -294,8 +294,8 @@ export function resolveMartialVfx(opts: {
     }
   }
 
-  // 6) 偷襲／暗殺／背刺／靈魂收割／點穴／封穴／毒牙／割喉
-  if (/偷襲|暗殺|背刺|靈魂收割|點穴|封穴|毒牙|割喉|影襲|致命一擊|絕殺|要害/.test(name)) {
+  // 6) 偷襲／暗殺／背刺／靈魂收割／點穴／封穴／毒牙／割喉／無面影殺＆基礎怪刺殺技
+  if (/偷襲|暗殺|背刺|靈魂收割|點穴|封穴|毒牙|割喉|影襲|致命一擊|絕殺|要害|無面影殺|幽影閃切|潛地突襲|魅影貼身閃|時隙閃回斬|裂隙暗影切殺|血月裁決瞬殺|屍煞吸髓/.test(name)) {
     return {
       preset: 'shadow_backstab',
       primary: '#be123c',
@@ -307,9 +307,9 @@ export function resolveMartialVfx(opts: {
     }
   }
 
-  // 7) 重擊／粉碎重擊／蠻力劈砍／泰坦之擊／魯莽猛擊／以牙還牙／天下無雙／猛衝斬／處決
-  if (/泰坦之擊|天下無雙|粉碎重擊|蠻力劈砍|魯莽猛擊|以牙還牙|猛衝斬|重擊|重劈|處決|斬殺|破軍|裂空斬|斷鋼/.test(name)) {
-    const isTitan = /泰坦|無雙|粉碎|處決/.test(name)
+  // 7) 重擊／粉碎重擊／蠻力劈砍／泰坦之擊／魯莽猛擊／以牙還牙／天下無雙／猛衝斬／處決／督軍斷岳／可汗鐵蹄／千甲巨螯
+  if (/泰坦之擊|天下無雙|粉碎重擊|蠻力劈砍|魯莽猛擊|以牙還牙|猛衝斬|重擊|重劈|處決|斬殺|破軍|裂空斬|斷鋼|斷岳破陣|鐵蹄踏破|千甲巨螯|黑曜石翼|隕星聖盾衝鋒|怯薛奔襲|高空俯衝掠襲/.test(name)) {
+    const isTitan = /泰坦|無雙|粉碎|處決|斷岳|鐵蹄|千甲巨螯|黑曜石翼|隕星/.test(name)
     return {
       preset: 'melee_heavy_cleave',
       primary: isTitan ? '#b91c1c' : '#d97706',
@@ -337,8 +337,8 @@ export function resolveMartialVfx(opts: {
     }
   }
 
-  // 9) 地裂／崩地重擊／野蠻飛躍（砸地傷害段）／大地震顫／踐踏／衝撞
-  if (/地裂|崩地重擊|野蠻飛躍|大地震顫|踐踏|衝撞|重錘|砸地|震地/.test(name)) {
+  // 9) 地裂／崩地重擊／野蠻飛躍（砸地傷害段）／大地震顫／踐踏／衝撞／撼地重踏／深淵巨獸碎地／鐵甲撞擊
+  if (/地裂|崩地重擊|野蠻飛躍|大地震顫|踐踏|衝撞|重錘|砸地|震地|撼地重踏|深淵巨獸碎地|鐵甲撞擊|霜淵海獸躍襲|霹靂震天砲|核心過載爆破/.test(name)) {
     return {
       preset: 'melee_bludgeon',
       primary: '#c2410c',
@@ -348,12 +348,12 @@ export function resolveMartialVfx(opts: {
       durationMs: 740,
       shakePx: 6.5,
       variant: 'heavy_earth',
-      grand: hitCount > 1 || /地裂|崩地|野蠻飛躍|震顫/.test(name),
+      grand: hitCount > 1 || /地裂|崩地|野蠻飛躍|震顫|撼地|碎地|霜淵|霹靂|過載/.test(name),
     }
   }
 
-  // 10) 多段連斬／連環刺／刀舞／疾風連斬／獸爪／撕裂／噬咬／連環腿
-  if (/獸爪|爪擊|利爪|撕裂|啃咬|噬咬|撲咬|撕咬/.test(name)) {
+  // 10) 多段連斬／連環刺／刀舞／疾風連斬／獸爪／撕裂／噬咬／連環腿／雙重殘影斬／輕功掠影斬
+  if (/獸爪|爪擊|利爪|撕裂|啃咬|噬咬|撲咬|撕咬|獵殺飛撲/.test(name)) {
     return {
       preset: 'melee_flurry',
       primary: '#b91c1c',
@@ -366,7 +366,7 @@ export function resolveMartialVfx(opts: {
       count: 3,
     }
   }
-  if (/連環刺|刀舞|疾風連斬|連環腿|亂舞|雙擊|連擊|連斬|疾刺|狂風快劍|百裂/.test(name)) {
+  if (/連環刺|刀舞|疾風連斬|連環腿|亂舞|雙擊|連擊|連斬|疾刺|狂風快劍|百裂|雙重殘影斬|輕功掠影斬/.test(name)) {
     return {
       preset: 'melee_flurry',
       primary: '#0284c7',
@@ -379,13 +379,13 @@ export function resolveMartialVfx(opts: {
     }
   }
 
-  // 11) 遠程弓弩／飛刀／瞄準射擊／致命一箭／連射／速射／釘射／絆足箭／後躍射擊／爆裂秘矢
+  // 11) 遠程弓弩／飛刀／瞄準射擊／致命一箭／連射／速射／釘射／絆足箭／後躍射擊／穿甲狙擊／絆足捕網／爆裂秘矢
   if (
-    /射擊|一箭|連射|速射|釘射|絆足箭|爆裂秘矢|弓|箭|弩|飛刀|投擲|擲斧|標槍|吹箭|石彈|甩鞭|荊棘鞭/.test(name) ||
+    /射擊|撤射|狙擊|捕網|一箭|連射|速射|釘射|絆足箭|爆裂秘矢|弓|箭|弩|飛刀|投擲|擲斧|標槍|吹箭|石彈|甩鞭|荊棘鞭/.test(name) ||
     (ranged && (sfxKind === 'piercing' || element === '穿刺'))
   ) {
     const isRapid = /連射|速射|連發|多箭/.test(name)
-    const isSnipe = /致命|瞄準|爆裂|穿心/.test(name)
+    const isSnipe = /致命|瞄準|爆裂|穿心|穿甲|狙擊/.test(name)
     return {
       preset: 'ranged_arrow',
       primary: isSnipe ? '#dc2626' : '#0284c7',
@@ -399,16 +399,18 @@ export function resolveMartialVfx(opts: {
     }
   }
 
-  // 12) 推擠（作為攻擊項入口）
-  if (name === '推擠') {
+  // 12) 推擠／盾擊撞牆／鉤拉牽引（作為攻擊項入口）
+  if (name === '推擠' || /盾擊撞牆|鐵鏈鉤拉|毒藤拽扯|蛛絲牽縛|觸手拖曳|紅綢牽引|虛空折躍牽引/.test(name)) {
+    const isPull = /鉤拉|拽扯|牽縛|拖曳|牽引/.test(name)
     return {
       preset: 'knockback_shove',
-      primary: '#d97706',
-      secondary: '#fed7aa',
+      primary: isPull ? '#0284c7' : '#d97706',
+      secondary: isPull ? '#7dd3fc' : '#fed7aa',
       core: '#ffffff',
       ink: '#291c0e',
       durationMs: 520,
       shakePx: 3,
+      variant: isPull ? 'pull' : 'default',
     }
   }
 

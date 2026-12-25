@@ -1,0 +1,149 @@
+{
+  "stylePromptPrefix": "Hearthstone fantasy card illustration, rich painterly digital oil painting, dramatic warm rim lighting, centered iconic subject in an atmospheric medieval fantasy setting, magical particles, crisp brushwork, high contrast, NO text, NO letters, NO numbers, NO card border, 4:3 horizontal composition: ",
+  "batches": [
+    {
+      "batchId": 1,
+      "role": "Card Artist Clue Chain",
+      "items": [
+        { "artId": "art_clue_scroll_archive", "cardId": "lg_archive_scroll", "subject": "glowing sapphire magnifying glass hovering over ancient unrolled parchment scrolls and wax-sealed court ledgers on an oak desk, arcane blue runes rising like clues" },
+        { "artId": "art_clue_timeline_threads", "cardId": "lg_timeline_check", "subject": "a mystical brass astrolabe connected by glowing cyan threads of fate pinning silver evidence cards on a dark investigation board, candlelight" },
+        { "artId": "art_clue_xianshi_compass", "cardId": "lg_xianshi_divination", "subject": "Eastern xianxia bronze Bagua Fengshui compass floating above jade slips and swirling azure starlight constellations in an incense-filled pavilion" },
+        { "artId": "art_clue_elf_memory_mirror", "cardId": "lg_elf_ancient_memory", "subject": "ornate silver elven water-scrying basin reflecting ancient forest stars and glowing emerald-blue truth runes, moonlight through crystal leaves" },
+        { "artId": "art_clue_wizard_prism", "cardId": "lg_wizard_axiom", "subject": "levitating crystalline geometric prism splitting a beam of white light into sharp sapphire arcane theorems and floating grimoire pages" },
+        { "artId": "art_clue_final_verdict", "cardId": "lg_final_verdict", "subject": "colossal golden and sapphire celestial judge gavel striking a glowing rune anvil, sending shockwaves of blue truth lightning shattering dark illusions" }
+      ]
+    },
+    {
+      "batchId": 2,
+      "role": "Card Artist Clue And Trap",
+      "items": [
+        { "artId": "art_clue_steward_abacus", "cardId": "lg_steward_audit", "subject": "noble manor steward's silver inkwell, swan quill, and glowing sapphire ledger book revealing hidden red discrepancies under magic light" },
+        { "artId": "art_clue_alliance_codex", "cardId": "lg_alliance_codex", "subject": "grand illuminated law codex of the Human Alliance bound in blue velvet and gold lion clasps, radiating a pillar of lawful azure light" },
+        { "artId": "art_trap_rogue_wire", "cardId": "lg_rogue_bait", "subject": "gloved rogue hand setting a gleaming silver tripwire attached to a delicate golden bell and hiddeninked secret letter on a tavern table" },
+        { "artId": "art_trap_ranger_snare", "cardId": "lg_ranger_track", "subject": "glowing emerald hunter's tracking runes revealing muddy bootprints leading straight into a concealed magic rune snare on cobblestones" },
+        { "artId": "art_trap_ledger_hole", "cardId": "lg_expose_ledger", "subject": "a spilled sack of counterfeit coins and a torn merchant ledger burning with blue truth-fire, exposing a false bottom in a treasure chest" },
+        { "artId": "art_trap_blackmarket_cipher", "cardId": "lg_street_cipher", "subject": "hooded harbor informant sliding a wax-sealed black crow token and coded cipher dagger across a rain-slicked tavern table under lantern light" }
+      ]
+    },
+    {
+      "batchId": 3,
+      "role": "Card Artist Trap And Momentum",
+      "items": [
+        { "artId": "art_trap_verbal_noose", "cardId": "lg_slip_trap", "subject": "a glowing spectral blue silk lasso tightening around a shattering porcelain mask of lies, sparks of arcane light" },
+        { "artId": "art_trap_chain_detonate", "cardId": "lg_net_closing", "subject": "five glowing sapphire rune seals linked by lightning chains exploding simultaneously in a dramatic chain reaction over a council table" },
+        { "artId": "art_trap_taboo_dossier", "cardId": "lg_taboo_dossier", "subject": "crimson-sealed forbidden dossier bursting open with shadowy purple secrets and blinding blue revelation sparks" },
+        { "artId": "art_trap_undermine_pillar", "cardId": "lg_undermine", "subject": "a glowing arcane chisel striking the keystone at the base of a pompous marble pillar, blue cracks racing upward as it collapses" },
+        { "artId": "art_mom_fighter_gauntlet", "cardId": "in_fighter_stand", "subject": "heavy steel knight gauntlet slamming onto a stone council table, cracking the stone with blazing crimson shockwaves" },
+        { "artId": "art_mom_paladin_edict", "cardId": "in_paladin_censure", "subject": "blazing golden-crimson templar warhammer planted upright on cathedral stone, radiating a fiery solar halo that shatters dark shields" }
+      ]
+    },
+    {
+      "batchId": 4,
+      "role": "Card Artist Momentum Crush",
+      "items": [
+        { "artId": "art_mom_dragon_glare", "cardId": "in_hualong_majesty", "subject": "majestic golden-crimson dragon eye and horned silhouette looming through fiery clouds above a trembling royal goblet, overwhelming draconic aura" },
+        { "artId": "art_mom_centaur_charge", "cardId": "in_centaur_thunder", "subject": "iron-shod war hooves striking sparks and crimson lightning across a dusty steppe arena, war horn sounding with shockwave rings" },
+        { "artId": "art_mom_slayer_trophy", "cardId": "in_slayer_medal", "subject": "battle-scarred abyssal demon horn and gleaming gold dragon-slayer medallion slammed onto a velvet negotiation table, radiating red dread" },
+        { "artId": "art_mom_duke_seal", "cardId": "in_duke_decree", "subject": "imperial crimson lion signet ring stamping molten red-gold wax onto a royal decree, bursts of commanding flame" },
+        { "artId": "art_mom_interrupt_roar", "cardId": "in_thunder_rebuke", "subject": "fiery crimson lion roar shockwave shattering an opponent's glowing spell crystal mid-air in a dramatic tavern confrontation" },
+        { "artId": "art_mom_shatter_overwhelm", "cardId": "in_overwhelm_shield", "subject": "blazing red battle-axe cleaving cleanly through a translucent blue glass shield, fiery shards flying outward" }
+      ]
+    },
+    {
+      "batchId": 5,
+      "role": "Card Artist Blood Grit",
+      "items": [
+        { "artId": "art_mom_ultimatum_blade", "cardId": "in_ultimatum", "subject": "flaming broadsword plunged point-first through a parchment contract into an oak table, molten embers and dark smoke" },
+        { "artId": "art_grit_barbarian_blood", "cardId": "in_barbarian_roar", "subject": "cracked iron war-totem blazing with primal crimson rage fire and jagged red lightning in a storm-lit camp" },
+        { "artId": "art_grit_wufu_fist", "cardId": "in_wufu_qi_burst", "subject": "Eastern martial artist wrapped fist surrounded by roaring scarlet tiger-shaped qi flames smashing through wooden screens" },
+        { "artId": "art_grit_demon_pact", "cardId": "in_demon_blood_oath", "subject": "obsidian demonic contract burning with hellfire crimson runes and a glowing ruby blood-drop floating above it" },
+        { "artId": "art_grit_dwarf_anvil", "cardId": "in_dwarf_iron_oath", "subject": "white-hot dwarven runic anvil struck by a smith's hammer, spraying blinding orange sparks and molten magma runes" },
+        { "artId": "art_grit_burn_junk", "cardId": "in_flip_table_burn", "subject": "scattered useless parchment scraps being consumed by a roaring vortex of crimson fire turning into a blazing fireball" }
+      ]
+    },
+    {
+      "batchId": 6,
+      "role": "Card Artist Grit And Allure",
+      "items": [
+        { "artId": "art_grit_desperate_gamble", "cardId": "in_desperate_stake", "subject": "pair of bone dice engulfed in blood-red flames rolling double sixes beside a cracked hourglass on a scarred table" },
+        { "artId": "art_grit_forge_temper", "cardId": "in_forge_temper", "subject": "glowing red-hot sword blade quenched in steaming oil, releasing a dramatic surge of crimson fire and steel sparks" },
+        { "artId": "art_grit_last_breath", "cardId": "in_cornered_beast", "subject": "broken iron chains snapping apart in an explosion of scarlet wrath energy against a dark stone dungeon backdrop" },
+        { "artId": "art_allure_bard_lute", "cardId": "ch_bard_serenade", "subject": "ornate gilded lute with glowing rose-gold strings releasing musical notes shaped like shimmering pink hearts and starlight" },
+        { "artId": "art_allure_catfolk_purr", "cardId": "ch_catfolk_tease", "subject": "velvet ribbon collar with a golden bell resting beside a crystal saucer of spiced cream, surrounded by playful pink sparkles and cat-paw light motes" },
+        { "artId": "art_allure_linghu_foxfire", "cardId": "ch_linghu_foxfire", "subject": "ethereal nine-tailed white fox spirit tails weaving glowing rose-pink foxfire lanterns and cherry blossom petals in twilight mist" }
+      ]
+    },
+    {
+      "batchId": 7,
+      "role": "Card Artist Velvet Allure",
+      "items": [
+        { "artId": "art_allure_yulin_pearl", "cardId": "ch_yulin_siren", "subject": "iridescent mother-of-pearl conch shell on moonlit coral emitting hypnotic rose-violet soundwaves and glowing sea-foam pearls" },
+        { "artId": "art_allure_alchemy_wine", "cardId": "ch_spiced_nectar", "subject": "twin crystal decanters pouring shimmering ruby-pink enchanted wine into a golden goblet, swirling aromatic love-mist" },
+        { "artId": "art_allure_campfire_song", "cardId": "ch_minstrel_ballad", "subject": "warm golden-pink campfire under a starry night sky with floating glowing embers weaving a romantic constellation" },
+        { "artId": "art_allure_pleasure_fan", "cardId": "ch_park_veil", "subject": "luxurious crimson-pink silk folding fan edged with gold filigree and peacock feathers, releasing captivating magenta perfume mist" },
+        { "artId": "art_allure_lover_locket", "cardId": "ch_intimate_vow", "subject": "open heart-shaped gold locket glowing with warm rose light, intertwined red silk thread of fate on satin cushions" },
+        { "artId": "art_allure_disarm_heart", "cardId": "ch_melt_armor", "subject": "a stern iron knight helmet and dropped sword overgrown and softened by blooming glowing pink roses and golden vines" }
+      ]
+    },
+    {
+      "batchId": 8,
+      "role": "Card Artist Allure And Taichi",
+      "items": [
+        { "artId": "art_allure_melt_crown", "cardId": "ch_melt_heart", "subject": "radiant crystal rose blooming in mid-air inside a grand palace ballroom, showering warm magenta and gold light over crystal chandeliers" },
+        { "artId": "art_taichi_monk_lotus", "cardId": "nt_monk_stillwater", "subject": "glowing golden-pink lotus flower floating serenely on a mirror-calm Zen water bowl, deflecting red arrows as concentric ripples" },
+        { "artId": "art_taichi_druid_vine", "cardId": "ch_druid_blossom", "subject": "emerald and rose-blossom living vines weaving a gentle glowing sanctuary dome filled with soothing pollen light" },
+        { "artId": "art_taichi_couture_gown", "cardId": "ch_jewel_glamour", "subject": "dazzling enchanted ruby-and-diamond necklace on a velvet bust radiating blinding noble elegance and rose-gold prism rays" },
+        { "artId": "art_taichi_feast_dish", "cardId": "ch_warm_banquet", "subject": "covered silver banquet platter opening to release golden-pink aromatic steam shaped like warm hearth flames in a cozy tavern" },
+        { "artId": "art_taichi_flattery_crown", "cardId": "ch_gilded_pedestal", "subject": "a fragile hollow sugar-glass crown gilded in deceptive shining gold leaf perched on a velvet cushion, rose-pink sparkles" }
+      ]
+    },
+    {
+      "batchId": 9,
+      "role": "Card Artist Taichi And Gambit",
+      "items": [
+        { "artId": "art_taichi_mirror_fan", "cardId": "ch_mirror_sigh", "subject": "ornate handheld silver mirror reflecting an incoming fiery bolt as a shower of gentle pink cherry blossoms" },
+        { "artId": "art_taichi_invert_shield", "cardId": "ch_turn_heart", "subject": "a rigid blue ice shield melting and transforming mid-air into a swirling vortex of glowing pink rose petals" },
+        { "artId": "art_taichi_etiquette_tea", "cardId": "nt_court_tea", "subject": "delicate porcelain teacup with swirling golden-jade tea leaves on a lace table, projecting a serene dome of golden composure" },
+        { "artId": "art_gambit_gold_abacus", "cardId": "nt_silver_abacus", "subject": "gleaming gold-and-jade merchant abacus with floating glowing coins and arcane golden ledger numbers" },
+        { "artId": "art_gambit_manor_key", "cardId": "nt_manor_invitation", "subject": "ornate golden manor gate key and purple-wax invitation crest resting on sunlit marble steps of a grand estate" },
+        { "artId": "art_gambit_commoner_gossip", "cardId": "nt_street_network", "subject": "lively cluster of glowing golden carrier-pigeon feathers, tavern tokens, and copper coins spinning in a clever whirlwind" }
+      ]
+    },
+    {
+      "batchId": 10,
+      "role": "Card Artist Guild Gambit",
+      "items": [
+        { "artId": "art_gambit_guild_crest", "cardId": "nt_guild_backing", "subject": "shining mythril Adventurers Guild crest shield flanked by crossed sword and quill, radiating prestigious amber light" },
+        { "artId": "art_gambit_echo_bell", "cardId": "nt_double_echo", "subject": "twin resonant golden tuning bells ringing in harmony, projecting a glowing duplicate phantom card silhouette in amber light" },
+        { "artId": "art_gambit_tutor_compass", "cardId": "nt_ace_up_sleeve", "subject": "sleek leather cuff revealing a glowing golden ace card sliding into a gloved hand with magical amber sparks" },
+        { "artId": "art_gambit_wager_chest", "cardId": "nt_all_in_chips", "subject": "towering stacks of gleaming gold and platinum casino-style guild trade chips bursting with golden arcane energy" },
+        { "artId": "art_gambit_combo_hourglass", "cardId": "nt_rapid_cadence", "subject": "shimmering quicksilver pocket watch open with three spinning golden gears and trails of time-bending amber sparks" },
+        { "artId": "art_gambit_second_wind", "cardId": "nt_second_wind", "subject": "a sudden brilliant golden-white lightbulb-like arcane spark of inspiration bursting above an open journal feather quill" }
+      ]
+    },
+    {
+      "batchId": 11,
+      "role": "Card Artist Carrot Stick",
+      "items": [
+        { "artId": "art_cs_cleric_scales", "cardId": "lg_cleric_judgment", "subject": "divine golden balance scale holding a gentle white lily on one pan and a blazing righteous flame on the other" },
+        { "artId": "art_cs_human_diplomat", "cardId": "nt_human_statecraft", "subject": "crossed olive branch wrapped in pink silk and a sheathed steel dagger on an alliance treaty parchment, dual red-and-pink glow" },
+        { "artId": "art_cs_yanhua_scroll", "cardId": "lg_yanhua_stratagem", "subject": "Eastern bamboo strategy scroll half-bathed in cool blue ink-wash moonlight and half in fierce crimson war-fire" },
+        { "artId": "art_cs_baron_glove", "cardId": "in_velvet_iron_fist", "subject": "an iron knight gauntlet half-draped in luxurious pink silk velvet holding a rose with steel claws, crimson and magenta aura" },
+        { "artId": "art_cs_viscount_toast", "cardId": "ch_poison_or_wine", "subject": "two crystal goblets clinking—one swirling with fiery red intimidation flame, the other with enchanting pink rose mist" },
+        { "artId": "art_cs_logic_fury", "cardId": "lg_righteous_wrath", "subject": "a glowing sapphire law-book opening to unleash a roaring crimson fire-lion of indisputable righteous fury" }
+      ]
+    },
+    {
+      "batchId": 12,
+      "role": "Card Artist Masterworks",
+      "items": [
+        { "artId": "art_cs_earl_chess", "cardId": "nt_grand_checkmate", "subject": "ornate crystal and gold royal chessboard where blue, red, and pink magical king and queen pieces converge on a glowing checkmate square" },
+        { "artId": "art_cs_tri_symphony", "cardId": "nt_tri_harmony", "subject": "tri-colored swirling arcane vortex of sapphire logic runes, crimson war-flames, and rose-pink petals uniting into a golden crown" },
+        { "artId": "art_tmp_ally_toast", "cardId": "tmp_ally_assist", "subject": "two adventurers clashing tankards shoulder-to-shoulder at a warm tavern hearth, golden camaraderie shield glow" },
+        { "artId": "art_tmp_blackmail_seal", "cardId": "tmp_leverage", "subject": "dagger pinning a damning secret wax-sealed confession letter onto a mahogany desk, eerie blue-purple spotlight" },
+        { "artId": "art_tmp_lover_rose", "cardId": "tmp_sweet_vow", "subject": "twin intertwined golden rings resting on a glowing crimson-pink rose beside a warm candlelit window" },
+        { "artId": "art_tmp_manor_banner", "cardId": "tmp_manor_deed", "subject": "grand sunlit Dawnlight Manor heraldic purple-and-gold banner unfurling above marble columns and manicured gardens" }
+      ]
+    }
+  ]
+}

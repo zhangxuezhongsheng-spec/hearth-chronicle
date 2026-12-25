@@ -1562,6 +1562,36 @@ function playEntryFx(t: TimelineEntry) {
   const targetUnit = t.target ? props.combat.combatants.find((c) => c.id === t.target) : undefined
   const effects = t.effects ?? []
   const crit = t.result === 'critical'
+  const vfxSpeedScale = props.speed === 1 ? 1.12 : 0.76
+
+  // 0) 動態召喚增援特效：於每個召喚落點播放專屬召喚法陣與導能光束！
+  if (t.summons && t.summons.length > 0) {
+    const casterPos = actorUnit ? posOf(actorUnit) : t.summons[0]!.pos
+    const fromC = cellCenterPct(casterPos)
+    const targetC = t.summons.map((s) => cellCenterPct(s.pos))
+    playCombatSfx('teleport', false)
+    const summonSpec = resolveSpellVfx({
+      action: t.action.includes('召喚') ? t.action : `${t.action}・召喚增援`,
+      sfxKind: 'force',
+      hasDamage: false,
+      hasHeal: false,
+      isBuff: true,
+      hitCount: targetC.length,
+    })
+    if (summonSpec && spellVfxRef.value) {
+      spellVfxRef.value.spawnSpell({
+        id: fxSeq++,
+        spec: summonSpec,
+        fromX: fromC.x,
+        fromY: fromC.y,
+        targets: targetC,
+        crit: false,
+        speedScale: vfxSpeedScale,
+        actionName: t.action,
+      })
+    }
+    return
+  }
 
   // 1) 統一播放本條紀錄包含的所有棋子位移（移動／衝鋒／飛躍／後撤／推擠／擊退／拉近／瞬移）
   const moveList = t.moves?.length
@@ -1575,7 +1605,6 @@ function playEntryFx(t: TimelineEntry) {
   const effTextAll = effects.map((e) => e.text ?? '').join(' ')
   const hasPullMove = /被拉近/.test(effTextAll)
   const hasWallCollided = /撞上障礙物/.test(effTextAll)
-  const vfxSpeedScale = props.speed === 1 ? 1.12 : 0.76
 
   let anyTeleport = false
   let playedMoveCanvasVfx = false
@@ -1907,7 +1936,7 @@ function playEntryFx(t: TimelineEntry) {
           ? 320
           : preset === 'magic_missile' || preset === 'scorching_ray' || preset === 'fire_bolt' || preset === 'ice_knife'
             ? 260
-            : preset === 'blizzard_storm' || preset === 'cone_of_cold' || preset === 'astral_cataclysm' || preset === 'arrow_rain'
+            : preset === 'blizzard_storm' || preset === 'cone_of_cold' || preset === 'astral_cataclysm' || preset === 'arrow_rain' || preset === 'blood_moon_nova' || preset === 'abyssal_vortex' || preset === 'emerald_thorn_eruption' || preset === 'solar_eclipse_cleave' || preset === 'draconic_cataclysm'
               ? 245
               : preset === 'ranged_arrow'
                 ? 195

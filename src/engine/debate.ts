@@ -21,13 +21,18 @@ import { addHours, commitReport, newReportId, withRng } from './state'
 import type { GameState, NpcRecord, Report } from './types'
 import {
   DEBATE_ARGUMENTS,
+  DEBATE_BUILD_META,
   DEBATE_CARDS,
   resolveCardStats,
   STARTER_DEBATE_DECK,
   type DebateArgumentDef,
   type DebateAttackStyle,
+  type DebateBuildArchetype,
+  type DebatePresetId,
   type DebateStyle,
 } from './debateCards'
+
+export type { DebateBuildArchetype, DebatePresetId }
 import {
   pickCrowdQuip,
   pickEnemyIntentQuote,
@@ -113,8 +118,8 @@ export interface DebateProfile {
   collection: Record<string, number>
   /** 當前出戰牌組（10~20 張，允許基礎卡最多攜帶 2 張重複） */
   activeDeck: string[]
-  /** 當前選用的牌組預設名 */
-  activePreset: 'balanced' | 'logic' | 'intimidate' | 'charm' | 'custom'
+  /** 當前選用的牌組預設名（支援 4 大基礎預設 + 8 大深度構築體系） */
+  activePreset: DebatePresetId | 'custom'
   /** 同日防刷冷卻：`${npcId}` -> 最後一次舌戰遊戲日 */
   cooldowns: Record<string, number>
   /** 累計舌戰勝場統計 */
@@ -201,6 +206,22 @@ export interface DebateSession {
   ap: number
   maxAp: number
   dominance: number
+  /** 🔎 證據層數（上限 8）：卷宗證據鏈體系核心資源 */
+  clues: number
+  /** 💖 迷情層數（上限 10）：每回合末持續推進敵方心防，增幅迷情攻心牌 */
+  allure: number
+  /** 🪙 籌碼枚數（上限 8）：銀鱗商道流資源，可換取費用與增幅 */
+  chips: number
+  /** 🌹 借力反震層數（上限 6）：我方冷靜擋傷時自動反推敵方心防／反震邏輯 */
+  retort: number
+  /** 🛡️ 下回合是否全額保留剩餘冷靜護盾 */
+  retainComposureNext: boolean
+  /** ✨ 下一張打出的非消耗牌額外重複觸發次數 */
+  echoNextCard: number
+  /** 👑 本回合已打出過的流派列表（供恩威並施／縱橫雙修體系判定） */
+  stylesPlayedThisTurn: DebateStyle[]
+  /** 🪙 本回合特定手牌 UID 的臨時減費表（如袖裡檢索） */
+  cardCostDiscounts: Record<string, number>
   cardsPlayedThisTurn: number
   freeInterjectionsLeft: number
 
@@ -285,7 +306,109 @@ function nextUid(prefix: string): string {
   return `${prefix}_${uidCounter}`
 }
 
-/** 確保玩家存檔擁有「話術典籍」收藏冊與預設牌組（100% 兼容舊存檔） */
+const NOBILITY_TIER_NUM: Record<string, number> = {
+  knight: 1,
+  baron: 2,
+  viscount: 3,
+  earl: 4,
+  duke: 5,
+}
+
+/** 根據玩家當前職業、副職、隨行夥伴種族、爵位、莊園、生活技能、聲望與羈絆，自動同步解鎖大世界專屬話術卡！ */
+export function syncContentDebateUnlocks(state: GameState, collection: Record<string, number>): string[] {
+  const newlyUnlocked: string[] = []
+  const pc = pcOf(state)
+  const rosterMembers = [...(state.party ?? []), ...(state.campReserve ?? [])]
+
+  const knownClasses = new Set<string>([pc.class])
+  for (const sc of pc.subClasses ?? []) {
+    if (sc.unlocked) knownClasses.add(sc.classId)
+  }
+  if ( pc.activeSubClass ) knownClasses.add(pc.activeSubClass)
+  for (const m of rosterMembers) {
+    if (m.class) knownClasses.add(m.class)
+  }
+
+  const knownRaces = new Set<string>([pc.race])
+  for (const m of rosterMembers) {
+    if (m.race) knownRaces.add(m.race)
+  }
+
+  let maxNobleTier = 0
+  for (const rec of Object.values(state.nobility?.byFaction ?? {})) {
+    const t = rec?.rank ? (NOBILITY_TIER_NUM[rec.rank] ?? 0) : 0
+    if (t > maxNobleTier) maxNobleTier = t
+  }
+
+  const ownsManor = Object.values(state.homes ?? {}).some(
+    (h) => h.district === 'manor' || (h as { kind?: string }).kind === 'manor',
+  )
+  const fameScore = state.worldFame?.score ?? 0
+  const slewBoss = (state.worldFame?.deeds ?? []).some((d) => d.category === 'boss')
+  const hasDeepBond =
+    Object.values(state.relationships ?? {}).some(
+      (r) =>
+        (r.affinity ?? 0) >= 60 ||
+        ['best_friend', 'lover', 'spouse', 'family'].includes((r as { tier?: string }).tier ?? ''),
+    ) || ((state as { marriages?: unknown[] }).marriages?.length ?? 0) > 0
+  const visitedPark =
+    Object.keys(state.flags ?? {}).some(
+      (k) => k.includes('park_stamp') || k.includes('lust_park') || k.includes('forbidden_garden'),
+    ) || lifeSkillLevel(pc, 'etiquette_allure') >= 80
+
+  for (const card of Object.values(DEBATE_CARDS)) {
+    if (collection[card.id] !== undefined) continue
+    let ok = false
+    if (card.source === 'class' && card.classes?.some((c) => knownClasses.has(c))) {
+      ok = true
+    } else if (card.source === 'heritage' && card.races?.some((r) => knownRaces.has(r))) {
+      ok = true
+    } else if (card.source === 'content' && card.contentUnlock) {
+      const rule = card.contentUnlock
+      const min = rule.min ?? 1
+      if (rule.kind === 'nobility') {
+        const reqTier = rule.key ? (NOBILITY_TIER_NUM[rule.key] ?? min) : min
+        ok = maxNobleTier >= reqTier
+      } else if (rule.kind === 'manor') {
+        ok = ownsManor
+      } else if (rule.kind === 'life_skill' && rule.key) {
+        ok =
+          lifeSkillLevel(pc, rule.key as never) >= min ||
+          (rule.key === 'stewardship' && ownsManor)
+      } else if (rule.kind === 'fame') {
+        ok = fameScore >= min || slewBoss
+      } else if (rule.kind === 'faction_rep') {
+        const fk = rule.key ?? 'human_alliance'
+        if (fk === 'yanhua') {
+          const repY = Math.max(
+            state.reputation?.yanhua ?? 0,
+            state.reputation?.yanhua_south ?? 0,
+            state.reputation?.yanhua_north ?? 0,
+          )
+          const beenEast = (state.visitedTowns ?? []).some((t) =>
+            /linjing|yunzhou|beishuo|yanhua|tianjing|jiangzhou/.test(t),
+          )
+          ok = repY >= min || beenEast
+        } else if (fk === 'guild') {
+          ok = reputationOf(state, 'guild') >= min || (state.guild?.merit ?? 0) >= min
+        } else {
+          ok = reputationOf(state, fk) >= min
+        }
+      } else if (rule.kind === 'bond') {
+        ok = hasDeepBond
+      } else if (rule.kind === 'park') {
+        ok = visitedPark
+      }
+    }
+    if (ok) {
+      collection[card.id] = 0
+      newlyUnlocked.push(card.id)
+    }
+  }
+  return newlyUnlocked
+}
+
+/** 確保玩家存檔擁有「話術典籍」收藏冊與預設牌組（100% 兼容舊存檔，並即時同步大世界解鎖卡牌） */
 export function ensureDebateProfile(state: GameState): DebateProfile {
   if (!state.debate) {
     const pc = pcOf(state)
@@ -293,11 +416,15 @@ export function ensureDebateProfile(state: GameState): DebateProfile {
     for (const id of STARTER_DEBATE_DECK) {
       if (!(id in collection)) collection[id] = 0
     }
+    syncContentDebateUnlocks(state, collection)
     const activeDeck = [...STARTER_DEBATE_DECK]
-    // 依主角職業自動解鎖 1 張職業招牌卡加入收藏冊與起手牌組
+    // 依主角主職業與種族優先挑最多 2 張招牌卡加入初始出戰牌組（控制在 14 張精煉卡組）
     for (const card of Object.values(DEBATE_CARDS)) {
-      if (card.source === 'class' && card.classes?.includes(pc.class)) {
-        collection[card.id] = 0
+      if (
+        card.id in collection &&
+        ((card.source === 'class' && card.classes?.includes(pc.class)) ||
+          (card.source === 'heritage' && card.races?.includes(pc.race)))
+      ) {
         if (activeDeck.length < 14 && !activeDeck.includes(card.id)) {
           activeDeck.push(card.id)
         }
@@ -312,10 +439,11 @@ export function ensureDebateProfile(state: GameState): DebateProfile {
       losses: 0,
     }
   }
-  // 確保至少所有起手基礎卡都在收藏冊內
+  // 確保所有起手基礎卡與當前大世界已達成條件的專屬卡皆同步收錄
   for (const id of STARTER_DEBATE_DECK) {
     if (state.debate.collection[id] === undefined) state.debate.collection[id] = 0
   }
+  syncContentDebateUnlocks(state, state.debate.collection)
   if (!state.debate.activeDeck?.length || state.debate.activeDeck.length < DEBATE_DECK_MIN) {
     state.debate.activeDeck = [...STARTER_DEBATE_DECK]
   }
@@ -364,20 +492,31 @@ export function setActiveDebateDeck(state: GameState, cardIds: string[]): void {
   profile.activePreset = 'custom'
 }
 
-/** 依指定流派從玩家已收錄的收藏冊中一鍵智能編組 12~14 張牌組（戰前 3 秒快速切套！） */
+/** 依指定流派或 8 大深度構築體系，從玩家已收錄的收藏冊中一鍵智能編組 12~14 張牌組（戰前 3 秒快速切套！） */
 export function buildPresetDebateDeck(
   state: GameState,
-  preset: 'balanced' | 'logic' | 'intimidate' | 'charm',
+  preset: DebatePresetId,
 ): string[] {
   const profile = ensureDebateProfile(state)
-  const owned = Object.keys(profile.collection).filter((id) => {
-    const c = DEBATE_CARDS[id]
-    return c && c.source !== 'temp' && c.source !== 'junk'
-  })
+  const RARITY_SCORE: Record<string, number> = { epic: 4, rare: 3, uncommon: 2, common: 1 }
+  const owned = Object.keys(profile.collection)
+    .filter((id) => {
+      const c = DEBATE_CARDS[id]
+      return c && c.source !== 'temp' && c.source !== 'junk'
+    })
+    .sort((a, b) => {
+      const upDiff = (profile.collection[b] ?? 0) - (profile.collection[a] ?? 0)
+      if (upDiff !== 0) return upDiff
+      return (RARITY_SCORE[DEBATE_CARDS[b]!.rarity] ?? 1) - (RARITY_SCORE[DEBATE_CARDS[a]!.rarity] ?? 1)
+    })
+
   const deck: string[] = []
   const pushCard = (id: string, maxCopy = 1) => {
+    const def = DEBATE_CARDS[id]
+    if (!def) return
+    const allowedMax = def.source === 'starter' ? Math.min(2, maxCopy) : 1
     const cur = deck.filter((x) => x === id).length
-    if (cur < maxCopy && deck.length < 14) deck.push(id)
+    if (cur < allowedMax && deck.length < 14) deck.push(id)
   }
 
   if (preset === 'balanced') {
@@ -385,20 +524,38 @@ export function buildPresetDebateDeck(
     for (const id of owned.filter((i) => DEBATE_CARDS[i]!.style === 'intimidate').slice(0, 3)) pushCard(id)
     for (const id of owned.filter((i) => DEBATE_CARDS[i]!.style === 'charm').slice(0, 3)) pushCard(id)
     for (const id of owned.filter((i) => DEBATE_CARDS[i]!.style === 'neutral').slice(0, 4)) pushCard(id)
-  } else {
-    // 優先塞入主修流派（高稀有度／高升階優先），再配 3~4 張通用冷靜過牌
-    const mainCards = owned
-      .filter((i) => DEBATE_CARDS[i]!.style === preset)
-      .sort((a, b) => (profile.collection[b] ?? 0) - (profile.collection[a] ?? 0))
+  } else if (preset === 'logic' || preset === 'intimidate' || preset === 'charm') {
+    const mainCards = owned.filter((i) => DEBATE_CARDS[i]!.style === preset)
     for (const id of mainCards) pushCard(id, 2)
     for (const id of mainCards) {
       if (deck.length < 9) pushCard(id, 2)
     }
     const neutrals = owned.filter((i) => DEBATE_CARDS[i]!.style === 'neutral')
     for (const id of neutrals) pushCard(id, 2)
+  } else {
+    // 8 大深度構築體系智能組牌：優先裝填該 buildTag 核心牌 → 同主色系協同牌 → 通用過牌／防禦牌
+    const buildMeta = DEBATE_BUILD_META[preset]
+    const buildCards = owned.filter((i) => DEBATE_CARDS[i]!.buildTag === preset)
+    for (const id of buildCards) pushCard(id, 2)
+    for (const id of buildCards) {
+      if (deck.length < 9) pushCard(id, 2)
+    }
+    if (preset === 'carrot_stick') {
+      for (const st of ['intimidate', 'charm', 'logic'] as const) {
+        for (const id of owned.filter((i) => DEBATE_CARDS[i]!.style === st).slice(0, 2)) pushCard(id, 1)
+      }
+    } else {
+      for (const id of owned.filter((i) => DEBATE_CARDS[i]!.style === buildMeta.primaryStyle)) {
+        if (deck.length >= 11) break
+        pushCard(id, 2)
+      }
+    }
+    for (const id of owned.filter((i) => DEBATE_CARDS[i]!.style === 'neutral')) {
+      if (deck.length >= 14) break
+      pushCard(id, 2)
+    }
   }
 
-  // 補滿至少 12 張
   for (const id of STARTER_DEBATE_DECK) {
     if (deck.length >= 12) break
     pushCard(id, 2)
@@ -749,6 +906,30 @@ function buildPlayerAbilityCards(state: GameState): DebateCardInstance[] {
   return out
 }
 
+/** 解析舌戰對手 NPC 紀錄：先查一般／具名 NPC 表，查無時改從出戰隊伍與營地備戰席合成純 NpcRecord（不寫入 state.npcs） */
+export function resolveDebateNpcRecord(state: GameState, npcId: string): NpcRecord | undefined {
+  const existing = npcRecord(state, npcId)
+  if (existing) return existing
+  const m = [...state.party, ...(state.campReserve ?? [])].find((p) => p.id === npcId && !p.isPlayer)
+  if (!m) return undefined
+  return {
+    id: m.id,
+    name: m.name,
+    gender: m.gender,
+    race: m.race,
+    class: m.class,
+    level: m.level,
+    kind: m.campOnly ? 'commoner' : 'adventurer',
+    occupation: m.campOccupation,
+    profession: m.campProfession as NpcRecord['profession'],
+    location: state.location,
+    hire_cc: 0,
+    personality: m.personality ?? '',
+    appearance: m.appearance ?? '',
+    character: m,
+  }
+}
+
 /** 創建一場正式嘴炮對局（在原地 2.5D 實景拉近開戰！） */
 export function createDebateSession(
   state: GameState,
@@ -763,7 +944,7 @@ export function createDebateSession(
     hasLeverage?: boolean
   },
 ): DebateSession {
-  const npc = npcRecord(state, npcId)
+  const npc = resolveDebateNpcRecord(state, npcId)
   if (!npc) throw new Error(`找不到對象 NPC：${npcId}`)
   const profile = ensureDebateProfile(state)
   const archetype = inferDebateArchetype(npc)
@@ -842,6 +1023,20 @@ export function createDebateSession(
   const activeCompanion = state.party.find((p) => !p.isPlayer && p.bond !== 'captive' && p.hp > 0)
   if (activeCompanion) {
     drawPile.push({ uid: nextUid('card'), cardId: 'tmp_ally_assist', upgradeLevel: 0, isTemp: true })
+    const compRel = state.relationships?.[activeCompanion.id]
+    const compAff = compRel?.affinity ?? 0
+    const compTier = (compRel as { tier?: string } | undefined)?.tier ?? ''
+    if (compAff >= 65 || ['best_friend', 'lover', 'spouse', 'family'].includes(compTier)) {
+      drawPile.push({ uid: nextUid('card'), cardId: 'tmp_sweet_vow', upgradeLevel: 0, isTemp: true })
+    }
+  }
+  const hasLocalOrNobleManor = Object.values(state.homes ?? {}).some(
+    (h) =>
+      (h.district === 'manor' || (h as { kind?: string }).kind === 'manor') &&
+      (h.location === state.location || socialTier >= 2),
+  )
+  if (hasLocalOrNobleManor && DEBATE_CARDS.tmp_manor_deed) {
+    drawPile.push({ uid: nextUid('card'), cardId: 'tmp_manor_deed', upgradeLevel: 0, isTemp: true })
   }
   if (opts.hasLeverage || opening.advantage === 'player_major_advantage') {
     drawPile.push({ uid: nextUid('card'), cardId: 'tmp_leverage', upgradeLevel: 0, isTemp: true })
@@ -920,6 +1115,14 @@ export function createDebateSession(
     ap: DEBATE_BASE_AP,
     maxAp: DEBATE_BASE_AP,
     dominance: 0,
+    clues: 0,
+    allure: 0,
+    chips: 0,
+    retort: 0,
+    retainComposureNext: false,
+    echoNextCard: 0,
+    stylesPlayedThisTurn: [],
+    cardCostDiscounts: {},
     cardsPlayedThisTurn: 0,
     freeInterjectionsLeft: MAX_FREE_INTERJECTIONS,
     enemyLogic: enemyMaxLogic,
@@ -1030,6 +1233,34 @@ function addPlayerComposure(session: DebateSession, amount: number, targetArgUid
   return session.playerComposure - before
 }
 
+function addClues(session: DebateSession, delta: number): number {
+  if (delta <= 0) return 0
+  const before = session.clues
+  session.clues = Math.min(8, session.clues + delta)
+  return session.clues - before
+}
+
+function addAllure(session: DebateSession, delta: number): number {
+  if (delta <= 0) return 0
+  const before = session.allure
+  session.allure = Math.min(10, session.allure + delta)
+  return session.allure - before
+}
+
+function addChips(session: DebateSession, delta: number): number {
+  if (delta <= 0) return 0
+  const before = session.chips
+  session.chips = Math.min(8, session.chips + delta)
+  return session.chips - before
+}
+
+function addRetort(session: DebateSession, delta: number): number {
+  if (delta <= 0) return 0
+  const before = session.retort
+  session.retort = Math.min(6, session.retort + delta)
+  return session.retort - before
+}
+
 function applyDamageToPlayerCore(session: DebateSession, raw: number): { hpLost: number; blocked: number } {
   const dmg = Math.max(0, Math.round(raw))
   if (dmg <= 0) return { hpLost: 0, blocked: 0 }
@@ -1037,6 +1268,26 @@ function applyDamageToPlayerCore(session: DebateSession, raw: number): { hpLost:
   session.playerComposure -= blocked
   const hpLost = Math.min(session.playerResolve, dmg - blocked)
   session.playerResolve -= hpLost
+  // 🌹 太極借力反震：當冷靜護盾成功擋下敵方衝擊時，自動反推敵方心防（若心防被鎖則反震邏輯）！
+  if (blocked > 0 && session.retort > 0 && session.status === 'ongoing') {
+    const reflectVal = Math.min(blocked + 1, session.retort * 2)
+    session.retort = Math.max(0, session.retort - 1)
+    if (!session.blockedStyles.includes('charm')) {
+      const cr = applyCharmToEnemy(session, reflectVal)
+      session.logs.push({
+        round: session.round,
+        actor: 'player',
+        text: `🌹【借力反震】以柔克剛化解攻勢，反推敵方心防 +${cr.gained}！`,
+      })
+    } else if (!session.blockedStyles.includes('logic')) {
+      const lr = applyDamageToEnemyBar(session, 'logic', reflectVal)
+      session.logs.push({
+        round: session.round,
+        actor: 'player',
+        text: `🌹【借力反震】順勢反詰，反震敵方邏輯 -${lr.dealt}！`,
+      })
+    }
+  }
   checkDebateEnd(session)
   return { hpLost, blocked }
 }
@@ -1129,11 +1380,14 @@ function damageEnemyArg(session: DebateSession, argUid: string, raw: number): { 
     }
     if (def.onBreak.drawCards) drawCards(session, def.onBreak.drawCards)
     if (def.onBreak.gainAp) session.ap += def.onBreak.gainAp
+    if (def.onBreak.gainClues) addClues(session, def.onBreak.gainClues)
+    if (def.onBreak.gainChips) addChips(session, def.onBreak.gainChips)
   }
   for (const pa of session.playerArgs) {
     const pDef = DEBATE_ARGUMENTS[pa.defId]
     if (pDef?.aura?.onBreakEnemyArgDraw) drawCards(session, pDef.aura.onBreakEnemyArgDraw)
     if (pDef?.aura?.onBreakEnemyArgComposure) addPlayerComposure(session, pDef.aura.onBreakEnemyArgComposure)
+    if (pDef?.aura?.onBreakEnemyArgClues) addClues(session, pDef.aura.onBreakEnemyArgClues)
   }
   session.logs.push({
     round: session.round,
@@ -1229,10 +1483,20 @@ export function startPlayerTurn(
   if (session.status !== 'ongoing') return
   session.round += 1
   session.phase = 'player_turn'
-  session.playerComposure = 0
+  const hasHalfRetainAura = session.playerArgs.some((a) => DEBATE_ARGUMENTS[a.defId]?.aura?.retainComposureAura)
+  if (session.retainComposureNext) {
+    session.retainComposureNext = false
+  } else if (hasHalfRetainAura && session.playerComposure > 0) {
+    session.playerComposure = Math.floor(session.playerComposure * 0.5)
+  } else {
+    session.playerComposure = 0
+  }
   for (const a of session.playerArgs) a.composure = 0
   session.ap = session.maxAp + (opts?.bonusAp ?? 0)
   session.cardsPlayedThisTurn = 0
+  session.echoNextCard = 0
+  session.stylesPlayedThisTurn = []
+  session.cardCostDiscounts = {}
   session.enemyTempAtkDelta = 0
   if (opts?.bonusComposure) addPlayerComposure(session, opts.bonusComposure)
 
@@ -1242,6 +1506,9 @@ export function startPlayerTurn(
     const st = def?.onTurnStart
     if (!st) continue
     if (st.gainComposure) addPlayerComposure(session, st.gainComposure)
+    if (st.gainClues) addClues(session, st.gainClues)
+    if (st.gainChips) addChips(session, st.gainChips)
+    if (st.gainAllure) addAllure(session, st.gainAllure)
     if (st.damageEnemyLogic) applyDamageToEnemyBar(session, 'logic', st.damageEnemyLogic)
     if (st.damageEnemyIntimidate) applyDamageToEnemyBar(session, 'intimidate', st.damageEnemyIntimidate)
     if (st.addEnemyCharm) applyCharmToEnemy(session, st.addEnemyCharm)
@@ -1257,17 +1524,27 @@ export function startPlayerTurn(
   drawCards(session, Math.max(3, DEBATE_BASE_DRAW + drawDelta + (opts?.bonusDraw ?? 0)))
 }
 
-/** 計算某張手牌當前實際費用（考慮敵方「挑刺打斷／宮廷威儀」首牌 +1 費） */
+/** 計算某張手牌當前實際費用（考慮證據減至 0 費、袖裡檢索減費與敵方首牌 +1 費） */
 export function effectiveCardCost(session: DebateSession, card: DebateCardInstance): number {
   const stats = resolveCardStats(card.cardId, card.upgradeLevel)
+  let baseCost = stats.cost
+  if (
+    stats.effect.freeIfCluesAtLeast !== undefined &&
+    session.clues >= stats.effect.freeIfCluesAtLeast
+  ) {
+    baseCost = 0
+  }
+  const disc = session.cardCostDiscounts?.[card.uid] ?? 0
+  baseCost = Math.max(0, baseCost - disc)
   let extra = 0
   if (session.cardsPlayedThisTurn === 0) {
     for (const a of session.enemyArgs) {
       const plus = DEBATE_ARGUMENTS[a.defId]?.aura?.firstCardCostPlus
       if (plus) extra += plus
     }
+    extra = Math.min(1, extra)
   }
-  return Math.max(0, stats.cost + extra)
+  return Math.max(0, baseCost + extra)
 }
 
 /** 玩家打出一張話術手牌 */
@@ -1310,127 +1587,393 @@ export function playDebateCard(
   let brokeEnemyArg = false
   const notes: string[] = []
 
-  // 檢查敵方「道德綁架」懲罰威懾紅卡
-  if (stats.def.style === 'intimidate') {
-    for (const ea of session.enemyArgs) {
-      const punish = DEBATE_ARGUMENTS[ea.defId]?.aura?.punishRedCardSelfDmg
-      if (punish) {
-        applyDamageToPlayerCore(session, punish)
-        notes.push(`受【${ea.name}】反震定力 -${punish}`)
-      }
-    }
-  }
-
-  // 1. 護盾擊碎
-  if (eff.shatterShield && session.enemyComposure > 0) {
-    notes.push(`擊碎敵方 ${session.enemyComposure} 點冷靜`)
-    session.enemyComposure = 0
-  }
-
-  // 2. 氣勢疊層
-  if (eff.gainDominance) {
-    session.dominance += eff.gainDominance
-    notes.push(`氣勢 +${eff.gainDominance}`)
-  }
-
-  // 3. 目標為敵方外圍論點（邏輯系低費拆場核心）
-  const hitEnemyArg = targetArgUid ? session.enemyArgs.find((a) => a.uid === targetArgUid) : undefined
-  if (hitEnemyArg && (eff.logicDmg || eff.argDmg || eff.intimidateDmg)) {
-    let logicAuraBonus = 0
-    if (stats.def.style === 'logic') {
+  // 記錄流派共鳴（供【恩威並施】與雙流派光環判定）
+  const priorStyles = [...(session.stylesPlayedThisTurn ?? [])]
+  const curStyle = stats.def.style
+  const isNewStyleThisTurn = !priorStyles.includes(curStyle)
+  if (isNewStyleThisTurn) {
+    session.stylesPlayedThisTurn = [...priorStyles, curStyle]
+    if (priorStyles.length >= 1) {
       for (const pa of session.playerArgs) {
-        logicAuraBonus += DEBATE_ARGUMENTS[pa.defId]?.aura?.onPlayLogicBonusArgDmg ?? 0
+        const dualComp = DEBATE_ARGUMENTS[pa.defId]?.aura?.onPlayDualStyleComposure
+        if (dualComp) {
+          const g = addPlayerComposure(session, dualComp)
+          if (g > 0) notes.push(`恩威共鳴冷靜 +${g}`)
+        }
       }
     }
-    const totalArgDmg = (eff.logicDmg ?? 0) + (eff.argDmg ?? 0) + (eff.intimidateDmg ?? 0) + logicAuraBonus
-    const res = damageEnemyArg(session, hitEnemyArg.uid, totalArgDmg)
-    notes.push(res.broken ? `粉碎【${res.argName}】` : `重創【${res.argName}】-${res.dealt}`)
-    if (res.broken) {
-      brokeEnemyArg = true
-      if (eff.onKillArgGainAp) {
-        session.ap += eff.onKillArgGainAp
-        notes.push(`返還 ${eff.onKillArgGainAp} 費`)
+  }
+
+  // ✨ 一唱一和（雙倍觸發下一張非消耗牌）
+  const triggerEcho = session.echoNextCard > 0 && !eff.exhaust && stats.def.source !== 'junk'
+  if (triggerEcho) {
+    session.echoNextCard -= 1
+    notes.push('✨ 雙倍觸發')
+  }
+  const totalPasses = triggerEcho ? 2 : 1
+
+  for (let pass = 0; pass < totalPasses && session.status === 'ongoing'; pass++) {
+    // 0. 主動燃燒自身定力（孤注流：保底留 1 點定力不自盡）
+    if (eff.selfResolveCost && session.playerResolve > 1) {
+      const pay = Math.min(eff.selfResolveCost, session.playerResolve - 1)
+      session.playerResolve -= pay
+      notes.push(`燃血定力 -${pay}`)
+    }
+
+    // 檢查敵方「道德綁架」懲罰威懾紅卡
+    if (curStyle === 'intimidate') {
+      for (const ea of session.enemyArgs) {
+        const punish = DEBATE_ARGUMENTS[ea.defId]?.aura?.punishRedCardSelfDmg
+        if (punish) {
+          applyDamageToPlayerCore(session, punish)
+          notes.push(`受【${ea.name}】反震定力 -${punish}`)
+        }
       }
-      if (eff.onKillArgDraw) {
-        drawCards(session, eff.onKillArgDraw)
-        notes.push(`抽 ${eff.onKillArgDraw} 牌`)
+    }
+
+    // 1. 護盾擊碎 ＋ 破膽碎盾轉威懾直傷
+    let shatteredShieldAmt = 0
+    if (eff.shatterShield && session.enemyComposure > 0) {
+      shatteredShieldAmt = session.enemyComposure
+      notes.push(`擊碎敵方 ${shatteredShieldAmt} 點冷靜`)
+      session.enemyComposure = 0
+    }
+
+    // 2. 氣勢疊層與氣勢翻倍
+    if (eff.gainDominance) {
+      session.dominance = Math.min(16, session.dominance + eff.gainDominance)
+      notes.push(`氣勢 +${eff.gainDominance}`)
+    }
+    if (eff.multiplyDominance && eff.multiplyDominance > 1 && session.dominance > 0) {
+      const boost = Math.min(6, Math.round(session.dominance * (eff.multiplyDominance - 1)))
+      session.dominance = Math.min(16, session.dominance + boost)
+      if (boost > 0) notes.push(`氣勢翻湧 +${boost}`)
+    }
+
+    // 2b. 獲得【證據】／【迷情】／【籌碼】／【反震】／【高帽捧敵冷靜】
+    if (eff.gainClues) {
+      const g = addClues(session, eff.gainClues)
+      if (g > 0) notes.push(`證據 +${g}`)
+    }
+    if (eff.gainAllure) {
+      const g = addAllure(session, eff.gainAllure)
+      if (g > 0) notes.push(`迷情 +${g}`)
+    }
+    if (eff.gainChips) {
+      const g = addChips(session, eff.gainChips)
+      if (g > 0) notes.push(`籌碼 +${g}`)
+    }
+    if (eff.gainRetort) {
+      const g = addRetort(session, eff.gainRetort)
+      if (g > 0) notes.push(`反震 +${g}`)
+    }
+    if (eff.retainComposure) {
+      session.retainComposureNext = true
+      notes.push('下回合保留冷靜')
+    }
+    if (eff.grantEnemyComposure) {
+      session.enemyComposure += eff.grantEnemyComposure
+      notes.push(`捧高敵冷靜 +${eff.grantEnemyComposure}`)
+    }
+
+    // 2c. 當頭怒喝：打斷敵方蓄力絕殺質詢！
+    if (eff.interruptEnemyUlt && session.enemyChargingUlt) {
+      session.enemyChargingUlt = false
+      session.enemyIntent = {
+        kind: 'defend',
+        label: '氣勢受挫（蓄力被打斷）',
+        value: 2,
+        quote: '「什、什麼？！我的話頭竟然被你硬生生喝斷了！」',
+      }
+      if (session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
+        session.enemyArgs.push(makeArgInstance('bluster_flaw', 'enemy', 1))
+      }
+      notes.push('⚡ 打斷敵蓄力大招並破出【虛張聲勢】')
+    }
+
+    // 2d. 孤注流【背水】判定與焚毀干擾廢牌
+    const isGritActive =
+      eff.gritThresholdPct !== undefined &&
+      (session.playerResolve / Math.max(1, session.playerMaxResolve)) * 100 <= eff.gritThresholdPct
+    let burnedJunkBonus = 0
+    if (eff.burnJunkForIntimidate) {
+      let burned = 0
+      for (let hi = session.hand.length - 1; hi >= 0; hi--) {
+        if (DEBATE_CARDS[session.hand[hi]!.cardId]?.source === 'junk') {
+          session.exhaustPile.push(session.hand.splice(hi, 1)[0]!)
+          burned++
+        }
+      }
+      for (let di = session.discardPile.length - 1; di >= 0; di--) {
+        if (DEBATE_CARDS[session.discardPile[di]!.cardId]?.source === 'junk') {
+          session.exhaustPile.push(session.discardPile.splice(di, 1)[0]!)
+          burned++
+        }
+      }
+      if (burned > 0) {
+        burnedJunkBonus = burned * eff.burnJunkForIntimidate
+        notes.push(`焚毀 ${burned} 張廢牌化怒火 +${burnedJunkBonus}`)
       }
     }
-  } else {
-    // 4. 直接打擊敵方主體三條防線（若該防線被本場目的鎖定則完全免疫）
-    if (eff.logicDmg) {
-      const r = applyDamageToEnemyBar(session, 'logic', eff.logicDmg)
-      notes.push(r.immune ? '🔒 邏輯免疫（對此目的無效）' : `邏輯 -${r.dealt}${r.blocked ? `（盾擋 ${r.blocked}）` : ''}`)
-    }
-    if (eff.intimidateDmg) {
-      const domBonus = Math.round(session.dominance * (eff.dominanceScale ?? 1))
-      const r = applyDamageToEnemyBar(session, 'intimidate', eff.intimidateDmg + domBonus)
-      notes.push(r.immune ? '🔒 威懾免疫（無法靠恐嚇達成此目的！）' : `威懾 -${r.dealt}${r.blocked ? `（盾擋 ${r.blocked}）` : ''}`)
-    }
-    if (eff.charmGain) {
-      const wavering = session.enemyCharm >= session.enemyMaxCharm * 0.5 ? (eff.charmBonusIfWavering ?? 0) : 0
-      const r = applyCharmToEnemy(session, eff.charmGain + wavering)
-      notes.push(r.immune ? '🔒 魅惑免疫（對方此刻不吃這套！）' : `心防 +${r.gained}`)
-    }
-    // 若為專拆論點卡但未點論點、敵場有論點時自動打第一個
-    if (!eff.logicDmg && !eff.intimidateDmg && !eff.charmGain && eff.argDmg && session.enemyArgs[0]) {
-      const res = damageEnemyArg(session, session.enemyArgs[0].uid, eff.argDmg)
-      if (res.broken) brokeEnemyArg = true
-      notes.push(res.broken ? `粉碎【${res.argName}】` : `削弱【${res.argName}】-${res.dealt}`)
-    }
-  }
 
-  // 5. 降低敵方本回合攻擊力（魅惑流核心防禦）
-  let atkReduce = eff.reduceEnemyAtk ?? 0
-  if (stats.def.style === 'charm') {
-    for (const pa of session.playerArgs) {
-      atkReduce += DEBATE_ARGUMENTS[pa.defId]?.aura?.onPlayCharmReduceEnemyAtk ?? 0
+    // 3. 先結算降敵攻（讓同卡的「繳械失神／降攻轉心防」能立即吃到本次降攻！）
+    let atkReduce = eff.reduceEnemyAtk ?? 0
+    if (curStyle === 'charm') {
+      for (const pa of session.playerArgs) {
+        atkReduce += DEBATE_ARGUMENTS[pa.defId]?.aura?.onPlayCharmReduceEnemyAtk ?? 0
+      }
     }
-  }
-  if (atkReduce > 0) {
-    session.enemyTempAtkDelta -= atkReduce
-    notes.push(`敵本回合攻 -${atkReduce}`)
-  }
-
-  // 6. 冷靜護盾／少量回血／淨化
-  if (eff.composure) {
-    const selfArgTarget = targetArgUid && session.playerArgs.some((a) => a.uid === targetArgUid) ? targetArgUid : undefined
-    const gained = addPlayerComposure(session, eff.composure, selfArgTarget)
-    notes.push(`冷靜 +${gained}`)
-  }
-  if (eff.healSelf) {
-    const before = session.playerResolve
-    session.playerResolve = Math.min(session.playerMaxResolve, session.playerResolve + eff.healSelf)
-    notes.push(`定力 +${session.playerResolve - before}`)
-  }
-  if (eff.cleanseSelfDebuff) {
-    const debuffIdx = session.playerArgs.findIndex((a) => a.category === 'disrupt')
-    if (debuffIdx >= 0) {
-      const removed = session.playerArgs.splice(debuffIdx, 1)[0]!
-      notes.push(`淨化【${removed.name}】`)
+    if (atkReduce > 0) {
+      session.enemyTempAtkDelta -= atkReduce
+      notes.push(`敵本回合攻 -${atkReduce}`)
     }
-  }
 
-  // 7. 鋪設我方論點或給敵方塞破綻論點（上限 5 槽）
-  if (eff.spawnPlayerArg && session.playerArgs.length < MAX_DEBATE_ARG_SLOTS) {
-    const arg = makeArgInstance(eff.spawnPlayerArg, 'player', 1 + card.upgradeLevel * 0.2)
-    session.playerArgs.push(arg)
-    notes.push(`立起【${arg.name}】`)
-  }
-  if (eff.spawnEnemyArg && session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
-    const arg = makeArgInstance(eff.spawnEnemyArg, 'enemy', 1)
-    session.enemyArgs.push(arg)
-    notes.push(`令敵露破綻【${arg.name}】`)
-  }
+    // 計算組裝後的動態邏輯／威懾／心防數值
+    const totalLogicRaw =
+      (eff.logicDmg ?? 0) +
+      (eff.perClueLogicDmg ? session.clues * eff.perClueLogicDmg : 0) +
+      (eff.bonusDmgPerEnemyArg ? session.enemyArgs.length * eff.bonusDmgPerEnemyArg : 0)
 
-  // 8. 抽牌與回費
-  if (eff.draw) {
-    drawCards(session, eff.draw)
-    notes.push(`抽 ${eff.draw} 牌`)
-  }
-  if (eff.gainAp) {
-    session.ap += eff.gainAp
-    notes.push(`行動力 +${eff.gainAp}`)
+    const totalIntimRaw =
+      (eff.intimidateDmg ?? 0) +
+      (eff.shieldBreakToIntimidate ? shatteredShieldAmt : 0) +
+      (isGritActive ? (eff.gritBonusIntimidate ?? 0) : 0) +
+      burnedJunkBonus +
+      (eff.perExhaustIntimidateDmg ? Math.min(6, session.exhaustPile.length) * eff.perExhaustIntimidateDmg : 0)
+
+    let auraEnemyAtk = 0
+    for (const a of [...session.playerArgs, ...session.enemyArgs]) {
+      auraEnemyAtk += DEBATE_ARGUMENTS[a.defId]?.aura?.enemyAtkDelta ?? 0
+    }
+    const enemyEffectiveAtkNow =
+      session.enemyBaseAtk + session.enemyPermAtkBonus + session.enemyTempAtkDelta + auraEnemyAtk
+    const isEnemyDisarmed = enemyEffectiveAtkNow <= 0
+
+    const totalCharmRaw =
+      (eff.charmGain ?? 0) +
+      (eff.perAllureCharmBonus ? session.allure * eff.perAllureCharmBonus : 0) +
+      (isEnemyDisarmed ? (eff.bonusCharmIfDisarmed ?? 0) : 0) +
+      (eff.convertAtkDropToCharm ? Math.round(Math.max(0, -session.enemyTempAtkDelta) * eff.convertAtkDropToCharm) : 0)
+
+    // 4. 目標為敵方外圍論點（邏輯系低費拆場核心）
+    const hitEnemyArg = targetArgUid ? session.enemyArgs.find((a) => a.uid === targetArgUid) : undefined
+    if (hitEnemyArg && (totalLogicRaw || eff.argDmg || totalIntimRaw)) {
+      let logicAuraBonus = 0
+      if (curStyle === 'logic') {
+        for (const pa of session.playerArgs) {
+          logicAuraBonus += DEBATE_ARGUMENTS[pa.defId]?.aura?.onPlayLogicBonusArgDmg ?? 0
+        }
+      }
+      const totalArgDmg = totalLogicRaw + (eff.argDmg ?? 0) + totalIntimRaw + logicAuraBonus
+      const res = damageEnemyArg(session, hitEnemyArg.uid, totalArgDmg)
+      notes.push(res.broken ? `粉碎【${res.argName}】` : `重創【${res.argName}】-${res.dealt}`)
+      if (res.broken) {
+        brokeEnemyArg = true
+        if (eff.onKillArgGainAp) {
+          session.ap += eff.onKillArgGainAp
+          notes.push(`返還 ${eff.onKillArgGainAp} 費`)
+        }
+        if (eff.onKillArgDraw) {
+          drawCards(session, eff.onKillArgDraw)
+          notes.push(`抽 ${eff.onKillArgDraw} 牌`)
+        }
+      }
+    } else {
+      // 5. 直接打擊敵方主體三條防線
+      if (totalLogicRaw > 0) {
+        const r = applyDamageToEnemyBar(session, 'logic', totalLogicRaw)
+        notes.push(r.immune ? '🔒 邏輯免疫（對此目的無效）' : `邏輯 -${r.dealt}${r.blocked ? `（盾擋 ${r.blocked}）` : ''}`)
+      }
+      if (totalIntimRaw > 0) {
+        const domBonus = Math.round(session.dominance * (eff.dominanceScale ?? 1))
+        const r = applyDamageToEnemyBar(session, 'intimidate', totalIntimRaw + domBonus)
+        notes.push(r.immune ? '🔒 威懾免疫（無法靠恐嚇達成此目的！）' : `威懾 -${r.dealt}${r.blocked ? `（盾擋 ${r.blocked}）` : ''}`)
+      }
+      if (totalCharmRaw > 0) {
+        const wavering = session.enemyCharm >= session.enemyMaxCharm * 0.5 ? (eff.charmBonusIfWavering ?? 0) : 0
+        const r = applyCharmToEnemy(session, totalCharmRaw + wavering)
+        notes.push(r.immune ? '🔒 魅惑免疫（對方此刻不吃這套！）' : `心防 +${r.gained}`)
+      }
+      if (!totalLogicRaw && !totalIntimRaw && !totalCharmRaw && eff.argDmg && session.enemyArgs[0]) {
+        const res = damageEnemyArg(session, session.enemyArgs[0].uid, eff.argDmg)
+        if (res.broken) brokeEnemyArg = true
+        notes.push(res.broken ? `粉碎【${res.argName}】` : `削弱【${res.argName}】-${res.dealt}`)
+      }
+    }
+
+    // 5b. 🔎 消耗全部【證據】打出無視護盾的穿甲邏輯終審！
+    if (eff.consumeCluesPiercingLogic && session.clues > 0) {
+      const used = session.clues
+      session.clues = 0
+      const r = applyDamageToEnemyBar(session, 'logic', used * eff.consumeCluesPiercingLogic, { pierceShield: true })
+      notes.push(r.immune ? '🔒 邏輯免疫' : `🔎 鐵案穿甲（耗 ${used} 證據）邏輯 -${r.dealt}`)
+    }
+
+    // 5c. 🌹 捧殺卸甲：將敵方當前全部冷靜護盾 100% 反轉為心防進度！
+    if (eff.invertEnemyComposureToCharm && session.enemyComposure > 0) {
+      const flipped = session.enemyComposure
+      session.enemyComposure = 0
+      const cr = applyCharmToEnemy(session, flipped)
+      notes.push(cr.immune ? '🔒 魅惑免疫' : `🌹 捧殺卸甲轉化心防 +${cr.gained}`)
+    }
+
+    // 6. 冷靜護盾／按冷靜轉攻勢／少量回血／背水回血回費／淨化
+    if (eff.composure) {
+      const selfArgTarget = targetArgUid && session.playerArgs.some((a) => a.uid === targetArgUid) ? targetArgUid : undefined
+      const gained = addPlayerComposure(session, eff.composure, selfArgTarget)
+      notes.push(`冷靜 +${gained}`)
+    }
+    if (eff.composureToCharmRatio && session.playerComposure > 0) {
+      const bonusC = Math.max(1, Math.round(session.playerComposure * eff.composureToCharmRatio))
+      const cr = applyCharmToEnemy(session, bonusC)
+      if (!cr.immune) notes.push(`霓裳氣度心防 +${cr.gained}`)
+    }
+    if (eff.composureToLogicRatio && session.playerComposure > 0) {
+      const bonusL = Math.max(1, Math.round(session.playerComposure * eff.composureToLogicRatio))
+      const lr = applyDamageToEnemyBar(session, 'logic', bonusL)
+      if (!lr.immune) notes.push(`定心推演邏輯 -${lr.dealt}`)
+    }
+    const totalHeal = (eff.healSelf ?? 0) + (isGritActive ? (eff.gritHealSelf ?? 0) : 0)
+    if (totalHeal > 0) {
+      const before = session.playerResolve
+      session.playerResolve = Math.min(session.playerMaxResolve, session.playerResolve + totalHeal)
+      notes.push(`定力 +${session.playerResolve - before}`)
+    }
+    if (isGritActive && eff.gritGainAp) {
+      session.ap += eff.gritGainAp
+      notes.push(`背水行動力 +${eff.gritGainAp}`)
+    }
+    if (eff.cleanseSelfDebuff) {
+      const debuffIdx = session.playerArgs.findIndex((a) => a.category === 'disrupt')
+      if (debuffIdx >= 0) {
+        const removed = session.playerArgs.splice(debuffIdx, 1)[0]!
+        notes.push(`淨化【${removed.name}】`)
+      }
+    }
+
+    // 7. 鋪設我方論點或給敵方塞破綻論點 ＋ 💣 一鍵連環引爆所有破綻！
+    if (eff.spawnPlayerArg && session.playerArgs.length < MAX_DEBATE_ARG_SLOTS) {
+      const arg = makeArgInstance(eff.spawnPlayerArg, 'player', 1 + card.upgradeLevel * 0.2)
+      session.playerArgs.push(arg)
+      notes.push(`立起【${arg.name}】`)
+    }
+    if (eff.spawnEnemyArg && session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
+      const arg = makeArgInstance(eff.spawnEnemyArg, 'enemy', 1)
+      session.enemyArgs.push(arg)
+      notes.push(`令敵露破綻【${arg.name}】`)
+    }
+    if (eff.detonateAllFlaws) {
+      const flaws = session.enemyArgs.filter((a) => a.category === 'flaw')
+      if (flaws.length > 0) {
+        for (const f of flaws) {
+          const r = damageEnemyArg(session, f.uid, 999)
+          if (r.broken) brokeEnemyArg = true
+          if (eff.detonateFlawBonusDmg) {
+            applyDamageToEnemyBar(session, 'logic', eff.detonateFlawBonusDmg, { pierceShield: true })
+          }
+        }
+        notes.push(`💣 連環引爆 ${flaws.length} 個破綻`)
+      }
+    }
+
+    // 7b. 🪙 商道籌碼兌現、袖裡檢索減費、連珠獎勵與一唱一和預備
+    if (eff.consumeChipsForAp && session.chips > 0) {
+      const usedChips = session.chips
+      session.chips = 0
+      const apBack = Math.floor(usedChips / 2)
+      if (apBack > 0) {
+        session.ap += apBack
+        notes.push(`兌換 ${usedChips} 籌碼 → 行動力 +${apBack}`)
+      }
+      if (eff.perChipBonusDmg) {
+        const amt = usedChips * eff.perChipBonusDmg
+        if (!session.blockedStyles.includes('charm') && session.opening.recommendedStyle === 'charm') {
+          const cr = applyCharmToEnemy(session, amt)
+          notes.push(`籌碼攻心 +${cr.gained}`)
+        } else if (!session.blockedStyles.includes('logic')) {
+          const lr = applyDamageToEnemyBar(session, 'logic', amt)
+          notes.push(`籌碼壓制邏輯 -${lr.dealt}`)
+        } else {
+          const ir = applyDamageToEnemyBar(session, 'intimidate', amt)
+          notes.push(`籌碼施壓威懾 -${ir.dealt}`)
+        }
+      }
+    }
+    if (eff.tutorStyle && session.hand.length < 8) {
+      const wantStyle: DebateStyle =
+        eff.tutorStyle === 'any' ? session.opening.recommendedStyle : eff.tutorStyle
+      let tIdx = session.drawPile.findIndex((c) => DEBATE_CARDS[c.cardId]?.style === wantStyle)
+      if (tIdx < 0) {
+        tIdx = session.drawPile.findIndex((c) => DEBATE_CARDS[c.cardId]?.source !== 'junk')
+      }
+      if (tIdx >= 0) {
+        const picked = session.drawPile.splice(tIdx, 1)[0]!
+        if (eff.discountTutored) {
+          session.cardCostDiscounts[picked.uid] =
+            (session.cardCostDiscounts[picked.uid] ?? 0) + eff.discountTutored
+        }
+        session.hand.push(picked)
+        session.lastDrawnUids = [picked.uid]
+        notes.push(`檢索【${DEBATE_CARDS[picked.cardId]?.name ?? '王牌'}】${eff.discountTutored ? `（-${eff.discountTutored}費）` : ''}`)
+      }
+    }
+    if (eff.comboMinCards && session.cardsPlayedThisTurn >= eff.comboMinCards) {
+      if (eff.comboBonusAp) {
+        session.ap += eff.comboBonusAp
+        notes.push(`連珠行動力 +${eff.comboBonusAp}`)
+      }
+      if (eff.comboBonusDraw) {
+        drawCards(session, eff.comboBonusDraw)
+        notes.push(`連珠抽 ${eff.comboBonusDraw} 牌`)
+      }
+      if (eff.comboBonusDmg) {
+        applyDamageToEnemyBar(session, 'logic', eff.comboBonusDmg)
+      }
+    }
+    if (eff.echoNext) {
+      session.echoNextCard += eff.echoNext
+      notes.push('下一張非消耗牌雙倍觸發')
+    }
+
+    // 7c. 👑 恩威並施／縱橫跨系共鳴判定
+    if (eff.dualStyleReq) {
+      const dualMet =
+        eff.dualStyleReq === 'any_other'
+          ? priorStyles.some((s) => s !== curStyle)
+          : priorStyles.includes(eff.dualStyleReq)
+      if (dualMet) {
+        if (eff.dualStyleLogicDmg) {
+          const r = applyDamageToEnemyBar(session, 'logic', eff.dualStyleLogicDmg)
+          if (!r.immune) notes.push(`縱橫共鳴邏輯 -${r.dealt}`)
+        }
+        if (eff.dualStyleIntimidateDmg) {
+          const r = applyDamageToEnemyBar(session, 'intimidate', eff.dualStyleIntimidateDmg)
+          if (!r.immune) notes.push(`恩威共鳴威懾 -${r.dealt}`)
+        }
+        if (eff.dualStyleCharmGain) {
+          const r = applyCharmToEnemy(session, eff.dualStyleCharmGain)
+          if (!r.immune) notes.push(`恩威共鳴心防 +${r.gained}`)
+        }
+        if (eff.dualStyleGainAp) {
+          session.ap += eff.dualStyleGainAp
+          notes.push(`共鳴返還 ${eff.dualStyleGainAp} 費`)
+        }
+        if (eff.triStyleBonusDraw && session.stylesPlayedThisTurn.length >= 3) {
+          drawCards(session, eff.triStyleBonusDraw)
+          notes.push(`三系合流抽 ${eff.triStyleBonusDraw} 牌`)
+        }
+      }
+    }
+
+    // 8. 抽牌與回費
+    if (eff.draw) {
+      drawCards(session, eff.draw)
+      notes.push(`抽 ${eff.draw} 牌`)
+    }
+    if (eff.gainAp) {
+      session.ap += eff.gainAp
+      notes.push(`行動力 +${eff.gainAp}`)
+    }
   }
 
   const feedback = `打出【${stats.displayName}】：${notes.join('、') || '穩住局面'}`
@@ -1559,156 +2102,179 @@ export function endPlayerTurnAndResolveEnemy(session: DebateSession): void {
   if (session.status !== 'ongoing' || session.phase !== 'player_turn') return
   session.phase = 'enemy_turn'
 
-  // 1. 棄掉剩餘手牌
-  while (session.hand.length) {
-    const c = session.hand.pop()!
-    session.discardPile.push(c)
-  }
+  try {
+    // 1. 棄掉剩餘手牌
+    while (session.hand.length) {
+      const c = session.hand.pop()!
+      session.discardPile.push(c)
+    }
 
-  // 2. 結算我方「回合結束」論點
-  for (const a of session.playerArgs) {
-    const end = DEBATE_ARGUMENTS[a.defId]?.onTurnEnd
-    if (!end) continue
-    if (end.damageEnemyLogic) applyDamageToEnemyBar(session, 'logic', end.damageEnemyLogic)
-    if (end.damageEnemyIntimidate) applyDamageToEnemyBar(session, 'intimidate', end.damageEnemyIntimidate)
-    if (end.addEnemyCharm) applyCharmToEnemy(session, end.addEnemyCharm)
-    if (end.selfCoreDmg) applyDamageToPlayerCore(session, end.selfCoreDmg)
-    if (session.status !== 'ongoing') return
-  }
+    // 2. 結算我方「回合結束」論點
+    for (const a of session.playerArgs) {
+      const end = DEBATE_ARGUMENTS[a.defId]?.onTurnEnd
+      if (!end) continue
+      if (end.gainClues) addClues(session, end.gainClues)
+      if (end.gainChips) addChips(session, end.gainChips)
+      if (end.gainAllure) addAllure(session, end.gainAllure)
+      if (end.damageEnemyLogic) applyDamageToEnemyBar(session, 'logic', end.damageEnemyLogic)
+      if (end.damageEnemyIntimidate) applyDamageToEnemyBar(session, 'intimidate', end.damageEnemyIntimidate)
+      if (end.addEnemyCharm) applyCharmToEnemy(session, end.addEnemyCharm)
+      if (end.selfCoreDmg) applyDamageToPlayerCore(session, end.selfCoreDmg)
+      if (session.status !== 'ongoing') return
+    }
 
-  // 3. 敵方回合開始清空自身冷靜（新護盾由本回合行動／論點提供）
-  session.enemyComposure = 0
-  for (const ea of session.enemyArgs) ea.composure = 0
+    // 3. 敵方回合開始清空自身冷靜（新護盾由本回合行動／論點提供）
+    session.enemyComposure = 0
+    for (const ea of session.enemyArgs) ea.composure = 0
 
-  // 計算敵方本回合攻擊修正
-  let auraAtkDelta = session.enemyTempAtkDelta
-  for (const a of [...session.playerArgs, ...session.enemyArgs]) {
-    auraAtkDelta += DEBATE_ARGUMENTS[a.defId]?.aura?.enemyAtkDelta ?? 0
-  }
+    // 計算敵方本回合攻擊修正
+    let auraAtkDelta = session.enemyTempAtkDelta
+    for (const a of [...session.playerArgs, ...session.enemyArgs]) {
+      auraAtkDelta += DEBATE_ARGUMENTS[a.defId]?.aura?.enemyAtkDelta ?? 0
+    }
 
-  // 4. 執行敵方本回合意圖（1 次明確行動）
-  const intent = session.enemyIntent
-  session.lastEnemyBubble = intent.quote
-  const rng = new Rng(session.rngSeed)
+    // 4. 執行敵方本回合意圖（1 次明確行動）
+    const intent = session.enemyIntent
+    session.lastEnemyBubble = intent.quote
+    const rng = new Rng(session.rngSeed)
 
-  if (intent.kind === 'attack' || intent.kind === 'release_ult') {
-    session.enemyChargingUlt = false
-    const finalDmg = Math.max(0, intent.value + auraAtkDelta)
-    const r = applyDamageToPlayerCore(session, finalDmg)
-    session.logs.push({
-      round: session.round,
-      actor: 'enemy',
-      text: `${session.npcName}使出「${intent.label}」：造成 ${finalDmg} 點衝擊（冷靜擋下 ${r.blocked}，定力 -${r.hpLost}）`,
-      quote: intent.quote,
-    })
-  } else if (intent.kind === 'charge_ult') {
-    session.enemyChargingUlt = true
-    session.logs.push({
-      round: session.round,
-      actor: 'enemy',
-      text: `${session.npcName}正在蓄力醞釀絕殺質詢（下回合將爆發重擊）！`,
-      quote: intent.quote,
-    })
-  } else if (intent.kind === 'snipe_arg') {
-    const finalDmg = Math.max(1, intent.value + auraAtkDelta)
-    const targetIdx = session.playerArgs.findIndex((a) => a.uid === intent.targetArgUid)
-    const idx = targetIdx >= 0 ? targetIdx : session.playerArgs.findIndex((a) => a.category === 'stance')
-    if (idx >= 0) {
-      const target = session.playerArgs[idx]!
-      const blk = Math.min(target.composure, finalDmg)
-      target.composure -= blk
-      const left = finalDmg - blk
-      target.hp = Math.max(0, target.hp - left)
-      if (target.hp <= 0) session.playerArgs.splice(idx, 1)
-      session.logs.push({
-        round: session.round,
-        actor: 'enemy',
-        text: `${session.npcName}狙擊我方【${target.name}】（-${left}${target.hp <= 0 ? '，已擊碎！' : ''}）`,
-        quote: intent.quote,
-      })
-    } else {
+    if (intent.kind === 'attack' || intent.kind === 'release_ult') {
+      session.enemyChargingUlt = false
+      const finalDmg = Math.max(0, intent.value + auraAtkDelta)
       const r = applyDamageToPlayerCore(session, finalDmg)
       session.logs.push({
         round: session.round,
         actor: 'enemy',
-        text: `${session.npcName}轉而直攻我方核心（定力 -${r.hpLost}）`,
+        text: `${session.npcName}使出「${intent.label}」：造成 ${finalDmg} 點衝擊（冷靜擋下 ${r.blocked}，定力 -${r.hpLost}）`,
+        quote: intent.quote,
+      })
+    } else if (intent.kind === 'charge_ult') {
+      session.enemyChargingUlt = true
+      session.logs.push({
+        round: session.round,
+        actor: 'enemy',
+        text: `${session.npcName}正在蓄力醞釀絕殺質詢（下回合將爆發重擊）！`,
+        quote: intent.quote,
+      })
+    } else if (intent.kind === 'snipe_arg') {
+      const finalDmg = Math.max(1, intent.value + auraAtkDelta)
+      const targetIdx = session.playerArgs.findIndex((a) => a.uid === intent.targetArgUid)
+      const idx = targetIdx >= 0 ? targetIdx : session.playerArgs.findIndex((a) => a.category === 'stance')
+      if (idx >= 0) {
+        const target = session.playerArgs[idx]!
+        const blk = Math.min(target.composure, finalDmg)
+        target.composure -= blk
+        const left = finalDmg - blk
+        target.hp = Math.max(0, target.hp - left)
+        if (target.hp <= 0) session.playerArgs.splice(idx, 1)
+        session.logs.push({
+          round: session.round,
+          actor: 'enemy',
+          text: `${session.npcName}狙擊我方【${target.name}】（-${left}${target.hp <= 0 ? '，已擊碎！' : ''}）`,
+          quote: intent.quote,
+        })
+      } else {
+        const r = applyDamageToPlayerCore(session, finalDmg)
+        session.logs.push({
+          round: session.round,
+          actor: 'enemy',
+          text: `${session.npcName}轉而直攻我方核心（定力 -${r.hpLost}）`,
+          quote: intent.quote,
+        })
+      }
+    } else if (intent.kind === 'defend') {
+      session.enemyComposure += intent.value
+      session.logs.push({
+        round: session.round,
+        actor: 'enemy',
+        text: `${session.npcName}穩住陣腳，獲得 ${intent.value} 點冷靜護盾。`,
+        quote: intent.quote,
+      })
+    } else if (intent.kind === 'recover') {
+      const lPct = session.enemyLogic / session.enemyMaxLogic
+      const iPct = session.enemyIntimidate / session.enemyMaxIntimidate
+      const cPct = 1 - session.enemyCharm / session.enemyMaxCharm
+      if (cPct <= lPct && cPct <= iPct && session.enemyCharm > 0) {
+        session.enemyCharm = Math.max(0, session.enemyCharm - intent.value)
+        session.logs.push({ round: session.round, actor: 'enemy', text: `${session.npcName}強行壓下心動（心防 -${intent.value}）`, quote: intent.quote })
+      } else if (lPct <= iPct) {
+        session.enemyLogic = Math.min(session.enemyMaxLogic, session.enemyLogic + intent.value)
+        session.logs.push({ round: session.round, actor: 'enemy', text: `${session.npcName}補全論述（邏輯 +${intent.value}）`, quote: intent.quote })
+      } else {
+        session.enemyIntimidate = Math.min(session.enemyMaxIntimidate, session.enemyIntimidate + intent.value)
+        session.logs.push({ round: session.round, actor: 'enemy', text: `${session.npcName}深吸口氣重振底氣（威懾 +${intent.value}）`, quote: intent.quote })
+      }
+    } else if (intent.kind === 'spawn_arg' && intent.argDefId && session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
+      const arg = makeArgInstance(intent.argDefId, 'enemy', 1 + session.socialTier * 0.15)
+      session.enemyArgs.push(arg)
+      session.logs.push({
+        round: session.round,
+        actor: 'enemy',
+        text: `${session.npcName}重新拋出論點【${arg.name}】！`,
+        quote: intent.quote,
+      })
+    } else if (intent.kind === 'disrupt') {
+      for (let k = 0; k < intent.value; k++) {
+        session.discardPile.push({ uid: nextUid('junk'), cardId: 'junk_noise', upgradeLevel: 0, isTemp: true })
+      }
+      session.logs.push({
+        round: session.round,
+        actor: 'enemy',
+        text: `${session.npcName}胡攪蠻纏，往你棄牌堆塞入 ${intent.value} 張干擾廢牌！`,
         quote: intent.quote,
       })
     }
-  } else if (intent.kind === 'defend') {
-    session.enemyComposure += intent.value
-    session.logs.push({
-      round: session.round,
-      actor: 'enemy',
-      text: `${session.npcName}穩住陣腳，獲得 ${intent.value} 點冷靜護盾。`,
-      quote: intent.quote,
-    })
-  } else if (intent.kind === 'recover') {
-    const lPct = session.enemyLogic / session.enemyMaxLogic
-    const iPct = session.enemyIntimidate / session.enemyMaxIntimidate
-    const cPct = 1 - session.enemyCharm / session.enemyMaxCharm
-    if (cPct <= lPct && cPct <= iPct && session.enemyCharm > 0) {
-      session.enemyCharm = Math.max(0, session.enemyCharm - intent.value)
-      session.logs.push({ round: session.round, actor: 'enemy', text: `${session.npcName}強行壓下心動（心防 -${intent.value}）`, quote: intent.quote })
-    } else if (lPct <= iPct) {
-      session.enemyLogic = Math.min(session.enemyMaxLogic, session.enemyLogic + intent.value)
-      session.logs.push({ round: session.round, actor: 'enemy', text: `${session.npcName}補全論述（邏輯 +${intent.value}）`, quote: intent.quote })
-    } else {
-      session.enemyIntimidate = Math.min(session.enemyMaxIntimidate, session.enemyIntimidate + intent.value)
-      session.logs.push({ round: session.round, actor: 'enemy', text: `${session.npcName}深吸口氣重振底氣（威懾 +${intent.value}）`, quote: intent.quote })
-    }
-  } else if (intent.kind === 'spawn_arg' && intent.argDefId && session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
-    const arg = makeArgInstance(intent.argDefId, 'enemy', 1 + session.socialTier * 0.15)
-    session.enemyArgs.push(arg)
-    session.logs.push({
-      round: session.round,
-      actor: 'enemy',
-      text: `${session.npcName}重新拋出論點【${arg.name}】！`,
-      quote: intent.quote,
-    })
-  } else if (intent.kind === 'disrupt') {
-    for (let k = 0; k < intent.value; k++) {
-      session.discardPile.push({ uid: nextUid('junk'), cardId: 'junk_noise', upgradeLevel: 0, isTemp: true })
-    }
-    session.logs.push({
-      round: session.round,
-      actor: 'enemy',
-      text: `${session.npcName}胡攪蠻纏，往你棄牌堆塞入 ${intent.value} 張干擾廢牌！`,
-      quote: intent.quote,
-    })
-  }
 
-  if (session.status !== 'ongoing') return
-
-  // 5. 結算敵方所有外圍論點的回合末固定效果
-  for (const ea of session.enemyArgs) {
-    const end = DEBATE_ARGUMENTS[ea.defId]?.onTurnEnd
-    if (!end) continue
-    if (end.damageOpponentCore) {
-      const dmg = Math.max(0, end.damageOpponentCore + Math.min(0, Math.floor(auraAtkDelta / 2)))
-      const r = applyDamageToPlayerCore(session, dmg)
-      if (r.hpLost > 0 || r.blocked > 0) {
-        session.logs.push({ round: session.round, actor: 'enemy', text: `論點【${ea.name}】壓迫我方（擋 ${r.blocked}，定力 -${r.hpLost}）` })
-      }
-    }
-    if (end.gainComposure) session.enemyComposure += end.gainComposure
-    if (end.healEnemyLogic) session.enemyLogic = Math.min(session.enemyMaxLogic, session.enemyLogic + end.healEnemyLogic)
-    if (end.healEnemyIntimidate) session.enemyIntimidate = Math.min(session.enemyMaxIntimidate, session.enemyIntimidate + end.healEnemyIntimidate)
-    if (end.reduceEnemyCharm) session.enemyCharm = Math.max(0, session.enemyCharm - end.reduceEnemyCharm)
-    if (end.damageEnemyIntimidate) applyDamageToEnemyBar(session, 'intimidate', end.damageEnemyIntimidate, { pierceShield: true })
-    if (end.enemyAtkPermUp) session.enemyPermAtkBonus += end.enemyAtkPermUp
-    if (end.injectJunk) {
-      for (let k = 0; k < end.injectJunk; k++) {
-        session.discardPile.push({ uid: nextUid('junk'), cardId: 'junk_noise', upgradeLevel: 0, isTemp: true })
-      }
-    }
     if (session.status !== 'ongoing') return
-  }
 
-  // 6. 規劃敵方下一回合意圖並開始玩家下一回合
-  session.enemyIntent = planNextEnemyIntent(session, rng)
-  session.rngSeed = rng.state
-  startPlayerTurn(session)
+    // 5. 結算敵方所有外圍論點的回合末固定效果
+    for (const ea of session.enemyArgs) {
+      const end = DEBATE_ARGUMENTS[ea.defId]?.onTurnEnd
+      if (!end) continue
+      if (end.damageOpponentCore) {
+        const dmg = Math.max(0, end.damageOpponentCore + Math.min(0, Math.floor(auraAtkDelta / 2)))
+        const r = applyDamageToPlayerCore(session, dmg)
+        if (r.hpLost > 0 || r.blocked > 0) {
+          session.logs.push({ round: session.round, actor: 'enemy', text: `論點【${ea.name}】壓迫我方（擋 ${r.blocked}，定力 -${r.hpLost}）` })
+        }
+      }
+      if (end.gainComposure) session.enemyComposure += end.gainComposure
+      if (end.healEnemyLogic) session.enemyLogic = Math.min(session.enemyMaxLogic, session.enemyLogic + end.healEnemyLogic)
+      if (end.healEnemyIntimidate) session.enemyIntimidate = Math.min(session.enemyMaxIntimidate, session.enemyIntimidate + end.healEnemyIntimidate)
+      if (end.reduceEnemyCharm) session.enemyCharm = Math.max(0, session.enemyCharm - end.reduceEnemyCharm)
+      if (end.damageEnemyIntimidate) applyDamageToEnemyBar(session, 'intimidate', end.damageEnemyIntimidate, { pierceShield: true })
+      if (end.enemyAtkPermUp) session.enemyPermAtkBonus += end.enemyAtkPermUp
+      if (end.injectJunk) {
+        for (let k = 0; k < end.injectJunk; k++) {
+          session.discardPile.push({ uid: nextUid('junk'), cardId: 'junk_noise', upgradeLevel: 0, isTemp: true })
+        }
+      }
+      if (session.status !== 'ongoing') return
+    }
+
+    // 5b. 💖 結算敵方身上的【迷情餘韻】（每回合末持續軟化心防）
+    if (session.status === 'ongoing' && session.allure > 0 && !session.blockedStyles.includes('charm')) {
+      const cr = applyCharmToEnemy(session, session.allure)
+      if (cr.gained > 0) {
+        session.logs.push({
+          round: session.round,
+          actor: 'player',
+          text: `💖【迷情餘韻】在${session.npcName}心頭縈繞（心防 +${cr.gained}）`,
+        })
+      }
+      if (session.status !== 'ongoing') return
+    }
+
+    // 6. 規劃敵方下一回合意圖並開始玩家下一回合
+    session.enemyIntent = planNextEnemyIntent(session, rng)
+    session.rngSeed = rng.state
+  } catch (err) {
+    console.error('[debate] enemy turn error:', err)
+  } finally {
+    if (session.status === 'ongoing' && session.phase !== 'player_turn') {
+      startPlayerTurn(session)
+    }
+  }
 }
 
 /** 玩家見勢不妙主動體面告退認輸 */
@@ -1723,24 +2289,48 @@ export function forfeitDebate(session: DebateSession): void {
   })
 }
 
-/** 生成戰後「話術頓悟（3 選 1）」候選卡池（依對手原型＋玩家社交熟練度篩選） */
+/** 生成戰後「話術頓悟（3 選 1）」候選卡池（依玩家當前流派體系＋對手原型＋社交熟練度智慧推薦！） */
 export function rollDebateInsightChoices(state: GameState, session: DebateSession): string[] {
   const profile = ensureDebateProfile(state)
   const { socialLevel } = computePlayerDebateStats(state)
   const rng = new Rng(session.rngSeed ^ 0x51a7)
+
+  // 統計玩家當前出戰牌組最偏好的構築體系 buildTag
+  const tagCounts: Record<string, number> = {}
+  for (const cid of profile.activeDeck) {
+    const bt = DEBATE_CARDS[cid]?.buildTag
+    if (bt) tagCounts[bt] = (tagCounts[bt] ?? 0) + 1
+  }
+  const topBuildTag = Object.entries(tagCounts).sort((a, b) => b[1] - a[1])[0]?.[0]
+
   const candidates = Object.values(DEBATE_CARDS).filter((c) => {
-    if (c.source !== 'pool' && c.source !== 'starter') return false
-    if ((profile.collection[c.id] ?? -1) >= DEBATE_MAX_UPGRADE) return false
+    if (c.source === 'temp' || c.source === 'junk') return false
+    const curLv = profile.collection[c.id]
+    if (curLv !== undefined && curLv >= DEBATE_MAX_UPGRADE) return false
+    // 職業／種族／大世界專屬卡：一旦已解鎖，可於戰後頓悟出現以精煉升階至 + / ++；未達條件前不提前劇透抽取
+    if ((c.source === 'class' || c.source === 'heritage' || c.source === 'content') && curLv === undefined) {
+      return false
+    }
     if (c.minSocialLv && socialLevel < c.minSocialLv) return false
     return true
   })
-  const preferred = candidates.filter((c) => c.archetypes?.includes(session.archetype))
-  const pool = preferred.length >= 3 ? preferred : candidates
+
+  const buildSynergy = topBuildTag ? candidates.filter((c) => c.buildTag === topBuildTag) : []
+  const archPreferred = candidates.filter((c) => c.archetypes?.includes(session.archetype))
   const picked: string[] = []
-  const copy = [...pool]
-  while (picked.length < 3 && copy.length > 0) {
-    const idx = rng.int(0, copy.length - 1)
-    picked.push(copy.splice(idx, 1)[0]!.id)
+  const pushFrom = (list: typeof candidates) => {
+    const avail = list.filter((c) => !picked.includes(c.id))
+    if (avail.length > 0) {
+      picked.push(avail[rng.int(0, avail.length - 1)]!.id)
+    }
+  }
+  // 第 1 張優先給玩家當前主修 Build 體系的核心牌，第 2 張優先給對手原型特色牌，第 3 張給廣域發現！
+  if (buildSynergy.length > 0) pushFrom(buildSynergy)
+  if (archPreferred.length > 0 && picked.length < 3) pushFrom(archPreferred)
+  while (picked.length < 3) {
+    const rest = candidates.filter((c) => !picked.includes(c.id))
+    if (!rest.length) break
+    picked.push(rest[rng.int(0, rest.length - 1)]!.id)
   }
   return picked
 }
@@ -1769,7 +2359,7 @@ export function settleDebateSession(
 
   const profile = ensureDebateProfile(state)
   const pc = pcOf(state)
-  const npc = npcRecord(state, session.npcId)
+  const npc = resolveDebateNpcRecord(state, session.npcId)
   const area = currentArea(state)
   const loc = locationById(area.location)
 

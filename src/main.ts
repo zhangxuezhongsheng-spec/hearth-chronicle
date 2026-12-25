@@ -46,11 +46,39 @@ const preloadWithTimeout = Promise.race([
 void preloadWithTimeout.finally(() => {
   const app = createApp(App)
   app.use(createPinia())
-  // 畫面（元件）裡出的程式錯誤：原本只印在瀏覽器的主控台，玩家看不到；改成錯誤泡泡，細節附上出錯的位置
-  app.config.errorHandler = (err, _instance, info) => {
+  // 畫面（元件）裡出的程式錯誤：原本只印在瀏覽器的主控台，玩家看不到；改成錯誤泡泡，細節附上出錯的位置、元件鏈與首次根因
+  let firstVueErr: string | null = null
+  const formatComponentChain = (inst: unknown): string => {
+    const names: string[] = []
+    let cur = inst as {
+      $options?: { __name?: string; name?: string; __file?: string }
+      $parent?: unknown
+      $?: { type?: { __name?: string; name?: string; __file?: string }; parent?: { proxy?: unknown } }
+    } | null | undefined
+    while (cur && names.length < 6) {
+      const file = cur.$options?.__file || cur.$?.type?.__file
+      const fileName = file ? file.split(/[\\/]/).pop()?.replace(/\.vue$/i, '') : undefined
+      const name = cur.$options?.__name || cur.$options?.name || cur.$?.type?.__name || cur.$?.type?.name || fileName
+      if (name) names.push(name)
+      cur = (cur.$parent || cur.$?.parent?.proxy) as typeof cur
+    }
+    return names.reverse().join(' > ')
+  }
+  app.config.errorHandler = (err, instance, info) => {
     console.error(err)
     try {
-      useGame().reportBug(err, `畫面顯示（${info}）`)
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!firstVueErr) {
+        firstVueErr = `${err instanceof Error ? err.name : 'Error'}: ${msg}`
+      }
+      const chain = formatComponentChain(instance)
+      const isCascade = msg.includes('emitsOptions') && firstVueErr && !firstVueErr.includes('emitsOptions')
+      const details = [
+        info,
+        ...(chain ? [chain] : []),
+        ...(isCascade ? [`首次錯誤：${firstVueErr}`] : []),
+      ].join(' · ')
+      useGame().reportBug(err, `畫面顯示（${details}）`)
     } catch {
       // 連錯誤泡泡都出不來：至少主控台有
     }

@@ -1270,8 +1270,9 @@ function pickMenu(what: 'log' | 'party' | 'settings') {
 /** 結束時的結果與按鈕：特效播完才出現 */
 const showResult = computed(() => !!combat.value && combat.value.status !== 'ongoing' && !isReplaying.value)
 
-// ── 自動戰鬥開關（不想手動操作時一鍵開啟，AI 接管我方回合；隨時點擊關閉即可無縫收回手操） ──
+// ── 自動戰鬥開關（支援「全隊自動」與「僅隊友自動」兩種模式；隨時點擊關閉即可無縫收回手操） ──
 const AUTO_BATTLE_KEY = 'elondia.autoBattle'
+const AUTO_COMPANIONS_KEY = 'elondia.autoCompanions'
 function readAutoBattle(): boolean {
   try {
     return localStorage.getItem(AUTO_BATTLE_KEY) === '1'
@@ -1279,7 +1280,15 @@ function readAutoBattle(): boolean {
     return false
   }
 }
+function readAutoCompanions(): boolean {
+  try {
+    return localStorage.getItem(AUTO_COMPANIONS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 const autoBattle = ref(readAutoBattle())
+const autoCompanions = ref(readAutoCompanions())
 let autoTurnTimer: ReturnType<typeof setTimeout> | null = null
 function clearAutoTurnTimer() {
   if (autoTurnTimer) {
@@ -1294,21 +1303,51 @@ function toggleAutoBattle() {
   } catch {
     // 忽略儲存受限環境
   }
-  if (!autoBattle.value) clearAutoTurnTimer()
-  else pending.value = null
+  if (!autoBattle.value && !autoCompanions.value) clearAutoTurnTimer()
+  if (autoBattle.value) pending.value = null
+}
+function toggleAutoCompanions() {
+  autoCompanions.value = !autoCompanions.value
+  try {
+    localStorage.setItem(AUTO_COMPANIONS_KEY, autoCompanions.value ? '1' : '0')
+  } catch {
+    // 忽略儲存受限環境
+  }
+  if (!autoBattle.value && !autoCompanions.value) clearAutoTurnTimer()
+  if (autoCompanions.value && actor.value && actor.value.id !== 'pc') pending.value = null
+}
+function shouldAutoActNow(): boolean {
+  if (!combat.value || combat.value.status !== 'ongoing') return false
+  if (isDeploy.value) return autoBattle.value
+  if (!actorCanAct.value || !actor.value) return false
+  if (autoBattle.value) return true
+  return autoCompanions.value && actor.value.side === 'party' && actor.value.id !== 'pc' && !actor.value.autoAlly
 }
 
 watch(
-  [autoBattle, () => combat.value?.status, isDeploy, actorCanAct, isReplaying, diceCue, resolvingAttackDice, combatSpeed],
-  ([enabled, status, deploy, canAct, replaying, cue, resolving]) => {
+  [
+    autoBattle,
+    autoCompanions,
+    () => combat.value?.status,
+    () => combat.value?.round,
+    () => combat.value?.turn,
+    () => actor.value?.id,
+    isDeploy,
+    actorCanAct,
+    isReplaying,
+    diceCue,
+    resolvingAttackDice,
+    combatSpeed,
+  ],
+  ([_allOn, _allyOn, status, _round, _turn, _actorId, _deploy, _canAct, replaying, cue, resolving]) => {
     clearAutoTurnTimer()
-    if (!enabled || status !== 'ongoing' || replaying || cue || resolving) return
-    if (!deploy && !canAct) return
-    const delayMs = combatSpeed.value >= 2 ? 160 : 300
+    if (status !== 'ongoing' || replaying || cue || resolving) return
+    if (!shouldAutoActNow()) return
+    const delayMs = combatSpeed.value >= 2 ? 150 : 280
     autoTurnTimer = setTimeout(() => {
       autoTurnTimer = null
-      if (!autoBattle.value || !combat.value || combat.value.status !== 'ongoing' || isReplaying.value || diceCue.value || resolvingAttackDice.value) return
-      if (!isDeploy.value && !actorCanAct.value) return
+      if (!combat.value || combat.value.status !== 'ongoing' || isReplaying.value || diceCue.value || resolvingAttackDice.value) return
+      if (!shouldAutoActNow()) return
       send({ type: 'auto_turn' })
     }, delayMs)
   },
@@ -1332,9 +1371,17 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               class="small auto-battle-btn"
               :class="{ on: autoBattle }"
               :aria-pressed="autoBattle"
-              :title="autoBattle ? '自動戰鬥進行中：點擊立刻切回手動操作' : '開啟自動戰鬥：由 AI 自動接管我方走位、施法與攻擊'"
+              :title="autoBattle ? '全隊自動戰鬥進行中：點擊立刻切回手動操作' : '開啟全隊自動戰鬥：由戰術 AI 接管主角與所有隊友的走位、繞後、位移、施法與治療'"
               @click="toggleAutoBattle"
             >{{ autoBattle ? '🤖 自動中' : '🤖 自動戰鬥' }}</button>
+            <button
+              type="button"
+              class="small auto-battle-btn"
+              :class="{ on: autoCompanions || autoBattle }"
+              :aria-pressed="autoCompanions || autoBattle"
+              :title="autoCompanions ? '隊友自動作戰開啟中：主角由你手操，隊友將自動繞後、施法、位移與支援治療' : '開啟隊友自動作戰：主角手動操控，隊友改由戰術 AI 自動協同戰鬥'"
+              @click="toggleAutoCompanions"
+            >{{ autoCompanions ? '🤝 隊友自動中' : '🤝 隊友自動' }}</button>
             <span class="speed-toggle" role="group" aria-label="戰鬥動畫倍速" title="調整 20 面骰與攻擊演出的播放倍速">
               <button type="button" class="small" :class="{ on: combatSpeed === 1 }" :aria-pressed="combatSpeed === 1" @click="setCombatSpeed(1)">🎲 1×</button>
               <button type="button" class="small" :class="{ on: combatSpeed === 2 }" :aria-pressed="combatSpeed === 2" @click="setCombatSpeed(2)">⚡ 2×</button>
@@ -1870,6 +1917,14 @@ onBeforeUnmount(() => clearAutoTurnTimer())
         :title="autoBattle ? '自動戰鬥進行中，點擊關閉' : '開啟自動戰鬥'"
         @click="toggleAutoBattle"
       >{{ autoBattle ? '🤖 自動' : '🤖' }}</button>
+      <button
+        type="button"
+        class="small auto-battle-btn speed-m"
+        :class="{ on: autoCompanions || autoBattle }"
+        :aria-pressed="autoCompanions || autoBattle"
+        :title="autoCompanions ? '隊友自動作戰中，點擊關閉' : '開啟隊友自動作戰'"
+        @click="toggleAutoCompanions"
+      >{{ autoCompanions ? '🤝 隊友' : '🤝' }}</button>
       <button type="button" class="small speed-m" @click="setCombatSpeed(combatSpeed === 1 ? 2 : 1)">{{ combatSpeed === 1 ? '1×' : '2×' }}</button>
       <button type="button" class="small dice-anim-btn speed-m" :class="{ off: !diceAnimOn }" :aria-pressed="!diceAnimOn" @click="toggleDiceAnim">{{ diceAnimOn ? '🎲' : '🚫' }}</button>
       <button type="button" class="small dice-skin-btn speed-m" title="更換骰子與查看成就" @click="achievements.openDialog('dice')">✨<span v-if="achievements.unreadCount > 0" class="dice-new-dot" /></button>

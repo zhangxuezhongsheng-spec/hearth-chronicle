@@ -88,6 +88,8 @@ describe('monster traits', () => {
     const state = fightWith([['wolf', 1]])
     const wolf = foe(state, 'wolf')
     wolf.traits = undefined
+    wolf.baseMods = {}
+    wolf.ai = undefined
     wolf.name = '灰狼'
     wolf.maxHp = 20
     wolf.hp = 20
@@ -109,6 +111,7 @@ describe('enemy AI', () => {
     const state = fightWith([['crypt_necromancer', 1], ['skeleton', 2]])
     const combat = state.combat!
     const necro = foe(state, 'crypt_necromancer')
+    necro.ap = necro.apMax
     const pc = combatant(combat, 'pc')
     const skeletons = combat.combatants.filter((c) => c.defId === 'skeleton')
     const rng = new Rng(1)

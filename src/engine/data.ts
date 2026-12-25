@@ -1139,7 +1139,20 @@ export const combatRules = combatJson as unknown as {
   /** 跟著別人的隊伍時的上限（見 party.ts 的 partyMax） */
   party_max_following?: number
   hp: { base: number; per_level: number; min_per_level: number }
-  ap: { base: number; every_levels: number; min: number; regen: number; regen_every_levels: number }
+  ap: {
+    base: number
+    every_levels: number
+    attr_bonus_div?: number
+    attr_bonus_cap?: number
+    min: number
+    max?: number
+    regen: number
+    regen_every_levels: number
+    regen_cap?: number
+    gear_regen_cap?: number
+    total_regen_cap?: number
+    max_bonus_ap_per_turn?: number
+  }
   action_costs: { weapon_attack: number; defend: number; flee: number; item: number; spell_by_circle: number[] }
   defend: { evade: number }
   flee_dc: number
@@ -1459,9 +1472,25 @@ export interface AbilityDef {
   aoe?: AbilityAoe
   /** 戰棋位移或擊退效果（瞬移、衝鋒、跳躍、後撤、擊退、拉近） */
   move?: AbilityMove
+  /** 召喚戰場增援（世界首領與召喚型敵人專用，受單場上限與戰場敵數上限雙重保護） */
+  summon?: SummonDef
   /** 天降類或無視遮蔽的法術（落雷、流星爆、神聖審判等）不檢視線 */
   ignore_los?: boolean
   desc: string
+}
+export interface SummonDef {
+  /** 要召喚的怪物定義 ID（data/rules/enemies.json） */
+  enemy: string
+  /** 單次召喚數量 */
+  count: number
+  /** 同一召喚者場上最多同時存活的召喚物上限（預設 2） */
+  max_active?: number
+  /** 召喚物生命倍率（預設 0.85，確保有威脅又不拖沓） */
+  hp_mult?: number
+  /** 自訂日誌稱呼（預設使用怪物名稱） */
+  label?: string
+  /** 是否允許召喚當回合就立即加入本輪行動（預設 false，下回合起行動保留反制視窗） */
+  act_immediately?: boolean
 }
 /** 升環：每高一環多的效果，數值照 D&D 5e 的升環規則 */
 export interface UpcastDef {
@@ -1520,6 +1549,20 @@ export interface EnemyDef {
   attrs: Attrs
   hp: number
   ap: number
+  /** 每回合回復行動點（未填時一般怪物用預設值，世界 Boss 依等級自動擴展） */
+  ap_regen?: number
+  /** 額外移動格數（高速掠殺／飛行首領專用） */
+  move_bonus?: number
+  /** 額外先攻加值（高速首領專用） */
+  init_bonus?: number
+  /** 顯式指定首領多階段原型（colossus / overlord / arcanist / plague / frost / crimson / abyssal / swift_predator / summoner_lord） */
+  boss_archetype?: string
+  /** 戰術 AI 風格傾向（影響繞後、拉扯、位移、召喚與無視仇恨切後排優先級） */
+  ai_style?: 'aggressive' | 'flanker' | 'backline_hunter' | 'kiter' | 'controller' | 'summoner' | 'juggernaut'
+  /** 是否無視前排坦克仇恨，主動繞過防線切入後排脆皮／治療／施法者（仍受嘲諷控制約束） */
+  ignore_threat?: boolean
+  /** 固定目標偏好（優先於隨機特徵偏好） */
+  ai_prefer?: 'weakest' | 'caster' | 'healer' | 'backline'
   weapon: { dice: string; type: string; attr: AttrId; range?: number }
   evade: number
   dr: number
@@ -1657,7 +1700,9 @@ export interface MonsterTraitDef {
 export interface MonsterAi {
   /** 對仇恨的在意程度：選目標的權重 = floor + 仇恨 × focus（預設 1） */
   focus?: number
-  prefer?: 'weakest' | 'caster'
+  /** 無視仇恨直切後排脆皮／法師／牧師（仍會被嘲諷強制吸引） */
+  ignore_threat?: boolean
+  prefer?: 'weakest' | 'caster' | 'healer' | 'backline'
   /** 慾望攻擊的偏好：挑技能時慾望攻擊的分數乘上這個數（發情 1.5） */
   lust?: number
   flee_below?: number

@@ -43,9 +43,10 @@ function addNpc(s: ReturnType<typeof newGame>, overrides: Partial<NpcRecord>): N
 }
 
 describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi）', () => {
-  it('1. 交易記憶確立「生意夥伴」並累積堅硬程度，堅硬程度提供抗磨滅護盾', () => {
+  it('1. 交易記憶需累積足夠往來並滿足好感門檻才確立「生意夥伴」，堅硬程度提供抗磨滅護盾', () => {
     const s = newGame({ name: '林恩', race: 'human', classId: 'bard', gender: 'male', seed: 4001 })
     const merchant = addNpc(s, { id: 'npc_merch_1', name: '商賈安娜' })
+    setAffinity(s, merchant.id, 15)
 
     addMemory(s, {
       time: { ...s.time },
@@ -57,11 +58,11 @@ describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi�
     })
 
     const bond = ensureBondState(s, merchant.id)!
-    expect(bond.type).toBe('business')
-    const sol1 = bond.solidity
-    expect(sol1).toBeGreaterThan(0)
+    // 單筆交易不再直接確立正式商夥，而是開啟轉變軌道
+    expect(bond.type).toBe('acquaintance')
+    expect(bond.transition?.to).toBe('business')
 
-    // 多次交易加深堅硬程度
+    // 多次交易完成確立並加深堅硬程度
     for (let i = 0; i < 4; i++) {
       addMemory(s, {
         time: { ...s.time, day: s.time.day + i },
@@ -72,7 +73,21 @@ describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi�
         importance: 2,
       })
     }
-    expect(bond.solidity).toBeGreaterThan(sol1)
+    expect(bond.type).toBe('business')
+    const solAfterEstablish = bond.solidity
+    expect(solAfterEstablish).toBeGreaterThan(0)
+
+    for (let i = 0; i < 4; i++) {
+      addMemory(s, {
+        time: { ...s.time, day: s.time.day + 5 + i },
+        location: s.location,
+        scene: '集市布坊',
+        participants: ['pc', merchant.id],
+        summary: `與${merchant.name}履約交割大宗布料訂單。`,
+        importance: 2,
+      })
+    }
+    expect(bond.solidity).toBeGreaterThan(solAfterEstablish)
     expect(solidityTier(bond.solidity).level).toBeGreaterThanOrEqual(3)
 
     // 堅硬程度越高，普通小摩擦跌幅越被柔化，但背叛原樣不減免
@@ -81,24 +96,28 @@ describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi�
     expect(dampenAffinityDeltaBySolidity(s, merchant.id, -10, true)).toBe(-10)
   })
 
-  it('2. 關係轉變鎖定機制：生意夥伴→知心摯友開始轉變後，完成前絕不跳軌至第三種正面關係', () => {
+  it('2. 關係轉變鎖定機制：生意夥伴→相識好友開始轉變後，完成前絕不跳軌至第三種正面關係，且不可跳級直達摯友', () => {
     const s = newGame({ name: '林恩', race: 'human', classId: 'fighter', gender: 'male', seed: 4002 })
     const npc = addNpc(s, { id: 'npc_trans_1', name: '藥鋪老闆麥爾斯' })
+    setAffinity(s, npc.id, 15)
 
-    // 先確立生意夥伴
-    addMemory(s, {
-      time: { ...s.time },
-      location: s.location,
-      participants: ['pc', npc.id],
-      summary: '在藥鋪簽下長期藥草買賣交易約定。',
-      importance: 2,
-    })
+    // 先確立生意夥伴（Lv.1）
+    for (let i = 0; i < 4; i++) {
+      addMemory(s, {
+        time: { ...s.time, day: 1 + i },
+        location: s.location,
+        participants: ['pc', npc.id],
+        summary: '在藥鋪簽下長期藥草買賣交易約定並履約。',
+        importance: 2,
+      })
+    }
     const bond = ensureBondState(s, npc.id)!
     expect(bond.type).toBe('business')
+    setAffinity(s, npc.id, 30)
 
-    // 談心記憶開啟「生意夥伴 → 知心摯友」轉變並鎖定
+    // 談心記憶先開啟「生意夥伴(Lv.1) → 相識好友(Lv.2)」轉變並鎖定（絕不直接跳級到摯友 Lv.3）
     addMemory(s, {
-      time: { ...s.time, day: 2 },
+      time: { ...s.time, day: 5 },
       location: s.location,
       participants: ['pc', npc.id],
       summary: '深夜在爐火邊促膝談心，傾訴彼此的童年心事。',
@@ -106,31 +125,31 @@ describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi�
     })
     expect(bond.transition).toBeTruthy()
     expect(bond.transition!.from).toBe('business')
-    expect(bond.transition!.to).toBe('confidant')
+    expect(bond.transition!.to).toBe('friend')
     const progAfterTalk = bond.transition!.progress
 
     // 轉變鎖定期間，突然送一條戰鬥記憶（comrade方向）絕不可切走軌道！
     addMemory(s, {
-      time: { ...s.time, day: 3 },
+      time: { ...s.time, day: 6 },
       location: s.location,
       participants: ['pc', npc.id],
       summary: '一同擊退襲擊商隊的哥布林戰鬥。',
       importance: 2,
     })
-    expect(bond.transition!.to).toBe('confidant')
+    expect(bond.transition!.to).toBe('friend')
     expect(bond.transition!.progress).toBe(progAfterTalk)
 
-    // 持續談心推滿進度條 → 正式完成轉變為知心摯友，並將「生意夥伴」保留在過往淵源 pastBonds！
-    for (let i = 0; i < 6 && bond.type !== 'confidant'; i++) {
+    // 持續談心推滿進度條 → 正式升級為相識好友（Lv.2），並將「生意夥伴」保留在過往淵源 pastBonds！
+    for (let i = 0; i < 10 && bond.type !== 'friend'; i++) {
       addMemory(s, {
-        time: { ...s.time, day: 4 + i },
+        time: { ...s.time, day: 7 + i },
         location: s.location,
         participants: ['pc', npc.id],
         summary: '再次徹夜長談彼此理想，聊得投機無比。',
         importance: 2,
       })
     }
-    expect(bond.type).toBe('confidant')
+    expect(bond.type).toBe('friend')
     expect(bond.transition ?? null).toBeNull()
     expect(bond.pastBonds).toContain('business')
   })
@@ -138,27 +157,31 @@ describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi�
   it('3. 重大背叛直接崩斷正面轉變軌道，且「仇敵」單向無需確認即刻生效', () => {
     const s = newGame({ name: '林恩', race: 'human', classId: 'rogue', gender: 'male', seed: 4003 })
     const npc = addNpc(s, { id: 'npc_betray_1', name: '旅伴艾倫' })
+    setAffinity(s, npc.id, 15)
 
+    for (let i = 0; i < 4; i++) {
+      addMemory(s, {
+        time: { ...s.time, day: 1 + i },
+        location: s.location,
+        participants: ['pc', npc.id],
+        summary: '買賣貨物成為可靠的生意夥伴。',
+        importance: 2,
+      })
+    }
+    setAffinity(s, npc.id, 25)
     addMemory(s, {
-      time: { ...s.time },
-      location: s.location,
-      participants: ['pc', npc.id],
-      summary: '買賣貨物成為可靠的生意夥伴。',
-      importance: 2,
-    })
-    addMemory(s, {
-      time: { ...s.time, day: 2 },
+      time: { ...s.time, day: 5 },
       location: s.location,
       participants: ['pc', npc.id],
       summary: '徹夜談心聊了許多心裡話。',
       importance: 2,
     })
     const bond = ensureBondState(s, npc.id)!
-    expect(bond.transition?.to).toBe('confidant')
+    expect(bond.transition?.to).toBe('friend')
 
     // 重大背叛（importance 3）立刻崩斷轉變，單向變仇敵！
     addMemory(s, {
-      time: { ...s.time, day: 3 },
+      time: { ...s.time, day: 6 },
       location: s.location,
       participants: ['pc', npc.id],
       summary: '背叛並偷襲傷害了對方，強行劫財引發劇烈仇恨。',
@@ -184,9 +207,10 @@ describe('記憶驅動人際關係網（bondWeb + social + campEvents + bondAi�
       level: 4,
     })
     joinParty(s, mate, 'voluntary')
+    setAffinity(s, mate.id, 60)
 
     // 先推進戀愛記憶直到 awaitingCeremony
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       addMemory(s, {
         time: { ...s.time, day: 1 + i },
         location: s.location,

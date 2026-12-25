@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  abilityApCost, act, combatant, currentActor, defenseMult, startCombat, unusableReason, wantsToFlee, type Combatant,
+  abilityApCost, act, combatant, currentActor, defenseMult, startCombat, unusableReason, validTargets, wantsToFlee, type Combatant,
 } from '@/engine/combat'
 import {
   apMaxFor, apRegenFor, baseAttrs, createPlayer, gearAffinities, luckyThreshold, maxHpFor, slotMaxFor, evadeFloor, learnable,
@@ -81,12 +81,22 @@ describe('resources', () => {
     expect(maxHpFor(3, { ...attrs, str: 1, fai: 1 })).toBe(25)
   })
 
-  it('derives AP from level, DEX and CHA', () => {
-    expect(apMaxFor(1, { str: 10, dex: 16, int: 10, fai: 10, cha: 14 })).toBe(5)
-    expect(apMaxFor(10, { str: 10, dex: 16, int: 10, fai: 10, cha: 14 })).toBe(7)
+  it('derives AP from level, DEX and CHA with bounded attribute bonus and caps', () => {
+    expect(apMaxFor(1, { str: 10, dex: 11, int: 10, fai: 10, cha: 10 })).toBe(3)
+    expect(apMaxFor(1, { str: 10, dex: 16, int: 10, fai: 10, cha: 14 })).toBe(4)
+    expect(apMaxFor(1, { str: 10, dex: 18, int: 10, fai: 10, cha: 14 })).toBe(5)
+    expect(apMaxFor(10, { str: 10, dex: 16, int: 10, fai: 10, cha: 14 })).toBe(5)
+    expect(apMaxFor(10, { str: 10, dex: 18, int: 10, fai: 10, cha: 14 })).toBe(6)
+    expect(apMaxFor(15, { str: 10, dex: 22, int: 10, fai: 10, cha: 16 })).toBe(8)
+    expect(apMaxFor(21, { str: 10, dex: 30, int: 10, fai: 10, cha: 30 })).toBe(9)
+    expect(apMaxFor(30, { str: 10, dex: 30, int: 10, fai: 10, cha: 30 })).toBe(9)
     expect(apMaxFor(1, { str: 10, dex: 6, int: 10, fai: 10, cha: 6 })).toBe(3)
     expect(apRegenFor(1)).toBe(2)
-    expect(apRegenFor(12)).toBe(4)
+    expect(apRegenFor(9)).toBe(2)
+    expect(apRegenFor(10)).toBe(3)
+    expect(apRegenFor(12)).toBe(3)
+    expect(apRegenFor(20)).toBe(4)
+    expect(apRegenFor(30)).toBe(4)
   })
 
   it('uses the slot table aligned with the worldbook and adds INT/FAI bonus slots up to Lv.30', () => {
@@ -333,8 +343,8 @@ describe('combat rules', () => {
     for (const a of Object.values(abilities)) {
       const classId = a.classes.find((c) => c !== 'monster' && c !== 'lewd') ?? 'fighter'
       const state = stateWith(classId, 20, used + 1)
-      // 不用層主：層主的傷害加成可能在輪到主角之前就把人打倒
-      startCombat(state, [['crypt_wight', 1], ['goblin', 2]])
+      // 不用層主：層主的傷害加成可能在輪到主角之前就把人打倒；先手開局確保測試目標位置穩定
+      startCombat(state, [['crypt_wight', 1], ['goblin', 2]], { surprise: 'party' })
       const pc = makeCurrent(state, 'pc')
       pc.hp = Math.floor(pc.maxHp / 2)
       pc.abilities.push(a.id)
@@ -345,9 +355,22 @@ describe('combat rules', () => {
       // 慾望戰鬥：要消耗或依靠慾望的能力，先給一些慾望（禁慾派的清淨技能要慾望低）
       if (pc.lustMax) pc.lust = a.purity ? 0 : Math.round(pc.lustMax * 0.6)
       for (const e of state.combat!.combatants) if (e.side === 'enemy') e.hp = e.maxHp = 500
+      // 直線衝鋒技需前方暢通直線：清平地形並讓首位敵人位於主角正前方 2 格（其餘敵人挪開避免擋路）
+      if (a.move?.kind === 'charge' && state.combat!.grid && pc.pos) {
+        const g = state.combat!.grid
+        g.tiles.fill('ground')
+        if (g.elevations) g.elevations.fill(0)
+        if (g.rampDirs) g.rampDirs.fill(null)
+        const foes = state.combat!.combatants.filter((c) => c.side === 'enemy')
+        foes.forEach((f, idx) => {
+          f.pos = idx === 0
+            ? { x: Math.min(g.width - 2, pc.pos!.x + 2), y: pc.pos!.y }
+            : { x: Math.min(g.width - 1, pc.pos!.x + 3 + idx), y: (pc.pos!.y + 1 + idx) % g.height }
+        })
+      }
       const reason = unusableReason(state.combat!, pc, a.id)
       expect(reason, a.id).toBeNull()
-      const target = a.target === 'enemy' ? state.combat!.combatants.find((c) => c.side === 'enemy')!.id
+      const target = a.target === 'enemy' ? (validTargets(state.combat!, pc.id, a)[0]?.id ?? state.combat!.combatants.find((c) => c.side === 'enemy')!.id)
         : a.target === 'ally' || a.target === 'ally_or_downed' ? 'pc' : undefined
       const before = state.combat!.timeline.length
       act(state, { type: 'ability', ability: a.id, ...(target ? { target } : {}) })

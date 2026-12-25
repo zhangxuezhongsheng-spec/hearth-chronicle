@@ -30,11 +30,13 @@ function setupDuel(classId: string, opts: { subClass?: string; level?: number; s
   // 確保主角先攻且在近戰相鄰格，方便確定性測試
   const hero = combat.combatants.find((c) => c.id === 'pc')!
   const foe = combat.combatants.find((c) => c.side === 'enemy')!
-  hero.initiative = 99
-  foe.initiative = 1
+  hero.initiative = hero.baseInitiative = 99
+  foe.initiative = foe.baseInitiative = 1
+  combat.actedThisRound = []
   combat.order = [hero.id, ...combat.combatants.filter((c) => c.id !== hero.id).map((c) => c.id)]
   combat.turn = 0
   hero.ap = hero.apMax
+  if (foe.hp < 50) foe.hp = foe.maxHp = 50
   if (hero.pos && foe.pos) {
     foe.pos = { x: hero.pos.x + 1, y: hero.pos.y }
   }

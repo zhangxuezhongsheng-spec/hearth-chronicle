@@ -1248,9 +1248,9 @@ export const useGame = defineStore('game', () => {
   /** onMap：移動類的動作做不到時（主人不讓你出門、奴隸不能出城……），提示顯示在地圖上，不跳出錯誤訊息 */
   /** fastWalk：大世界連續步行跨過普通平地格時，略過每格重複深複製整份世界與即時寫盤，改由防抖批次自動保存 */
   /** fastRoadStep：3D 大世界官道行軍時，若無戰鬥／阻塞事件／抵達，延後繁重的全界 NPC 人生、封存與重逢掃描至抵達或每 5 天一次 */
-  function run<T>(fn: (s: GameState) => T, opts: { narrate?: boolean; onMap?: boolean; fastWalk?: boolean; fastRoadStep?: boolean; skipSnapshot?: boolean; saveDelayMs?: number } = {}): T | undefined {
+  function run<T>(fn: (s: GameState) => T, opts: { narrate?: boolean; onMap?: boolean; fastWalk?: boolean; fastRoadStep?: boolean; skipSnapshot?: boolean; keepError?: boolean; saveDelayMs?: number } = {}): T | undefined {
     if (!state.value) return undefined
-    error.value = null
+    if (!opts.keepError) error.value = null
     // 動作中途出錯時還原成動作之前的狀態（不會留下改到一半的存檔）；連續平地步行只在沒有 turnStart 時拍一次快照；實時時鐘脈衝略過 2MB 深複製
     const takeSnapshot = !opts.skipSnapshot && (!opts.fastWalk || !turnStart)
     const before = takeSnapshot ? snapshotState(state.value) : null
@@ -2093,7 +2093,17 @@ export const useGame = defineStore('game', () => {
   /** 即時世界時鐘推進（基礎 1 秒跳一次、推進 1 分鐘；加速倍率由呼叫端傳入 minutes = timeSpeed） */
   function tickRealtimeClock(minutes = 1): boolean {
     const s = state.value
-    if (!s || worldPaused.value || dialogueNpcId.value || s.combat || s.road || !freeMoveAllowed.value) return false
+    if (
+      !s
+      || worldPaused.value
+      || dialogueNpcId.value
+      || activeDebate.value
+      || debateLoading.value
+      || campTheatre.value
+      || s.combat
+      || s.road
+      || !freeMoveAllowed.value
+    ) return false
     const curArea = grid.currentArea(s)
     if (curArea.kind === 'road') return false
     let frozenIds: Set<string> | undefined
@@ -2115,7 +2125,7 @@ export const useGame = defineStore('game', () => {
     run((st) => {
       advanceTime(st, minutes / 60, frozenIds)
       if (population.expireAllSkirmishes(toRaw(st)) > 0) hereTick.value++
-    }, { onMap: true, fastWalk: true, skipSnapshot: true, saveDelayMs: 15000 })
+    }, { onMap: true, fastWalk: true, skipSnapshot: true, keepError: true, saveDelayMs: 15000 })
     return true
   }
 
@@ -2989,7 +2999,17 @@ export const useGame = defineStore('game', () => {
 
   // ---- 主動行動：程式擲骰，AI 看骰值判定（或依規則） ----
 
+  const NPC_ONLY_INTERACTIONS = new Set<string>(['chat', 'inquire', 'flatter', 'gift', 'seduce', 'persuade', 'steal', 'attack'])
   async function perform(input: actions.ActionInput) {
+    if (
+      state.value
+      && input.target
+      && NPC_ONLY_INTERACTIONS.has(input.kind)
+      && state.value.party.some((m) => m.id === input.target)
+    ) {
+      error.value = '隊友不需要這樣互動，可以用自由行動'
+      return undefined
+    }
     const pending = run((s) => actions.prepareAction(s, input))
     if (pending) await judge()
   }
@@ -3294,27 +3314,58 @@ export const useGame = defineStore('game', () => {
     return perform({ kind: 'hire', target: npcId, offer_cc: offer, text })
   }
 
-  async function requestDebateAiText(prompt: { system: string; user: string }, timeoutMs = 12000): Promise<string | null> {
+  let debateStartAbort: AbortController | null = null
+  let debateStartSeq = 0
+
+  function cancelDebateLoading() {
+    debateStartSeq += 1
+    debateStartAbort?.abort()
+    debateStartAbort = null
+    debateLoading.value = false
+    debateLoadingMeta.value = null
+  }
+
+  async function requestDebateAiText(
+    prompt: { system: string; user: string },
+    timeoutMs = 12000,
+    externalSignal?: AbortSignal,
+  ): Promise<string | null> {
     const settings = useSettings()
     if (!settings.ready('judge')) return null
+    if (externalSignal?.aborted) return null
     const src = settings.sourceFor('judge')
     const session = sessionRev.value
     const ac = new AbortController()
+    const onExternalAbort = () => ac.abort()
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
     const timer = window.setTimeout(() => ac.abort(), timeoutMs)
+    let hardTimer: number | undefined
     try {
       const [{ completeText }, { compactReasoningConfig }] = await Promise.all([
         import('@/narrator/providers'),
         import('@/narrator/providerInfo'),
       ])
+      if (ac.signal.aborted) return null
       const cfg = compactReasoningConfig(src.config, 'judge')
       const onUsage = (u: import('@/narrator/providerInfo').TokenUsage) => {
         if (session === sessionRev.value) addUsage(OTHER_USAGE, u, originOf('judge', src))
       }
-      return await completeText(src.provider, cfg, prompt, ac.signal, onUsage)
+      const hardTimeout = new Promise<null>((resolve) => {
+        hardTimer = window.setTimeout(() => {
+          ac.abort()
+          resolve(null)
+        }, timeoutMs + 800)
+      })
+      return await Promise.race([
+        completeText(src.provider, cfg, prompt, ac.signal, onUsage),
+        hardTimeout,
+      ])
     } catch {
       return null
     } finally {
       window.clearTimeout(timer)
+      if (hardTimer !== undefined) window.clearTimeout(hardTimer)
+      externalSignal?.removeEventListener('abort', onExternalAbort)
     }
   }
 
@@ -3723,7 +3774,7 @@ export const useGame = defineStore('game', () => {
     save()
 
     // 若是「自由自訂目的」勝出且已連上 AI：追加一次安全白名單兌現裁定，讓自由目的也能產生真實遊戲收穫！
-    const npc = npcRecord(s, sess.npcId)
+    const npc = debate.resolveDebateNpcRecord(s, sess.npcId)
     if (res.goalExecution?.needsFreeAiFulfill && npc && useSettings().ready('judge')) {
       sess.freeFulfillPending = true
       void (async () => {
@@ -3801,7 +3852,7 @@ export const useGame = defineStore('game', () => {
     if (activeDebate.value) return { ok: false, error: '目前已在進行一場舌戰' }
     if (debateLoading.value) return { ok: false, error: '正在準備舌戰對峙中' }
     if (s.combat) return { ok: false, error: '戰鬥中無法發起舌戰' }
-    const npc = npcRecord(s, npcId)
+    const npc = debate.resolveDebateNpcRecord(s, npcId)
     if (!npc) return { ok: false, error: '找不到交涉對象' }
     const blockedMsg = !opts.ignoreCooldown ? debate.debateCooldownBlocked(s, npcId) : null
     if (blockedMsg) {
@@ -3836,13 +3887,18 @@ export const useGame = defineStore('game', () => {
     debatePlayerBubble.value = null
     debateEnemyBubble.value = null
     const introStartedAt = performance.now()
+    const startToken = ++debateStartSeq
+    const startAc = new AbortController()
+    debateStartAbort = startAc
     try {
       const fallback = debate.buildRuleDebateOpening(s, npc, playerGoal)
       let opening = fallback
       const raw = await requestDebateAiText(
         debateAi.buildDebateOpeningPrompt(s, npc, playerGoal),
         11000,
+        startAc.signal,
       )
+      if (startToken !== debateStartSeq) return { ok: false, error: '已取消舌戰準備' }
       if (raw) {
         opening = debateAi.parseDebateOpeningResponse(raw, s, npc, playerGoal)
       }
@@ -3859,6 +3915,7 @@ export const useGame = defineStore('game', () => {
       if (elapsed < 1350) {
         await new Promise((r) => window.setTimeout(r, 1350 - elapsed))
       }
+      if (startToken !== debateStartSeq) return { ok: false, error: '已取消舌戰準備' }
       activeDebate.value = sess
       debateEnemyBubble.value = opening.openingLine
       save()
@@ -3867,13 +3924,21 @@ export const useGame = defineStore('game', () => {
       }
       await new Promise((r) => window.setTimeout(r, 520))
       return { ok: true, session: sess }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '舌戰啟動失敗'
+      console.error('[debate] startDebate failed:', e)
+      flash(`舌戰未能開啟：${msg}`, 3400)
+      return { ok: false, error: msg }
     } finally {
-      debateLoading.value = false
-      debateLoadingMeta.value = null
+      if (startToken === debateStartSeq) {
+        debateStartAbort = null
+        debateLoading.value = false
+        debateLoadingMeta.value = null
+      }
     }
   }
 
-  function switchDebatePreset(preset: 'balanced' | 'logic' | 'intimidate' | 'charm') {
+  function switchDebatePreset(preset: debate.DebatePresetId) {
     const s = state.value
     if (!s) return
     const profile = debate.ensureDebateProfile(s)
@@ -3967,7 +4032,16 @@ export const useGame = defineStore('game', () => {
     const sess = activeDebate.value
     if (!sess || sess.phase !== 'player_turn' || sess.status !== 'ongoing') return
     const beforeLogLen = sess.logs.length
-    debate.endPlayerTurnAndResolveEnemy(sess)
+    try {
+      debate.endPlayerTurnAndResolveEnemy(sess)
+    } catch (e) {
+      console.error('[debate] endDebateTurn failed:', e)
+      flash('敵方回合結算異常，已自動切回你的回合', 2800)
+    } finally {
+      if (sess.status === 'ongoing' && sess.phase !== 'player_turn') {
+        debate.startPlayerTurn(sess)
+      }
+    }
     if (sess.lastEnemyBubble) {
       debateEnemyBubble.value = sess.lastEnemyBubble
     } else {
@@ -4013,9 +4087,15 @@ export const useGame = defineStore('game', () => {
   }
 
   /** 畫面（元件）裡出的程式錯誤：也用錯誤泡泡顯示（main.ts 的 app.config.errorHandler） */
+  let reportingBug = false
   function reportBug(e: unknown, doing: string) {
-    if (!(e instanceof Error)) return
-    error.value = isProgramError(e) ? programErrorText(e, { version: __APP_VERSION__, doing, where: bugWhere(state.value) }) : e.message
+    if (reportingBug || !(e instanceof Error)) return
+    reportingBug = true
+    try {
+      error.value = isProgramError(e) ? programErrorText(e, { version: __APP_VERSION__, doing, where: bugWhere(state.value) }) : e.message
+    } finally {
+      reportingBug = false
+    }
   }
 
   return {
@@ -5815,6 +5895,7 @@ export const useGame = defineStore('game', () => {
     openDebateDeckDialog,
     closeDebateDeckDialog,
     startDebate,
+    cancelDebateLoading,
     switchDebatePreset,
     saveDebateDeck,
     flipDebateCoin,

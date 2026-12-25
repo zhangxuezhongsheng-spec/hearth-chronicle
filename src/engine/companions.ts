@@ -313,6 +313,7 @@ export function inviteRefusal(state: GameState, npcId: string): string | undefin
   if (!rec || !rel) return '你不認識這個人'
   const min = companionRules.invite.min_affinity
   if (state.party.some((m) => m.id === npcId)) return `${rec.name}已經在隊伍裡了`
+  if (state.campReserve?.some((m) => m.id === npcId)) return `${rec.name}已經在營地備戰席裡了`
   if (rec.dead) return `${rec.name}已經不在人世`
   // 被制伏、等你處置的人：要在戰後處置決定（收為奴隸、放過……）
   if (state.captives?.npcs.includes(npcId)) return `${rec.name}被制伏了，要先在戰後處置決定怎麼對待`
@@ -323,6 +324,50 @@ export function inviteRefusal(state: GameState, npcId: string): string | undefin
   // 開店中的店主、公會職員：得顧店，不能邀請入隊
   if (isShopStaff(rec)) return `${rec.name}得顧店，不能邀請入隊`
   return undefined
+}
+
+export interface DirectInvitePreview {
+  eligible: boolean
+  canInvite: boolean
+  dc: number
+  reason?: string
+  isCommoner: boolean
+}
+
+/** 面向對話框／人物面板的「邀請入隊」預覽：允許普通人與自由冒險者顯示邀請按鈕（含未相識者以好感 0 預覽參考 DC） */
+export function directInvitePreview(state: GameState, npcId: string): DirectInvitePreview {
+  const rec = npcRecord(state, npcId)
+  if (!rec) return { eligible: false, canInvite: false, dc: 0, reason: '找不到對方', isCommoner: false }
+  const isCommoner = npcKind(rec) === 'commoner'
+  if (isBound(state)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (rec.dead || rec.hostile) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (state.party.some((m) => m.id === npcId)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (state.campReserve?.some((m) => m.id === npcId)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (state.captives?.npcs.includes(npcId)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (inActiveSquad(state, npcId)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (isShopStaff(rec) || rec.stationed || rec.fixed) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (rec.tags?.includes('child')) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+
+  const rel = state.relationships?.[npcId]
+  const i = companionRules.invite
+  const min = i.min_affinity
+  const aff = rel?.affinity ?? 0
+  const ruler = isUnhireable(npcId) ? i.unhireable ?? 0 : 0
+  const dc = i.base - Math.floor(aff / i.affinity_step) + i.level_gap * Math.max(0, rec.level - pcOf(state).level) + tagDcMod(rec, 'invite') + ruler
+
+  if (state.flags?.[`invite_wait:${npcId}`]) {
+    return { eligible: true, canInvite: false, dc, isCommoner, reason: `${rec.name}說要再考慮，下次長休後再邀請` }
+  }
+  if (rec.staying) {
+    return { eligible: true, canInvite: false, dc, isCommoner, reason: `${rec.name}留在別處，要到那裡帶人` }
+  }
+  if (!presentHere(state, npcId)) {
+    return { eligible: true, canInvite: false, dc, isCommoner, reason: `${rec.name}不在身邊` }
+  }
+  if (aff < min) {
+    return { eligible: true, canInvite: false, dc, isCommoner, reason: `需要先拉近關係再邀請（${rel ? `目前好感不足 ${min}` : '尚未熟悉彼此'}）` }
+  }
+  return { eligible: true, canInvite: true, dc, isCommoner }
 }
 
 /** 整隊邀請時一起入隊的隊員（不是小隊的隊長時為空） */

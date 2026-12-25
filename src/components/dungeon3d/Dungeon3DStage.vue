@@ -597,6 +597,7 @@ function buildScene() {
     startGrid: { x: pos.x, y: pos.y },
     leaderSprite: partySprites.value.leader,
     followerSprites: partySprites.value.followers,
+    mobileMode: touchUi.value,
     isCellRevealed: (gx, gy) => isRevealed(game.area, gx, gy),
     onTouchMonster: (gx, gy) => triggerInstantCombat(gx, gy),
     getFlags: () => s.value.flags,
@@ -755,7 +756,13 @@ function updateJoy(cx: number, cy: number) {
   sceneCtrl?.setTouchMove(nx, -ny)
 }
 
-// 小地圖迷霧網格資料
+// 小地圖迷霧網格資料與自適應格尺
+const minimapGapPx = computed(() => (touchUi.value ? 1 : 2))
+const minimapTilePx = computed(() => {
+  const span = Math.max(1, area.value.width, area.value.height)
+  if (touchUi.value) return Math.max(3, Math.min(5, Math.floor(108 / span)))
+  return Math.max(6, Math.min(10, Math.floor(220 / span)))
+})
 const minimapCells = computed(() => {
   const a = area.value
   const p = position(s.value)
@@ -884,8 +891,10 @@ onBeforeUnmount(() => {
         <div
           class="minimap-grid"
           :style="{
-            gridTemplateColumns: `repeat(${area.width}, 10px)`,
-            gridTemplateRows: `repeat(${area.height}, 10px)`,
+            '--tile-px': `${minimapTilePx}px`,
+            gap: `${minimapGapPx}px`,
+            gridTemplateColumns: `repeat(${area.width}, ${minimapTilePx}px)`,
+            gridTemplateRows: `repeat(${area.height}, ${minimapTilePx}px)`,
           }"
         >
           <span
@@ -1347,8 +1356,8 @@ onBeforeUnmount(() => {
 }
 
 .minimap-grid .tile {
-  width: 10px;
-  height: 10px;
+  width: var(--tile-px, 10px);
+  height: var(--tile-px, 10px);
   border-radius: 2px;
   background: rgba(128, 144, 172, 0.36);
 }
@@ -1957,8 +1966,21 @@ onBeforeUnmount(() => {
     font-size: 12.5px;
   }
   .d3d-hud-tr {
-    top: 14px;
-    right: 16px;
+    top: 10px;
+    right: 10px;
+    max-width: calc(100vw - 24px);
+  }
+  .d3d-root.mobile .d3d-minimap {
+    padding: 6px;
+    border-radius: 8px;
+  }
+  .d3d-root.mobile .minimap-grid .tile {
+    border-radius: 1px;
+  }
+  .d3d-root.mobile .minimap-foot {
+    margin-top: 4px;
+    gap: 6px;
+    font-size: 9.5px;
   }
   .d3d-layer-counter {
     font-size: 15px;

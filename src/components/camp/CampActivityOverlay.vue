@@ -39,20 +39,21 @@ const session = computed(() => s.value?.campSession ?? null)
 const bg = computed(() => game.campDramaBg)
 const showOverlay = computed(() => game.inCampMap && !game.campTheatre)
 
-const dockReady = ref(false)
+const dockTargetEl = ref<HTMLElement | null>(null)
 function syncDockReady() {
   if (props.mobile || !props.dockTarget || typeof document === 'undefined') {
-    dockReady.value = false
+    dockTargetEl.value = null
     return
   }
-  dockReady.value = !!document.querySelector(props.dockTarget)
+  const el = document.querySelector<HTMLElement>(props.dockTarget)
+  dockTargetEl.value = el?.isConnected ? el : null
 }
 onMounted(() => { void nextTick(syncDockReady) })
 watch(() => [props.mobile, props.dockTarget, showOverlay.value] as const, () => {
   syncDockReady()
   void nextTick(syncDockReady)
 }, { immediate: true })
-const useBoardDock = computed(() => dockReady.value && !!props.dockTarget && !props.mobile)
+const useBoardDock = computed(() => !props.mobile && !!props.dockTarget && !!dockTargetEl.value?.isConnected)
 
 const panelOpen = ref(false)
 const farkleOpen = ref(false)
@@ -180,7 +181,7 @@ function doActivity(kind: CampActivityKind) {
 <template>
   <div v-if="showOverlay" class="camp-overlay-layer" :class="{ mobile: props.mobile }">
     <!-- 1. 後台 AI 夜話迷你角落徽章＋營地快捷按鈕（2.5D 沙盒模式下精簡停靠於頂部，讓烹飪灶台／棋盤桌／編隊案／床帳成為實景互動主角） -->
-    <Teleport :to="props.dockTarget || 'body'" :disabled="!useBoardDock">
+    <Teleport :to="useBoardDock && dockTargetEl ? dockTargetEl : 'body'" :disabled="!useBoardDock">
       <div class="camp-corner-bar" :class="{ docked: useBoardDock, 'sandbox-top': props.sandboxMode && !props.mobile && !useBoardDock }">
       <button
         v-if="bg?.status === 'loading'"

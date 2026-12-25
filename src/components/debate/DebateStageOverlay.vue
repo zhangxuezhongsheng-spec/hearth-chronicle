@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import HearthDebateCard from './HearthDebateCard.vue'
 import DebateIntroTransition from './DebateIntroTransition.vue'
 import {
   DEBATE_MAX_UPGRADE,
   effectiveCardCost,
   ensureDebateProfile,
+  resolveDebateNpcRecord,
   type ActiveDebateArgument,
   type DebateAdvantage,
   type DebateCardInstance,
@@ -18,7 +19,6 @@ import {
   type DebateStyle,
 } from '@/engine/debateCards'
 import { pickCrowdQuip } from '@/engine/debateDialogues'
-import { npcRecord } from '@/engine/npcs'
 import { pcOf } from '@/engine/party'
 import { classifyNpcSprite } from '@/components/ui/npcSprites'
 import { extractPartyVisualMembers } from '@/components/worldmap/partyCartoonModels'
@@ -92,6 +92,40 @@ let playerBubbleTimer: number | undefined
 let enemyBubbleTimer: number | undefined
 let crowdTimer: number | undefined
 let turnBannerTimer: number | undefined
+let coinTimer: number | undefined
+let coinBannerTimer: number | undefined
+const endTurnTimers: number[] = []
+
+const vpW = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
+function onWindowResize() {
+  vpW.value = window.innerWidth
+}
+function clampOverheadX(x: number): number {
+  const maxX = Math.max(92, vpW.value - 92)
+  return Math.max(92, Math.min(maxX, x))
+}
+function clearDebateActionTimers() {
+  if (coinTimer !== undefined) {
+    window.clearTimeout(coinTimer)
+    coinTimer = undefined
+  }
+  if (coinBannerTimer !== undefined) {
+    window.clearTimeout(coinBannerTimer)
+    coinBannerTimer = undefined
+  }
+  while (endTurnTimers.length > 0) {
+    const t = endTurnTimers.pop()
+    if (t !== undefined) window.clearTimeout(t)
+  }
+}
+function scheduleEndTurnTimer(fn: () => void, ms: number) {
+  const id = window.setTimeout(() => {
+    const idx = endTurnTimers.indexOf(id)
+    if (idx >= 0) endTurnTimers.splice(idx, 1)
+    fn()
+  }, ms)
+  endTurnTimers.push(id)
+}
 
 interface FlyingCardFx {
   id: number
@@ -123,6 +157,24 @@ function showTurnBanner(text: string, isPlayer: boolean) {
   }, 1150)
 }
 
+function anchorsDiffer(a: DebateArenaAnchors, b: DebateArenaAnchors): boolean {
+  const ptDiff = (p: { x: number; y: number }, q: { x: number; y: number }) =>
+    Math.abs(p.x - q.x) >= 0.5 || Math.abs(p.y - q.y) >= 0.5
+  if (
+    ptDiff(a.leftHead, b.leftHead)
+    || ptDiff(a.leftFoot, b.leftFoot)
+    || ptDiff(a.rightHead, b.rightHead)
+    || ptDiff(a.rightFoot, b.rightFoot)
+    || a.spectators.length !== b.spectators.length
+  ) return true
+  for (let i = 0; i < a.spectators.length; i++) {
+    const sa = a.spectators[i]!
+    const sb = b.spectators[i]!
+    if (sa.id !== sb.id || ptDiff(sa, sb)) return true
+  }
+  return false
+}
+
 function mountArena3D() {
   disposeArena3D()
   const s = sess.value
@@ -132,8 +184,10 @@ function mountArena3D() {
 
   const visuals = extractPartyVisualMembers(st.party)
   const playerSpriteId = visuals[0]?.spriteId || 'fighter_m'
-  const oppRec = npcRecord(st, s.npcId)
-  const enemySpriteId = oppRec ? classifyNpcSprite(oppRec).spriteId : 'commoner_m'
+  const oppMember = [...st.party, ...(st.campReserve ?? [])].find((p) => p.id === s.npcId && !p.isPlayer)
+  const oppRec = resolveDebateNpcRecord(st, s.npcId)
+  const enemySpriteId = (oppMember ? extractPartyVisualMembers([oppMember])[0]?.spriteId : undefined)
+    || (oppRec ? classifyNpcSprite(oppRec).spriteId : 'commoner_m')
 
   const nearby = (game.here ?? [])
     .filter((p) => p.rec.id !== s.npcId && !p.rec.tags?.includes('hostile'))
@@ -159,7 +213,9 @@ function mountArena3D() {
       enemySpriteId,
       spectatorSprites,
       onAnchors: (next) => {
-        anchors.value = next
+        if (anchorsDiffer(anchors.value, next)) {
+          anchors.value = next
+        }
       },
     })
   } catch (e) {
@@ -190,7 +246,14 @@ function disposeArena3D() {
   crowdBubble.value = null
 }
 
+onMounted(() => {
+  vpW.value = window.innerWidth
+  window.addEventListener('resize', onWindowResize)
+})
+
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', onWindowResize)
+  clearDebateActionTimers()
   disposeArena3D()
   if (playerBubbleTimer) window.clearTimeout(playerBubbleTimer)
   if (enemyBubbleTimer) window.clearTimeout(enemyBubbleTimer)
@@ -200,6 +263,7 @@ onBeforeUnmount(() => {
 watch(
   () => sess.value?.id ?? null,
   async (id) => {
+    clearDebateActionTimers()
     selectedEnemyArgUid.value = null
     selectedPlayerArgUid.value = null
     hoveredCardUid.value = null
@@ -503,10 +567,17 @@ const presetConflictsWithBlock = computed(() => {
 })
 
 function onFlipCoin() {
-  if (flippingCoin.value || !sess.value) return
+  const sessionId = sess.value?.id
+  if (flippingCoin.value || !sessionId) return
   flippingCoin.value = true
   playDebateCoinFlip()
-  window.setTimeout(() => {
+  if (coinTimer !== undefined) window.clearTimeout(coinTimer)
+  coinTimer = window.setTimeout(() => {
+    coinTimer = undefined
+    if (!sess.value || sess.value.id !== sessionId) {
+      flippingCoin.value = false
+      return
+    }
     const res = game.flipDebateCoin()
     flippingCoin.value = false
     if (res) {
@@ -514,7 +585,9 @@ function onFlipCoin() {
       if (res.winner === 'enemy') arenaCtrl?.triggerAction('enemy', 'enemy')
       showTurnBanner('⚔️ 你的回合！', true)
     }
-    window.setTimeout(() => {
+    if (coinBannerTimer !== undefined) window.clearTimeout(coinBannerTimer)
+    coinBannerTimer = window.setTimeout(() => {
+      coinBannerTimer = undefined
       coinResultBanner.value = null
     }, 2800)
   }, 520)
@@ -585,14 +658,31 @@ function onPlayCard(inst: DebateCardInstance) {
 function onEndTurnWithAnim() {
   const s = sess.value
   if (!s || discardingHand.value || s.phase !== 'player_turn' || s.status !== 'ongoing') return
+  const sessionId = s.id
   hoveredCardUid.value = null
   const execEnemyPhase = () => {
+    if (!sess.value || sess.value.id !== sessionId) {
+      discardingHand.value = false
+      return
+    }
     showTurnBanner(`🛡️ ${s.npcName} 反擊！`, false)
     arenaCtrl?.triggerAction('enemy', 'enemy')
-    window.setTimeout(() => {
-      game.endDebateTurn()
-      if (sess.value && sess.value.status === 'ongoing') {
-        window.setTimeout(() => showTurnBanner('⚔️ 你的回合！', true), 420)
+    scheduleEndTurnTimer(() => {
+      if (!sess.value || sess.value.id !== sessionId) {
+        discardingHand.value = false
+        return
+      }
+      try {
+        game.endDebateTurn()
+      } finally {
+        discardingHand.value = false
+      }
+      if (sess.value && sess.value.id === sessionId && sess.value.status === 'ongoing') {
+        scheduleEndTurnTimer(() => {
+          if (sess.value && sess.value.id === sessionId && sess.value.status === 'ongoing') {
+            showTurnBanner('⚔️ 你的回合！', true)
+          }
+        }, 420)
       }
     }, 340)
   }
@@ -600,7 +690,7 @@ function onEndTurnWithAnim() {
     discardingHand.value = true
     discardPulse.value = true
     playDebateDiscardSweep()
-    window.setTimeout(() => {
+    scheduleEndTurnTimer(() => {
       discardingHand.value = false
       discardPulse.value = false
       execEnemyPhase()
@@ -756,7 +846,7 @@ const recentLogs = computed(() => {
         <!-- 【左側主角小人頭頂】：實時發言氣泡 ＋ 暗金定力冷靜浮牌 -->
         <div
           class="overhead-box overhead-left"
-          :style="{ left: `${anchors.leftHead.x}px`, top: `${Math.max(66, anchors.leftHead.y)}px` }"
+          :style="{ left: `${clampOverheadX(anchors.leftHead.x)}px`, top: `${Math.max(66, anchors.leftHead.y)}px` }"
         >
           <transition name="pop-bubble">
             <div v-if="playerBubbleText" class="speech-bubble bubble-player">
@@ -768,6 +858,11 @@ const recentLogs = computed(() => {
               <strong class="oh-name">{{ pcName }}</strong>
               <span v-if="sess.playerComposure > 0" class="oh-pill shield">🛡️ {{ sess.playerComposure }}/{{ sess.playerComposureCap }}</span>
               <span v-if="sess.dominance > 0" class="oh-pill dom">🔥 氣勢×{{ sess.dominance }}</span>
+              <span v-if="sess.clues > 0" class="oh-pill shield" title="卷宗證據鏈資源">🔎 證據×{{ sess.clues }}</span>
+              <span v-if="sess.chips > 0" class="oh-pill arch" title="銀鱗商道流籌碼">🪙 籌碼×{{ sess.chips }}</span>
+              <span v-if="sess.retort > 0" class="oh-pill charm" title="太極借力反震層數">🌹 反震×{{ sess.retort }}</span>
+              <span v-if="sess.echoNextCard > 0" class="oh-pill arch" title="下一張非消耗牌雙倍觸發">✨ 複誦×{{ sess.echoNextCard }}</span>
+              <span v-if="sess.retainComposureNext" class="oh-pill shield" title="本回合剩餘冷靜全額保留至下回合">🛡️ 定心</span>
             </div>
             <div class="oh-bar resolve">
               <div class="oh-bar-meta"><span>❤️ 定力</span><b>{{ sess.playerResolve }}/{{ sess.playerMaxResolve }}</b></div>
@@ -782,7 +877,7 @@ const recentLogs = computed(() => {
         <!-- 【右側 NPC 對手頭頂】：下回合預告意圖 ＋ 實時反嗆台詞 ＋ 三條防線（帶白條掉血緩衝！） -->
         <div
           class="overhead-box overhead-right"
-          :style="{ left: `${anchors.rightHead.x}px`, top: `${Math.max(66, anchors.rightHead.y)}px` }"
+          :style="{ left: `${clampOverheadX(anchors.rightHead.x)}px`, top: `${Math.max(66, anchors.rightHead.y)}px` }"
         >
           <div
             v-if="sess.status === 'ongoing'"
@@ -811,6 +906,7 @@ const recentLogs = computed(() => {
               <span class="oh-pill arch">{{ ARCHETYPE_LABEL[sess.archetype] }}</span>
               <span v-if="sess.enemyComposure > 0" class="oh-pill shield">🛡️ 冷靜 {{ sess.enemyComposure }}</span>
               <span v-if="sess.enemyTempAtkDelta < 0" class="oh-pill charm">💖 攻{{ sess.enemyTempAtkDelta }}</span>
+              <span v-if="sess.allure > 0" class="oh-pill charm" title="迷情餘韻：每回合末自動推進心防">💖 迷情×{{ sess.allure }}</span>
             </div>
             <div class="tri-bars">
               <div
@@ -1201,8 +1297,8 @@ const recentLogs = computed(() => {
           <div class="discover-ribbon">✨ 話術頓悟・進行選擇（收錄進典籍，重複自動升階至 ++）</div>
           <div class="discover-cards">
             <div
-              v-for="cid in sess.insightChoices"
-              :key="cid"
+              v-for="(cid, idx) in sess.insightChoices"
+              :key="`${cid}-${idx}`"
               class="discover-choice"
               @mouseenter="playDebateCardHover()"
               @click="game.claimDebateInsightAction(cid)"
@@ -1827,5 +1923,15 @@ const recentLogs = computed(() => {
   .orb-val { font-size: 20px; }
   .dock-center-hand { min-height: 210px; overflow-x: auto; justify-content: flex-start; padding-left: 16px; }
   .dock-right { flex-direction: row; justify-content: space-between; align-items: center; width: 100%; }
+}
+@media (max-width: 720px) {
+  .slim-topbar { padding: 0 8px; height: 42px; gap: 6px; }
+  .tb-topic { display: none; }
+  .venue-pill { font-size: 11px; padding: 2px 8px; }
+  .gold-btn { font-size: 11px; padding: 3px 7px; }
+  .overhead-card { min-width: 150px; max-width: 176px; padding: 6px 8px; }
+  .oh-name { font-size: 12px; }
+  .arg-bubbles-dock { width: 150px; top: 52px; }
+  .dock-center-hand { min-height: 176px; padding-left: 8px; }
 }
 </style>

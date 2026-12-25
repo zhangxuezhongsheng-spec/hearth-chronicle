@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   DEBATE_CARDS,
   debateCardMeta,
@@ -75,10 +75,19 @@ const styleKey = computed<DebateStyle | 'ability' | 'junk'>(() => {
   return def.value.style
 })
 
+const artFallback = ref(false)
+watch(() => props.cardId, () => { artFallback.value = false })
+
+const fallbackArtUrl = computed(() => `${BASE}assets/debate/cards/card_${styleKey.value}.jpg`)
 const artUrl = computed(() => {
-  const k = styleKey.value
-  return `${BASE}assets/debate/cards/card_${k}.jpg`
+  if (!artFallback.value && !props.isAbility && def.value.art) {
+    return `${BASE}assets/debate/cards/${def.value.art}`
+  }
+  return fallbackArtUrl.value
 })
+function onArtError() {
+  artFallback.value = true
+}
 </script>
 
 <template>
@@ -176,7 +185,7 @@ const artUrl = computed(() => {
       <!-- 上部：高精奇幻油畫插畫拱窗 -->
       <div class="hs-art-frame">
         <div class="hs-art-inner">
-          <img :src="artUrl" alt="" class="hs-art-img" loading="lazy" />
+          <img :src="artUrl" alt="" class="hs-art-img" loading="lazy" @error="onArtError" />
           <div class="hs-art-vignette" />
           <span class="hs-art-emblem" :title="typeLabel">{{ displayIcon }}</span>
         </div>
@@ -203,7 +212,8 @@ const artUrl = computed(() => {
         <div class="hs-footer-row">
           <span class="hs-kind-tag">{{ typeLabel }}</span>
           <span v-if="targetHint" class="hs-target-hint">{{ targetHint }}</span>
-          <span v-else-if="def.effect.exhaust || isTemp" class="hs-exhaust-tag">✨ 消耗</span>
+          <span v-else-if="meta.buildLabel && !isAbility" class="hs-build-tag">{{ meta.buildLabel }}</span>
+          <span v-if="def.effect.exhaust || isTemp" class="hs-exhaust-tag">✨消耗</span>
         </div>
       </div>
     </div>
@@ -450,5 +460,8 @@ const artUrl = computed(() => {
 .hs-target-hint {
   color: #9e380d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 82px;
 }
-.hs-exhaust-tag { color: #7c3aed; }
+.hs-build-tag {
+  color: #5c3712; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hs-exhaust-tag { color: #7c3aed; white-space: nowrap; }
 </style>

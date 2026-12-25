@@ -108,7 +108,7 @@ describe('pure tabletop HP & damage balance (no hidden multipliers)', () => {
 describe('dying state, negative HP, healing recovery, hit-while-dying and dying save check', () => {
   it('preserves negative HP on dropping below 1 HP and requires healing back to >= 1 HP to recover', () => {
     const state = setupPartyState(4, 24)
-    const combat = startCombat(state, [['crypt_wight', 1]], { skipDeploy: true })
+    const combat = startCombat(state, [['crypt_wight', 1]], { skipDeploy: true, surprise: 'party' })
     clearGrid(state)
     const pc = combatant(combat, state.party[0]!.id)
     const cleric = combatant(combat, 'c_cleric')
@@ -121,9 +121,12 @@ describe('dying state, negative HP, healing recovery, hit-while-dying and dying 
     foe.baseInitiative = 20
     cleric.initiative = 10
     cleric.baseInitiative = 10
+    combat.actedThisRound = []
     combat.order = [pc.id, foe.id, cleric.id]
     pc.pos = { x: 5, y: 3 }
+    pc.facing = 'E'
     foe.pos = { x: 6, y: 3 }
+    foe.facing = 'W'
     cleric.pos = { x: 0, y: 0 }
     pc.hp = 1
     pc.threat = 10000
@@ -145,6 +148,7 @@ describe('dying state, negative HP, healing recovery, hit-while-dying and dying 
     foe.apRegen = 2
     foe.moveMax = 0
     foe.moveLeft = 0
+    foe.moveBonus = -10
     combat.turn = 0
 
     // 主角結束回合 -> 敵人自動攻擊一次（1 HP 受 10 傷害 -> -9 HP，進入瀕死）
@@ -204,7 +208,7 @@ describe('dying state, negative HP, healing recovery, hit-while-dying and dying 
 
   it('immediately downs a dying character (not death) when hit again, and applies grievous_wound until long rest', () => {
     const state = setupPartyState(5, 77)
-    const combat = startCombat(state, [['crypt_wight', 1]], { skipDeploy: true })
+    const combat = startCombat(state, [['crypt_wight', 1]], { skipDeploy: true, surprise: 'party' })
     clearGrid(state)
     const pc = combatant(combat, state.party[0]!.id)
     const cleric = combatant(combat, 'c_cleric')

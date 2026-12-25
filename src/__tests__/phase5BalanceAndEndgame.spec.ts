@@ -17,7 +17,7 @@ import { ALL_WORLD_BOSSES, MYTHIC_WORLD_BOSSES, WORLD_BOSSES, worldBossById } fr
 import { loreItems, pickLore, type Worldbook } from '@/narrator/lore'
 import type { Character, GameState } from '@/engine/types'
 
-/** 簡易自動戰鬥驅動器（控制我方全體用 AI 決策風格自動推演至勝負或回合上限） */
+/** 自動戰鬥驅動器（直接使用遊戲內建戰術自動戰鬥引擎 auto_turn 推演真實戰棋勝負與破盾節奏） */
 function autoBattle(state: GameState, maxSteps = 220): {
   status: CombatState['status']
   rounds: number
@@ -33,91 +33,13 @@ function autoBattle(state: GameState, maxSteps = 220): {
   while (combat.status === 'ongoing' && steps < maxSteps) {
     steps++
     const cur = combat.combatants.find((c) => c.id === combat.order[combat.turn])
-    if (!cur || cur.side !== 'party') {
-      // 安全保護：不應停在非玩家單位
-      break
+    if (!cur || cur.side !== 'party') break
+    act(state, { type: 'auto_turn' })
+    for (const f of combat.combatants) {
+      if (f.side === 'enemy' && (f.bossState?.brokenTurns ?? 0) > 0) shieldBroken = true
     }
-    const foes = combat.combatants.filter((c) => c.side === 'enemy' && c.hp > 0 && !c.fled)
-    if (!foes.length) break
-    const target = foes.find((f) => f.boss || f.headliner) ?? foes[0]!
-
-    // 把場地清空障礙並拉近到可攻擊範圍（純數值節奏模擬，避免簡單 AI 卡地形）
-    if (combat.grid && cur.pos && target.pos) {
-      const dx = Math.abs(cur.pos.x - target.pos.x)
-      const dy = Math.abs(cur.pos.y - target.pos.y)
-      if (Math.max(dx, dy) > 1) {
-        // 移到目標身旁或保持遠程距離
-        cur.pos = { x: Math.max(0, target.pos.x - 1), y: target.pos.y }
-      }
-    }
-
-    // 優先搶救瀕死隊友或低血治療
-    const allies = combat.combatants.filter((c) => c.side === 'party' && !c.fled && c.vitalState !== 'downed')
-    const hurtAlly = allies.find((a) => a.vitalState === 'dying' || a.hp / Math.max(1, a.maxHp) < 0.55)
-    let acted = false
-
-    if (hurtAlly) {
-      const healAb = cur.abilities
-        .map((id) => abilities[id])
-        .find((a) => a && (a.heal || a.revive) && (a.ap ?? 2) <= cur.ap && (a.type !== 'spell' || (cur.slots[(a.circle ?? 1) - 1] ?? 0) > 0) && !(a.uses?.per_combat && (cur.usedCombat[a.id] ?? 0) >= a.uses.per_combat))
-      if (healAb) {
-        try {
-          act(state, {
-            type: 'ability',
-            ability: healAb.id,
-            ...(healAb.target === 'ally' || healAb.target === 'ally_or_downed' ? { target: hurtAlly.id } : {}),
-            ...(healAb.type === 'spell' ? { circle: healAb.circle ?? 1 } : {}),
-          })
-          acted = true
-        } catch {
-          acted = false
-        }
-      }
-    }
-
-    if (!acted) {
-      // 優先使用神話技／高階傷害技能，否則普攻
-      const dmgAbs = cur.abilities
-        .map((id) => abilities[id])
-        .filter((a): a is NonNullable<typeof a> =>
-          !!a && !!a.damage?.length && (a.ap ?? 2) <= cur.ap
-          && (a.type !== 'spell' || (cur.slots[(a.circle ?? 1) - 1] ?? 0) > 0)
-          && !(a.uses?.per_combat && (cur.usedCombat[a.id] ?? 0) >= a.uses.per_combat)
-          && !(a.uses?.per_turn && (cur.usedTurn[a.id] ?? 0) >= a.uses.per_turn),
-        )
-        .sort((x, y) => (y.unlock ?? (y.circle ?? 1) * 2) - (x.unlock ?? (x.circle ?? 1) * 2))
-
-      for (const ab of dmgAbs) {
-        try {
-          act(state, {
-            type: 'ability',
-            ability: ab.id,
-            ...(ab.target === 'enemy' ? { target: target.id } : {}),
-            ...(ab.type === 'spell' ? { circle: ab.circle ?? 1 } : {}),
-          })
-          acted = true
-          break
-        } catch {
-          // 繼續嘗試下一個
-        }
-      }
-    }
-
-    if (!acted && cur.ap >= 2) {
-      try {
-        act(state, { type: 'attack', target: target.id })
-        acted = true
-      } catch {
-        acted = false
-      }
-    }
-
-    for (const f of foes) {
-      if ((f.bossState?.brokenTurns ?? 0) > 0) shieldBroken = true
-    }
-
-    if (!acted && combat.status === 'ongoing') {
-      act(state, { type: 'end_turn' })
+    if (!shieldBroken && combat.timeline.some((t) => t.effects?.some((e) => e.text?.includes('破防震盪')))) {
+      shieldBroken = true
     }
   }
   const boss = combat.combatants.find((c) => c.side === 'enemy' && (c.boss || c.headliner))

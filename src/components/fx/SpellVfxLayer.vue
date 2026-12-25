@@ -547,7 +547,7 @@ function spawnSpell(ev: CombatVfxEvent) {
         exploded: false,
       })
     }
-  } else if (preset === 'astral_cataclysm') {
+  } else if (preset === 'astral_cataclysm' || preset === 'draconic_cataclysm') {
     const pillars = Math.max(5, tgts.length + 3)
     for (let i = 0; i < pillars; i++) {
       const base = tgts[i % tgts.length]!
@@ -563,6 +563,26 @@ function spawnSpell(ev: CombatVfxEvent) {
         hitT: startT + 0.16,
         size: unitR * 0.65,
         exploded: false,
+      })
+    }
+  } else if (preset === 'summon_circle') {
+    for (let i = 0; i < tgts.length; i++) {
+      const pt = tgts[i]!
+      sp.bolts.push({
+        ...buildFractalBolt(fx, fy, pt.x, pt.y, seed + i * 31.7, 0.16, 3),
+        startT: 0.05,
+        endT: 0.58,
+        width: 3.4,
+      })
+    }
+  } else if (preset === 'abyssal_vortex') {
+    for (let i = 0; i < Math.max(3, tgts.length); i++) {
+      const pt = tgts[i % tgts.length]!
+      sp.bolts.push({
+        ...buildFractalBolt(cx, cy, pt.x, pt.y, seed + i * 41.3, 0.24, 4),
+        startT: 0.16 + i * 0.05,
+        endT: 0.78,
+        width: 3.2,
       })
     }
   } else if (preset === 'flame_cone') {
@@ -1370,6 +1390,268 @@ function renderSpell(ctx: CanvasRenderingContext2D, sp: ActiveSpell, W: number, 
           ctx.restore()
           drawGlowOrb(ctx, m.tx, m.ty, m.size * 1.65 * (1 - p * 0.3), core, primary, secondary, 1 - p)
           drawShockRing(ctx, m.tx, m.ty + 4, m.size * (0.4 + easeOutCubic(p) * 2.2), 6 * (1 - p), secondary, 1 - p)
+        }
+      }
+    }
+  } else if (preset === 'summon_circle') {
+    // 世界首領召喚法陣：施法者連結魔力導束 + 每個增援落點雙層旋轉召喚門與衝天靈光柱！
+    triggerShakeOnce(0.28)
+    const auraA = t < 0.18 ? t / 0.18 : t < 0.78 ? 1 : Math.max(0, (1 - t) / 0.22)
+    drawSigil(ctx, spec.sigil, fx, fy + 6, unitR * 1.15, t * 3.5, auraA * 0.85, primary, 0.72)
+    for (const b of sp.bolts) {
+      if (t >= b.startT && t <= b.endT) {
+        const bp = (t - b.startT) / (b.endT - b.startT)
+        drawBoltPolyline(ctx, b.pts, primary, core, b.width, Math.sin(bp * Math.PI) * 0.85)
+      }
+    }
+    if (t >= 0.32 && !(sp.burstFlags?.summon_burst)) {
+      ;(sp.burstFlags ??= {}).summon_burst = true
+      for (const pt of tgts) {
+        burstParticles(sp, pt.x, pt.y, 18, t, {
+          speedMin: 1.4,
+          speedMax: 4.8,
+          sizeMin: 2.5,
+          sizeMax: 6,
+          colors: [core, primary, secondary],
+          lifeMin: 0.28,
+          lifeMax: 0.54,
+          shape: 'diamond',
+          gravity: -0.06,
+          drag: 0.94,
+        })
+      }
+    }
+    for (const pt of tgts) {
+      const expand = easeOutCubic(clamp(t / 0.45, 0, 1))
+      const r = unitR * (0.35 + expand * 1.05)
+      drawSigil(ctx, spec.sigil, pt.x, pt.y + 8, r, -t * 4.2, auraA * 0.95, primary, 0.68)
+      drawSigil(ctx, 'arcane', pt.x, pt.y + 8, r * 0.68, t * 5.2, auraA * 0.8, secondary, 0.68)
+      const colW = unitR * 0.56 * (1 - clamp((t - 0.35) / 0.65, 0, 1) * 0.6)
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = auraA * 0.72
+      const g = ctx.createLinearGradient(pt.x - colW, 0, pt.x + colW, 0)
+      g.addColorStop(0, 'rgba(0,0,0,0)')
+      g.addColorStop(0.28, primary)
+      g.addColorStop(0.5, core)
+      g.addColorStop(0.72, secondary)
+      g.addColorStop(1, 'rgba(0,0,0,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(pt.x - colW, Math.max(0, pt.y - H * 0.48), colW * 2, H * 0.5)
+      ctx.restore()
+      drawShockRing(ctx, pt.x, pt.y + 6, unitR * (0.25 + easeOutCubic(t) * 1.45), 4.5 * (1 - t), secondary, auraA * 0.9, 0.68)
+    }
+  } else if (preset === 'blood_moon_nova') {
+    // 猩紅血月狂宴：懸空血月光環 + 緋紅斬刃波紋 + 鮮血吸取流光回湧施法者！
+    triggerShakeOnce(0.26)
+    const moonA = t < 0.16 ? t / 0.16 : t < 0.74 ? 1 : Math.max(0, (1 - t) / 0.26)
+    const mx = cx
+    const my = Math.max(unitR * 1.1, cy - unitR * 0.9)
+    drawGlowOrb(ctx, mx, my, unitR * 1.45, core, primary, secondary, moonA * 0.92)
+    drawSigil(ctx, 'arcane', cx, cy + 6, unitR * 2.1, -t * 2.2, moonA * 0.78, primary, 0.72)
+    for (let k = 0; k < 3; k++) {
+      const rp = clamp((t - k * 0.12) / 0.62, 0, 1)
+      if (rp > 0 && rp < 1) {
+        drawShockRing(ctx, cx, cy, unitR * (0.4 + easeOutCubic(rp) * 2.8), 6 * (1 - rp), k % 2 === 0 ? primary : secondary, (1 - rp) * 0.95, 0.74)
+      }
+    }
+    if (t >= 0.28 && !(sp.burstFlags?.blood_burst)) {
+      ;(sp.burstFlags ??= {}).blood_burst = true
+      for (const pt of tgts) {
+        burstParticles(sp, pt.x, pt.y, 18, t, {
+          speedMin: 2.0,
+          speedMax: 6.5,
+          sizeMin: 3,
+          sizeMax: 6.5,
+          colors: [primary, secondary, core],
+          lifeMin: 0.28,
+          lifeMax: 0.56,
+          shape: 'spark',
+          drag: 0.93,
+        })
+      }
+    }
+    if (t > 0.34 && t < 0.92) {
+      const spProg = clamp((t - 0.34) / 0.56, 0, 1)
+      for (const pt of tgts) {
+        const sx = pt.x + (fx - pt.x) * easeInQuad(spProg)
+        const sy = pt.y + (fy - pt.y) * easeInQuad(spProg) - Math.sin(spProg * Math.PI) * unitR * 0.75
+        drawGlowOrb(ctx, sx, sy, unitR * 0.38 * (1 - spProg * 0.35), core, primary, secondary, 1 - spProg * 0.4)
+      }
+    }
+  } else if (preset === 'abyssal_vortex') {
+    // 歸墟深淵漩渦：旋轉海淵法陣 + 內旋潮汐環 + 暴雷電弧！
+    triggerShakeOnce(0.3)
+    const a = t < 0.15 ? t / 0.15 : t < 0.78 ? 1 : Math.max(0, (1 - t) / 0.22)
+    drawSigil(ctx, spec.sigil, cx, cy + 4, unitR * 2.25, t * 4.2, a * 0.88, primary, 0.7)
+    drawSigil(ctx, 'thunder', cx, cy + 4, unitR * 1.4, -t * 5.8, a * 0.78, secondary, 0.7)
+    for (let k = 0; k < 4; k++) {
+      const p = (t * 1.8 + k * 0.25) % 1
+      const r = unitR * (2.5 - easeOutCubic(p) * 2.1)
+      drawShockRing(ctx, cx, cy + 4, r, 4.8 * (1 - p * 0.5), k % 2 === 0 ? primary : secondary, a * Math.sin(p * Math.PI), 0.7)
+    }
+    for (const b of sp.bolts) {
+      if (t >= b.startT && t <= b.endT) {
+        drawBoltPolyline(ctx, b.pts, secondary, core, b.width, a * 0.92)
+        for (const br of b.branches) drawBoltPolyline(ctx, br, primary, core, b.width * 0.55, a * 0.75)
+      }
+    }
+    if (t >= 0.3 && !(sp.burstFlags?.vortex_burst)) {
+      ;(sp.burstFlags ??= {}).vortex_burst = true
+      burstParticles(sp, cx, cy, 28, t, {
+        speedMin: 1.8,
+        speedMax: 6.2,
+        sizeMin: 2.5,
+        sizeMax: 6.5,
+        colors: [core, primary, secondary],
+        lifeMin: 0.3,
+        lifeMax: 0.6,
+        shape: 'circle',
+        drag: 0.94,
+      })
+    }
+  } else if (preset === 'emerald_thorn_eruption') {
+    // 枯榮荊棘劇毒爆發：破土而出的翠綠荊棘尖刺 + 劇毒孢子衝擊環！
+    triggerShakeOnce(0.26)
+    const a = t < 0.14 ? t / 0.14 : t < 0.75 ? 1 : Math.max(0, (1 - t) / 0.25)
+    for (const pt of tgts) {
+      drawSigil(ctx, 'thunder', pt.x, pt.y + 8, unitR * 1.25, t * 2.8, a * 0.85, primary, 0.68)
+      const spikeGrow = easeOutCubic(clamp(t / 0.38, 0, 1))
+      ctx.save()
+      ctx.translate(pt.x, pt.y + 6)
+      ctx.globalAlpha = a * 0.92
+      for (let i = 0; i < 6; i++) {
+        const ang = -Math.PI + (i / 5) * Math.PI + (rand(sp.seed + i * 7.3) - 0.5) * 0.22
+        const len = unitR * (0.95 + rand(sp.seed + i * 11.1) * 0.75) * spikeGrow
+        const w = 5.5
+        ctx.fillStyle = i % 2 === 0 ? primary : secondary
+        ctx.strokeStyle = '#052e16'
+        ctx.lineWidth = 1.8
+        ctx.beginPath()
+        ctx.moveTo(Math.cos(ang + Math.PI / 2) * w, Math.sin(ang + Math.PI / 2) * w)
+        ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len)
+        ctx.lineTo(Math.cos(ang - Math.PI / 2) * w, Math.sin(ang - Math.PI / 2) * w)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+      }
+      ctx.restore()
+      drawShockRing(ctx, pt.x, pt.y + 6, unitR * (0.3 + easeOutCubic(t) * 1.75), 5 * (1 - t), secondary, a * 0.88, 0.7)
+    }
+    if (t >= 0.24 && !(sp.burstFlags?.thorn_burst)) {
+      ;(sp.burstFlags ??= {}).thorn_burst = true
+      for (const pt of tgts) {
+        burstParticles(sp, pt.x, pt.y, 18, t, {
+          speedMin: 1.5,
+          speedMax: 5.5,
+          sizeMin: 3,
+          sizeMax: 7,
+          colors: [primary, secondary, core, '#15803d'],
+          lifeMin: 0.3,
+          lifeMax: 0.6,
+          shape: 'diamond',
+          gravity: -0.04,
+          drag: 0.94,
+        })
+      }
+    }
+  } else if (preset === 'solar_eclipse_cleave') {
+    // 日蝕焚天斬：黑金日蝕環 + 橫掃戰場的巨型雙層烈焰月牙斬弧！
+    triggerShakeOnce(0.28)
+    const a = t < 0.14 ? t / 0.14 : t < 0.76 ? 1 : Math.max(0, (1 - t) / 0.24)
+    drawSigil(ctx, 'flame', cx, cy + 4, unitR * 2.1, t * 2.5, a * 0.88, primary, 0.72)
+    ctx.save()
+    ctx.globalAlpha = a * 0.92
+    drawGlowOrb(ctx, cx, cy - unitR * 0.45, unitR * 1.15, core, primary, secondary, a)
+    ctx.fillStyle = 'rgba(15, 10, 20, 0.88)'
+    ctx.beginPath()
+    ctx.arc(cx, cy - unitR * 0.45, unitR * 0.44, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+    const slashP = easeOutCubic(clamp((t - 0.12) / 0.48, 0, 1))
+    const slashA = t > 0.12 && t < 0.82 ? Math.sin(clamp((t - 0.12) / 0.7, 0, 1) * Math.PI) : 0
+    if (slashA > 0.02) {
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.scale(1.35, 0.68)
+      const startA = -Math.PI * 0.85
+      const endA = startA + Math.PI * 1.55 * slashP
+      ctx.lineCap = 'round'
+      ctx.globalAlpha = slashA * 0.75
+      ctx.strokeStyle = '#450a0a'
+      ctx.lineWidth = unitR * 0.42
+      ctx.beginPath()
+      ctx.arc(0, 0, unitR * 1.65, startA, endA)
+      ctx.stroke()
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = slashA
+      ctx.strokeStyle = primary
+      ctx.lineWidth = unitR * 0.26
+      ctx.beginPath()
+      ctx.arc(0, 0, unitR * 1.65, startA, endA)
+      ctx.stroke()
+      ctx.strokeStyle = core
+      ctx.lineWidth = unitR * 0.1
+      ctx.beginPath()
+      ctx.arc(0, 0, unitR * 1.65, startA, endA)
+      ctx.stroke()
+      ctx.restore()
+    }
+    drawShockRing(ctx, cx, cy + 6, unitR * (0.4 + easeOutCubic(t) * 2.6), 6.5 * (1 - t), primary, a * 0.9, 0.7)
+    if (t >= 0.26 && !(sp.burstFlags?.eclipse_burst)) {
+      ;(sp.burstFlags ??= {}).eclipse_burst = true
+      burstParticles(sp, cx, cy, 32, t, {
+        speedMin: 2.5,
+        speedMax: 8.2,
+        sizeMin: 3,
+        sizeMax: 7.5,
+        colors: [core, primary, secondary, '#fde047'],
+        lifeMin: 0.26,
+        lifeMax: 0.56,
+        shape: 'spark',
+        drag: 0.93,
+      })
+    }
+  } else if (preset === 'draconic_cataclysm') {
+    // 災龍天劫／巨像崩裂：雙重巨陣 + 連環元素天柱轟擊 + 全場震波！
+    const grandR = Math.min(W, H) * 0.42
+    const grandA = t < 0.14 ? t / 0.14 : t < 0.78 ? 1 : Math.max(0, (1 - t) / 0.22)
+    drawSigil(ctx, spec.sigil, cx, cy + 4, grandR * 0.85, t * 2.2, grandA * 0.85, primary, 0.74)
+    drawShockRing(ctx, cx, cy + 4, unitR * (0.4 + easeOutCubic(t) * 3.1), 7 * (1 - t), primary, grandA * 0.88, 0.72)
+    for (const m of sp.meteors) {
+      if (t >= m.startT) {
+        const p = clamp((t - m.startT) / 0.45, 0, 1)
+        if (!m.exploded && t >= m.hitT) {
+          m.exploded = true
+          emit('shake', spec.shakePx * 0.85)
+          burstParticles(sp, m.tx, m.ty, 20, t, {
+            speedMin: 2.0,
+            speedMax: 7.2,
+            sizeMin: 3,
+            sizeMax: 7.5,
+            colors: [core, primary, secondary],
+            lifeMin: 0.25,
+            lifeMax: 0.52,
+            shape: 'spark',
+            drag: 0.93,
+          })
+        }
+        if (p < 1) {
+          const bw = m.size * 0.7 * (1 - p * 0.52)
+          ctx.save()
+          ctx.globalCompositeOperation = 'lighter'
+          ctx.globalAlpha = (1 - p) * 0.92
+          const g = ctx.createLinearGradient(m.tx - bw, 0, m.tx + bw, 0)
+          g.addColorStop(0, 'rgba(0,0,0,0)')
+          g.addColorStop(0.25, primary)
+          g.addColorStop(0.5, core)
+          g.addColorStop(0.75, secondary)
+          g.addColorStop(1, 'rgba(0,0,0,0)')
+          ctx.fillStyle = g
+          ctx.fillRect(m.tx - bw, 0, bw * 2, m.ty + 18)
+          ctx.restore()
+          drawGlowOrb(ctx, m.tx, m.ty, m.size * 1.55 * (1 - p * 0.3), core, primary, secondary, 1 - p)
+          drawShockRing(ctx, m.tx, m.ty + 4, m.size * (0.35 + easeOutCubic(p) * 2.1), 5.5 * (1 - p), secondary, 1 - p)
         }
       }
     }

@@ -18,12 +18,19 @@
     "min_per_level": 3
   },
   "ap": {
-    "$comment": "行動點上限 = base + floor(等級 / every_levels) + trunc((mod(靈巧) + mod(魅力)) / 2)，至少 min。每回合開始回復 regen + floor(等級 / regen_every_levels)，剩餘的行動點可累積到下回合（不超過上限）。戰鬥開始時行動點全滿。",
+    "$comment": "行動點上限 = clamp(base + floor(等級 / every_levels) + min(attr_bonus_cap, trunc((mod(靈巧) + mod(魅力)) / attr_bonus_div)), min, max)。高靈巧／魅力仍明確獎勵上限（最高 +3），但不隨 30 屬性無限膨脹。每回合基礎回復 = min(regen_cap, regen + floor(等級 / regen_every_levels))；裝備靜態 ap_regen 全身封頂 gear_regen_cap，全來源合計封頂 total_regen_cap。",
     "base": 3,
-    "every_levels": 5,
+    "every_levels": 7,
+    "attr_bonus_div": 3,
+    "attr_bonus_cap": 3,
     "min": 3,
+    "max": 9,
     "regen": 2,
-    "regen_every_levels": 6
+    "regen_every_levels": 10,
+    "regen_cap": 4,
+    "gear_regen_cap": 2,
+    "total_regen_cap": 6,
+    "max_bonus_ap_per_turn": 4
   },
   "action_costs": {
     "weapon_attack": 2,
