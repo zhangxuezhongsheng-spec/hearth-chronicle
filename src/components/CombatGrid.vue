@@ -37,6 +37,7 @@ import { elementColor } from '@/fx/combatFx'
 import { playCombatSfx, sfxKindForElement, type SfxKind } from '@/fx/combatSfx'
 import { resolveSpellVfx } from '@/fx/spellVfxCatalog'
 import { resolveMartialVfx, resolveMoveVfx, type CombatVfxSpec } from '@/fx/martialVfxCatalog'
+import { resolveSubclassVfx } from '@/fx/subclassVfxCatalog'
 import SpellVfxLayer from './fx/SpellVfxLayer.vue'
 import DamagePopBadge, { type DamagePopData, type DamagePopKind } from './fx/DamagePopBadge.vue'
 import { useGame } from '@/stores/game'
@@ -1609,6 +1610,8 @@ function playEntryFx(t: TimelineEntry) {
   let anyTeleport = false
   let playedMoveCanvasVfx = false
   let playedShoveCanvasVfx = false
+  let playedSubclassTeleportVfx = false
+  const hasAnyDamageEffect = effects.some((e) => (e.damage ?? 0) > 0)
   for (const mv of moveList) {
     const mover = props.combat.combatants.find((c) => c.id === mv.id)
     if (!mover || mv.path.length < 2) continue
@@ -1618,8 +1621,11 @@ function playEntryFx(t: TimelineEntry) {
 
     if (mv.teleport) {
       anyTeleport = true
+      // 純自身位移型子職業技（暗幕遁步／影步瞬閃／御劍凌虛陣）直接以起迄點演出專屬子職業特效，避免重複疊加
+      const scTpSpec = !hasAnyDamageEffect ? resolveSubclassVfx({ action: t.action }) : null
       // 影步等非魔法暗影位移優先走專屬暗影瞬閃，其餘法術維持奧術傳送陣
       const tpSpec: CombatVfxSpec | null =
+        scTpSpec ??
         resolveMoveVfx({ action: t.action, isTeleport: true, moveKind: 'teleport' }) ??
         resolveSpellVfx({
           action: t.action,
@@ -1632,6 +1638,7 @@ function playEntryFx(t: TimelineEntry) {
         })
       if (tpSpec && spellVfxRef.value) {
         playedMoveCanvasVfx = true
+        if (scTpSpec) playedSubclassTeleportVfx = true
         spellVfxRef.value.spawnSpell({
           id: fxSeq++,
           spec: tpSpec,
@@ -1876,7 +1883,12 @@ function playEntryFx(t: TimelineEntry) {
     targetPcts.push(cellCenterPct(up))
   }
 
-  const spellSpec = !isMiss
+  // 優先檢查 5E 衍生子職業 72 技能專屬 VFX（確保全部 72 招各自演出專屬高訂動畫，不降級為通用關鍵字特效）
+  const subclassSpec = (!isMiss && !playedSubclassTeleportVfx)
+    ? resolveSubclassVfx({ action: t.action })
+    : null
+
+  const spellSpec = (!isMiss && !subclassSpec && !playedSubclassTeleportVfx)
     ? resolveSpellVfx({
         action: t.action,
         sfxKind: kind,
@@ -1888,23 +1900,25 @@ function playEntryFx(t: TimelineEntry) {
       })
     : null
 
-  // 若非純法術，全面交給 60fps 非魔法武技／弓箭／戰嚎／防禦／招架特效管線（推擠已於位移段播放則不重複疊加）
+  // 若非子職業專屬技與純法術，全面交給 60fps 非魔法武技／弓箭／戰嚎／防禦／招架特效管線（推擠已於位移段播放則不重複疊加）
   const skipDuplicateShove = t.action === '推擠' && playedShoveCanvasVfx && !isMiss
-  const activeVfxSpec: CombatVfxSpec | null = spellSpec ?? (
-    skipDuplicateShove
-      ? null
-      : resolveMartialVfx({
-          action: t.action,
-          sfxKind: kind,
-          element: topDmg.element,
-          hasDamage: dmgEffs.length > 0,
-          hasHeal,
-          isBuff,
-          isMiss,
-          ranged,
-          hitCount: targetPcts.length,
-        })
-  )
+  const activeVfxSpec: CombatVfxSpec | null = playedSubclassTeleportVfx
+    ? null
+    : (subclassSpec ?? spellSpec ?? (
+        skipDuplicateShove
+          ? null
+          : resolveMartialVfx({
+              action: t.action,
+              sfxKind: kind,
+              element: topDmg.element,
+              hasDamage: dmgEffs.length > 0,
+              hasHeal,
+              isBuff,
+              isMiss,
+              ranged,
+              hitCount: targetPcts.length,
+            })
+      ))
 
   if (activeVfxSpec && spellVfxRef.value) {
     spellVfxRef.value.spawnSpell({

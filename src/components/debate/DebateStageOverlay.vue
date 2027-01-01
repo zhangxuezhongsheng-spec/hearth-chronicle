@@ -14,8 +14,10 @@ import {
   type DebateVenueKind,
 } from '@/engine/debate'
 import {
+  DEBATE_BUILD_META,
   DEBATE_CARDS,
   debateCardMeta,
+  type DebateBuildArchetype,
   type DebateStyle,
 } from '@/engine/debateCards'
 import { pickCrowdQuip } from '@/engine/debateDialogues'
@@ -88,6 +90,8 @@ const trailLogicPct = ref(100)
 const trailIntimidatePct = ref(100)
 const trailResolvePct = ref(100)
 
+const activeTimers = new Set<number>()
+let isUnmounted = false
 let playerBubbleTimer: number | undefined
 let enemyBubbleTimer: number | undefined
 let crowdTimer: number | undefined
@@ -95,6 +99,36 @@ let turnBannerTimer: number | undefined
 let coinTimer: number | undefined
 let coinBannerTimer: number | undefined
 const endTurnTimers: number[] = []
+
+function trackTimeout(fn: () => void, ms: number): number {
+  const id = window.setTimeout(() => {
+    activeTimers.delete(id)
+    if (isUnmounted) return
+    fn()
+  }, ms)
+  activeTimers.add(id)
+  return id
+}
+
+function clearTrackedTimeout(id: number | undefined): void {
+  if (id !== undefined) {
+    window.clearTimeout(id)
+    activeTimers.delete(id)
+  }
+}
+
+function clearTimers(): void {
+  for (const id of activeTimers) {
+    window.clearTimeout(id)
+  }
+  activeTimers.clear()
+  endTurnTimers.length = 0
+  playerBubbleTimer = undefined
+  enemyBubbleTimer = undefined
+  turnBannerTimer = undefined
+  coinTimer = undefined
+  coinBannerTimer = undefined
+}
 
 const vpW = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
 function onWindowResize() {
@@ -105,21 +139,17 @@ function clampOverheadX(x: number): number {
   return Math.max(92, Math.min(maxX, x))
 }
 function clearDebateActionTimers() {
-  if (coinTimer !== undefined) {
-    window.clearTimeout(coinTimer)
-    coinTimer = undefined
-  }
-  if (coinBannerTimer !== undefined) {
-    window.clearTimeout(coinBannerTimer)
-    coinBannerTimer = undefined
-  }
+  clearTrackedTimeout(coinTimer)
+  coinTimer = undefined
+  clearTrackedTimeout(coinBannerTimer)
+  coinBannerTimer = undefined
   while (endTurnTimers.length > 0) {
     const t = endTurnTimers.pop()
-    if (t !== undefined) window.clearTimeout(t)
+    clearTrackedTimeout(t)
   }
 }
 function scheduleEndTurnTimer(fn: () => void, ms: number) {
-  const id = window.setTimeout(() => {
+  const id = trackTimeout(() => {
     const idx = endTurnTimers.indexOf(id)
     if (idx >= 0) endTurnTimers.splice(idx, 1)
     fn()
@@ -151,8 +181,9 @@ let fxSeq = 1
 function showTurnBanner(text: string, isPlayer: boolean) {
   turnBanner.value = { text, isPlayer }
   playDebateTurnBanner(isPlayer)
-  if (turnBannerTimer) window.clearTimeout(turnBannerTimer)
-  turnBannerTimer = window.setTimeout(() => {
+  clearTrackedTimeout(turnBannerTimer)
+  turnBannerTimer = trackTimeout(() => {
+    turnBannerTimer = undefined
     turnBanner.value = null
   }, 1150)
 }
@@ -229,7 +260,7 @@ function mountArena3D() {
       crowdSeed.value += 13
       const q = pickCrowdQuip(lastPlayedStyle.value, crowdSeed.value)
       crowdBubble.value = { id: sp.id, text: q }
-      window.setTimeout(() => {
+      trackTimeout(() => {
         if (crowdBubble.value?.id === sp.id) crowdBubble.value = null
       }, 3000)
     }, 4600)
@@ -252,18 +283,16 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   window.removeEventListener('resize', onWindowResize)
-  clearDebateActionTimers()
+  clearTimers()
   disposeArena3D()
-  if (playerBubbleTimer) window.clearTimeout(playerBubbleTimer)
-  if (enemyBubbleTimer) window.clearTimeout(enemyBubbleTimer)
-  if (turnBannerTimer) window.clearTimeout(turnBannerTimer)
 })
 
 watch(
   () => sess.value?.id ?? null,
   async (id) => {
-    clearDebateActionTimers()
+    clearTimers()
     selectedEnemyArgUid.value = null
     selectedPlayerArgUid.value = null
     hoveredCardUid.value = null
@@ -299,8 +328,9 @@ watch(
   (txt) => {
     if (!txt) return
     playerBubbleText.value = txt
-    if (playerBubbleTimer) window.clearTimeout(playerBubbleTimer)
-    playerBubbleTimer = window.setTimeout(() => {
+    clearTrackedTimeout(playerBubbleTimer)
+    playerBubbleTimer = trackTimeout(() => {
+      playerBubbleTimer = undefined
       playerBubbleText.value = null
     }, 4400)
   },
@@ -311,8 +341,9 @@ watch(
   (txt) => {
     if (!txt) return
     enemyBubbleText.value = txt
-    if (enemyBubbleTimer) window.clearTimeout(enemyBubbleTimer)
-    enemyBubbleTimer = window.setTimeout(() => {
+    clearTrackedTimeout(enemyBubbleTimer)
+    enemyBubbleTimer = trackTimeout(() => {
+      enemyBubbleTimer = undefined
       enemyBubbleText.value = null
     }, 4800)
   },
@@ -331,7 +362,7 @@ watch(
 function pushPopup(side: StagePopupFx['side'], text: string, tone: StagePopupFx['tone']) {
   const id = ++fxSeq
   stagePopups.value.push({ id, side, text, tone })
-  window.setTimeout(() => {
+  trackTimeout(() => {
     stagePopups.value = stagePopups.value.filter((p) => p.id !== id)
   }, 1400)
 }
@@ -348,10 +379,10 @@ function triggerFlyingCard(card: DebateCardInstance, toSide: 'enemy' | 'player')
     isAbility: !!card.fromAbility,
     toSide,
   })
-  window.setTimeout(() => {
+  trackTimeout(() => {
     flyingCards.value = flyingCards.value.filter((f) => f.id !== id)
     discardPulse.value = true
-    window.setTimeout(() => { discardPulse.value = false }, 360)
+    trackTimeout(() => { discardPulse.value = false }, 360)
   }, 540)
 }
 
@@ -364,12 +395,12 @@ watch(
     const nextMap: Record<string, number> = {}
     uids.forEach((uid, idx) => {
       nextMap[uid] = idx
-      window.setTimeout(() => playDebateCardDraw(idx), idx * 80)
+      trackTimeout(() => playDebateCardDraw(idx), idx * 80)
     })
     freshlyDrawnMap.value = nextMap
     drawPulse.value = true
-    window.setTimeout(() => { drawPulse.value = false }, 460)
-    window.setTimeout(() => {
+    trackTimeout(() => { drawPulse.value = false }, 460)
+    trackTimeout(() => {
       const cur = { ...freshlyDrawnMap.value }
       for (const uid of uids) delete cur[uid]
       freshlyDrawnMap.value = cur
@@ -387,7 +418,7 @@ watch(
       discardPulse.value = true
       playDebateReshuffle()
       pushPopup('center', '♻️ 棄牌堆高速重洗回抽牌堆！', 'info')
-      window.setTimeout(() => {
+      trackTimeout(() => {
         reshuffleBanner.value = false
         drawPulse.value = false
         discardPulse.value = false
@@ -433,7 +464,7 @@ watch(
       pushPopup('right', `📘 邏輯 -${peLog - eLog}`, 'logic')
       playDebateHit('enemy')
       arenaCtrl?.triggerHit('enemy')
-      window.setTimeout(() => { trailLogicPct.value = logicPct.value }, 240)
+      trackTimeout(() => { trailLogicPct.value = logicPct.value }, 240)
     } else if (eLog > peLog) {
       trailLogicPct.value = logicPct.value
     }
@@ -441,7 +472,7 @@ watch(
       pushPopup('right', `🔥 威懾 -${peInt - eInt}`, 'intimidate')
       playDebateHit('enemy')
       arenaCtrl?.triggerHit('enemy')
-      window.setTimeout(() => { trailIntimidatePct.value = intimidatePct.value }, 240)
+      trackTimeout(() => { trailIntimidatePct.value = intimidatePct.value }, 240)
     } else if (eInt > peInt) {
       trailIntimidatePct.value = intimidatePct.value
     }
@@ -452,7 +483,7 @@ watch(
       pushPopup('left', `💔 定力 -${ppRes - pRes}`, 'hurt')
       playDebateHit('player')
       arenaCtrl?.triggerHit('player')
-      window.setTimeout(() => { trailResolvePct.value = resolvePct.value }, 240)
+      trackTimeout(() => { trailResolvePct.value = resolvePct.value }, 240)
     } else if (pRes > ppRes) {
       pushPopup('left', `🌿 定力 +${pRes - ppRes}`, 'shield')
       trailResolvePct.value = resolvePct.value
@@ -563,7 +594,12 @@ function lockedReason(style: 'logic' | 'intimidate' | 'charm'): string {
 const presetConflictsWithBlock = computed(() => {
   const preset = profile.value?.activePreset
   if (!preset || preset === 'balanced' || preset === 'custom') return false
-  return isBarLocked(preset)
+  if (preset === 'logic' || preset === 'intimidate' || preset === 'charm') {
+    return isBarLocked(preset)
+  }
+  const buildMeta = DEBATE_BUILD_META[preset as DebateBuildArchetype]
+  if (!buildMeta || buildMeta.primaryStyle === 'neutral') return false
+  return isBarLocked(buildMeta.primaryStyle)
 })
 
 function onFlipCoin() {
@@ -571,8 +607,8 @@ function onFlipCoin() {
   if (flippingCoin.value || !sessionId) return
   flippingCoin.value = true
   playDebateCoinFlip()
-  if (coinTimer !== undefined) window.clearTimeout(coinTimer)
-  coinTimer = window.setTimeout(() => {
+  clearTrackedTimeout(coinTimer)
+  coinTimer = trackTimeout(() => {
     coinTimer = undefined
     if (!sess.value || sess.value.id !== sessionId) {
       flippingCoin.value = false
@@ -585,8 +621,8 @@ function onFlipCoin() {
       if (res.winner === 'enemy') arenaCtrl?.triggerAction('enemy', 'enemy')
       showTurnBanner('⚔️ 你的回合！', true)
     }
-    if (coinBannerTimer !== undefined) window.clearTimeout(coinBannerTimer)
-    coinBannerTimer = window.setTimeout(() => {
+    clearTrackedTimeout(coinBannerTimer)
+    coinBannerTimer = trackTimeout(() => {
       coinBannerTimer = undefined
       coinResultBanner.value = null
     }, 2800)
@@ -1484,11 +1520,12 @@ const recentLogs = computed(() => {
 .pop-bubble-leave-to { opacity: 0; }
 @keyframes bubblePop { 0% { opacity: 0; transform: scale(0.72) translateY(8px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
 
-/* ═══ 大號漫畫「對話氣泡式」外圍論點區（左／右懸浮清晰展示，告別螞蟻小豆！） ═══ */
+/* ═══ 大號漫畫「對話氣泡式」外圍論點區（左／右懸浮清晰展示，位於頭頂狀態卡下方零重疊！） ═══ */
 .arg-bubbles-dock {
-  position: absolute; top: 96px; z-index: 20;
-  width: min(262px, 24vw);
-  display: flex; flex-direction: column; gap: 10px;
+  position: absolute; top: clamp(276px, 35vh, 320px); z-index: 20;
+  width: min(238px, 19vw);
+  max-height: calc(100vh - 536px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px;
   pointer-events: auto;
 }
 .dock-arg-left { left: 16px; align-items: flex-start; }
@@ -1786,10 +1823,11 @@ const recentLogs = computed(() => {
 /* ═══ 戰後結算＋爐石「進行選擇（發現）」3 選 1 大卡殿堂 ═══ */
 .ended-overlay {
   position: absolute; inset: 44px 0 0; z-index: 42;
+  max-height: calc(100vh - 36px); overflow-y: auto;
   background: radial-gradient(circle at 50% 42%, rgba(28, 17, 10, 0.82), rgba(10, 6, 3, 0.92));
   backdrop-filter: blur(6px);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  padding: 18px; color: #f7e9cc; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
+  padding: 16px 18px 24px; color: #f7e9cc; box-sizing: border-box;
 }
 .ended-banner-ribbon {
   padding: 8px 36px; border-radius: 999px; font-size: 22px; font-weight: 900; letter-spacing: 2px;

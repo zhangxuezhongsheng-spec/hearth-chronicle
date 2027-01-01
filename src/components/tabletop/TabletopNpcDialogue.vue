@@ -134,10 +134,13 @@ async function triggerFacilityService() {
     const started = await game.startCampLongRest('inn', { fromInnNpc: true })
     if (started) game.closeNpcDialogue(false)
   } else if (svc.action === 'rest') {
+    game.closeNpcDialogue(false)
     emit('openRest')
   } else if (svc.action === 'travel') {
+    game.closeNpcDialogue(false)
     emit('openTravel')
   } else {
+    game.closeNpcDialogue(false)
     emit('openFacility', svc.kind)
   }
 }
@@ -501,6 +504,7 @@ function toAction(p: PresentNpc) {
     if (game.actionTargets.length >= max) game.flash(`主動行動最多 ${max} 個對象，先移掉一位`)
     else game.actionTargets = [...game.actionTargets, p.rec.id]
   }
+  game.closeNpcDialogue(true)
   document.querySelector('.action-bar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   document.querySelector<HTMLTextAreaElement>('.action-bar textarea.free')?.focus({ preventScroll: true })
 }

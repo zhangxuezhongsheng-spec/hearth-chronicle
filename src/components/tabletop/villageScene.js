@@ -1,3 +1,4 @@
+import {worldBossByMap} from '@/engine/worldBoss'
 import {landscape,fieldLens} from './wildLandscape.js'
 import {buildGates,gateDisplay} from './cityGates.js'
 import {streetBounce} from './streetBounce.js'
@@ -120,11 +121,12 @@ const backstage=area.key==="sm/sm_idol_backstage",inside=backstage||!!area.indoo
 const elvenHall=area.key==='silvermoon/moon_hall'
 const palace=elvenHall||area.key==='dawnlight/palace'
 const dawn=area.key==='dawnlight/gate'
-const wild=area.kind==="wild",lens=wild?fieldLens():null
+const boss=area.kind==='special'?worldBossByMap(area.special):null
+const wild=!!boss||area.kind==='wild',lens=wild?fieldLens():null
 const rhine=!wild&&!inside&&area.key.startsWith("rhineburg/")
 const soriel=rhine||dawn||!wild&&!inside&&area.key.startsWith('soriel/')
 const rivervale=!wild&&!inside&&area.key.startsWith('rivervale/')
-const climate=inside||camp||manor?null:cityClimate(area.key,season)
+const climate=inside||camp||manor?null:cityClimate(boss?.townId||area.key,season)|| (boss?cityClimate('dawnlight',season):null)
 const riverSeason=(rivervale||manorOut)?(season||'spring'):null
 const moon=!inside&&area.key.startsWith("silvermoon/")&&["gate","market","noble","palace"].includes(area.key.split("/")[1])
 const world=wild||!inside&&worldCity(area.key)
@@ -235,7 +237,7 @@ if(camp){
 }else if(soriel){
  quarterData=buildSoriel({climate,area,scene,boxes,B,roofs,label,pick,rand,flowers,tub})
 }else if(wild){
- quarterData=landscape({climate,area,scene,boxes,B,roofs,label,pick,rand,tub,flowers})
+ quarterData=landscape({boss,climate,area,scene,boxes,B,roofs,label,pick,rand,tub,flowers})
 }else if(world){
  quarterData=(moon?buildMoon:buildWorld)({climate,area,scene,boxes,B,roofs,label,pick,rand,flowers,tub})
 }else if(city){

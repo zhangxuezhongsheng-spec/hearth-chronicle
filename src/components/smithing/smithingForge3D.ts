@@ -7,6 +7,7 @@
 
 import * as THREE from 'three'
 import { buildTableShutters, type TableShutterRig } from '@/components/tabletop/tableShutters'
+import { disposeObject3D, disposeRenderer } from '@/components/worldmap/threeDispose'
 import {
   buildLuxuryDieVisualTemplate,
   createLuxuryDiceEnvTexture,
@@ -1361,9 +1362,10 @@ export function createSmithingForge3D(
       }
       particles.length = 0
       shutters.dispose()
+      disposeObject3D(scene)
       for (const d of disposables) d.dispose()
       envTex.dispose()
-      renderer.dispose()
+      disposeRenderer(renderer)
       host.innerHTML = ''
     },
   }

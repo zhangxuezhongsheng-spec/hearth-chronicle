@@ -1,5 +1,5 @@
 // Wilderness dressing is anchored to the generated cells, not the camera or spawn order.
-export function wildEcology({area,climate,B,boxes,site},floor){
+export function wildEcology({area,climate,B,boxes,site,boss},floor){
  const {cells,width:w,height:h}=area,trees=[],lamps=[],harvest=[]
  const {family,foliage:F,flowers,snow,season}=climate
  const arid=family==='arid',heath=family==='steppe',ice=family==='alpine',wet=family==='marsh'
@@ -34,6 +34,7 @@ export function wildEcology({area,climate,B,boxes,site},floor){
  const ring=['wall','tree','snow_tree','dead_tree','rock','bush','rot_stump','obsidian_rock']
  for(let n=0;n<cells.length;n++){
   const c=cells[n],k=c.kind,i=n%w,j=Math.floor(n/w),x=i-16,z=j-10,y=floor(z,x)
+  if(boss&&Math.abs(x-site.x)<=5&&z<=site.z-2&&z>=site.z-4&&ring.includes(k))continue
   if(site&&Math.abs(x-site.x)<=2&&Math.abs(z-site.z)<=1)continue
   let seed=Math.imul(n+3181,2654435761)>>>0
   const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)

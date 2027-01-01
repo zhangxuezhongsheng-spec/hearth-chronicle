@@ -4,6 +4,7 @@
 // 有新的事件時事件視窗自動打開；關掉之後畫面上方顯示「🔔 N 件待處理」。
 
 import { sinkPending } from '@/engine/xpSinks'
+import { needsSubclassChoice } from '@/engine/subclasses'
 import { ref } from 'vue'
 import { roadTemplate } from '@/engine/road'
 import { blockingNode } from '@/engine/story'
@@ -115,15 +116,20 @@ export function pendingEvents(state: GameState | null): GameEvent[] {
   }
   for (const m of state.party) {
     const choices = m.pendingAbilityChoices?.length ?? 0
-    if (!choices && !(m.attrPoints > 0)) continue
-    const what = [choices ? `選擇 ${choices} 項能力` : '', m.attrPoints > 0 ? `分配 ${m.attrPoints} 點屬性` : ''].filter(Boolean).join('、')
+    const canAwaken = needsSubclassChoice(m)
+    if (!choices && !(m.attrPoints > 0) && !canAwaken) continue
+    const what = [
+      canAwaken ? '覺醒子職業' : '',
+      choices ? `選擇 ${choices} 項能力` : '',
+      m.attrPoints > 0 ? `分配 ${m.attrPoints} 點屬性` : '',
+    ].filter(Boolean).join('、')
     // 全部是用經驗換來的（鑽研技能、苦練屬性）時不寫成升級
     const sink = sinkPending(m)
     // 神殿洗點退回來的點（respec.ts）不寫成升級
     const respec = Math.min(m.respecPoints ?? 0, Math.max(0, m.attrPoints - sink.attr))
-    const fromLevel = choices > sink.ability || m.attrPoints > sink.attr + respec
+    const fromLevel = choices > sink.ability || m.attrPoints > sink.attr + respec || canAwaken
     const title = fromLevel ? `${m.name}升級了：${what}` : respec ? `${m.name}在神殿洗點：${what}` : `${m.name}用經驗換來的成長：${what}`
-    out.push({ id: `levelup:${m.id}:${m.level}:${choices}:${m.attrPoints}`, kind: 'levelup', icon: '⬆️', title, blocking: false, ref: m.id })
+    out.push({ id: `levelup:${m.id}:${m.level}:${choices}:${m.attrPoints}:${canAwaken ? 1 : 0}`, kind: 'levelup', icon: canAwaken ? '🌟' : '⬆️', title, blocking: false, ref: m.id })
   }
   for (const m of state.party) {
     for (const o of m.perkOffers ?? []) {

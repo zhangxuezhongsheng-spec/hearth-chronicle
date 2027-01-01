@@ -17,7 +17,7 @@ import { addIntel, intelPlace, makePoint, nearbyPlaces, placesAt } from './intel
 import { discoverLead, hiddenLeadFor, leadPoolOn } from './leads'
 import type { Lead } from './types'
 import { openFor } from './storyFlags'
-import { gainCondition, pcOf } from './party'
+import { gainCondition, isNoncombatant, pcOf } from './party'
 import { toolDef } from './tools'
 import { roll } from './rng'
 import { addHours, addItem, commitReport, newReportId, withRng } from './state'
@@ -214,6 +214,11 @@ export function useItem(state: GameState, name: string, memberId: string): Repor
     report.time.end = addHours(report.time.start, 4)
     text = `讀完之後，有機會學會：${options.map((id) => perkDef(id)?.name ?? id).join('、')}`
   } else if (def.use.abilities?.length) {
+    // 技能書／戲法秘籍：非戰鬥人員不可研讀戰鬥技能書或戲法秘籍（色情書除外）
+    const bookDefs = def.use.abilities.map((id) => abilities[id]).filter((a): a is NonNullable<typeof a> => !!a)
+    if (isNoncombatant(m) && bookDefs.length > 0 && bookDefs.every((a) => !a.classes.includes('lewd'))) {
+      throw new Error(`${m.name}是非戰鬥人員，無法研讀戰鬥技能書或戲法秘籍`)
+    }
     // 技能書：學會下一個還沒學、等級也夠的能力
     const next = nextBookAbility(m, def.use.abilities)
     if (!next.ability) throw new Error(next.reason)

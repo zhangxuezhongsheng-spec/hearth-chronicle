@@ -54,6 +54,31 @@ const costState = computed(() => {
 
 const displayName = computed(() => props.customName ?? def.value.name)
 const displayIcon = computed(() => props.customIcon ?? meta.value.icon)
+const upgradeBonusText = computed(() => {
+  if (props.customDesc || props.upgradeLevel <= 0) return ''
+  const baseEff = def.value.effect
+  const upgEff = resolved.value.effect
+  const parts: string[] = []
+  const diffLogic = (upgEff.logicDmg ?? 0) - (baseEff.logicDmg ?? 0)
+  const diffIntim = (upgEff.intimidateDmg ?? 0) - (baseEff.intimidateDmg ?? 0)
+  const diffCharm = (upgEff.charmGain ?? 0) - (baseEff.charmGain ?? 0)
+  const diffArg = (upgEff.argDmg ?? 0) - (baseEff.argDmg ?? 0)
+  const diffComp = (upgEff.composure ?? 0) - (baseEff.composure ?? 0)
+  const diffAtk = (upgEff.reduceEnemyAtk ?? 0) - (baseEff.reduceEnemyAtk ?? 0)
+  const diffDom = (upgEff.gainDominance ?? 0) - (baseEff.gainDominance ?? 0)
+  const diffDraw = (upgEff.draw ?? 0) - (baseEff.draw ?? 0)
+  const diffCost = resolved.value.cost - def.value.cost
+  if (diffLogic > 0) parts.push(`邏輯+${diffLogic}`)
+  if (diffIntim > 0) parts.push(`威懾+${diffIntim}`)
+  if (diffCharm > 0) parts.push(`心防+${diffCharm}`)
+  if (diffArg > 0) parts.push(`破論+${diffArg}`)
+  if (diffComp > 0) parts.push(`+${diffComp} 冷靜`)
+  if (diffAtk > 0) parts.push(`降攻+${diffAtk}`)
+  if (diffDom > 0) parts.push(`氣勢+${diffDom}`)
+  if (diffDraw > 0) parts.push(`抽牌+${diffDraw}`)
+  if (diffCost < 0) parts.push(`費用${diffCost}`)
+  return parts.length ? `【精煉：${parts.join('、')}】` : ''
+})
 const displayDesc = computed(() => props.customDesc ?? def.value.desc)
 const typeLabel = computed(() => (props.isAbility ? '技能卡' : meta.value.typeLabel))
 
@@ -208,7 +233,9 @@ function onArtError() {
 
       <!-- 下部：古舊羊皮紙效果說明板 -->
       <div class="hs-parchment">
-        <p class="hs-desc">{{ displayDesc }}</p>
+        <p class="hs-desc">
+          {{ displayDesc }}<span v-if="upgradeBonusText" class="hs-upg-bonus"> {{ upgradeBonusText }}</span>
+        </p>
         <div class="hs-footer-row">
           <span class="hs-kind-tag">{{ typeLabel }}</span>
           <span v-if="targetHint" class="hs-target-hint">{{ targetHint }}</span>
@@ -445,6 +472,10 @@ function onArtError() {
 .hs-desc {
   margin: 0; text-align: center; font-size: 10.5px; line-height: 1.36; font-weight: 700;
   color: #2b1b0d; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+}
+.hs-upg-bonus {
+  color: #166534;
+  font-weight: 900;
 }
 .sz-book .hs-desc { font-size: 11px; -webkit-line-clamp: 5; }
 .sz-discover .hs-desc { font-size: 12.5px; line-height: 1.44; -webkit-line-clamp: 5; }

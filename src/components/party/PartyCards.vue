@@ -4,7 +4,8 @@ import { lastSeen, stateKey } from '@/fx/seen'
 import { affinityStage, apMaxFor, attrsOf, carriedAbilities, castingAttr, guildRankFor, loadoutCapsOf, loadoutUsage, mod, proficiency, xpToNext } from '@/engine/character'
 import { fieldCombatBonuses } from '@/engine/combat'
 import { playerRank } from '@/engine/guild'
-import { abilityDef, attributeRules, attrName, className, classDef, companionRules, conditionName, conditionTone, genderDef, genderName, progression, raceName } from '@/engine/data'
+import { abilityDef, attributeRules, attrName, classDef, companionRules, conditionName, conditionTone, genderDef, genderName, progression, raceName } from '@/engine/data'
+import { formatClassWithSubclass, needsSubclassChoice } from '@/engine/subclasses'
 import { gearSummary, SLOTS, slotNameFor } from '@/engine/gear'
 import { specRarity } from '../items/itemInfo'
 import { hitDiceLeft, hitDie } from '@/engine/rest'
@@ -43,15 +44,21 @@ const staminaHint = (m: Character) => {
   const xp = Math.round((staminaXpMultiplier(m) - 1) * 100)
   return `體力影響所有檢定 ${check >= 0 ? '+' : ''}${check}、經驗 ${xp >= 0 ? '+' : ''}${xp}%`
 }
-const levelUp = (m: Character) => !!m.pendingAbilityChoices?.length || m.attrPoints > 0 || pendingEvolutionsOf(m).length > 0
+const hasOtherUpgrade = (m: Character) => !!m.pendingAbilityChoices?.length || m.attrPoints > 0 || pendingEvolutionsOf(m).length > 0
+const levelUp = (m: Character) => hasOtherUpgrade(m) || needsSubclassChoice(m)
 function levelUpText(m: Character): string {
   const evos = pendingEvolutionsOf(m).length
+  const canAwaken = needsSubclassChoice(m)
   const parts = [
+    canAwaken ? '可覺醒子職業分支' : '',
     m.pendingAbilityChoices?.length ? `有 ${m.pendingAbilityChoices.length} 項能力可以選擇` : '',
     m.attrPoints > 0 ? `${m.attrPoints} 點屬性可以分配` : '',
     evos ? `${evos} 項技能可自定義進化` : '',
   ]
-  return `${m.pendingAbilityChoices?.length || m.attrPoints > 0 ? '升級了！' : '熟練度已滿！'}${parts.filter(Boolean).join('、')}`
+  const prefix = canAwaken && !hasOtherUpgrade(m)
+    ? '職業分支覺醒！'
+    : (m.pendingAbilityChoices?.length || m.attrPoints > 0 || canAwaken ? '升級了！' : '熟練度已滿！')
+  return `${prefix}${parts.filter(Boolean).join('、')}`
 }
 function rank(m: Character) {
   return m.isPlayer ? playerRank(s.value) : guildRankFor(m.level)
@@ -96,8 +103,12 @@ function canDismiss(m: Character) {
   <div class="cards">
     <article v-for="m in s.party" :key="m.id" class="card">
       <div v-if="levelUp(m)" class="alert">
-        <GameIcon name="sparkles" :size="15" />{{ levelUpText(m) }}
-        <button class="small" @click="emit('detail', m.id, (m.pendingAbilityChoices?.length || pendingEvolutionsOf(m).length) ? 'abilities' : 'stats')">前往</button>
+        <GameIcon name="sparkles" :size="15" />
+        <span class="alert-text">{{ levelUpText(m) }}</span>
+        <span class="alert-btns">
+          <button v-if="needsSubclassChoice(m)" class="small awaken-alert-btn" @click="game.openSubclassDialog(m.id)">✨ 覺醒子職業</button>
+          <button v-if="hasOtherUpgrade(m)" class="small" @click="emit('detail', m.id, (m.pendingAbilityChoices?.length || pendingEvolutionsOf(m).length) ? 'abilities' : 'stats')">前往</button>
+        </span>
       </div>
       <span class="rank" :class="{ stamp: stamped[m.id] }" :title="m.isPlayer ? '冒險者公會的階級（功績與晉升考核）' : '依等級換算的階級'">{{ rank(m) }}</span>
 
@@ -109,7 +120,17 @@ function canDismiss(m: Character) {
             <span v-if="m.isPlayer" class="tag gold">主角</span>
             <span v-else-if="m.bond" class="tag" :class="m.bond">{{ companionRules.bonds[m.bond] }}</span>
           </h3>
-          <div class="meta"><template v-if="m.gender">{{ genderName(m.gender) }}・</template>{{ raceName(m.race) }}・{{ className(m.class) }}<template v-if="m.activeSubClass"> / 副職：{{ className(m.activeSubClass) }}</template>・Lv.{{ m.level }}</div>
+          <div class="meta">
+            <template v-if="m.gender">{{ genderName(m.gender) }}・</template>{{ raceName(m.race) }}・<span :class="{ 'cls-crest': !!m.subclass }">{{ formatClassWithSubclass(m) }}</span>・Lv.{{ m.level }}
+            <button
+              v-if="needsSubclassChoice(m)"
+              type="button"
+              class="awaken-badge fx-loop"
+              @click.stop="game.openSubclassDialog(m.id)"
+            >
+              ✨ 可覺醒子職業
+            </button>
+          </div>
           <div class="vital"><span class="label">HP</span><div class="bar hp"><span :style="{ width: pct(m.hp, m.maxHp) }" /></div><span class="num" :title="m.tempHp ? `臨時生命 ${m.tempHp}：下一場戰鬥帶著，長休後消失` : undefined">{{ m.hp }} / {{ m.maxHp }}<template v-if="m.tempHp"> +{{ m.tempHp }}</template></span></div>
           <div class="vital"><span class="label">體力</span><div class="bar stamina"><span :style="{ width: pct(currentStamina(m), maxStamina(m)) }" /></div><span class="num" :title="staminaHint(m)">{{ currentStamina(m) }} / {{ maxStamina(m) }}</span></div>
           <div class="vital"><span class="label">EXP</span><div class="bar xp"><span :style="{ width: xpFrom[m.id] ?? (m.level >= progression.level.max ? '100%' : pct(m.xp, xpToNext(m.level))) }" /></div><span class="num">{{ m.level >= progression.level.max ? `${m.xp}（滿級）` : `${m.xp} / ${xpToNext(m.level)}` }}</span></div>
@@ -290,10 +311,22 @@ function canDismiss(m: Character) {
   background: #fff8e440; border: 1px solid var(--border); border-radius: 2px; box-shadow: inset 0 0 0 3px #fff6dd55, 0 2px 4px #6a4a2a33;
 }
 .alert {
-  display: flex; align-items: center; gap: 8px; margin: -14px -14px 0; padding: 6px 14px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: -14px -14px 0; padding: 6px 14px;
   background: linear-gradient(90deg, #a8452c, #7a2e1a); color: #fbe9c8; font-size: var(--fs-sm);
 }
-.alert button { margin-left: auto; padding: 1px 10px; }
+.alert-text { flex: 1 1 auto; }
+.alert-btns { margin-left: auto; display: inline-flex; gap: 6px; }
+.alert button { padding: 1px 10px; }
+.awaken-alert-btn { background: linear-gradient(180deg, #f5cb62, #c48720); border-color: #ffe394; color: #241304; font-weight: 800; }
+.cls-crest {
+  display: inline-block; padding: 0 6px; border-radius: 999px; font-weight: 700;
+  background: linear-gradient(135deg, #fff3cf, #edd399); border: 1px solid #b8893b; color: #6e3c0e;
+}
+.awaken-badge {
+  margin-left: 4px; padding: 1px 8px; min-height: 0; border-radius: 999px; font-size: 0.74rem; font-weight: 800;
+  background: linear-gradient(180deg, #c66a22, #8e3816); border: 1px solid #f0c46b; color: #fff6df;
+  box-shadow: 0 0 8px rgba(198, 106, 34, 0.35); cursor: pointer;
+}
 .rank {
   position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; display: grid; place-items: center;
   font-weight: 800; font-size: 1.1rem; color: #fbe9c8; background: radial-gradient(circle, #a8452c, #6a2414);

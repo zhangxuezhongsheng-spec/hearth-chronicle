@@ -8,6 +8,7 @@
 import * as THREE from 'three'
 import type { DebateVenueKind } from '@/engine/debate'
 import { charSpriteUrl } from '@/components/ui/charSprites'
+import { disposeObject3D, disposeRenderer } from '../worldmap/threeDispose'
 
 const BASE = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/'
 
@@ -3060,8 +3061,20 @@ export function createDebateArena3D(opts: DebateArena3DOptions): DebateArena3DCo
       }
       activeSparks.length = 0
 
-      for (const d of disposables) d.dispose()
-      renderer.dispose()
+      const seen = new Set<unknown>()
+      disposeObject3D(scene, seen)
+      for (const d of disposables) {
+        if (!seen.has(d)) {
+          seen.add(d)
+          try {
+            d.dispose()
+          } catch {
+            // ignore
+          }
+        }
+      }
+      disposables.length = 0
+      disposeRenderer(renderer)
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement)
       }

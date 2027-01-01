@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 // Bake paths as a continuous pixel canvas, then drape it over the same relief as the actors.
-export function wildSurface(scene,w,h,floor,at,road,ground,path,wet){
+export function wildSurface(scene,w,h,floor,at,road,ground,path,wet,masonry=false){
  const s=48, canvas=document.createElement('canvas')
  canvas.width=w*s;canvas.height=h*s
  const g=canvas.getContext('2d')
@@ -21,6 +21,16 @@ export function wildSurface(scene,w,h,floor,at,road,ground,path,wet){
    dot(a,b,2+Math.floor(rand()*7),2+Math.floor(rand()*4),rgb(pick(pal)))
    if(n%3===0){
     dot(a,b,3,2,'#26331440');dot(a+1,b-1,2,1,'#ffffba60')
+   }
+  }
+  if(masonry){
+   for(let v=0;v<s;v+=12){
+    dot(x,y+v,s,1,'#14132688')
+    dot(x,y+v+1,s,1,'#ffe2bf42')
+    for(let u=(v/12%2)*12;u<s;u+=24){
+     dot(x+u,y+v,1,12,'#15131f88')
+     dot(x+u+1,y+v+2,1,9,'#ffdfbf30')
+    }
    }
   }
   // A shared grid guarantees welded edges between cells with different slopes.
@@ -55,6 +65,7 @@ export function wildSurface(scene,w,h,floor,at,road,ground,path,wet){
     const grain=Math.sin(.14*X+.11*Y)+Math.sin(.05*X-.19*Y)
     if(d>17+grain+rand()*5)continue
     dot(X,Y,2,2,rgb(path[d>16?0:grain>.3?2:1]))
+    if(masonry&&(Y%12===0||(X+12*Math.floor(Y/12))%24===0))dot(X,Y,2,1,'#201d3244')
     if(rand()<.35)dot(X,Y,2,2,rand()<.5?'#663a211f':'#fff2bf30')
     if(rand()<.033){
      dot(X,Y,4,2,'#72442d80');dot(X,Y-1,3,1,'#fff0beaa')

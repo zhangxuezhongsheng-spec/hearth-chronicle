@@ -845,7 +845,7 @@ export function manorSitesForArea(key: string): ManorSite[] {
         'enter_villa',
         { area: manorAreaKey(cityId, 'hall_1f'), x: MANOR_HALL_1F_ENTRY_POS.x, y: MANOR_HALL_1F_ENTRY_POS.y },
       ),
-      makeSite(24, 20, 'fountain', '三層大理石噴泉', '在日輪噴泉旁小憩，洗去旅途風塵。', 'fountain'),
+      makeSite(24, 21, 'fountain', '三層大理石噴泉', '在日輪噴泉旁小憩，洗去旅途風塵。', 'fountain'),
       makeSite(6, 13, 'plaza', '白石花園涼亭', '於藤蔓涼亭中品茶賞景，放鬆心神。', 'pergola'),
       makeSite(40, 11, 'stable', '莊園馬廄', '照料坐騎與整備遠行馬車。', 'stables'),
       makeSite(38, 16, 'smithy', '莊園鍛造工坊', '使用私家鍛爐修整武器與打造裝備。', 'forge'),
@@ -930,8 +930,18 @@ function defaultEntryPosForZone(zone: ManorZone): { x: number; y: number } {
   }
 }
 
-/** 進入指定聚落的莊園區域：更新所在聚落、清除旅途／地下城／殘留戰鬥狀態並將主角置於入口格 */
-export function enterManorArea(state: GameState, cityId: string, zone: ManorZone = 'grounds'): Area {
+/** 預覽指定聚落的莊園區域（唯讀檢視，不更動 state.location、旅途／戰鬥狀態或玩家座標） */
+export function previewManorArea(state: GameState, cityId: string, zone: ManorZone = 'grounds'): Area {
+  return enterManorArea(state, cityId, zone, { preview: true })
+}
+
+/** 進入指定聚落的莊園區域：更新所在聚落、清除旅途／地下城／殘留戰鬥狀態並將主角置於入口格；preview=true 時僅唯讀建構區域而不改動 state.location */
+export function enterManorArea(
+  state: GameState,
+  cityId: string,
+  zone: ManorZone = 'grounds',
+  opts?: { preview?: boolean },
+): Area {
   const loc = findSettlement(cityId)
   if (!loc) {
     throw new Error(`無法進入莊園：找不到非地下城聚落「${cityId}」`)
@@ -940,6 +950,11 @@ export function enterManorArea(state: GameState, cityId: string, zone: ManorZone
   const area = manorArea(key)
   if (!area) {
     throw new Error(`無法建構莊園區域：${key}`)
+  }
+
+  // 唯讀預覽未購置莊園：不更動 state.location／旅途／戰鬥狀態，避免跨大陸免費瞬移
+  if (opts?.preview) {
+    return area
   }
 
   state.location = loc.id

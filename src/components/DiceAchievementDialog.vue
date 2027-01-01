@@ -13,6 +13,7 @@ import { ACHIEVEMENTS, ACHIEVEMENT_MAP } from '@/engine/achievements'
 import { useAchievements } from '@/stores/achievements'
 import { useGame } from '@/stores/game'
 import AppDialog from '@/components/AppDialog.vue'
+import { disposeObject3D, disposeRenderer } from '@/components/worldmap/threeDispose'
 import {
   buildLuxuryDieVisualTemplate,
   createLuxuryDiceEnvTexture,
@@ -155,11 +156,11 @@ function destroyPreviewStage() {
   cancelAnimationFrame(rafId)
   rafId = 0
   disposeCurrentMesh()
+  disposeObject3D(scene)
   envTex?.dispose()
   envTex = null
   if (renderer) {
-    renderer.domElement.remove()
-    renderer.dispose()
+    disposeRenderer(renderer)
     renderer = null
   }
   scene = null

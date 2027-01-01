@@ -5,7 +5,7 @@ import { enemies, statusDef, type AffinityMap, type Mods } from './data'
 import type { Rng } from './rng'
 import type { Character, Effect, GearSlot, GearSpec } from './types'
 import type { Combatant, CombatState } from './combat'
-import type { TriggerHost } from './combatTriggers'
+import { grantBonusAp, grantTempShield, type TriggerHost } from './combatTriggers'
 
 export type GearTriggerHook =
   | 'on_hit'
@@ -198,12 +198,14 @@ export function runGearCombatStart(combat: CombatState, c: Combatant, effects: E
   for (const setId of c.gearSets ?? []) {
     const s = gearTriggerRules.sets[setId]
     if (!s?.combat_start_shield) continue
-    c.tempHp = Math.max(c.tempHp, s.combat_start_shield)
-    effects.push({
-      type: 'note',
-      target: c.id,
-      text: `✨ 套裝【${s.name}】激活：開戰獲得 ${s.combat_start_shield} 點護盾`,
-    })
+    const added = grantTempShield(c, s.combat_start_shield, { mode: 'max', capRatio: 0.35 })
+    if (added > 0) {
+      effects.push({
+        type: 'note',
+        target: c.id,
+        text: `✨ 套裝【${s.name}】激活：開戰獲得 ${added} 點護盾`,
+      })
+    }
   }
 }
 
@@ -215,13 +217,14 @@ export function runGearTurnStart(combat: CombatState, actor: Combatant, rng: Rng
     if (t.heal && actor.hp < actor.maxHp) {
       host.heal(combat, rng, actor, actor, t.heal, effects, { isTriggered: true })
     }
+    let shieldAdded = 0
     if (t.shield) {
-      actor.tempHp = Math.max(actor.tempHp, actor.tempHp + t.shield)
+      shieldAdded = grantTempShield(actor, t.shield, { mode: 'add', capRatio: 0.35 })
     }
     effects.push({
       type: 'note',
       target: actor.id,
-      text: `✨ 詞條【${t.name}】：回復 ${t.heal ?? 0} HP 並獲得 ${t.shield ?? 0} 點護盾`,
+      text: `✨ 詞條【${t.name}】：回復 ${t.heal ?? 0} HP 並獲得 ${shieldAdded} 點護盾`,
     })
   }
 }
@@ -251,8 +254,8 @@ export function runGearOnHit(
       effects.push({ type: 'note', target: actor.id, text: `✨ 詞條【${t.name}】吸取 ${healAmt} HP` })
     }
     if (t.ap_gain) {
-      actor.ap = Math.min(actor.apMax, actor.ap + t.ap_gain)
-      effects.push({ type: 'note', target: actor.id, text: `✨ 詞條【${t.name}】回復 ${t.ap_gain} AP` })
+      const gained = grantBonusAp(actor, t.ap_gain, { source: 'gear' })
+      if (gained > 0) effects.push({ type: 'note', target: actor.id, text: `✨ 詞條【${t.name}】回復 ${gained} AP` })
     }
     if (t.damage && host.isActive(target)) {
       let dmg = host.rollDice(rng, t.damage.dice)
@@ -276,8 +279,8 @@ export function runGearOnHit(
     markProc(actor, `s:${setId}`)
 
     if (s.ap_gain) {
-      actor.ap = Math.min(actor.apMax, actor.ap + s.ap_gain)
-      effects.push({ type: 'note', target: actor.id, text: `✨ 套裝【${s.name}】時序回溯：返還 ${s.ap_gain} AP` })
+      const gained = grantBonusAp(actor, s.ap_gain, { source: 'gear' })
+      if (gained > 0) effects.push({ type: 'note', target: actor.id, text: `✨ 套裝【${s.name}】時序回溯：返還 ${gained} AP` })
     }
     if (s.lifesteal_ratio && dealtDamage > 0) {
       const healAmt = Math.max(3, Math.round(dealtDamage * s.lifesteal_ratio))
@@ -302,8 +305,8 @@ export function runGearOnCast(actor: Combatant, rng: Rng, effects: Effect[]) {
     if (!canProc(actor, `t:${tid}`, t.per_turn, t.per_combat)) continue
     markProc(actor, `t:${tid}`)
     if (t.shield) {
-      actor.tempHp += t.shield
-      effects.push({ type: 'note', target: actor.id, text: `✨ 詞條【${t.name}】獲得 ${t.shield} 點護盾` })
+      const added = grantTempShield(actor, t.shield, { mode: 'add', capRatio: 0.35 })
+      if (added > 0) effects.push({ type: 'note', target: actor.id, text: `✨ 詞條【${t.name}】獲得 ${added} 點護盾` })
     }
   }
   for (const setId of actor.gearSets ?? []) {
@@ -313,8 +316,8 @@ export function runGearOnCast(actor: Combatant, rng: Rng, effects: Effect[]) {
     if (s.chance !== undefined && !rng.chance(s.chance)) continue
     markProc(actor, `s:${setId}`)
     if (s.ap_gain) {
-      actor.ap = Math.min(actor.apMax, actor.ap + s.ap_gain)
-      effects.push({ type: 'note', target: actor.id, text: `✨ 套裝【${s.name}】時序回溯：施法返還 ${s.ap_gain} AP` })
+      const gained = grantBonusAp(actor, s.ap_gain, { source: 'gear' })
+      if (gained > 0) effects.push({ type: 'note', target: actor.id, text: `✨ 套裝【${s.name}】時序回溯：施法返還 ${gained} AP` })
     }
   }
 }
@@ -327,8 +330,8 @@ export function runGearOnHeal(healer: Combatant | null, target: Combatant, rng: 
     if (!canProc(healer, `t:${tid}`, t.per_turn, t.per_combat)) continue
     markProc(healer, `t:${tid}`)
     if (t.shield) {
-      target.tempHp += t.shield
-      effects.push({ type: 'note', target: target.id, text: `✨ 詞條【${t.name}】賦予 ${t.shield} 點淨護護盾` })
+      const added = grantTempShield(target, t.shield, { mode: 'add', capRatio: 0.35 })
+      if (added > 0) effects.push({ type: 'note', target: target.id, text: `✨ 詞條【${t.name}】賦予 ${added} 點淨護護盾` })
     }
     if (t.cleanse_chance && rng.chance(t.cleanse_chance)) {
       const idx = target.statuses.findIndex((s) => {
@@ -359,8 +362,8 @@ export function runGearOnDamaged(
     if (!canProc(target, `t:${tid}`, t.per_turn, t.per_combat)) continue
     markProc(target, `t:${tid}`)
     if (t.shield) {
-      target.tempHp += t.shield
-      effects.push({ type: 'note', target: target.id, text: `🛡️ 詞條【${t.name}】觸發：獲得 ${t.shield} 點護盾` })
+      const added = grantTempShield(target, t.shield, { mode: 'add', capRatio: 0.35 })
+      if (added > 0) effects.push({ type: 'note', target: target.id, text: `🛡️ 詞條【${t.name}】觸發：獲得 ${added} 點護盾` })
     }
     if (t.damage && attacker && attacker.id !== target.id && host.isActive(attacker)) {
       const dmg = host.rollDice(rng, t.damage.dice)
@@ -397,23 +400,23 @@ export function runGearOnKill(
     if (!t || t.hook !== 'on_kill') continue
     if (!canProc(attacker, `t:${tid}`, t.per_turn, t.per_combat)) continue
     markProc(attacker, `t:${tid}`)
-    if (t.ap_gain) attacker.ap = Math.min(attacker.apMax, attacker.ap + t.ap_gain)
+    const gained = t.ap_gain ? grantBonusAp(attacker, t.ap_gain, { source: 'gear' }) : 0
     if (t.heal_ratio) {
       const amt = Math.max(5, Math.round(attacker.maxHp * t.heal_ratio))
       host.heal(combat, rng, attacker, attacker, amt, effects, { isTriggered: true })
     }
-    effects.push({ type: 'note', target: attacker.id, text: `🔥 詞條【${t.name}】斬殺激勵：AP +${t.ap_gain ?? 0}` })
+    effects.push({ type: 'note', target: attacker.id, text: `🔥 詞條【${t.name}】斬殺激勵：AP +${gained}` })
   }
   for (const setId of attacker.gearSets ?? []) {
     const s = gearTriggerRules.sets[setId]
     if (!s || s.hook !== 'on_kill') continue
     if (!canProc(attacker, `s:${setId}`, s.per_turn)) continue
     markProc(attacker, `s:${setId}`)
-    if (s.ap_gain) attacker.ap = Math.min(attacker.apMax, attacker.ap + s.ap_gain)
+    const gained = s.ap_gain ? grantBonusAp(attacker, s.ap_gain, { source: 'gear' }) : 0
     if (s.heal_ratio) {
       const amt = Math.max(5, Math.round(attacker.maxHp * s.heal_ratio))
       host.heal(combat, rng, attacker, attacker, amt, effects, { isTriggered: true })
     }
-    effects.push({ type: 'note', target: attacker.id, text: `✨ 套裝【${s.name}】破曉凱歌：AP +${s.ap_gain ?? 0}` })
+    effects.push({ type: 'note', target: attacker.id, text: `✨ 套裝【${s.name}】破曉凱歌：AP +${gained}` })
   }
 }

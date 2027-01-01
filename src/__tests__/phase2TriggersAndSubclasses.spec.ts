@@ -1,30 +1,33 @@
-// Phase 2 專項回歸測試：戰鬥觸發器引擎（12 職業核心機制被動）+ 主／副職業骨架 A
+// Phase 2 專項回歸測試：戰鬥觸發器引擎（12 職業核心機制被動）+ 5E 衍生子職業體系
 import { describe, expect, it } from 'vitest'
-import { act, defenseMult, finishCombat, offenseMult, passiveBadgesOf, startCombat } from '@/engine/combat'
+import { act, defenseMult, offenseMult, passiveBadgesOf, startCombat } from '@/engine/combat'
 import {
   applyXianshiShift, bloodRageDamageReduction, bloodRageOffenseBonus, calcBloodRageStacks,
   consumeArcaneBurst, consumeTriumph, isWufuPoiseTriggered, recordWufuAction, rogueCritBonus,
   syncBloodRage, triggerOnCastSpell, tryBardFateRescue,
 } from '@/engine/combatTriggers'
-import { abilities, classPassives, combatClasses, subClassRules } from '@/engine/data'
+import { abilities, cantripTomeName, classPassives, combatClasses, subclassRules } from '@/engine/data'
 import { applyEffects } from '@/engine/effects'
+import { useItem } from '@/engine/inventory'
 import { pcOf } from '@/engine/party'
 import { Rng } from '@/engine/rng'
-import { migrate, newGame, SAVE_SCHEMA } from '@/engine/state'
+import { mentorCatalogFor, mentorLearnBlocked } from '@/engine/skillTracks'
+import { addItem, migrate, newGame, SAVE_SCHEMA } from '@/engine/state'
 import { baseReport } from '@/engine/town'
 import {
-  activePassiveClasses, canLearnAbilityByClass, equipSubClass, unlockSubClass, unlockSubClassBlocked,
+  activeSubclassPassives, canLearnAbilityByClass, chooseSubclass, listSubclassesForClass,
+  needsSubclassChoice, retrainSubclass, retrainSubclassBlocked, retrainSubclassCost,
+  subclassChoiceBlocked, unlockedSubclassMilestones,
 } from '@/engine/subclasses'
-import { abilityQuality, createPlayer, slotsLeft } from '@/engine/character'
-import type { Report } from '@/engine/types'
+import { createNpc, createPlayer, gainXp, learnAbility, loadoutCapsOf, nextBookAbility, xpToNext } from '@/engine/character'
 
-function setupDuel(classId: string, opts: { subClass?: string; level?: number; seed?: number; enemies?: [string, number][] } = {}) {
+function setupDuel(classId: string, opts: { subclass?: string; level?: number; seed?: number; enemies?: [string, number][] } = {}) {
   const state = newGame({ name: '測試者', race: 'human', classId, seed: opts.seed ?? 42 })
   const pc = pcOf(state)
   pc.level = opts.level ?? 5
   state.money_cc = 2000
-  if (opts.subClass) {
-    unlockSubClass(state, pc.id, opts.subClass, { free: true, ignoreLevel: true })
+  if (opts.subclass) {
+    chooseSubclass(state, pc.id, opts.subclass, { ignoreLevel: true })
   }
   const combat = startCombat(state, opts.enemies ?? [['goblin', 1]])
   // 確保主角先攻且在近戰相鄰格，方便確定性測試
@@ -43,95 +46,157 @@ function setupDuel(classId: string, opts: { subClass?: string; level?: number; s
   return { state, pc, combat, hero, foe }
 }
 
-describe('Phase 2：主／副職業骨架 A', () => {
-  it('全部 12 個戰鬥職業皆配置獨立核心機制被動', () => {
+describe('Phase 2：5E 衍生子職業體系（12 主職 × 2 分支 = 24 子職業）', () => {
+  it('全部 12 個戰鬥職業皆配置獨立核心機制被動，且各綁定 2 個 5E 衍生子職業（共 24 個）', () => {
     const ids = Object.keys(combatClasses)
     expect(ids.length).toBeGreaterThanOrEqual(12)
+    let totalSubclasses = 0
     for (const id of ids) {
       expect(classPassives[id], `missing passive for ${id}`).toBeDefined()
       expect(classPassives[id]!.name.length).toBeGreaterThan(0)
+      const subs = listSubclassesForClass(id)
+      expect(subs.length, `class ${id} should have 2 derived subclasses`).toBe(2)
+      for (const s of subs) {
+        expect(s.parentClass).toBe(id)
+        expect(s.milestones.map((m) => m.level)).toEqual([3, 7, 11, 15])
+      }
+      totalSubclasses += subs.length
     }
+    expect(totalSubclasses).toBe(24)
   })
 
-  it('解鎖副職業：檢查等級／金幣／不可重複主職、自動授予基礎技能、非戰鬥可自由切換', () => {
+  it('Lv.3 免費覺醒子職業：needsSubclassChoice 判定、禁止跨主職、自動授予 Lv.3 里程碑與專屬能力', () => {
     const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed: 10 })
     const pc = pcOf(state)
-    expect(unlockSubClassBlocked(state, pc.id, 'fighter')).toContain('主職業')
-    expect(unlockSubClassBlocked(state, pc.id, 'wizard')).toContain(`Lv.${subClassRules.min_level}`)
+    expect(needsSubclassChoice(pc)).toBe(false)
+    expect(subclassChoiceBlocked(state, pc.id, 'fighter_battle_master')).toContain(`Lv.${subclassRules.unlock_level}`)
+    expect(subclassChoiceBlocked(state, pc.id, 'wizard_evocation', { ignoreLevel: true })).toContain('無法跨職選擇')
 
-    pc.level = 5
-    state.money_cc = 50
-    expect(unlockSubClassBlocked(state, pc.id, 'wizard')).toContain('費用不足')
+    pc.level = 3
+    state.money_cc = 0
+    expect(needsSubclassChoice(pc)).toBe(true)
+    expect(subclassChoiceBlocked(state, pc.id, 'fighter_battle_master')).toBeNull()
 
-    state.money_cc = 1000
-    unlockSubClass(state, pc.id, 'wizard')
-    expect(state.money_cc).toBe(1000 - subClassRules.unlock_cost_cc)
-    expect(pc.unlockedSubClasses).toEqual(['wizard'])
-    expect(pc.activeSubClass).toBe('wizard')
-    expect(pc.abilities).toContain('magic_missile')
-    expect(activePassiveClasses(pc)).toEqual(['fighter', 'wizard'])
-    // 非施法主職帶施法副職可獲得 1–2 環副職輔助環位
-    expect(slotsLeft(pc).length).toBeGreaterThanOrEqual(2)
-
-    // 再解鎖第二個副職並非戰鬥自由切換
-    unlockSubClass(state, pc.id, 'rogue', { autoEquip: false })
-    expect(pc.activeSubClass).toBe('wizard')
-    equipSubClass(state, pc.id, 'rogue')
-    expect(pc.activeSubClass).toBe('rogue')
-    expect(activePassiveClasses(pc)).toEqual(['fighter', 'rogue'])
-
-    // 卸下副職
-    equipSubClass(state, pc.id, null)
-    expect(pc.activeSubClass).toBeUndefined()
-    expect(activePassiveClasses(pc)).toEqual(['fighter'])
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
+    expect(state.money_cc).toBe(0)
+    expect(pc.subclass).toBe('fighter_battle_master')
+    expect(needsSubclassChoice(pc)).toBe(false)
+    expect(unlockedSubclassMilestones(pc).map((m) => m.level)).toEqual([3])
+    expect(activeSubclassPassives(pc).length).toBe(1)
+    expect(pc.abilities).toContain('sc_bm_commanders_strike')
+    expect(pc.subclassGrantedAbilities).toContain('sc_bm_commanders_strike')
+    expect(subclassChoiceBlocked(state, pc.id, 'fighter_champion')).toContain('已覺醒')
   })
 
-  it('副職業技能學習品質紅線：允許 epic 以下，嚴禁透過副職學習 legendary / mythic', () => {
+  it('純 5E 能力權限鎖定（canLearnAbilityByClass）：嚴禁跨主職與跨兄弟子職業偷學', () => {
     const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed: 11 })
     const pc = pcOf(state)
     pc.level = 15
-    unlockSubClass(state, pc.id, 'wizard', { free: true })
 
-    // 找出法師的 epic 以下技能與傳說（legendary）法術
-    const wizardSpells = Object.values(abilities).filter((a) => a.classes.includes('wizard') && !a.classes.includes('fighter'))
-    const lowOrEpic = wizardSpells.find((a) => abilityQuality(a) !== 'legendary' && abilityQuality(a) !== 'mythic')!
-    const legendary = wizardSpells.find((a) => abilityQuality(a) === 'legendary')!
-    expect(lowOrEpic).toBeDefined()
-    expect(legendary).toBeDefined()
+    // 未選子職業時，子職業專屬技不可學習
+    const bmSkill = abilities.sc_bm_commanders_strike!
+    const champSkill = abilities.sc_champ_mighty_cleave!
+    const wizardSpell = abilities.fireball!
+    const wizardLegendary = abilities.meteor_swarm!
+    expect(canLearnAbilityByClass(pc, bmSkill).ok).toBe(false)
+    expect(canLearnAbilityByClass(pc, bmSkill).reason).toContain('請先選擇子職業')
 
-    expect(canLearnAbilityByClass(pc, lowOrEpic).ok).toBe(true)
-    const blocked = canLearnAbilityByClass(pc, legendary)
-    expect(blocked.ok).toBe(false)
-    expect(blocked.reason).toContain('史詩')
+    // 選擇戰鬥大師後：主職與本子職業技能可學，兄弟子職業與他職技能全部攔截
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
+    expect(canLearnAbilityByClass(pc, abilities.power_strike!)).toEqual({ ok: true, via: 'main' })
+    expect(canLearnAbilityByClass(pc, bmSkill)).toEqual({ ok: true, via: 'subclass' })
 
-    // 神話（mythic）品質同樣禁止透過副職學習，但主職允許
-    const mythicFake = { ...legendary, quality: 'mythic' as const }
-    expect(canLearnAbilityByClass(pc, mythicFake).ok).toBe(false)
-    expect(canLearnAbilityByClass(pc, { ...mythicFake, classes: ['fighter'] }).ok).toBe(true)
+    const siblingBlocked = canLearnAbilityByClass(pc, champSkill)
+    expect(siblingBlocked.ok).toBe(false)
+    expect(siblingBlocked.reason).toContain('其他子職業')
 
-    // 透過事件 ability 嘗試偷學副職傳說技同樣被擋下
+    const crossBlocked = canLearnAbilityByClass(pc, wizardSpell)
+    expect(crossBlocked.ok).toBe(false)
+    expect(crossBlocked.reason).toContain('不屬於主職業')
+    expect(canLearnAbilityByClass(pc, wizardLegendary).ok).toBe(false)
+
+    // 透過事件 ability 嘗試偷學他職或兄弟子職業能力同樣被擋下
     const report = baseReport(state, 'action', 0)
-    const notes = applyEffects(state, report, [{ type: 'ability', ability: legendary.id }])
-    expect(pc.abilities).not.toContain(legendary.id)
-    expect(notes.some((n) => n.includes('史詩'))).toBe(true)
+    const notesCross = applyEffects(state, report, [{ type: 'ability', ability: wizardSpell.id }])
+    expect(pc.abilities).not.toContain(wizardSpell.id)
+    expect(notesCross.some((n) => n.includes('不屬於主職業'))).toBe(true)
+
+    const notesSibling = applyEffects(state, report, [{ type: 'ability', ability: champSkill.id }])
+    expect(pc.abilities).not.toContain(champSkill.id)
+    expect(notesSibling.some((n) => n.includes('其他子職業'))).toBe(true)
   })
 
-  it('戰後副職業自動累積獨立熟練度，且 SAVE_SCHEMA 16 安全清洗異常副職欄位', () => {
-    const { state, pc, combat, foe } = setupDuel('fighter', { subClass: 'paladin', level: 5 })
-    foe.hp = 1
-    combat.status = 'victory'
-    finishCombat(state)
-    expect(pc.subClassMastery?.paladin).toBe(subClassRules.mastery_per_victory)
+  it('城鎮付費轉修（retrainSubclass）：僅限安全城鎮、精準替換 subclassGrantedAbilities 並扣除轉修費用', () => {
+    const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed: 12 })
+    const pc = pcOf(state)
+    pc.level = 11
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
+    expect(pc.abilities).toContain('power_strike')
+    expect(pc.abilities).toContain('sc_bm_commanders_strike')
+    expect(pc.abilities).toContain('sc_bm_lunging_feint')
+    expect(pc.abilities).toContain('sc_bm_grand_tactician')
 
-    // 測試舊檔遷移清洗非法副職資料
+    // 費用不足與跨職轉修攔截
+    state.money_cc = 10
+    expect(retrainSubclassBlocked(state, pc.id, 'fighter_champion')).toContain('轉修費用不足')
+    state.money_cc = 2000
+    expect(retrainSubclassBlocked(state, pc.id, 'wizard_evocation')).toContain('無法跨主職業轉修')
+
+    // 旅途中不可轉修
+    state.road = { from: 'soriel', to: 'dawnlight', totalHours: 8, elapsedHours: 2 } as never
+    expect(retrainSubclassBlocked(state, pc.id, 'fighter_champion')).toContain('城鎮')
+    delete state.road
+
+    // 在城鎮正式付費轉修至「勇士」：精準回收舊 sc_bm_*、保留主職技能、授予新 sc_champ_*
+    const cost = retrainSubclassCost(pc)
+    retrainSubclass(state, pc.id, 'fighter_champion')
+    expect(state.money_cc).toBe(2000 - cost)
+    expect(pc.subclass).toBe('fighter_champion')
+    expect(pc.abilities).toContain('power_strike')
+    expect(pc.abilities).not.toContain('sc_bm_commanders_strike')
+    expect(pc.abilities).not.toContain('sc_bm_lunging_feint')
+    expect(pc.abilities).not.toContain('sc_bm_grand_tactician')
+    expect(pc.abilities).toContain('sc_champ_mighty_cleave')
+    expect(pc.abilities).toContain('sc_champ_heroic_charge')
+    expect(pc.abilities).toContain('sc_champ_unstoppable_flurry')
+    expect(pc.subclassGrantedAbilities).toEqual([
+      'sc_champ_mighty_cleave',
+      'sc_champ_heroic_charge',
+      'sc_champ_unstoppable_flurry',
+    ])
+  })
+
+  it('SAVE_SCHEMA 20 存檔遷移：徹底清洗舊版跨職副職欄位，並校驗 5E 子職業合法性', () => {
+    const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed: 42 })
+    const pc = pcOf(state)
+    pc.level = 5
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
+
     const raw = JSON.parse(JSON.stringify(state))
-    raw.schema = 15
-    raw.party[0].unlockedSubClasses = ['fighter', 'paladin', 'paladin', 'noncombatant', 'bogus']
-    raw.party[0].activeSubClass = 'fighter'
+    raw.schema = 19
+    // 模擬 schema 19 舊檔遺留跨職欄位與非法跨職 subclass
+    const legacyKeys = ['unlocked' + 'Sub' + 'Classes', 'active' + 'Sub' + 'Class', 'sub' + 'ClassMastery', 'sub' + 'Classes'] as const
+    raw.party[0][legacyKeys[0]] = ['paladin', 'wizard']
+    raw.party[0][legacyKeys[1]] = 'paladin'
+    raw.party[0][legacyKeys[2]] = { paladin: 40 }
+    raw.party[0][legacyKeys[3]] = [{ classId: 'paladin', xp: 5000, unlocked: true }]
+    raw.party[0].subclass = 'wizard_evocation' // 戰士卻掛了法師子職業
+
     const migrated = migrate(raw)
     expect(migrated.schema).toBe(SAVE_SCHEMA)
-    expect(migrated.party[0]!.unlockedSubClasses).toEqual(['paladin'])
-    expect(migrated.party[0]!.activeSubClass).toBeUndefined()
+    expect(SAVE_SCHEMA).toBe(20)
+    const p0 = migrated.party[0] as unknown as Record<string, unknown>
+    for (const k of legacyKeys) {
+      expect(p0[k], `legacy key ${k} should be scrubbed`).toBeUndefined()
+    }
+    expect(migrated.party[0]!.subclass).toBeUndefined()
+
+    // 合法本職 5E 子職業於遷移時完整保留
+    const rawValid = JSON.parse(JSON.stringify(state))
+    rawValid.schema = 19
+    rawValid.party[0].subclass = 'fighter_battle_master'
+    const migratedValid = migrate(rawValid)
+    expect(migratedValid.party[0]!.subclass).toBe('fighter_battle_master')
   })
 })
 
@@ -457,25 +522,132 @@ describe('Phase 2：12 職業核心機制被動（Trigger Hooks）全覆蓋', ()
     expect(isWufuPoiseTriggered(hero, 'skill')).toBe(true)
   })
 
-  it('12. 仙術師【五行相生】：傷害屬性異於上次時 +20% 傷害並凝御劍劍意（上限 3），雙核心混搭同時生效', () => {
-    const { hero } = setupDuel('xianshi', { subClass: 'fighter' })
+  it('12. 仙術師【五行相生】：傷害屬性異於上次時 +20% 傷害並凝御劍劍意（基礎上限 3；御劍劍修開戰 2 道、上限 4），與 5E 衍生子職業同時生效', () => {
+    // 基礎仙術師（未覺醒子職業）：開戰 0 道劍意、上限 3 道
+    const { hero: baseHero } = setupDuel('xianshi')
+    const baseEff: { type: 'note'; target?: string; text?: string }[] = []
+    expect(applyXianshiShift(baseHero, 'fire', baseEff)).toMatchObject({ mult: 1, shifted: false })
+    expect(baseHero.passiveState?.swordIntent ?? 0).toBe(0)
+    expect(applyXianshiShift(baseHero, 'fire', baseEff)).toMatchObject({ mult: 1, shifted: false })
+    expect(applyXianshiShift(baseHero, 'lightning', baseEff)).toMatchObject({ mult: 1.2, shifted: true })
+    expect(baseHero.passiveState?.swordIntent).toBe(1)
+    expect(applyXianshiShift(baseHero, 'piercing', baseEff).mult).toBe(1.2)
+    expect(applyXianshiShift(baseHero, 'cold', baseEff).mult).toBe(1.2)
+    expect(applyXianshiShift(baseHero, 'force', baseEff).mult).toBe(1.2)
+    expect(baseHero.passiveState?.swordIntent).toBe(3)
+
+    // 御劍劍修（Lv.5 養劍葫）：開戰自帶 2 道劍意、上限提升至 4 道
+    const { hero } = setupDuel('xianshi', { subclass: 'xianshi_jianxiu' })
     expect(hero.classId).toBe('xianshi')
-    expect(hero.subClass).toBe('fighter')
+    expect(hero.subclass).toBe('xianshi_jianxiu')
     const eff: { type: 'note'; target?: string; text?: string }[] = []
 
-    // 第一次火焰傷害：建立記錄，不觸發相生
-    expect(applyXianshiShift(hero, 'fire', eff)).toBe(1)
-    expect(hero.passiveState?.swordIntent ?? 0).toBe(0)
+    // 第一次火焰傷害：建立記錄，不觸發相生，保留開戰 2 道養劍葫劍意
+    expect(applyXianshiShift(hero, 'fire', eff).mult).toBe(1)
+    expect(hero.passiveState?.swordIntent).toBe(2)
     // 同屬性再打火焰：不觸發
-    expect(applyXianshiShift(hero, 'fire', eff)).toBe(1)
-    // 切換雷鳴 → 觸發相生 +20% 並凝 1 道劍意
-    expect(applyXianshiShift(hero, 'lightning', eff)).toBe(1.2)
-    expect(hero.passiveState?.swordIntent).toBe(1)
-    // 再切物理、寒冰、奧術 → 劍意上限封頂 3 道
-    expect(applyXianshiShift(hero, 'piercing', eff)).toBe(1.2)
-    expect(applyXianshiShift(hero, 'cold', eff)).toBe(1.2)
-    expect(applyXianshiShift(hero, 'force', eff)).toBe(1.2)
+    expect(applyXianshiShift(hero, 'fire', eff).mult).toBe(1)
+    // 切換雷鳴 → 觸發相生 +20% 並凝 1 道劍意（2 -> 3）
+    expect(applyXianshiShift(hero, 'lightning', eff).mult).toBe(1.2)
     expect(hero.passiveState?.swordIntent).toBe(3)
+    // 再切物理、寒冰、奧術 → 御劍劍修劍意上限封頂 4 道
+    expect(applyXianshiShift(hero, 'piercing', eff).mult).toBe(1.2)
+    expect(applyXianshiShift(hero, 'cold', eff).mult).toBe(1.2)
+    expect(applyXianshiShift(hero, 'force', eff).mult).toBe(1.2)
+    expect(hero.passiveState?.swordIntent).toBe(4)
     expect(passiveBadgesOf(hero).some((b) => b.key === 'sword_intent')).toBe(true)
+  })
+})
+
+describe('Polish Squad C 回歸驗證：NPC 攜帶優先權 / 導師目錄過濾 / 自定義攜帶上限 / 非戰鬥秘籍防護', () => {
+  it('createNpc() Lv.11 全 24 子職業（72 項 sc_*）全部優先攜帶於 c.loadout，零誤放板凳', () => {
+    let totalSc = 0
+    for (const classId of Object.keys(combatClasses)) {
+      for (const sub of listSubclassesForClass(classId)) {
+        const npc = createNpc({
+          id: `npc_lv11_${sub.id}`,
+          name: `測試_${sub.name}`,
+          race: 'human',
+          class: classId,
+          subclass: sub.id,
+          level: 11,
+          location: 'soriel',
+          hire_cc: 0,
+          personality: 'test',
+        }, new Rng(777))
+        const caps = loadoutCapsOf(npc)
+        const expectedSc = unlockedSubclassMilestones(npc).flatMap((m) => m.grantAbilities ?? [])
+        expect(expectedSc.length, `${sub.id} should unlock 3 sc_* by Lv.11`).toBe(3)
+        expect(npc.loadout, `${sub.id} should populate loadout`).toBeDefined()
+        expect(npc.loadout!.length, `${sub.id} loadout within cap`).toBeLessThanOrEqual(caps.main)
+        expect(new Set(npc.loadout!).size, `${sub.id} loadout unique`).toBe(npc.loadout!.length)
+        for (const scId of expectedSc) {
+          expect(npc.loadout!, `${sub.id} Lv.11 NPC must carry ${scId} in loadout`).toContain(scId)
+          totalSc++
+        }
+      }
+    }
+    expect(totalSc).toBe(72)
+  })
+
+  it('mentorCatalogFor() 與 mentorLearnBlocked() 隱藏未領悟的免費子職業里程碑技能（sc_*）', () => {
+    const state = newGame({ name: '低等戰士', race: 'human', classId: 'fighter', seed: 101 })
+    const pc = pcOf(state)
+    pc.level = 3
+    state.money_cc = 10_000
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
+
+    const catalog = mentorCatalogFor(state, pc)
+    // Lv.7 / Lv.11 自動免費授予的 sc_bm_* 不得作為付費鎖定商品出現在導師目錄
+    expect(catalog.some((o) => o.ability.id === 'sc_bm_lunging_feint')).toBe(false)
+    expect(catalog.some((o) => o.ability.id === 'sc_bm_grand_tactician')).toBe(false)
+    expect(mentorLearnBlocked(state, pc, abilities.sc_bm_lunging_feint!)).toContain('自動免費領悟')
+  })
+
+  it('gainXp(c, xp, rng, state) 升級解鎖 Lv.7/11 子職業技時尊重自定義 state.options.skillLoadout 上限', () => {
+    const state = newGame({ name: '高上限戰士', race: 'human', classId: 'fighter', seed: 202 })
+    state.options = { ...(state.options ?? { defeatLoot: 'half' }), skillLoadout: 6 }
+    const pc = pcOf(state)
+    pc.level = 6
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
+    // 預先填入 5 個主技能（高於預設上限 4，但小於自定義上限 6）
+    const extraMain = Object.values(abilities)
+      .filter((a) => a.classes.includes('fighter') && !a.subclasses?.length && a.type === 'skill' && !pc.abilities.includes(a.id))
+      .slice(0, 3)
+      .map((a) => a.id)
+    pc.abilities.push(...extraMain)
+    pc.loadout = pc.abilities.filter((id) => abilities[id]?.type !== 'cantrip').slice(0, 5)
+    expect(pc.loadout.length).toBe(5)
+
+    // 升到 Lv.7 觸發自動授予 sc_bm_lunging_feint：因為自定義上限為 6，應直接帶上（5 -> 6）而不被截斷到 4
+    gainXp(pc, xpToNext(6), new Rng(202), true, state)
+    expect(pc.level).toBe(7)
+    expect(pc.loadout).toContain('sc_bm_lunging_feint')
+    expect(pc.loadout.length).toBe(6)
+  })
+
+  it('非戰鬥人員（noncombatant / captive）無法透過 learnAbility、nextBookAbility 或戲法秘籍習得戲法', () => {
+    const state = newGame({ name: '主角', race: 'human', classId: 'fighter', seed: 303 })
+    const commoner = createNpc({
+      id: 'npc_commoner_test',
+      name: '普通村民',
+      race: 'human',
+      class: 'noncombatant',
+      level: 5,
+      location: 'soriel',
+      hire_cc: 0,
+      personality: 'peaceful',
+    }, new Rng(303))
+    state.party.push(commoner)
+
+    const tomeName = cantripTomeName('fire_bolt')
+    addItem(state.inventory, tomeName, 1)
+
+    expect(() => learnAbility(commoner, 'fire_bolt')).toThrow('非戰鬥人員')
+    expect(nextBookAbility(commoner, ['fire_bolt']).ability).toBeUndefined()
+    expect(nextBookAbility(commoner, ['fire_bolt']).reason).toContain('非戰鬥人員')
+    expect(() => useItem(state, tomeName, commoner.id)).toThrow('非戰鬥人員')
+    expect(commoner.abilities).not.toContain('fire_bolt')
+    expect(state.inventory.some((i) => i.name === tomeName)).toBe(true)
   })
 })

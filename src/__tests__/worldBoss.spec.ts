@@ -207,8 +207,8 @@ describe('Dawnlight Forest & World Boss system', () => {
     expect(returnedToOtherMap).toBe(true)
   })
 
-  it('covers all 32 non-dungeon settlements with unique outskirts, 32 dedicated World Boss maps, custom portraits, and guild quests', () => {
-    const settlements = geography.locations.filter((l) => l.type !== 'dungeon')
+  it('covers all 32 settlements with wilderness with unique outskirts, 32 dedicated World Boss maps, custom portraits, and guild quests', () => {
+    const settlements = geography.locations.filter((l) => l.type !== 'dungeon' && !['silverkeep', 'novice_village'].includes(l.id))
     expect(settlements.length).toBe(32)
     expect(WORLD_BOSSES.length).toBe(32)
 

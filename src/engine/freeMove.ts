@@ -124,16 +124,94 @@ export function slideMove(
   return { pos: { x: rx, y: ry }, moved, blocked: !movedAny }
 }
 
-/** 視線直線無障礙檢測（用於自由斜向直走與路徑拉直） */
+/** 視線直線無障礙檢測（精確解析掃描 AABB 碰撞盒，確保線段上任意插值點皆嚴格滿足 isPointWalkable，絕不擦角穿牆） */
 export function hasClearLine(area: Area, a: Vec2, b: Vec2, radius = ACTOR_RADIUS): boolean {
-  const dist = Math.hypot(b.x - a.x, b.y - a.y)
-  if (dist < 1e-4) return isPointWalkable(area, b.x, b.y, radius)
-  const steps = Math.max(2, Math.ceil(dist / 0.14))
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps
-    const px = a.x + (b.x - a.x) * t
-    const py = a.y + (b.y - a.y) * t
-    if (!isPointWalkable(area, px, py, radius)) return false
+  if (!isPointWalkable(area, a.x, a.y, radius) || !isPointWalkable(area, b.x, b.y, radius)) {
+    return false
+  }
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  if (Math.hypot(dx, dy) < 1e-6) return true
+  const w = area.width
+  const h = area.height
+  const cells = area.cells
+  const pad = radius + 1e-6
+  const gxStart = Math.max(0, Math.floor(Math.min(a.x, b.x) - pad))
+  const gxEnd = Math.min(w - 1, Math.floor(Math.max(a.x, b.x) + pad))
+  const gyStart = Math.max(0, Math.floor(Math.min(a.y, b.y) - pad))
+  const gyEnd = Math.min(h - 1, Math.floor(Math.max(a.y, b.y) + pad))
+  const absDx = Math.abs(dx)
+  const absDy = Math.abs(dy)
+  if (absDx >= absDy) {
+    const invDx = 1 / dx
+    for (let gx = gxStart; gx <= gxEnd; gx++) {
+      let tx0 = (gx - pad - a.x) * invDx
+      let tx1 = (gx + 1 + pad - a.x) * invDx
+      if (tx0 > tx1) {
+        const tmp = tx0
+        tx0 = tx1
+        tx1 = tmp
+      }
+      const tLo = tx0 > 0 ? tx0 : 0
+      const tHi = tx1 < 1 ? tx1 : 1
+      if (tLo > tHi) continue
+      const y0 = a.y + dy * tLo
+      const y1 = a.y + dy * tHi
+      const cGyStart = Math.max(gyStart, Math.floor(Math.min(y0, y1) - pad))
+      const cGyEnd = Math.min(gyEnd, Math.floor(Math.max(y0, y1) + pad))
+      for (let gy = cGyStart; gy <= cGyEnd; gy++) {
+        if (walkable(cells[gy * w + gx])) continue
+        if (absDy < 1e-9) {
+          if (a.y >= gy - pad && a.y <= gy + 1 + pad) return false
+        } else {
+          let ty0 = (gy - pad - a.y) / dy
+          let ty1 = (gy + 1 + pad - a.y) / dy
+          if (ty0 > ty1) {
+            const tmp = ty0
+            ty0 = ty1
+            ty1 = tmp
+          }
+          const enter = tLo > ty0 ? tLo : ty0
+          const exit = tHi < ty1 ? tHi : ty1
+          if (enter <= exit) return false
+        }
+      }
+    }
+  } else {
+    const invDy = 1 / dy
+    for (let gy = gyStart; gy <= gyEnd; gy++) {
+      let ty0 = (gy - pad - a.y) * invDy
+      let ty1 = (gy + 1 + pad - a.y) * invDy
+      if (ty0 > ty1) {
+        const tmp = ty0
+        ty0 = ty1
+        ty1 = tmp
+      }
+      const tLo = ty0 > 0 ? ty0 : 0
+      const tHi = ty1 < 1 ? ty1 : 1
+      if (tLo > tHi) continue
+      const x0 = a.x + dx * tLo
+      const x1 = a.x + dx * tHi
+      const cGxStart = Math.max(gxStart, Math.floor(Math.min(x0, x1) - pad))
+      const cGxEnd = Math.min(gxEnd, Math.floor(Math.max(x0, x1) + pad))
+      for (let gx = cGxStart; gx <= cGxEnd; gx++) {
+        if (walkable(cells[gy * w + gx])) continue
+        if (absDx < 1e-9) {
+          if (a.x >= gx - pad && a.x <= gx + 1 + pad) return false
+        } else {
+          let tx0 = (gx - pad - a.x) / dx
+          let tx1 = (gx + 1 + pad - a.x) / dx
+          if (tx0 > tx1) {
+            const tmp = tx0
+            tx0 = tx1
+            tx1 = tmp
+          }
+          const enter = tLo > tx0 ? tLo : tx0
+          const exit = tHi < tx1 ? tHi : tx1
+          if (enter <= exit) return false
+        }
+      }
+    }
   }
   return true
 }

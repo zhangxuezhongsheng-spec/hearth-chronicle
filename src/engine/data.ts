@@ -8,6 +8,7 @@ import economyJson from '@data/rules/economy.json'
 import attributesJson from '@data/rules/attributes.json'
 import classesJson from '@data/rules/classes.json'
 import classPassivesJson from '@data/rules/class_passives.json'
+import subclassesJson from '@data/rules/subclasses.json'
 import skillTracksJson from '@data/rules/skill_tracks.json'
 import elixirsJson from '@data/rules/elixirs.json'
 import perkSourcesJson from '@data/rules/perk_sources.json'
@@ -128,6 +129,8 @@ export interface NpcDef {
   baseAge?: number
   race: string
   class: string
+  /** 固定具名 NPC 指定的 5E 衍生子職業 ID（未填寫時由 assignNpcSubclass 依種子與權重穩定分配） */
+  subclass?: string
   level: number
   location: string
   hire_cc: number
@@ -954,24 +957,75 @@ export interface ClassPassiveDef {
   hooks: string[]
 }
 
-export interface SubClassRules {
-  min_level: number
-  unlock_cost_cc: number
-  max_skill_quality: SkillQuality
-  forbidden_qualities: SkillQuality[]
-  mastery_per_victory: number
-  mastery_per_defeat: number
-  mastery_max: number
-}
-
 const classPassivesData = classPassivesJson as unknown as {
-  subclass_rules: SubClassRules
   passives: Record<string, ClassPassiveDef>
 }
-export const subClassRules: SubClassRules = classPassivesData.subclass_rules
 export const classPassives: Record<string, ClassPassiveDef> = classPassivesData.passives
 export function classPassiveDef(classId: string | undefined): ClassPassiveDef | undefined {
   return classId ? classPassives[classId] : undefined
+}
+
+// ---- 5E 衍生子職業體系（data/rules/subclasses.json） ----
+
+export interface SubclassRules {
+  unlock_level: number
+  milestone_levels: [3, 7, 11, 15]
+  retrain_cost_per_level_cc: number
+  retrain_cost_min_cc: number
+  retrain_cost_max_cc: number
+  retrain_hours: number
+}
+
+export interface SubclassMilestoneDef {
+  level: 3 | 7 | 11 | 15
+  id: string
+  name: string
+  short: string
+  desc: string
+  kind: 'passive' | 'trigger' | 'stat' | 'hybrid' | 'ability_grant'
+  hooks?: string[]
+  staticMods?: Partial<Mods>
+  staticResist?: AffinityMap
+  staticOffense?: AffinityMap
+  grantAbilities?: string[]
+  params?: Record<string, number | string | boolean>
+}
+
+export interface SubclassSpellcastingDef {
+  caster: 'third'
+  casting: AttrId
+}
+
+export interface SubclassDef {
+  id: string
+  parentClass: string
+  name: string
+  englishName?: string
+  title: string
+  emoji: string
+  tagline?: string
+  role: string
+  desc: string
+  recommendedAttrs?: AttrId[]
+  requirementHint?: string
+  npcWeight?: number
+  spellcasting?: SubclassSpellcastingDef
+  milestones: SubclassMilestoneDef[]
+}
+
+const subclassesData = subclassesJson as unknown as {
+  rules: SubclassRules
+  subclasses: Record<string, SubclassDef>
+}
+export const subclassRules: SubclassRules = subclassesData.rules
+export const subclasses: Record<string, SubclassDef> = subclassesData.subclasses
+
+export function subclassDef(id?: string): SubclassDef | undefined {
+  return id ? subclasses[id] : undefined
+}
+
+export function subclassesForClass(classId: string): SubclassDef[] {
+  return Object.values(subclasses).filter((s) => s.parentClass === classId)
 }
 
 export interface MentorSchoolDef {
@@ -1399,6 +1453,8 @@ export interface AbilityDef {
   threat?: number
   type: AbilityType
   classes: string[]
+  /** 若填寫，代表此技能為特定 5E 衍生子職業專屬（如 ['fighter_battle_master']）；未填寫則整個主職業皆可學習 */
+  subclasses?: string[]
   /** 可選顯式品質標記（例如神話級技能 mythic，未設定時依 unlock/circle 推算） */
   quality?: SkillQuality
   unlock?: number

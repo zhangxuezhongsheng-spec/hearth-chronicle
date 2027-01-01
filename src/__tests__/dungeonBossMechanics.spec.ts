@@ -10,6 +10,7 @@ import { abilities, abilityDef, dungeonEncounters, enemies, geography, statuses 
 import { generateLoadout, syncGear } from '@/engine/gear'
 import { Rng } from '@/engine/rng'
 import { newGame } from '@/engine/state'
+import { grantSubclassMilestoneAbilities, revokeSubclassAbilities } from '@/engine/subclasses'
 import { resolveSpellVfx } from '@/fx/spellVfxCatalog'
 import { resolveMartialVfx, resolveMoveVfx } from '@/fx/martialVfxCatalog'
 import { sfxKindForElement } from '@/fx/combatSfx'
@@ -27,7 +28,7 @@ function buildHero(
   name: string,
   classId: string,
   level: number,
-  subClassId?: string,
+  subclassId?: string,
   seed = 101,
 ): Character {
   const rng = new Rng(seed)
@@ -37,9 +38,10 @@ function buildHero(
   )
   c.isPlayer = id === 'pc'
   c.gear = generateLoadout(classId, level, rng, 'human')
-  if (subClassId) {
-    c.subClasses = [{ classId: subClassId, xp: 5000, unlocked: true }]
-    c.activeSubClass = subClassId
+  if (subclassId) {
+    revokeSubclassAbilities(c, subclassId)
+    c.subclass = subclassId
+    grantSubclassMilestoneAbilities(c)
   }
   syncGear(c, c.weapon)
   recalc(c)
@@ -210,7 +212,7 @@ describe('Dungeon Layer Bosses: 30 Dungeons, 111 Unique Mechanics & Signature Sk
 
     // 4) pack_bond（falter 破陣 vs enrage 孤狼狂怒）
     const st4 = newGame({ name: '破陣隊', race: 'human', classId: 'fighter', seed: 504 })
-    st4.party = [buildHero('pc', '戰士', 'fighter', 14, 'barbarian', 504)]
+    st4.party = [buildHero('pc', '戰士', 'fighter', 14, 'fighter_champion', 504)]
     const c4 = startCombat(st4, [['canglang', 1], ['canglang_shadow', 1]], { skipDeploy: true, surprise: 'party' })
     flattenGrid(c4)
     const pc4 = combatant(c4, 'pc')
@@ -269,10 +271,10 @@ describe('Dungeon Layer Bosses: 30 Dungeons, 111 Unique Mechanics & Signature Sk
       const seed = 2300 + i * 11
       const st = newGame({ name: '精銳隊長', race: 'human', classId: 'fighter', seed })
       st.party = [
-        buildHero('pc', '戰士', 'fighter', 13, 'paladin', seed + 1),
-        buildHero('m2', '遊俠', 'ranger', 13, 'rogue', seed + 2),
-        buildHero('m3', '法師', 'wizard', 13, 'xianshi', seed + 3),
-        buildHero('m4', '牧師', 'cleric', 13, 'bard', seed + 4),
+        buildHero('pc', '戰士', 'fighter', 13, 'fighter_battle_master', seed + 1),
+        buildHero('m2', '遊俠', 'ranger', 13, 'ranger_hunter', seed + 2),
+        buildHero('m3', '法師', 'wizard', 13, 'wizard_evocation', seed + 3),
+        buildHero('m4', '牧師', 'cleric', 13, 'cleric_life', seed + 4),
       ]
       const combat = startCombat(st, dungeonEncounters.qianyao_valley!.bosses!.abyss!, { skipDeploy: true })
       const boss = combat.combatants.find((u) => u.defId === 'kiln_god_rampant')!

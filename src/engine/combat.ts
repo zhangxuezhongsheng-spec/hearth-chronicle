@@ -22,22 +22,31 @@ import {
 } from './character'
 import {
   abilities, abilityDef, armorDef, ATTR_IDS, attrName, PARK_STAMP_PREFIX, townQuestTemplates, classDef, combatRules, companionRules, contractDef, damageType, damageTypeName, damageTypes, dungeonEncounters, DUNGEON_LAYER_IDS, enemies, isLayerBoss, itemDef,
-  geography, lewdRules, locationById, monsterTraits, outskirtsDef, population, regionById, specialMapOfKey, statusDef, statuses, subClassRules, wildEncounters, type EnemyDef,
+  geography, lewdRules, locationById, monsterTraits, outskirtsDef, population, regionById, specialMapOfKey, statusDef, statuses, wildEncounters, type EnemyDef,
   type AbilityDef, type AffinityMap, type ApplyDef, type AttrId, type Attrs, type DamagePart, type DungeonLayerId, type EncounterGroup,
   type ItemDef, type LockGrade, type LuckRoll, type Mods, type MonsterAi, type SummonDef, type WeaponDef,
   itemRules, mulResist,
 } from './data'
-import { awardSubClassMastery } from './subclasses'
 import { rollCombatCantripTome } from './skillTracks'
 import { awardSkillMastery, isEvolvableAbility, resolveEvolvedAbility } from './skillEvolution'
 import { skillTrackRules } from './data'
 import {
   applyXianshiShift, bloodRageDamageReduction, bloodRageOffenseBonus, consumeArcaneBurst, consumeTriumph,
-  isWufuPoiseTriggered, recordWufuAction, rogueCritBonus, syncBloodRage,
+  grantBonusAp, grantTempShield, isWufuPoiseTriggered, recordWufuAction, rogueCritBonus, syncBloodRage,
   triggerCombatStart, triggerOnApplyStatus, triggerOnCastSpell, triggerOnDamaged, triggerOnHeal, triggerOnHit,
   triggerOnKill, triggerTurnEnd, triggerTurnStart, tryBardFateRescue,
   type CombatPassiveState, type TriggerHost,
 } from './combatTriggers'
+import {
+  hasEvocationPotentCantrip, hasEvocationSculptSpells, isMeleeAbility, isSubclassImmuneToKnockback,
+  isSubclassImmuneToStatus, subclassAbilityApDiscount, subclassActionComplete, subclassAllyDamaged,
+  subclassAttackAttr, subclassBeforeAttack, subclassBeforeDamage, subclassConditionalOffenseAdjust,
+  subclassHealModify, subclassIncomingDamage, subclassMiss, subclassModifyCritThreshold,
+  subclassRollFailed, subclassSaveDcBonus, subclassShield, subclassStaticMods,
+  subclassWeaponAttackApDiscount, tryConsumeEvocationOverchannel, tryConsumeLifeSupremeHealing,
+  type SubclassBeforeAttackCtx, type SubclassBeforeDamageCtx, type SubclassCritThresholdCtx,
+  type SubclassHealModifyCtx, type SubclassIncomingDamageCtx, type SubclassRollFailedCtx,
+} from './subclassTriggers'
 import {
   bossBrokenDamageMult, bossDirectionalDamageMult, checkBossPhaseTransition, clampBossPhaseHpLoss,
   dungeonBossProfileFor, tickBossTurnStart, trackBossShieldAbsorption, type CombatBossState,
@@ -139,8 +148,8 @@ export interface Combatant {
   allyDown?: boolean
   /** 主職業 id（驅動主職業本命核心被動） */
   classId?: string
-  /** 當前生效副職業 id（驅動副職業核心機制被動） */
-  subClass?: string
+  /** 5E 衍生子職業 id（驅動 24 子職業里程碑特性） */
+  subclass?: string
   /** 戰鬥內核心機制被動的動態層數與回合限次狀態 */
   passiveState?: CombatPassiveState
   /** 自定義進化技能的戰鬥即時覆寫定義（不污染全域 abilities） */
@@ -210,6 +219,8 @@ export interface Combatant {
   gearSets?: string[]
   /** 層主的控制保護：還剩幾個自己的回合不能再被控制 */
   controlGuard?: number
+  /** 層主的軟控保護（倒地／繳械／致盲／束縛／恐懼）：每個狀態各自追蹤鎖定剩餘回合，防永控 */
+  softCcGuard?: Record<string, number>
   /** 敵對的 NPC（冒險者）的 id */
   npcId?: string
   /** 仇恨值：越高越容易被敵人選為目標（見 combat.json 的 threat） */
@@ -489,6 +500,7 @@ function typicalHpAtLevel(level: number): number {
 function isLustAbility(a: AbilityDef | undefined): boolean {
   // 原版 Kj：色情技能（慾望戰鬥關閉時不能用，敵人也拿掉）
   return !!a && (a.classes.includes('lewd') || !!a.burst || !!a.lust_gain || !!a.lust_relief || !!a.lust_cost || !!a.lust_transfer || !!a.requires_lust || !!a.purity || !!a.damage?.some((d) => d.type === 'lust') || !!a.apply?.some((s) => {
+    if (!s?.status) return false
     const st = statusDef(s.status)
     return st.dot?.type === 'lust' || (st.lust_mult ?? 0) > 0
   }))
@@ -777,7 +789,10 @@ export function startCombat(state: GameState, group?: EncounterGroup, opts: Comb
     // 進入戰鬥時全隊各自消耗 5 點，並以扣費後體力重算參戰者修正。
     const startStamina = Object.fromEntries(state.party.map((m) => [m.id, currentStamina(m)]))
     const staminaChanges = applyPartyStaminaCost(state, fighters, 5, '戰鬥開始')
-    for (const f of fighters) f.baseInitiative = f.initiative
+    for (const f of fighters) {
+      f.baseInitiative = f.initiative
+      f.initiative = f.baseInitiative + modsOf(f).initiative
+    }
     const order = [...fighters]
       .sort((a, b) => b.initiative - a.initiative || (a.side === 'party' ? -1 : 1))
       .map((f) => f.id)
@@ -984,7 +999,7 @@ export function startCombat(state: GameState, group?: EncounterGroup, opts: Comb
     if (state.pendingCutscene) delete state.pendingCutscene
     state.combat = combat
     if (phase === 'active') {
-      triggerCombatStart(combat, triggerHost)
+      triggerCombatStart(combat, triggerHost, rng)
       if (!beginTurn(combat, rng)) nextTurn(combat, rng)
       runEnemyTurns(combat, rng)
       // 園區的魅氣是下限：開場的回合消退不該把帶進來的魅氣吃掉
@@ -1100,7 +1115,7 @@ function fromCharacter(c: Character, rng: Rng, loadoutCap: LoadoutArg, circles =
   return {
     threat: Math.round(cls.start * threatMult * (1 + (gear.mods.threat ?? 0))), threatMult,
     id: c.id, name: c.name, side: 'party', classId: c.class,
-    ...(c.activeSubClass && c.activeSubClass !== c.class ? { subClass: c.activeSubClass } : {}),
+    ...(c.subclass ? { subclass: c.subclass } : {}),
     ...(Object.keys(abilityOverrides).length ? { abilityOverrides } : {}),
     ...(gearTriggers.length ? { gearTriggers } : {}),
     ...(gearSets.length ? { gearSets } : {}),
@@ -1110,13 +1125,13 @@ function fromCharacter(c: Character, rng: Rng, loadoutCap: LoadoutArg, circles =
     ap: apMax, apMax, apRegen: apRegenFor(c.level),
     // 魔導束縛契約：只能施放封印允許的環數以下的法術
     slots: slotsLeft(c).slice(0, circles),
-    slotMax: slotMaxFor(c.class, c.level, attrsOf(c), c.activeSubClass).slice(0, circles),
+    slotMax: slotMaxFor(c.class, c.level, attrsOf(c), c.subclass).slice(0, circles),
     // 技能攜帶上限：只帶攜帶中的技能與法術（戲法全帶）
     abilities: [...new Set([...carriedAbilities(c, loadoutCap), ...parasiteAbilities(c), ...lactationAbilities(c), ...(state && gameRule(state, 'lustMult') > 0 ? schoolAbilities(c) : [])])],
     weapon: weaponFor(c), armorEvade: armor.evade, armorDr: armor.dr + gearDr,
     ...(armor.dex_cap !== undefined ? { armorDexCap: armor.dex_cap } : {}),
     resist: gear.resist, offense: gear.offense, baseMods: mods,
-    castingAttr: castingAttr(c.class, c.activeSubClass),
+    castingAttr: castingAttr(c.class, c.subclass),
     statuses: [],
     // 特質：先攻與各屬性豁免的加值
     initiative: roll(rng, '1d20').total + mod(attrOf(c, 'dex')) + checkBonus(c, { context: 'initiative', attr: 'dex' }),
@@ -1323,11 +1338,24 @@ function healableAlliesOf(combat: CombatState, c: Combatant) {
   return combat.combatants.filter((x) => x.side === c.side && (isActive(x) || isDying(x)))
 }
 
-export function abilityApCost(a: AbilityDef): number {
-  if (a.ap !== undefined) return a.ap
-  if (a.type === 'cantrip') return 0
-  if (a.type === 'spell') return combatRules.action_costs.spell_by_circle[(a.circle ?? 1) - 1] ?? 3
-  return combatRules.action_costs.weapon_attack
+export function weaponAttackApCost(actor?: Combatant, consumeDiscount = false): number {
+  const base = combatRules.action_costs.weapon_attack
+  if (!actor || base <= 1) return base
+  const discount = subclassWeaponAttackApDiscount(actor, consumeDiscount)
+  return discount > 0 ? Math.max(1, base - discount) : base
+}
+
+export function abilityApCost(a: AbilityDef, actor?: Combatant, consumeDiscount = false): number {
+  let base: number
+  if (a.ap !== undefined) base = a.ap
+  else if (a.type === 'cantrip') base = 0
+  else if (a.type === 'spell') base = combatRules.action_costs.spell_by_circle[(a.circle ?? 1) - 1] ?? 3
+  else base = combatRules.action_costs.weapon_attack
+  if (actor && base > 1) {
+    const discount = subclassAbilityApDiscount(actor, a, consumeDiscount)
+    if (discount > 0) base = Math.max(1, base - discount)
+  }
+  return base
 }
 
 // ---- 戰棋網格查詢輔助 ----
@@ -1340,12 +1368,12 @@ export function abilityRangeOf(actor: Combatant, a: AbilityDef): number {
   return abilityRangeFor(a, weaponRangeOf(actor))
 }
 
-/** 該角色是否被束縛／倒地／暈眩而無法移動 */
+/** 該角色是否被束縛／暈眩而無法移動（倒地僅扣半移動力，不等同束縛） */
 export function isRooted(actor: Combatant): boolean {
   for (const s of actor.statuses) {
     const def = statusDef(s.id)
     if (def.control === 'stun') return true
-    if (s.id === 'restrained' || s.id === 'entangled' || s.id === 'pinned' || s.id === 'prone' || s.id === 'grappled') return true
+    if (s.id === 'restrained' || s.id === 'entangled' || s.id === 'pinned' || s.id === 'grappled') return true
     if (def.struggle) return true
   }
   return false
@@ -1355,7 +1383,7 @@ function occupiedSets(combat: CombatState, actor: Combatant): { all: Set<string>
   const all = new Set<string>()
   const allies = new Set<string>()
   for (const c of combat.combatants) {
-    if (!isActive(c) || !c.pos || c.id === actor.id) continue
+    if ((!isActive(c) && !isDying(c)) || !c.pos || c.id === actor.id) continue
     for (const cell of footprintCells(c.pos, c.footprint)) {
       const k = posKey(cell.x, cell.y)
       all.add(k)
@@ -1467,8 +1495,8 @@ export function moveProvokesOpportunity(combat: CombatState, actor: Combatant, p
   for (const step of path) {
     for (const foe of threatenedBy) {
       if (seen.has(foe.id) || !foe.pos) continue
-      const wasInMelee = gridDist(prev, foe.pos) <= 1 && canMeleeAcrossElevation(combat.grid, prev, foe.pos, actor.footprint, foe.footprint, 1)
-      const nowInMelee = gridDist(step, foe.pos) <= 1 && canMeleeAcrossElevation(combat.grid, step, foe.pos, actor.footprint, foe.footprint, 1)
+      const wasInMelee = unitGridDist(prev, actor.footprint, foe.pos, foe.footprint) <= 1 && canMeleeAcrossElevation(combat.grid, prev, foe.pos, actor.footprint, foe.footprint, 1)
+      const nowInMelee = unitGridDist(step, actor.footprint, foe.pos, foe.footprint) <= 1 && canMeleeAcrossElevation(combat.grid, step, foe.pos, actor.footprint, foe.footprint, 1)
       if (wasInMelee && !nowInMelee) {
         seen.add(foe.id)
         triggered.push(foe)
@@ -1483,7 +1511,7 @@ export function moveProvokesOpportunity(combat: CombatState, actor: Combatant, p
 export function shoveTargets(combat: CombatState, actor: Combatant): Combatant[] {
   if (!combat.grid || !actor.pos) return foesOf(combat, actor).filter(isActive)
   return foesOf(combat, actor).filter((f) =>
-    isActive(f) && f.pos && gridDist(actor.pos!, f.pos) <= 1 && canMeleeAcrossElevation(combat.grid!, actor.pos!, f.pos, actor.footprint, f.footprint, 1),
+    isActive(f) && f.pos && unitGridDist(actor.pos!, actor.footprint, f.pos, f.footprint) <= 1 && canMeleeAcrossElevation(combat.grid!, actor.pos!, f.pos, actor.footprint, f.footprint, 1),
   )
 }
 
@@ -1522,9 +1550,10 @@ export function validCastTiles(combat: CombatState, actor: Combatant, a: Ability
   return out
 }
 
-/** 該能力是否屬於可能造成友方傷害的範圍傷害技能（若 aoe.friendly_fire === false 則明確僅傷敵方、絕不誤傷隊友） */
-export function isFriendlyFireAoe(a: AbilityDef): boolean {
+/** 該能力是否屬於可能造成友方傷害的範圍傷害技能（若 aoe.friendly_fire === false 或施法者為塑能學派 Lv.3+，絕不誤傷隊友） */
+export function isFriendlyFireAoe(a: AbilityDef, actor?: Combatant): boolean {
   if (!a.aoe || a.target === 'all_allies' || a.target === 'self' || !a.damage?.length) return false
+  if (actor && hasEvocationSculptSpells(actor)) return false
   return a.aoe.friendly_fire !== false
 }
 
@@ -1538,11 +1567,12 @@ export function previewAoeCells(combat: CombatState, actor: Combatant, a: Abilit
     ? rawCells.filter((p) => canMeleeAcrossElevation(combat.grid!, origin, p))
     : rawCells
   const set = new Set(cells.map((p) => posKey(p.x, p.y)))
+  const sculpted = hasEvocationSculptSpells(actor)
   const pool = a.target === 'all_allies'
     ? (a.revive ? combat.combatants.filter((x) => x.side === actor.side && !x.fled) : a.heal ? healableAlliesOf(combat, actor) : alliesOf(combat, actor))
-    : a.aoe.friendly_fire === true
+    : a.aoe.friendly_fire === true && !sculpted
       ? combat.combatants.filter((x) => isActive(x) || isDying(x))
-      : isFriendlyFireAoe(a)
+      : isFriendlyFireAoe(a, actor)
         ? combat.combatants.filter((x) => (isActive(x) || isDying(x)) && (x.side !== actor.side || x.id !== actor.id))
         : foesOf(combat, actor)
   // 敵人優先排前、被波及的友軍排在後面，檢定順序更直觀
@@ -1560,7 +1590,7 @@ export function validTargets(combat: CombatState, actorId: string, a?: AbilityDe
     if (!combat.grid || !actor.pos) return list
     if (a?.move?.kind === 'charge') {
       const { all, allies } = occupiedSets(combat, actor)
-      return list.filter((t) => t.pos && gridDist(actor.pos!, t.pos) <= a.move!.dist && !!chargeDestination(combat.grid!, actor.pos!, t.pos, a.move!.dist, all, allies))
+      return list.filter((t) => t.pos && gridDist(actor.pos!, t.pos) <= a.move!.dist && !!chargeDestination(combat.grid!, actor.pos!, t.pos, a.move!.dist, all, allies, actor.footprint, t.footprint))
     }
     return list.filter((t) => isInRange(combat, actor, t, range, ignoreLos))
   }
@@ -1597,7 +1627,7 @@ export function unusableReason(combat: CombatState, actor: Combatant, abilityId:
   if (a.uses?.per_combat !== undefined && (actor.usedCombat[a.id] ?? 0) >= a.uses.per_combat) return '本場戰鬥已使用'
   if (a.uses?.per_rest !== undefined && (actor.usedRest[a.id] ?? 0) >= a.uses.per_rest) return '需要休息'
   if (actor.weaponBlock && a.damage?.some((d) => d.weapon)) return actor.weaponBlock
-  if (abilityApCost(a) > actor.ap) return '行動點不足'
+  if (abilityApCost(a, actor) > actor.ap) return '行動點不足'
   if (a.type === 'spell' && castCircle(actor, a, circle) === null) return circle !== undefined && circle > (a.circle ?? 1) ? `沒有 ${circle} 環的法術環` : '沒有法術環'
   if (a.recover_slot && recoverableSlot(actor) === null) return '沒有可回復的法術環'
   if (a.summon) {
@@ -1687,12 +1717,13 @@ function hasSpecial(c: Combatant, special: string) {
   return c.statuses.find((s) => statusDef(s.id).special === special)
 }
 
-export function modsOf(c: Combatant): Required<Mods> {
+export function modsOf(c: Combatant, combat?: CombatState): Required<Mods> {
   const total: Required<Mods> = { hit: 0, evade: 0, save: 0, damage: 0, dr: 0, ap_regen: 0, crit: 0, threat: 0, initiative: 0 }
   const add = (m?: Mods) => {
     for (const [k, v] of Object.entries(m ?? {})) total[k as keyof Mods] += v ?? 0
   }
   add(c.baseMods)
+  add(subclassStaticMods(combat, c).mods)
   for (const s of c.statuses) {
     const def = statusDef(s.id)
     add(def.mods)
@@ -1855,22 +1886,35 @@ function affinity(map: AffinityMap, statusMaps: (AffinityMap | undefined)[], typ
   return sum
 }
 
-export function offenseMult(c: Combatant, type: string): number {
+export function offenseMult(c: Combatant, type: string, extraAdditive = 0): number {
   const bloodBonus = damageType(type).group === 'lust' ? 0 : bloodRageOffenseBonus(c)
-  return Math.max(0, 1 + affinity(c.offense, c.statuses.map((s) => statusDef(s.id).offense), type) + bloodBonus)
+  const subCondAdj = subclassConditionalOffenseAdjust(c, type)
+  const raw = Math.max(0, 1 + affinity(c.offense, c.statuses.map((s) => statusDef(s.id).offense), type) + bloodBonus + subCondAdj + extraAdditive)
+  // 防超模護欄：所有增傷加算入池，1.85 以上線性衰減 50%，絕對硬上限 2.10
+  const capped = raw <= 1.85 ? raw : Math.min(2.1, 1.85 + (raw - 1.85) * 0.5)
+  return Math.round(capped * 10000) / 10000
 }
 
-/** 受到的傷害倍率：抗性是乘算，屬性本身、所屬群組、全部，以及每個狀態各乘一次（見 mulResist） */
-export function defenseMult(c: Combatant, type: string): number {
+/** 受到的傷害倍率：抗性是乘算，屬性本身、所屬群組、全部，以及每個狀態與動態子職業抗性各乘一次；非絕對免疫下限 0.25（最高 75% 減傷） */
+export function defenseMult(c: Combatant, type: string, combat?: CombatState): number {
   const keys = affinityKeys(type)
+  const subRes = subclassStaticMods(combat, c).resist
   let m = 1
-  for (const map of [c.resist, ...c.statuses.map((s) => statusDef(s.id).resist)]) {
+  let explicitImmune = false
+  for (const map of [c.resist, subRes, ...c.statuses.map((s) => statusDef(s.id).resist)]) {
     if (!map) continue
-    for (const k of keys) m *= Math.max(0, 1 + (map[k] ?? 0))
+    for (const k of keys) {
+      const val = map[k] ?? 0
+      if (val <= -1) explicitImmune = true
+      m *= Math.max(0, 1 + val)
+    }
   }
   if (damageType(type).group !== 'lust') {
     const drPct = bloodRageDamageReduction(c)
     if (drPct > 0) m *= Math.max(0, 1 - drPct)
+  }
+  if (!explicitImmune && m > 0) {
+    m = Math.max(0.25, m)
   }
   return Math.round(m * 10000) / 10000
 }
@@ -1879,16 +1923,30 @@ export function multLabel(m: number): string {
   return damageTypes.labels.find((l) => m <= l.max)?.name ?? ''
 }
 
-/** 加上狀態；層主抵抗了控制時回傳 false（不加） */
-function addStatus(c: Combatant, inst: StatusInstance): boolean {
-  if (c.immune?.includes(inst.id)) return false
+/** 首領軟控防永控名單（倒地／繳械／致盲／束縛／恐懼）：最多 1 回合且到期後 1 回合免疫同類軟控 */
+const BOSS_SOFT_CC_STATUSES = new Set(['prone', 'disarmed', 'blinded', 'restrained', 'frightened'])
+
+/** 加上狀態；層主抵抗了硬控／同類軟控或目標免疫時回傳 false（不加） */
+function addStatus(c: Combatant, inst: StatusInstance, combat?: CombatState): boolean {
+  if (!inst?.id) return false
+  if (c.immune?.includes(inst.id) || isSubclassImmuneToStatus(combat, c, inst.id)) return false
   const def = statusDef(inst.id)
+  if (inst.charges === undefined && def.charges !== undefined) {
+    inst = { ...inst, charges: def.charges }
+  }
   // 自己造成的（引爆後的脫力）不受層主的控制保護影響
-  if (c.boss && def.control && def.kind === 'debuff' && inst.source !== c.id) {
-    // 層主：控制最多 1 回合，被控制後到下一個自己的回合結束前都免疫控制
-    if ((c.controlGuard ?? 0) > 0) return false
-    inst = { ...inst, turns: Math.min(inst.turns, combatRules.boss.control_turns) }
-    c.controlGuard = combatRules.boss.control_turns + combatRules.boss.immune_turns
+  if (c.boss && def.kind === 'debuff' && inst.source !== c.id) {
+    if (def.control) {
+      // 層主：硬控最多 1 回合，被控制後到下一個自己的回合結束前都免疫控制
+      if ((c.controlGuard ?? 0) > 0) return false
+      inst = { ...inst, turns: Math.min(inst.turns, combatRules.boss.control_turns) }
+      c.controlGuard = combatRules.boss.control_turns + combatRules.boss.immune_turns
+    } else if (BOSS_SOFT_CC_STATUSES.has(inst.id)) {
+      // 層主軟控防線（bossSoftCcGuard）：同類軟控最多 1 回合，結束後 1 回合鎖定防永控
+      if ((c.softCcGuard?.[inst.id] ?? 0) > 0) return false
+      inst = { ...inst, turns: Math.min(inst.turns, 1) }
+      ;(c.softCcGuard ??= {})[inst.id] = 2
+    }
   }
   const existing = c.statuses.find((s) => s.id === inst.id)
   if (existing) {
@@ -1913,14 +1971,16 @@ function inflict(
   effects: Effect[],
   ctx?: { combat: CombatState; rng: Rng; source: Combatant | null; ability?: AbilityDef; skipTriggers?: boolean },
 ): boolean {
-  if (addStatus(target, inst)) {
+  if (!inst?.id) return false
+  if (addStatus(target, inst, ctx?.combat)) {
     effects.push({ type: 'status_add', target: target.id, status: statusDef(inst.id).name })
     if (ctx && !ctx.skipTriggers) {
       triggerOnApplyStatus(ctx.combat, ctx.rng, ctx.source, target, inst.id, effects, triggerHost, ctx.ability)
     }
     return true
   }
-  effects.push({ type: 'note', target: target.id, text: `${statusDef(inst.id).name}：${target.immune?.includes(inst.id) ? '免疫' : '層主抵抗了控制'}` })
+  const immuneBySelf = target.immune?.includes(inst.id) || isSubclassImmuneToStatus(ctx?.combat, target, inst.id)
+  effects.push({ type: 'note', target: target.id, text: `${statusDef(inst.id).name}：${immuneBySelf ? '免疫' : '層主抵抗了控制'}` })
   return false
 }
 
@@ -2309,7 +2369,7 @@ export function act(state: GameState, action: CombatAction, opts?: { attackDiceR
     if (combat.phase === 'deploy') {
       combat.phase = 'active'
       withRng(state, (rng) => {
-        triggerCombatStart(combat, triggerHost)
+        triggerCombatStart(combat, triggerHost, rng)
         if (!beginTurn(combat, rng)) nextTurn(combat, rng)
         runEnemyTurns(combat, rng)
         applyDefeatStamina(state, combat)
@@ -2339,7 +2399,7 @@ export function act(state: GameState, action: CombatAction, opts?: { attackDiceR
     if (!unit) throw new Error('找不到這名可調整的隊員')
     if (!inGrid(grid, action.x, action.y) || action.x >= grid.deployCols) throw new Error('只能部署在前三列')
     if (!isPassableTile(tileAt(grid, action.x, action.y))) throw new Error('該格有障礙物，無法部署')
-    const occupant = combat.combatants.find((c) => c.id !== unit.id && c.pos && c.pos.x === action.x && c.pos.y === action.y)
+    const occupant = combat.combatants.find((c) => c.id !== unit.id && c.pos && footprintCells(c.pos, c.footprint).some((cell) => cell.x === action.x && cell.y === action.y))
     if (occupant) {
       if (occupant.side !== 'party' || occupant.autoAlly) throw new Error('該格已被佔據')
       const prev = unit.pos ? { ...unit.pos } : { x: 0, y: 0 }
@@ -2354,7 +2414,7 @@ export function act(state: GameState, action: CombatAction, opts?: { attackDiceR
     if (combat.phase !== 'deploy') return combat
     combat.phase = 'active'
     withRng(state, (rng) => {
-      triggerCombatStart(combat, triggerHost)
+      triggerCombatStart(combat, triggerHost, rng)
       if (!beginTurn(combat, rng)) nextTurn(combat, rng)
       runEnemyTurns(combat, rng)
       applyDefeatStamina(state, combat)
@@ -2447,19 +2507,36 @@ function moveCombatant(combat: CombatState, actor: Combatant, x: number, y: numb
   const origin = actor.pos ? { ...actor.pos } : null
   actor.moveLeft = Math.max(0, (actor.moveLeft ?? 0) - dest.cost)
   if (!stoppedPos && isActive(actor)) {
-    const movePath = origin ? [origin, ...dest.path.map((p) => ({ ...p }))] : dest.path.map((p) => ({ ...p }))
-    if (movePath.length >= 2) {
-      const prevStep = movePath[movePath.length - 2]!
-      actor.facing = facingFromDelta(x - prevStep.x, y - prevStep.y, actor.facing ?? (actor.side === 'party' ? 'E' : 'W'))
+    const grid = combat.grid!
+    const postOcc = occupiedSets(combat, actor).all
+    let finalDest: BattlePos | null = { x, y }
+    let finalPath = dest.path
+    if (!canOccupyFootprint(grid, finalDest, actor.footprint, postOcc)) {
+      finalDest = null
+      for (let i = dest.path.length - 2; i >= 0; i--) {
+        const cand = dest.path[i]!
+        if (canOccupyFootprint(grid, cand, actor.footprint, postOcc)) {
+          finalDest = cand
+          finalPath = dest.path.slice(0, i + 1)
+          break
+        }
+      }
     }
-    actor.pos = { x, y }
-    push(combat, {
-      actor: actor.id,
-      action: `移動至 (${x + 1}, ${y + 1})`,
-      result: 'none',
-      movePath,
-      moves: [{ id: actor.id, path: movePath }],
-    })
+    if (finalDest) {
+      const movePath = origin ? [origin, ...finalPath.map((p) => ({ ...p }))] : finalPath.map((p) => ({ ...p }))
+      if (movePath.length >= 2) {
+        const prevStep = movePath[movePath.length - 2]!
+        actor.facing = facingFromDelta(finalDest.x - prevStep.x, finalDest.y - prevStep.y, actor.facing ?? (actor.side === 'party' ? 'E' : 'W'))
+      }
+      actor.pos = { x: finalDest.x, y: finalDest.y }
+      push(combat, {
+        actor: actor.id,
+        action: `移動至 (${finalDest.x + 1}, ${finalDest.y + 1})`,
+        result: 'none',
+        movePath,
+        moves: [{ id: actor.id, path: movePath }],
+      })
+    }
   }
 }
 
@@ -2511,7 +2588,7 @@ function perform(combat: CombatState, actor: Combatant, action: CombatAction, rn
       if (ok && actor.pos && target.pos) {
         const oldTargetPos = { ...target.pos }
         const occ = occupiedSets(combat, target).all
-        const res = pushDestination(grid, actor.pos, target.pos, 1, occ)
+        const res = pushDestination(grid, actor.pos, target.pos, 1, occ, target.footprint)
         if (res.moved > 0) {
           target.pos = res.pos
           shoveMoves.push({ id: target.id, path: [oldTargetPos, { ...res.pos }] })
@@ -2532,10 +2609,11 @@ function perform(combat: CombatState, actor: Combatant, action: CombatAction, rn
       return
     }
     case 'attack': {
-      if (actor.ap < costs.weapon_attack) throw new Error('行動點不足')
+      const atkCost = weaponAttackApCost(actor)
+      if (actor.ap < atkCost) throw new Error('行動點不足')
       const target = combatant(combat, action.target)
       if (combat.grid && !isInRange(combat, actor, target, weaponRangeOf(actor))) throw new Error('目標超出武器射程或視線受阻')
-      actor.ap -= costs.weapon_attack
+      actor.ap -= weaponAttackApCost(actor, true)
       weaponAttack(combat, rng, actor, target, actor.weapon.name || '攻擊')
       return
     }
@@ -3025,11 +3103,29 @@ function cantripTier(level: number): number {
 }
 
 function attrFor(actor: Combatant, a?: AbilityDef): AttrId {
-  if (!a?.attr) return actor.weapon.attr
-  return a.attr === 'casting' ? actor.castingAttr : a.attr
+  if (!a?.attr) {
+    return subclassAttackAttr(actor, a) ?? actor.weapon.attr
+  }
+  if (a.attr === 'casting') return actor.castingAttr
+  const isOffensiveMeleeSkill = a.type === 'skill' && (a.resolve === 'attack' || !!a.damage?.length || a.target === 'enemy' || a.target === 'all_enemies')
+  const subAttr = isOffensiveMeleeSkill ? subclassAttackAttr(actor, a) : null
+  return subAttr ?? a.attr
 }
 
-function rollParts(rng: Rng, actor: Combatant, a: AbilityDef | undefined, parts: DamagePart[], lucky: boolean): DamageRoll[] {
+/** 計算骰子表達式的最大值（供生命領域 Lv.15 至高療癒與塑能學派 Lv.15 法術過載使用） */
+function maxDiceValue(dice: string, mult = 1): number {
+  const { count, sides, flat } = parseDice(dice)
+  return Math.max(0, count * mult * sides + flat)
+}
+
+function rollParts(
+  rng: Rng,
+  actor: Combatant,
+  a: AbilityDef | undefined,
+  parts: DamagePart[],
+  lucky: boolean,
+  opts: { maximize?: boolean } = {},
+): DamageRoll[] {
   const diceMult = (lucky ? 2 : 1) * (a?.type === 'cantrip' ? cantripTier(actor.level) : 1)
   const abilityAttr = attrFor(actor, a)
   const attrMod = mod(actor.attrs[abilityAttr])
@@ -3038,16 +3134,24 @@ function rollParts(rng: Rng, actor: Combatant, a: AbilityDef | undefined, parts:
   const hasWeaponPart = parts.some((p) => p.weapon)
   return parts.map((p, partIdx) => {
     if (p.weapon) {
-      const weaponAttrMod = mod(actor.attrs[actor.weapon.attr])
+      const wAttr = subclassAttackAttr(actor, a) ?? actor.weapon.attr
+      const weaponAttrMod = mod(actor.attrs[wAttr])
       const weaponLabel = actor.weapon.name || label
-      const rolled = rollDamageDiceDetail(rng, actor.weapon.dice, diceMult, {
-        element: actor.weapon.type,
-        label: weaponLabel,
-        crit: lucky,
-        category: 'weapon',
-      })
+      const rolled = opts.maximize
+        ? (() => {
+            const parsed = parseDice(actor.weapon.dice)
+            const n = parsed.count * diceMult
+            const rolls = Array.from({ length: n }, () => parsed.sides)
+            return { total: n * parsed.sides + parsed.flat, formula: `${n}d${parsed.sides}${parsed.flat > 0 ? `+${parsed.flat}` : parsed.flat < 0 ? `${parsed.flat}` : ''}`, rolls, flat: parsed.flat }
+          })()
+        : rollDamageDiceDetail(rng, actor.weapon.dice, diceMult, {
+            element: actor.weapon.type,
+            label: weaponLabel,
+            crit: lucky,
+            category: 'weapon',
+          })
       const addParts: RollPart[] = [
-        ...(weaponAttrMod !== 0 ? [{ label: attrName(actor.weapon.attr), value: weaponAttrMod }] : []),
+        ...(weaponAttrMod !== 0 ? [{ label: attrName(wAttr), value: weaponAttrMod }] : []),
         ...(flatDamage !== 0 ? [{ label: '固定傷害', value: flatDamage }] : []),
       ]
       const preTotal = rolled.total + weaponAttrMod + flatDamage
@@ -3077,7 +3181,14 @@ function rollParts(rng: Rng, actor: Combatant, a: AbilityDef | undefined, parts:
     // 2) 多段法術／技能的第 2 段起帶明確屬性的追傷段（如冰刃的 2d6 寒冰）→ 附加屬性骰
     // 3) 純技能／法術主體傷害段（如火球術 8d6、重擊加骰 1d8、偷襲加骰）→ 技能／法術骰
     const category: AttackDieCategory = p.type && (hasWeaponPart || partIdx > 0) ? 'bonus' : 'ability'
-    const baseDice = rollDamageDiceDetail(rng, p.dice ?? '1d4', diceMult, { element: elem, label, crit: lucky, category })
+    const baseDice = opts.maximize
+      ? (() => {
+          const parsed = parseDice(p.dice ?? '1d4')
+          const n = parsed.count * diceMult
+          const rolls = Array.from({ length: n }, () => parsed.sides)
+          return { total: n * parsed.sides + parsed.flat, formula: `${n}d${parsed.sides}${parsed.flat > 0 ? `+${parsed.flat}` : parsed.flat < 0 ? `${parsed.flat}` : ''}`, rolls, flat: parsed.flat }
+        })()
+      : rollDamageDiceDetail(rng, p.dice ?? '1d4', diceMult, { element: elem, label, crit: lucky, category })
     let diceTotal = baseDice.total
     const allRolls = [...baseDice.rolls]
     const formulas = [baseDice.formula]
@@ -3085,7 +3196,14 @@ function rollParts(rng: Rng, actor: Combatant, a: AbilityDef | undefined, parts:
     if (p.scale) {
       const extra = Math.floor((actor.level - 1) / p.scale.per)
       for (let i = 0; i < extra; i++) {
-        const sd = rollDamageDiceDetail(rng, p.scale.dice, lucky ? 2 : 1, { element: elem, label, crit: lucky, category })
+        const sd = opts.maximize
+          ? (() => {
+              const parsed = parseDice(p.scale!.dice)
+              const n = parsed.count * (lucky ? 2 : 1)
+              const rolls = Array.from({ length: n }, () => parsed.sides)
+              return { total: n * parsed.sides + parsed.flat, formula: `${n}d${parsed.sides}`, rolls, flat: parsed.flat }
+            })()
+          : rollDamageDiceDetail(rng, p.scale.dice, lucky ? 2 : 1, { element: elem, label, crit: lucky, category })
         diceTotal += sd.total
         allRolls.push(...sd.rolls)
         formulas.push(sd.formula)
@@ -3152,9 +3270,26 @@ function computeFlankFor(combat: CombatState, attacker: Combatant | null, target
   return flankRelation(attacker.pos, target.pos, target.facing)
 }
 
+/** 防止首領轉階段衝擊波反彈傷害導致重複進入 checkBossPhaseTransition 的防重入鎖 */
+const phaseTransitionGuard = new Set<string>()
+
 function dealDamage(
   combat: CombatState, rng: Rng, attacker: Combatant | null, target: Combatant, rolls: DamageRoll[],
-  effects: Effect[], opts: { mult?: number; half?: boolean; dot?: boolean; crit?: boolean; aoe?: boolean; noFlank?: boolean; ignorePhysicalDr?: boolean; skipTriggers?: boolean } = {},
+  effects: Effect[], opts: {
+    mult?: number
+    half?: boolean
+    dot?: boolean
+    crit?: boolean
+    aoe?: boolean
+    noFlank?: boolean
+    ignorePhysicalDr?: boolean
+    skipTriggers?: boolean
+    ability?: AbilityDef
+    poiseActive?: boolean
+    isEcho?: boolean
+    isMelee?: boolean
+    onXianshiShifted?: (shifted: boolean) => void
+  } = {},
 ): number {
   let guardConvert = 0
   if (!opts.dot && (!attacker || attacker.side !== target.side)) {
@@ -3176,19 +3311,61 @@ function dealDamage(
   let other = 0
   let lustTotal = 0
   const parts: { effect: Effect; physical: boolean }[] = []
-  // 仙術師【五行相生】：主動傷害屬性與上次不同時 +20% 傷害並凝 1 道御劍劍意
-  const xianshiMult = !opts.dot && !opts.skipTriggers && attacker && rolls.length
+  let flank = computeFlankFor(combat, attacker, target, opts.dot, opts.noFlank)
+  const inferredMelee = opts.isMelee ?? (!!attacker && isMeleeAbility(attacker, opts.ability))
+
+  // 5E 衍生子職業傷害前鉤子（塑能免友傷、強效塑能／聖焰固定傷、霸刀／劍修加算增傷、散打／戰鬥大師／月亮德破甲、暗影切背、符籙貫穿元素抗性）
+  const beforeCtx: SubclassBeforeDamageCtx = {
+    ability: opts.ability,
+    damageTypes: rolls.map((r) => r.type),
+    flank,
+    poiseActive: !!opts.poiseActive,
+    crit: !!opts.crit,
+    isEcho: !!opts.isEcho,
+    isAoe: !!opts.aoe,
+    isMelee: inferredMelee,
+    cancelFriendlyFire: false,
+    extraOffense: 0,
+    flatBonusDamage: 0,
+    ignorePhysicalDr: !!opts.ignorePhysicalDr,
+    ignorePhysicalDrRatio: 0,
+    ignoreElementalResistRatio: 0,
+    maximizeDamageDice: false,
+    notes: [],
+  }
+  if (!opts.skipTriggers && !opts.dot && attacker) {
+    subclassBeforeDamage(combat, attacker, target, beforeCtx, rng, effects, triggerHost)
+    if (beforeCtx.cancelFriendlyFire) {
+      effects.push({ type: 'note', target: target.id, text: '【法術塑形】友軍完全免疫範圍法術誤傷' })
+      return 0
+    }
+    if (beforeCtx.minFlank === 'back') flank = 'back'
+    else if (beforeCtx.minFlank === 'side' && flank === 'front') flank = 'side'
+    if (beforeCtx.flatBonusDamage > 0 && rolls.length > 0) {
+      rolls = rolls.map((r, idx) => idx === 0 ? { ...r, amount: r.amount + beforeCtx.flatBonusDamage } : r)
+    }
+  }
+  const effectiveIgnorePhysicalDr = !!opts.ignorePhysicalDr || beforeCtx.ignorePhysicalDr
+
+  // 仙術師【五行相生】：主動傷害屬性與上次不同時 +20% 傷害（五行符籙宗改為加算 +25%）並凝 1 道御劍劍意
+  const xianshiShift = !opts.dot && !opts.skipTriggers && attacker && rolls.length
     ? applyXianshiShift(attacker, rolls[0]!.type, effects)
-    : 1
+    : { mult: 1, additiveBonus: 0, shifted: false }
+  opts.onXianshiShifted?.(xianshiShift.shifted)
+  const xianshiMult = xianshiShift.mult
+  const totalExtraOffense = beforeCtx.extraOffense + xianshiShift.additiveBonus
+
   // 玻璃大炮與難度係數：總倍率存於 dmgMult；僅在非普通難度時額外於戰報標註難度倍率
   const dmgMult = attacker?.dmgMult ?? 1
   const diffLabel = attacker?.diffDmgMult ?? 1
-  const flank = computeFlankFor(combat, attacker, target, opts.dot, opts.noFlank)
   const flankMult = FLANK_MULT[flank]
   const wasActive = isActive(target)
   for (const r of rolls) {
-    const off = attacker ? offenseMult(attacker, r.type) : 1
-    const def = defenseMult(target, r.type)
+    const off = attacker ? offenseMult(attacker, r.type, totalExtraOffense) : 1
+    let def = defenseMult(target, r.type, combat)
+    if (beforeCtx.ignoreElementalResistRatio > 0 && damageType(r.type).group === 'elemental' && def > 0 && def < 1) {
+      def = Math.round((def + (1 - def) * beforeCtx.ignoreElementalResistRatio) * 10000) / 10000
+    }
     if (r.type === 'lust') {
       const bonus = attacker?.lustMods?.bonus ?? 0
       const scaledBonus = Math.floor(bonus * (opts.aoe || opts.dot ? (combatRules.lust?.aoe_bonus ?? 0.5) : 1))
@@ -3208,7 +3385,8 @@ function dealDamage(
       ...(xianshiMult > 1 ? ['五行相生 +20%'] : []),
       ...(brokenMult > 1 ? ['破防震盪 +25%'] : []),
       ...(dirGuard.mult < 1 && dirGuard.label ? [`${dirGuard.label} ×${round2(dirGuard.mult)}`] : []),
-      ...(opts.ignorePhysicalDr && damageType(r.type).group === 'physical' ? ['無視物理減傷'] : []),
+      ...(effectiveIgnorePhysicalDr && damageType(r.type).group === 'physical' ? ['無視物理減傷'] : []),
+      ...beforeCtx.notes,
       ...(Math.abs(off - 1) > 0.001 ? [`${off > 1 ? '攻擊加成' : '攻擊削弱'} ×${round2(off)}`] : []),
       ...(Math.abs(diffLabel - 1) > 0.001 ? [`難度 ×${round2(diffLabel)}`] : []),
       ...(Math.abs(def - 1) > 0.001 ? [`${multLabel(def)} ×${round2(def)}`] : []),
@@ -3249,7 +3427,7 @@ function dealDamage(
         multParts,
         afterMult: amount,
         cutParts: [],
-        ...(opts.ignorePhysicalDr && isPhysical ? { ignoredPhysicalDr: true } : {}),
+        ...(effectiveIgnorePhysicalDr && isPhysical ? { ignoredPhysicalDr: true } : {}),
         finalAmount: amount,
       },
     }
@@ -3266,11 +3444,45 @@ function dealDamage(
       physical -= deflected
       consume(target, [deflect])
     }
-    const armorCut = opts.ignorePhysicalDr ? 0 : Math.min(physical, target.armorDr)
+    const effectiveArmorDr = effectiveIgnorePhysicalDr
+      ? 0
+      : Math.floor(target.armorDr * (1 - beforeCtx.ignorePhysicalDrRatio))
+    const armorCut = Math.min(physical, effectiveArmorDr)
     physical -= armorCut
     const sum = physical + other
-    total = Math.max(0, sum - modsOf(target).dr)
+    // 5E 衍生子職業受擊前減傷與隊友攔截（幽域閃避、氣脈借力、獵人多目標 DR、圖騰分擔、奉獻免死代承、防護投射結界、逸聞犀利削語）
+    const inCtx: SubclassIncomingDamageCtx = {
+      ability: opts.ability,
+      damageTypes: rolls.map((r) => r.type),
+      isAoe: !!opts.aoe,
+      isDot: !!opts.dot,
+      isMelee: inferredMelee,
+      mult: 1,
+      extraDr: 0,
+      flatReduce: 0,
+      extraResistMult: 1,
+      notes: [],
+    }
+    if (!opts.skipTriggers && sum > 0) {
+      subclassIncomingDamage(combat, attacker, target, inCtx, rng, effects, triggerHost)
+      if (!opts.dot) {
+        subclassAllyDamaged(combat, target, attacker, Math.max(0, sum - modsOf(target, combat).dr - inCtx.extraDr), {
+          isAoe: !!opts.aoe,
+          preIntercept: true,
+          incomingCtx: inCtx,
+        }, rng, effects, triggerHost)
+      }
+    }
+    const totalDr = modsOf(target, combat).dr + inCtx.extraDr
+    total = Math.max(0, sum - totalDr)
     const statusCut = sum - total
+    let subReduced = 0
+    if (total > 0 && (inCtx.mult < 1 || inCtx.flatReduce > 0)) {
+      const afterMult = Math.max(0, Math.floor(total * Math.max(0.25, inCtx.mult)))
+      const afterFlat = Math.max(0, afterMult - inCtx.flatReduce)
+      subReduced = total - afterFlat
+      total = afterFlat
+    }
     const uncanny = hasSpecial(target, 'halve_next')
     let halved = 0
     if (uncanny && total > 0) {
@@ -3289,20 +3501,31 @@ function dealDamage(
       { amount: deflected, physical: true, label: '偏轉', bdLabel: '偏轉' },
       { amount: armorCut, physical: true, label: '減傷', bdLabel: '防具減傷' },
       { amount: statusCut, physical: false, label: '減傷', bdLabel: '狀態減傷' },
+      ...(subReduced > 0 ? [{ amount: subReduced, physical: false, label: '流派減傷', bdLabel: '流派減傷' }] : []),
       { amount: halved, physical: false, label: '減半', bdLabel: '閃避本能' },
     ])
+    const wardAbsorbed = Math.min(target.tempHp, total)
     applyHpLoss(combat, rng, target, total, effects)
     if (converted) gainLust(combat, rng, target, converted, effects, false)
     if (total > 0) {
       syncBloodRage(target, effects)
-      if (!opts.skipTriggers) {
-        if (target.side === 'enemy' && (target.boss || target.headliner) && isActive(target)) {
+      if (target.side === 'enemy' && (target.boss || target.headliner) && isActive(target) && !phaseTransitionGuard.has(target.id)) {
+        phaseTransitionGuard.add(target.id)
+        try {
           checkBossPhaseTransition(combat, rng, target, effects, triggerHost)
+        } finally {
+          phaseTransitionGuard.delete(target.id)
         }
+      }
+      if (!opts.skipTriggers) {
         if (attacker && attacker.id !== target.id) {
           triggerOnDamaged(combat, rng, attacker, target, effects, triggerHost, {
             damageTypes: rolls.map((x) => x.type),
             flank,
+            dmg: total,
+            isMelee: inferredMelee,
+            isAoe: !!opts.aoe,
+            wardAbsorbed,
           })
         }
       }
@@ -3457,6 +3680,28 @@ function heal(target: Combatant, amount: number, effects: Effect[]): number {
   return raw
 }
 
+/** 確保重返戰場（復活／離地）或受擠單位不與其他存活單位重疊；若當前位置被佔則移至最近可站空格 */
+function relocateIfOverlapping(combat: CombatState, unit: Combatant) {
+  const grid = combat.grid
+  if (!grid || !unit.pos) return
+  const occ = occupiedSets(combat, unit).all
+  if (canOccupyFootprint(grid, unit.pos, unit.footprint, occ)) return
+  let best: BattlePos | null = null
+  let bestDist = Infinity
+  for (let y = 0; y < grid.height; y++) {
+    for (let x = 0; x < grid.width; x++) {
+      const p = { x, y }
+      if (!canOccupyFootprint(grid, p, unit.footprint, occ)) continue
+      const d = gridDist(unit.pos, p)
+      if (d < bestDist) {
+        bestDist = d
+        best = p
+      }
+    }
+  }
+  if (best) unit.pos = best
+}
+
 function applyHeal(
   combat: CombatState,
   rng: Rng,
@@ -3466,8 +3711,13 @@ function applyHeal(
   effects: Effect[],
   opts: { isTriggered?: boolean } = {},
 ): number {
+  const wasDowned = target.vitalState === 'downed'
+  const beforeHp = target.hp
   const raw = heal(target, amount, effects)
-  triggerOnHeal(combat, rng, healer, target, raw, effects, triggerHost, !!opts.isTriggered)
+  const gained = Math.max(0, target.hp - beforeHp)
+  const overflow = Math.max(0, raw - gained)
+  if (wasDowned && isActive(target)) relocateIfOverlapping(combat, target)
+  triggerOnHeal(combat, rng, healer, target, raw, effects, triggerHost, !!opts.isTriggered, overflow)
   return raw
 }
 
@@ -3475,11 +3725,49 @@ const triggerHost: TriggerHost = {
   isActive,
   isDying,
   controls,
+  alliesOf: (combat, c) => alliesOf(combat, c),
+  foesOf: (combat, c) => foesOf(combat, c),
   rollDice: (rng, dice, mult = 1) => rollDice(rng, dice, mult),
   rollBonusDamageDice: (rng, dice, mult = 1, meta) =>
     attackDiceCtx?.aoeShared
       ? rollDice(rng, dice, mult)
       : rollDamageDice(rng, dice, mult, { element: meta.element, label: meta.label, crit: false, category: 'bonus' }),
+  savingThrow: (rng, target, attr, dc, combat, effects) => savingThrow(rng, target, attr, dc, combat, effects),
+  pushTarget: (combat, actor, target, dist, effects, rng) => {
+    if (!combat.grid || !actor.pos || !target.pos || isSubclassImmuneToKnockback(combat, target)) return
+    if (target.boss && dist <= 1) return
+    const occ = occupiedSets(combat, target).all
+    const res = pushDestination(combat.grid, actor.pos, target.pos, dist, occ, target.footprint)
+    if (res.moved > 0) {
+      target.pos = res.pos
+      effects.push({ type: 'move', target: target.id, text: `被擊退 ${res.moved} 格` })
+    }
+    if (res.collided) {
+      const dmg = rollDice(rng, '1d4', 1)
+      dealDamage(combat, rng, actor, target, [{ amount: dmg, type: 'bludgeoning', weapon: false }], effects, { skipTriggers: true, noFlank: true })
+      effects.push({ type: 'note', target: target.id, text: '撞上障礙物' })
+    }
+  },
+  retreatSelf: (combat, actor, from, dist, effects) => {
+    if (!combat.grid || !actor.pos || !from.pos) return
+    const occ = occupiedSets(combat, actor).all
+    const back = retreatDestination(combat.grid, actor.pos, from.pos, dist, occ, actor.footprint)
+    if (back.x !== actor.pos.x || back.y !== actor.pos.y) {
+      actor.pos = back
+      effects.push({ type: 'move', target: actor.id, text: `幽影後撤至 (${back.x + 1}, ${back.y + 1})` })
+    }
+  },
+  freeFollowUpAttack: (combat, rng, actor, target, mult, effects) => {
+    if (!isActive(actor) || !isActive(target)) return
+    const r = attackRoll(rng, actor, target, undefined, combat, { effects })
+    if (r.hit) {
+      const rolls = rollParts(rng, actor, undefined, [{ weapon: true }], r.lucky)
+      dealDamage(combat, rng, actor, target, rolls, effects, { mult, crit: r.lucky, noFlank: true, skipTriggers: true })
+    } else {
+      effects.push({ type: 'note', target: target.id, text: '跟進補射未命中' })
+    }
+  },
+  addThreat: (c, amount) => addThreat(c, amount),
   inflict: (target, inst, effects, ctx) => inflict(target, inst, effects, ctx),
   dealDamage: (combat, rng, attacker, target, rolls, effects, opts) => dealDamage(combat, rng, attacker, target, rolls, effects, opts),
   heal: (combat, rng, healer, target, amount, effects, opts) => applyHeal(combat, rng, healer, target, amount, effects, opts),
@@ -3503,7 +3791,7 @@ function findSummonPositions(combat: CombatState, caster: Combatant, count: numb
   if (!grid || count <= 0) return []
   const occ = new Set<string>()
   for (const c of combat.combatants) {
-    if (!isActive(c) || !c.pos) continue
+    if ((!isActive(c) && !isDying(c)) || !c.pos) continue
     for (const cell of footprintCells(c.pos, c.footprint)) occ.add(posKey(cell.x, cell.y))
   }
   const anchor = caster.pos ?? { x: Math.floor(grid.width / 2), y: Math.floor(grid.height / 2) }
@@ -3618,7 +3906,20 @@ function attackRoll(
 ): AttackResult {
   const atk = rollFactors(actor, 'attack')
   const tgt = target.statuses.map((s) => ({ s, def: statusDef(s.id) }))
-  let adv = atk.adv - atk.dis + (a?.adv ? 1 : 0) + (isDying(target) ? 1 : 0)
+  const flank = opts.flank ?? (combat ? computeFlankFor(combat, actor, target) : 'front')
+  const beforeAtk: SubclassBeforeAttackCtx = {
+    ability: a,
+    flank,
+    adv: 0,
+    hitBonus: 0,
+    forceCrit: false,
+    ignoreHalfCover: false,
+    evadeBonusForTarget: 0,
+    notes: [],
+  }
+  subclassBeforeAttack(combat, actor, target, beforeAtk)
+
+  let adv = atk.adv - atk.dis + (a?.adv ? 1 : 0) + (isDying(target) ? 1 : 0) + beforeAtk.adv
   // BG3 貼臉遠程受干擾：射程 ≥ 3 的攻擊在敵人貼身 1 格內發動時受劣勢
   const atkRange = a ? abilityRangeOf(actor, a) : weaponRangeOf(actor)
   const rangedThreat = !!combat?.grid && atkRange >= 3 && isThreatened(combat, actor)
@@ -3633,11 +3934,11 @@ function attackRoll(
   // 2) 低打高劣勢（2d20 取低）
   const elevMod = combat?.grid && actor.pos && target.pos ? elevationCombatMod(combat.grid, actor.pos, target.pos) : null
   if (elevMod && elevMod.adv !== 0) adv += elevMod.adv
-  const { natural, naturals } = d20Roll(rng, Math.sign(adv))
-  const mods = modsOf(actor)
+  let { natural, naturals } = d20Roll(rng, Math.sign(adv))
+  const mods = modsOf(actor, combat)
   const stamina = actor.staminaMod ?? 0
   const atkAttr = attrFor(actor, a)
-  const extraHit = opts.hitBonus ?? 0
+  const extraHit = (opts.hitBonus ?? 0) + beforeAtk.hitBonus
   const highGroundHit = elevMod?.hitBonus ?? 0
   const bonus = actor.prof + mod(actor.attrs[atkAttr]) + mods.hit + (a?.hit ?? 0) + extraHit + highGroundHit
   const luck = rollLuck(rng, atk.luck)
@@ -3646,16 +3947,29 @@ function attackRoll(
     { label: '熟練', value: actor.prof }, { label: attrName(atkAttr), value: mod(actor.attrs[atkAttr]) },
     { label: '命中加成', value: mods.hit - stamina }, { label: '體力', value: stamina },
     ...(a ? [{ label: a.name, value: a.hit ?? 0 }] : []),
-    ...(extraHit ? [{ label: opts.hitLabel ?? '被動加成', value: extraHit }] : []),
+    ...(opts.hitBonus ? [{ label: opts.hitLabel ?? '被動加成', value: opts.hitBonus }] : []),
+    ...(beforeAtk.hitBonus ? [{ label: beforeAtk.notes[0] ?? '流派加成', value: beforeAtk.hitBonus }] : []),
     ...(highGroundHit && elevMod ? [{ label: elevMod.label, value: highGroundHit }] : []),
     ...luck.parts,
   ]
   consume(actor, atk.used)
   consume(target, consumedOnTarget)
 
-  const flank = opts.flank ?? (combat ? computeFlankFor(combat, actor, target) : 'front')
   const rogueCrit = rogueCritBonus(combat, actor, target, flank, controls(target))
-  const lucky = !!opts.forceCrit || natural >= luckyThreshold(actor.attrs, mods.crit + (a?.crit ?? 0) + rogueCrit.bonus)
+  const subCrit: SubclassCritThresholdCtx = {
+    ability: a,
+    flank,
+    rogueSituational: rogueCrit.situational,
+    bonus: 0,
+    passiveBonus: 0,
+  }
+  subclassModifyCritThreshold(combat, actor, target, subCrit)
+  // 防超模護欄：常態暴擊閾值硬地板 >= 15（單次爆發暗殺技允許下探至 14），職業＋子職業被動暴擊減免合計 <= 3
+  const cappedPassiveCrit = Math.min(3, rogueCrit.bonus + subCrit.bonus)
+  const isSingleHitBurst = !!a && ((a.crit ?? 0) >= 3 || a.id === 'assassinate' || a.id.startsWith('sc_assn_'))
+  const critFloor = isSingleHitBurst ? 14 : 15
+  const effCritThreshold = Math.max(critFloor, luckyThreshold(actor.attrs, mods.crit + (a?.crit ?? 0) + cappedPassiveCrit))
+  let lucky = !!opts.forceCrit || beforeAtk.forceCrit || natural >= effCritThreshold
   let evade: number
   let evadeNatural: number | undefined
   let evadeParts: RollPart[] = []
@@ -3669,7 +3983,7 @@ function attackRoll(
     const evNatural = Math.max(floor, evRoll.natural)
     evadeNatural = evNatural
     const evLuck = rollLuck(rng, ev.luck)
-    const coverBonus = combat?.grid && actor.pos && target.pos && atkRange >= 3 && !a?.ignore_los && hasCover(combat.grid, actor.pos, target.pos) ? 2 : 0
+    const coverBonus = !beforeAtk.ignoreHalfCover && combat?.grid && actor.pos && target.pos && atkRange >= 3 && !a?.ignore_los && hasCover(combat.grid, actor.pos, target.pos) ? 2 : 0
     // 迴避骰擲兩次（優勢、劣勢）或被下限墊高時，寫在標籤裡
     const evNote = [
       ...(evRoll.naturals ? [`${evRoll.naturals.join('、')} 取 ${evRoll.natural}`] : []),
@@ -3680,7 +3994,8 @@ function attackRoll(
     evadeParts = [
       { label: evNote.length ? `迴避骰（${evNote.join('，')}）` : '迴避骰', value: evNatural },
       ...(target.armorDexCap === 0 ? [] : [{ label: dexLabel, value: dexEvade }]),
-      { label: armorLabel, value: target.armorEvade }, { label: '迴避加成', value: modsOf(target).evade },
+      { label: armorLabel, value: target.armorEvade }, { label: '迴避加成', value: modsOf(target, combat).evade },
+      ...(beforeAtk.evadeBonusForTarget ? [{ label: '多目標防禦', value: beforeAtk.evadeBonusForTarget }] : []),
       ...(coverBonus ? [{ label: '半掩體', value: coverBonus }] : []),
       ...evLuck.parts,
     ]
@@ -3690,7 +4005,7 @@ function attackRoll(
   let hit = lucky || (natural !== 1 && total >= evade)
   // 吟遊詩人【命運協奏】：隊友主動回合低骰（2–6，大失敗無效）空刀時消耗 1 枚音符補 +1d6，翻盤成功回 1 AP
   if (!hit && !lucky && natural >= 2 && natural <= 6) {
-    const rescue = tryBardFateRescue(combat, rng, actor, natural, total, evade, triggerHost)
+    const rescue = tryBardFateRescue(combat, rng, actor, natural, total, evade, triggerHost, opts.effects)
     if (rescue.triggered) {
       total += rescue.bonus
       parts.push({ label: '命運協奏', value: rescue.bonus })
@@ -3700,6 +4015,34 @@ function attackRoll(
       } else {
         opts.effects?.push({ type: 'note', target: actor.id, text: `【命運協奏】消耗 1 枚命運音符追加 +${rescue.bonus}（仍未達迴避）` })
       }
+    }
+  }
+  // 5E 衍生子職業檢定失敗救援（瀟灑劍客 Lv.15 優勢重骰、逸聞學院 Lv.15 無雙技藝 +1d8）
+  if (!hit && !lucky && natural !== 1) {
+    const rfCtx: SubclassRollFailedCtx = {
+      kind: 'attack',
+      ability: a,
+      isMelee: isMeleeAbility(actor, a),
+      natural,
+      total,
+      dc: evade,
+      bonusAdded: 0,
+      rerollWithAdv: false,
+      notes: [],
+    }
+    subclassRollFailed(combat, actor, rfCtx, rng, opts.effects ?? [], triggerHost)
+    if (rfCtx.rerollWithAdv) {
+      const reroll = d20Roll(rng, 1)
+      natural = reroll.natural
+      naturals = reroll.naturals
+      total = natural + bonus + luck.total
+      lucky = natural >= effCritThreshold
+      hit = lucky || (natural !== 1 && total >= evade)
+      opts.effects?.push({ type: 'note', target: actor.id, text: `【絕世決鬥者】近戰失手觸發優勢重骰（自然骰 ${natural}）` })
+    } else if (rfCtx.bonusAdded > 0) {
+      total += rfCtx.bonusAdded
+      parts.push({ label: rfCtx.notes[0] ?? '流派補正', value: rfCtx.bonusAdded })
+      if (total >= evade) hit = true
     }
   }
   // 重甲高護甲防把原本能命中的攻擊擋下來時，補一條「鐵甲彈開攻擊」的戰報回饋
@@ -3730,15 +4073,15 @@ function attackRoll(
   }
 }
 
-function saveDc(actor: Combatant, a: AbilityDef): number {
-  return combatRules.save.dc_base + actor.prof + mod(actor.attrs[attrFor(actor, a)]) + (actor.staminaMod ?? 0)
+function saveDc(actor: Combatant, a: AbilityDef, target?: Combatant): number {
+  return combatRules.save.dc_base + actor.prof + mod(actor.attrs[attrFor(actor, a)]) + (actor.staminaMod ?? 0) + subclassSaveDcBonus(actor, target)
 }
 
 function savingThrow(rng: Rng, target: Combatant, attr: AttrId, dc: number, combat?: CombatState, effects?: Effect[]) {
   const f = rollFactors(target, 'save')
   const { natural, naturals } = d20Roll(rng, Math.sign(f.adv - f.dis))
   const stamina = target.staminaMod ?? 0
-  const saveMod = modsOf(target).save
+  const saveMod = modsOf(target, combat).save
   const bonus = mod(target.attrs[attr]) + saveMod + (target.saveBonus?.[attr] ?? 0)
   const luck = rollLuck(rng, f.luck)
   let total = natural + bonus + luck.total
@@ -3746,7 +4089,7 @@ function savingThrow(rng: Rng, target: Combatant, attr: AttrId, dc: number, comb
   const parts: RollPart[] = [{ label: attrName(attr), value: mod(target.attrs[attr]) }, { label: '豁免加成', value: saveMod - stamina + (target.saveBonus?.[attr] ?? 0) }, { label: '體力', value: stamina }, ...luck.parts]
   let success = total >= dc
   if (!success && natural >= 2 && natural <= 6) {
-    const rescue = tryBardFateRescue(combat, rng, target, natural, total, dc, triggerHost)
+    const rescue = tryBardFateRescue(combat, rng, target, natural, total, dc, triggerHost, effects)
     if (rescue.triggered) {
       total += rescue.bonus
       parts.push({ label: '命運協奏', value: rescue.bonus })
@@ -3756,6 +4099,24 @@ function savingThrow(rng: Rng, target: Combatant, attr: AttrId, dc: number, comb
       } else {
         effects?.push({ type: 'note', target: target.id, text: `【命運協奏】消耗 1 枚命運音符追加 +${rescue.bonus}（仍未達豁免 DC）` })
       }
+    }
+  }
+  if (!success && natural !== 1) {
+    const rfCtx: SubclassRollFailedCtx = {
+      kind: 'save',
+      isMelee: false,
+      natural,
+      total,
+      dc,
+      bonusAdded: 0,
+      rerollWithAdv: false,
+      notes: [],
+    }
+    subclassRollFailed(combat, target, rfCtx, rng, effects ?? [], triggerHost)
+    if (rfCtx.bonusAdded > 0) {
+      total += rfCtx.bonusAdded
+      parts.push({ label: rfCtx.notes[0] ?? '流派補正', value: rfCtx.bonusAdded })
+      if (total >= dc) success = true
     }
   }
   if (success && target.side === 'party' && !target.ally) {
@@ -3808,26 +4169,44 @@ function weaponAttack(combat: CombatState, rng: Rng, actor: Combatant, target: C
   }
   const flank = computeFlankFor(combat, actor, target)
   const effects: Effect[] = []
-  const triumph = target.side !== actor.side ? consumeTriumph(actor) : null
+  const triumph = target.side !== actor.side ? consumeTriumph(actor, effects) : null
   const poise = !isReaction && target.side !== actor.side && isWufuPoiseTriggered(actor, 'attack')
   const r = attackRoll(rng, actor, target, undefined, combat, {
     ...(triumph ? { hitBonus: triumph.hitBonus, hitLabel: '乘勝' } : {}),
     flank,
     effects,
   })
+  const wMelee = (actor.weapon.range ?? 1) <= 2
   if (r.hit) {
     const wasDying = isDying(target)
     const rolls = rollParts(rng, actor, undefined, [{ weapon: true }], r.lucky)
     rolls.push(...onHitExtras(combat, actor, target, rng, effects))
+    let xianshiShifted = false
     const dealtDmg = dealDamage(combat, rng, actor, target, rolls, effects, {
       mult: triumph?.dmgMult ?? 1,
       crit: r.lucky,
       ignorePhysicalDr: poise,
+      poiseActive: poise,
+      isMelee: wMelee,
+      onXianshiShifted: (s) => { xianshiShifted = s },
     })
     if (wasDying && isDying(target)) {
       markDowned(combat, target, effects, '瀕死狀態下再次被命中，直接倒地！（非死亡，下次長休前附帶重傷）')
     }
-    triggerOnHit(combat, rng, actor, target, { crit: r.lucky, poiseActive: poise, dealtDamage: dealtDmg, effects }, triggerHost)
+    if (!isReaction) {
+      triggerOnHit(combat, rng, actor, target, {
+        crit: r.lucky,
+        poiseActive: poise,
+        dealtDamage: dealtDmg,
+        effects,
+        damageTypes: rolls.map((x) => x.type),
+        flank,
+        isAoe: false,
+        xianshiShifted,
+      }, triggerHost)
+    }
+  } else if (!isReaction) {
+    subclassMiss(combat, actor, target, { isMelee: wMelee, isRanged: !wMelee }, rng, effects, triggerHost)
   }
   if (!isReaction) recordWufuAction(actor, 'attack')
   push(combat, {
@@ -3840,7 +4219,7 @@ function weaponAttack(combat: CombatState, rng: Rng, actor: Combatant, target: C
 function defaultAoeTile(combat: CombatState, actor: Combatant, a: AbilityDef, targetId?: string): BattlePos | undefined {
   if (!combat.grid || !actor.pos) return undefined
   if (a.aoe?.shape === 'self_area') return actor.pos
-  if (targetId && !isFriendlyFireAoe(a)) {
+  if (targetId && !isFriendlyFireAoe(a, actor)) {
     const t = combat.combatants.find((c) => c.id === targetId && c.pos)
     if (t?.pos) return t.pos
   }
@@ -3902,6 +4281,7 @@ function applyStatuses(
 ) {
   const defaultOn = a.resolve === 'attack' ? 'hit' : a.resolve === 'save' ? 'fail' : 'always'
   for (const ap of a.apply ?? []) {
+    if (!ap?.status) continue
     const on = ap.on ?? defaultOn
     if (on !== 'always' && on !== when) continue
     const to = ap.to ?? 'target'
@@ -3923,6 +4303,11 @@ function applyStatuses(
         continue
       }
       if (ap.if_slave && !r.slave) continue
+      if (ap.if_lust !== undefined) {
+        if (r.lustMax === undefined || r.lust === undefined) continue
+        const lMax = effectiveLustMax(r)
+        if (lMax <= 0 || r.lust / lMax < ap.if_lust) continue
+      }
       if (ap.if_weaker && r.level >= actor.level) {
         effects.push({ type: 'note', target: r.id, text: `${statusDef(ap.status).name}：等級不比對方低，無效` })
         continue
@@ -3971,8 +4356,8 @@ function useAbility(
   opts: { isEcho?: boolean } = {},
 ) {
   const isEcho = !!opts.isEcho
-  // 支付代價（升環不多花行動點；奧術回響免費釋放不扣 AP、環位與限次）
-  if (!isEcho) actor.ap -= abilityApCost(base)
+  // 支付代價（升環不多花行動點；奧術回響免費釋放不扣 AP、環位與限次；防護學派 Lv.11 每回合首次防護技 AP -1）
+  if (!isEcho) actor.ap -= abilityApCost(base, actor, true)
   let a = base
   let label = isEcho ? `${a.name}・奧術回響` : a.name
   let statusDice: string | undefined
@@ -3994,12 +4379,17 @@ function useAbility(
   }
   if (a.concentration) dropConcentration(combat, actor)
 
+  // 塑能學派 Lv.15 法術過載：每戰 1 次 1–5 環範圍傷害法術滿骰（不與奧術爆發必暴疊加翻倍爆表）
+  const overchannel = tryConsumeEvocationOverchannel(actor, base, usedCircle ?? base.circle ?? 1, isEcho)
+  // 生命領域 Lv.15 至高療癒：整次治療施放（含群體治療全體目標）共享每回合 1 次滿骰
+  const supremeHealing = !isEcho && tryConsumeLifeSupremeHealing(actor, a)
   // 法師【奧術回響】：奧術爆發（9 層消耗）使本次耗環法術必定幸運一擊
-  const arcaneBurst = consumeArcaneBurst(actor, base, isEcho)
+  const arcaneBurst = !overchannel && consumeArcaneBurst(actor, base, isEcho)
   const isOffensiveAbility = a.resolve === 'attack' || !!a.damage?.length || a.target === 'enemy' || a.target === 'all_enemies' || a.target === 'random_enemies'
   const poise = !isEcho && isOffensiveAbility && isWufuPoiseTriggered(actor, 'skill')
   let poiseConsumed = false
-  let triumphForCast = !isEcho && a.resolve === 'attack' && isOffensiveAbility ? consumeTriumph(actor) : null
+  const triumphCastEffects: Effect[] = []
+  let triumphForCast = !isEcho && a.resolve === 'attack' && isOffensiveAbility ? consumeTriumph(actor, triumphCastEffects) : null
 
   // 前置位移（瞬移 teleport / 跳躍 leap / 衝鋒 charge）
   if (combat.grid && actor.pos && a.move) {
@@ -4049,7 +4439,7 @@ function useAbility(
         : validTargets(combat, actor.id, a)[0]
       if (chargeTarget?.pos) {
         const { all } = occupiedSets(combat, actor)
-        const linePath = chargeLinePath(combat.grid, actor.pos, chargeTarget.pos, a.move.dist, all)
+        const linePath = chargeLinePath(combat.grid, actor.pos, chargeTarget.pos, a.move.dist, all, actor.footprint, chargeTarget.footprint)
         const dest = linePath ? linePath[linePath.length - 1]! : null
         if (linePath && dest && linePath.length >= 2) {
           actor.facing = facingFromDelta(chargeTarget.pos.x - actor.pos.x, chargeTarget.pos.y - actor.pos.y, actor.facing ?? (actor.side === 'party' ? 'E' : 'W'))
@@ -4099,14 +4489,23 @@ function useAbility(
     if (actor.pos && target.pos && actor.id !== target.id) {
       actor.facing = facingFromDelta(target.pos.x - actor.pos.x, target.pos.y - actor.pos.y, actor.facing ?? (actor.side === 'party' ? 'E' : 'W'))
     }
-    const isFriendly = target.side === actor.side && target.id !== actor.id && isFriendlyFireAoe(a)
+    const isFriendly = target.side === actor.side && target.id !== actor.id && isFriendlyFireAoe(a, actor)
     const flank = isFriendly ? 'front' : computeFlankFor(combat, actor, target)
     for (let h = 0; h < (a.hits ?? 1); h++) {
       if (!isActive(target) && !isDying(target) && a.target !== 'ally_or_downed' && !a.revive) break
       const effects: Effect[] = []
+      if (triumphCastEffects.length) {
+        effects.push(...triumphCastEffects.splice(0, triumphCastEffects.length))
+      }
+      if (overchannel && h === 0 && target === targets[0]) {
+        effects.push({ type: 'note', target: actor.id, text: '【法術過載】本次範圍法術全部傷害骰取最大值！' })
+      }
       let rollInfo: TimelineEntry['roll']
       let result: RollResult = 'success'
       let landed = false
+      const isSkillMelee = a.type !== 'spell' && a.type !== 'cantrip'
+        && (abilityRangeOf(actor, a) <= 2 || a.move?.kind === 'charge' || a.move?.kind === 'leap' || (a.move?.kind === 'teleport' && a.target === 'enemy'))
+      const isAoeAbility = !!a.aoe || a.target === 'all_enemies' || a.target === 'random_enemies'
 
       if (isFriendly) {
         // 友方傷害判定：同陣營隊友落入範圍傷害技能內時，進行檢定（投 D20）；未通過則受到友方傷害，通過則驚險閃避！
@@ -4118,8 +4517,15 @@ function useAbility(
             landed = true
             const wasDying = isDying(target)
             if (a.damage?.length) {
-              const rolls = rollParts(rng, actor, a, a.damage, r.lucky)
-              dealt += dealDamage(combat, rng, actor, target, rolls, effects, { mult: a.mult ?? 1, crit: r.lucky, aoe: a.target === 'all_enemies' || a.target === 'random_enemies' })
+              const rolls = rollParts(rng, actor, a, a.damage, r.lucky, { maximize: overchannel })
+              dealt += dealDamage(combat, rng, actor, target, rolls, effects, {
+                mult: (a.mult ?? 1) * potency,
+                crit: r.lucky,
+                aoe: isAoeAbility,
+                ability: a,
+                isEcho,
+                isMelee: isSkillMelee,
+              })
             }
             if (wasDying && isDying(target)) {
               markDowned(combat, target, effects, '瀕死狀態下再次被命中，直接倒地！（非死亡，下次長休前附帶重傷）')
@@ -4130,14 +4536,20 @@ function useAbility(
             effects.push({ type: 'note', target: target.id, text: '閃避友方誤傷' })
           }
         } else {
-          const s = savingThrow(rng, target, a.save ?? 'dex', saveDc(actor, a))
+          const s = savingThrow(rng, target, a.save ?? 'dex', saveDc(actor, a, target), combat, effects)
           rollInfo = s.roll
           result = s.success ? 'fail' : 'success'
           if (!s.success) {
             landed = true
             if (a.damage?.length) {
-              const rolls = rollParts(rng, actor, a, a.damage, false)
-              dealt += dealDamage(combat, rng, actor, target, rolls, effects, { mult: a.mult ?? 1, aoe: a.target === 'all_enemies' || a.target === 'random_enemies' })
+              const rolls = rollParts(rng, actor, a, a.damage, false, { maximize: overchannel })
+              dealt += dealDamage(combat, rng, actor, target, rolls, effects, {
+                mult: (a.mult ?? 1) * potency,
+                aoe: isAoeAbility,
+                ability: a,
+                isEcho,
+                isMelee: isSkillMelee,
+              })
             }
             applyStatuses(combat, rng, actor, a, target, 'fail', effects, statusDice, appliedOnce)
             effects.push({ type: 'note', target: target.id, text: '友方傷害' })
@@ -4162,14 +4574,22 @@ function useAbility(
           anyHit = true
           landed = true
           const wasDying = isDying(target)
+          let xianshiShifted = false
+          let hitDmgTypes: string[] = []
           if (a.damage?.length) {
-            const rolls = rollParts(rng, actor, a, a.damage, r.lucky)
+            const rolls = rollParts(rng, actor, a, a.damage, r.lucky, { maximize: overchannel })
             if (a.damage.some((p) => p.weapon)) rolls.push(...onHitExtras(combat, actor, target, rng, effects))
+            hitDmgTypes = rolls.map((x) => x.type)
             dealt += dealDamage(combat, rng, actor, target, rolls, effects, {
-              mult: (a.mult ?? 1) * slaveMult(a, target) * (hitTriumph?.dmgMult ?? 1),
+              mult: (a.mult ?? 1) * potency * slaveMult(a, target) * (hitTriumph?.dmgMult ?? 1),
               crit: r.lucky,
-              aoe: a.target === 'all_enemies' || a.target === 'random_enemies',
+              aoe: isAoeAbility,
               ignorePhysicalDr: hitPoise,
+              ability: a,
+              poiseActive: hitPoise,
+              isEcho,
+              isMelee: isSkillMelee,
+              onXianshiShifted: (s) => { xianshiShifted = s },
             })
           }
           if (wasDying && isDying(target)) {
@@ -4178,27 +4598,57 @@ function useAbility(
           applyStatuses(combat, rng, actor, a, target, 'hit', effects, statusDice, appliedOnce)
           implantBrood(actor, a, target, effects)
           if (hitPoise) poiseConsumed = true
-          triggerOnHit(combat, rng, actor, target, { crit: r.lucky, poiseActive: hitPoise, dealtDamage: dealt, effects }, triggerHost)
+          triggerOnHit(combat, rng, actor, target, {
+            crit: r.lucky,
+            poiseActive: hitPoise,
+            dealtDamage: dealt,
+            effects,
+            ability: a,
+            damageTypes: hitDmgTypes,
+            flank,
+            isAoe: isAoeAbility,
+            xianshiShifted,
+          }, triggerHost)
+        } else {
+          subclassMiss(combat, actor, target, { ability: a, isMelee: isSkillMelee, isRanged: !isSkillMelee }, rng, effects, triggerHost)
         }
       } else if (a.resolve === 'save') {
-        const s = savingThrow(rng, target, a.save ?? 'dex', saveDc(actor, a), combat, effects)
+        const s = savingThrow(rng, target, a.save ?? 'dex', saveDc(actor, a, target), combat, effects)
         rollInfo = s.roll
         result = arcaneBurst ? 'critical' : s.success ? 'fail' : 'success'
         if (!s.success) landed = true
         if (arcaneBurst) effects.push({ type: 'note', target: actor.id, text: '【奧術爆發】本次耗環法術觸發幸運一擊（傷害骰翻倍）！' })
-        if (a.damage?.length && !(s.success && a.on_save === 'none')) {
+        const potentCantripHalf = s.success && a.type === 'cantrip' && a.on_save === 'none' && hasEvocationPotentCantrip(actor)
+        if (a.damage?.length && (!(s.success && a.on_save === 'none') || potentCantripHalf)) {
+          if (potentCantripHalf) effects.push({ type: 'note', target: target.id, text: '【強效戲法】豁免成功仍承受半額戲法傷害' })
           const hitPoise = poise && !poiseConsumed
-          const rolls = rollParts(rng, actor, a, a.damage, arcaneBurst)
+          const rolls = rollParts(rng, actor, a, a.damage, arcaneBurst, { maximize: overchannel })
+          let xianshiShifted = false
           dealt += dealDamage(combat, rng, actor, target, rolls, effects, {
-            mult: (a.mult ?? 1) * slaveMult(a, target),
+            mult: (a.mult ?? 1) * potency * slaveMult(a, target),
             half: s.success,
             crit: arcaneBurst,
-            aoe: a.target === 'all_enemies' || a.target === 'random_enemies',
+            aoe: isAoeAbility,
             ignorePhysicalDr: hitPoise,
+            ability: a,
+            poiseActive: hitPoise,
+            isEcho,
+            isMelee: isSkillMelee,
+            onXianshiShifted: (sh) => { xianshiShifted = sh },
           })
           if (hitPoise) poiseConsumed = true
           if (target.side !== actor.side) {
-            triggerOnHit(combat, rng, actor, target, { crit: arcaneBurst, poiseActive: hitPoise, dealtDamage: dealt, effects }, triggerHost)
+            triggerOnHit(combat, rng, actor, target, {
+              crit: arcaneBurst,
+              poiseActive: hitPoise,
+              dealtDamage: dealt,
+              effects,
+              ability: a,
+              damageTypes: rolls.map((x) => x.type),
+              flank,
+              isAoe: isAoeAbility,
+              xianshiShifted,
+            }, triggerHost)
           }
         }
         if (!s.success) applyStatuses(combat, rng, actor, a, target, 'fail', effects, statusDice, appliedOnce)
@@ -4209,13 +4659,33 @@ function useAbility(
           effects.push({ type: 'note', target: actor.id, text: '【奧術爆發】本次耗環法術觸發幸運一擊（傷害骰翻倍）！' })
         }
         const hitPoise = poise && !poiseConsumed && !!a.damage?.length
-        resolveAuto(combat, rng, actor, a, target, effects, { forceCrit: arcaneBurst, ignorePhysicalDr: hitPoise })
+        let xianshiShifted = false
+        resolveAuto(combat, rng, actor, a, target, effects, {
+          forceCrit: arcaneBurst,
+          ignorePhysicalDr: hitPoise,
+          potency,
+          circle: usedCircle,
+          isEcho,
+          maximizeDamage: overchannel,
+          maximizeHeal: supremeHealing,
+          onXianshiShifted: (sh) => { xianshiShifted = sh },
+        })
         const dmgThis = effects.filter((e) => e.type === 'damage').reduce((sum, e) => sum + (e.amount ?? 0), 0)
         dealt += dmgThis
         applyStatuses(combat, rng, actor, a, target, 'always', effects, statusDice, appliedOnce)
         if (dmgThis > 0 && target.side !== actor.side) {
           if (hitPoise) poiseConsumed = true
-          triggerOnHit(combat, rng, actor, target, { crit: arcaneBurst, poiseActive: hitPoise, dealtDamage: dmgThis, effects }, triggerHost)
+          triggerOnHit(combat, rng, actor, target, {
+            crit: arcaneBurst,
+            poiseActive: hitPoise,
+            dealtDamage: dmgThis,
+            effects,
+            ability: a,
+            damageTypes: (a.damage ?? []).map((p) => p.type ?? actor.weapon.type),
+            flank,
+            isAoe: isAoeAbility,
+            xianshiShifted,
+          }, triggerHost)
         }
       }
 
@@ -4235,10 +4705,10 @@ function useAbility(
       // 命中／豁免失敗後的目標擊退（knockback）或拉近（pull）；層主穩如磐石，免疫 1 格小擊退
       const hitMoves: { id: string; path: BattlePos[] }[] = []
       if (landed && h === 0 && combat.grid && actor.pos && target.pos && target.id !== actor.id && isActive(target) && a.move) {
-        if (a.move.kind === 'knockback' && !(target.boss && a.move.dist <= 1)) {
+        if (a.move.kind === 'knockback' && !(target.boss && a.move.dist <= 1) && !isSubclassImmuneToKnockback(combat, target)) {
           const oldPos = { ...target.pos }
           const occ = occupiedSets(combat, target).all
-          const res = pushDestination(combat.grid, actor.pos, target.pos, a.move.dist, occ)
+          const res = pushDestination(combat.grid, actor.pos, target.pos, a.move.dist, occ, target.footprint)
           if (res.moved > 0) {
             target.pos = res.pos
             hitMoves.push({ id: target.id, path: [oldPos, { ...res.pos }] })
@@ -4252,7 +4722,7 @@ function useAbility(
         } else if (a.move.kind === 'pull') {
           const oldPos = { ...target.pos }
           const occ = occupiedSets(combat, target).all
-          const res = pullDestination(combat.grid, actor.pos, target.pos, a.move.dist, occ)
+          const res = pullDestination(combat.grid, actor.pos, target.pos, a.move.dist, occ, target.footprint)
           if (res.moved > 0) {
             target.pos = res.pos
             hitMoves.push({ id: target.id, path: [oldPos, { ...res.pos }] })
@@ -4326,7 +4796,7 @@ function useAbility(
   // 後置撤退位移（retreat：後躍射擊、花俏步法，不觸發借機攻擊）
   if (combat.grid && actor.pos && isActive(actor) && a.move?.kind === 'retreat' && primaryFoePos) {
     const occ = occupiedSets(combat, actor).all
-    const back = retreatDestination(combat.grid, actor.pos, primaryFoePos, a.move.dist, occ)
+    const back = retreatDestination(combat.grid, actor.pos, primaryFoePos, a.move.dist, occ, actor.footprint)
     if (back.x !== actor.pos.x || back.y !== actor.pos.y) {
       const fromPos = { ...actor.pos }
       actor.pos = back
@@ -4351,16 +4821,15 @@ function useAbility(
   }
   const rawGain = (a.ap_gain ?? 0) + (anyHit ? (a.ap_gain_on_hit ?? 0) : 0)
   if (rawGain > 0) {
-    // 單回合透過技能／觸發額外獲得的 AP 設有封頂（9 環時間暫停保留其單次爆發額度，其餘均受 max_bonus_ap_per_turn 與 apMax + 2 限制）
-    const bonusCap = a.id === 'time_stop' ? Math.max(rawGain, combatRules.ap.max_bonus_ap_per_turn ?? 4) : (combatRules.ap.max_bonus_ap_per_turn ?? 4)
-    const gainedSoFar = actor.apGainedTurn ?? 0
-    const allowedByTurn = Math.max(0, bonusCap - gainedSoFar)
-    const ceiling = actor.apMax + (a.id === 'time_stop' ? 4 : 2)
-    const allowedByCeiling = Math.max(0, ceiling - actor.ap)
-    const actualGain = Math.min(rawGain, allowedByTurn, allowedByCeiling)
+    // 統一經 grantBonusAp 結算（9 環時間暫停保留其單次爆發額度，其餘均嚴格受 ap <= apMax <= 9 與 max_bonus_ap_per_turn <= 4 約束）
+    const actualGain = grantBonusAp(actor, rawGain, {
+      source: 'skill',
+      allowOverMax: a.id === 'time_stop' ? 4 : 2,
+      ...(a.id === 'time_stop'
+        ? { overrideTurnCap: Math.max(rawGain, combatRules.ap.max_bonus_ap_per_turn ?? 4) }
+        : {}),
+    })
     if (actualGain > 0) {
-      actor.ap += actualGain
-      actor.apGainedTurn = gainedSoFar + actualGain
       push(combat, { actor: actor.id, action: `${a.name}・行動點 +${actualGain}`, result: 'none' })
     }
   }
@@ -4381,9 +4850,16 @@ function useAbility(
     }
     recordWufuAction(actor, isOffensiveAbility ? 'skill' : 'non_attack')
     const castEffects: Effect[] = []
-    const { missileCircle } = triggerOnCastSpell(actor, base, usedCircle ?? base.circle ?? 1, castEffects, isEcho, rng)
+    subclassActionComplete(combat, actor, base, rng, castEffects, triggerHost)
+    const { missileCircle } = triggerOnCastSpell(actor, base, usedCircle ?? base.circle ?? 1, castEffects, isEcho, rng, {
+      combat,
+      host: triggerHost,
+      dealtDamage: dealt > 0,
+      target: targets[0] ?? null,
+      targets,
+    })
     if (castEffects.length) {
-      push(combat, { actor: actor.id, action: '奧術與裝備共鳴', result: 'none', effects: castEffects })
+      push(combat, { actor: actor.id, action: missileCircle ? '奧術回響・奧術飛彈' : '奧術與流派共鳴', result: 'none', effects: castEffects })
     }
     if (missileCircle && isActive(actor) && abilities.magic_missile) {
       checkEnd(combat)
@@ -4406,8 +4882,18 @@ function resolveAuto(
   a: AbilityDef,
   target: Combatant,
   effects: Effect[],
-  opts: { forceCrit?: boolean; ignorePhysicalDr?: boolean } = {},
+  opts: {
+    forceCrit?: boolean
+    ignorePhysicalDr?: boolean
+    potency?: number
+    circle?: number
+    isEcho?: boolean
+    maximizeDamage?: boolean
+    maximizeHeal?: boolean
+    onXianshiShifted?: (shifted: boolean) => void
+  } = {},
 ) {
+  const potency = opts.potency ?? purityPotency(actor, a)
   if (a.kill && a.hp_limit !== undefined) {
     if (combat.lustOnly && target.hp <= a.hp_limit) {
       gainLust(combat, rng, target, effectiveLustMax(target) - (target.lust ?? 0), effects, false)
@@ -4420,35 +4906,57 @@ function resolveAuto(
   const revived = !!a.revive && target.hp <= 0 && target.side === actor.side
   if (revived) {
     // 清淨倍率照樣放大復活回血（原版：歸魂之禱 30% × 清淨效力）
-    const targetHp = Math.max(1, Math.round(target.maxHp * a.revive! * purityPotency(actor, a)))
+    const targetHp = Math.max(1, Math.round(target.maxHp * a.revive! * potency))
     applyHeal(combat, rng, actor, target, targetHp - Math.min(0, target.hp), effects)
   }
   if (a.damage?.length) {
-    dealDamage(combat, rng, actor, target, rollParts(rng, actor, a, a.damage, !!opts.forceCrit), effects, {
-      mult: a.mult ?? 1,
+    dealDamage(combat, rng, actor, target, rollParts(rng, actor, a, a.damage, !!opts.forceCrit, { maximize: !!opts.maximizeDamage }), effects, {
+      mult: (a.mult ?? 1) * potency,
       crit: !!opts.forceCrit,
-      aoe: a.target === 'all_enemies' || a.target === 'random_enemies',
+      aoe: !!a.aoe || a.target === 'all_enemies' || a.target === 'random_enemies',
       ignorePhysicalDr: !!opts.ignorePhysicalDr,
+      ability: a,
+      isEcho: !!opts.isEcho,
+      onXianshiShifted: opts.onXianshiShifted,
     })
   }
   if (a.ap_give && isActive(target)) {
-    const before = target.ap
-    target.ap = Math.min(target.apMax, target.ap + a.ap_give)
-    effects.push({ type: 'note', target: target.id, text: `行動點 +${target.ap - before}` })
+    const gained = grantBonusAp(target, a.ap_give, { source: 'skill' })
+    effects.push({ type: 'note', target: target.id, text: `行動點 +${gained}` })
   }
   if (a.heal && !revived) {
     const h = a.heal
+    const healCtx: SubclassHealModifyCtx = {
+      ability: a,
+      circle: opts.circle ?? (a.type === 'spell' ? (a.circle ?? 1) : undefined),
+      flatBonus: 0,
+      maximizeDice: !!opts.maximizeHeal,
+      notes: [],
+    }
+    subclassHealModify(combat, actor, target, healCtx)
+    const diceVal = h.dice ? (healCtx.maximizeDice ? maxDiceValue(h.dice, 1) : rollDice(rng, h.dice, 1)) : 0
     const amount = h.full
       ? target.maxHp
-      : Math.round(((h.flat ?? 0) + (h.dice ? rollDice(rng, h.dice, 1) : 0) + (h.mod ? mod(actor.attrs[attrFor(actor, a)]) : 0) + (h.level ? actor.level : 0)) * purityPotency(actor, a))
+      : Math.round(((h.flat ?? 0) + diceVal + (h.mod ? mod(actor.attrs[attrFor(actor, a)]) : 0) + (h.level ? actor.level : 0) + healCtx.flatBonus) * potency)
+    if (healCtx.notes.length) {
+      effects.push({ type: 'note', target: target.id, text: `【治療強化】${healCtx.notes.join('、')}` })
+    }
     applyHeal(combat, rng, actor, target, amount, effects)
     // 治療每場只算一次（不然補師每回合治療就一路加上去）
     if (actor.id === 'pc' && target.id !== 'pc' && !combat.affinity[target.id]?.reasons.includes(HEALED)) noteAffinity(combat, target.id, 1, HEALED)
   }
   if (a.shield) {
-    const amount = Math.round((a.shield.flat ?? 0) + (a.shield.level ?? 0) * actor.level)
-    target.tempHp = Math.max(target.tempHp, amount)
-    effects.push({ type: 'note', target: target.id, text: `臨時生命值 ${amount}` })
+    const amount = Math.round(((a.shield.flat ?? 0) + (a.shield.level ?? 0) * actor.level) * potency)
+    if (target.boss) {
+      target.tempHp = Math.max(target.tempHp, amount)
+      effects.push({ type: 'note', target: target.id, text: `臨時生命值 ${amount}` })
+    } else {
+      const added = grantTempShield(target, amount, { mode: 'max', ultimate: a.uses?.per_combat === 1 })
+      effects.push({ type: 'note', target: target.id, text: `臨時生命值 ${target.tempHp}${added > 0 ? `（+${added}）` : ''}` })
+    }
+    if (actor.subclass && target.side === actor.side) {
+      subclassShield(combat, actor, target, amount, rng, effects, triggerHost)
+    }
   }
   if (a.cleanse) {
     const before = target.statuses.length
@@ -4460,6 +4968,26 @@ function resolveAuto(
     if (circle !== null) {
       actor.slots[circle - 1]! += 1
       effects.push({ type: 'note', target: actor.id, text: `回復一個 ${circle} 環法術環` })
+    }
+  }
+  if (a.gamble) {
+    const friends = alliesOf(combat, actor)
+    const def = statusDef(a.gamble.status)
+    if (rng.chance(0.5)) {
+      effects.push({ type: 'note', target: actor.id, text: `擲骰成功！全體友軍獲得「${def.name}」（${a.gamble.turns} 回合）` })
+      for (const friend of friends) {
+        inflict(friend, {
+          id: a.gamble.status,
+          turns: a.gamble.turns,
+          source: actor.id,
+          ...(def.charges !== undefined ? { charges: def.charges } : {}),
+        }, effects, { combat, rng, source: actor, ability: a })
+      }
+    } else {
+      effects.push({ type: 'note', target: actor.id, text: `擲骰落空！全體友軍慾望 +${a.gamble.lust}` })
+      for (const friend of friends) {
+        gainLust(combat, rng, friend, a.gamble.lust, effects, false)
+      }
     }
   }
 }
@@ -4485,7 +5013,11 @@ function checkEnd(combat: CombatState) {
 function endTurn(combat: CombatState, rng: Rng) {
   const actor = currentActor(combat)
   if (actor) {
-    triggerTurnEnd(actor)
+    const turnEndEffects: Effect[] = []
+    triggerTurnEnd(actor, combat, rng, turnEndEffects, triggerHost)
+    if (turnEndEffects.length) {
+      push(combat, { actor: actor.id, action: '回合結束觸發', result: 'none', effects: turnEndEffects })
+    }
     actor.ap = Math.min(actor.ap, actor.apMax)
     closeTurn(actor)
     const acted = (combat.actedThisRound ??= [])
@@ -4495,10 +5027,17 @@ function endTurn(combat: CombatState, rng: Rng) {
   nextTurn(combat, rng)
 }
 
-/** 這位角色的回合結束：到期的控制（撐過了這個回合）拿掉，層主的控制保護少一回合 */
+/** 這位角色的回合結束：到期的控制（撐過了這個回合）拿掉，層主的硬控／軟控保護各少一回合 */
 function closeTurn(actor: Combatant) {
   actor.statuses = actor.statuses.filter((s) => s.turns > 0)
   if (actor.controlGuard) actor.controlGuard -= 1
+  if (actor.softCcGuard) {
+    for (const [k, v] of Object.entries(actor.softCcGuard)) {
+      if (v <= 1) delete actor.softCcGuard[k]
+      else actor.softCcGuard[k] = v - 1
+    }
+    if (!Object.keys(actor.softCcGuard).length) delete actor.softCcGuard
+  }
 }
 
 /** 輪到下一個能行動的角色 */
@@ -4563,7 +5102,7 @@ function beginTurn(combat: CombatState, rng: Rng): boolean {
     // 輪到瀕死角色的回合而尚未被隊友治療回安全生命值：自動進行一次瀕死檢定！
     // 成功：繼續維持瀕死等待救援；失敗：直接倒地（非死亡，下次長休前附帶重傷）
     const gc = glassCannonRules()
-    const save = savingThrow(rng, actor, gc.dying_save_attr, gc.dying_save_dc)
+    const save = savingThrow(rng, actor, gc.dying_save_attr, gc.dying_save_dc, combat)
     const nat = save.roll.natural
     const ok = nat === 20 ? true : nat === 1 ? false : save.success
     if (ok) {
@@ -4598,6 +5137,17 @@ function beginTurn(combat: CombatState, rng: Rng): boolean {
 /** 會在自己的回合中才查看的控制（嘲諷、沉默、困惑）：最後一回合到期後還要撐過這個回合 */
 const LINGERING_CONTROL = new Set(['taunt', 'silence', 'confuse'])
 
+/** 判斷狀態在回合開始減至 0 時是否應延續至本回合結束（closeTurn）再清除 */
+function lingersThroughTurn(actor: Combatant, s: StatusInstance): boolean {
+  if (!s?.id) return false
+  const def = statusDef(s.id)
+  if (LINGERING_CONTROL.has(def.control ?? '')) return true
+  if (def.control === 'stun' || def.dot || def.hot || def.lust_tick || def.pulse) return false
+  // 他人施加於本單位的 1 回合增益／減益（狼靈獵群、恐懼、妨礙、震盪、倒地、耀目灼傷、破綻、致盲、繳械、束縛、援助等）
+  // 必須持續到本單位行動結束（closeTurn）才移除，避免在目標出手前就被提前清除
+  return s.source !== actor.id
+}
+
 function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
   actor.usedTurn = {}
   actor.apGainedTurn = 0
@@ -4606,25 +5156,19 @@ function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
     if (actor.statuses.some((s) => statusDef(s.id).lust_dump)) actor.lust = Math.max(0, lustFloor(actor))
     else if (actor.lust > 0) actor.lust = Math.max(0, lustFloor(actor), actor.lust - Math.max(1, Math.round(effectiveLustMax(actor) * ((combatRules.lust?.decay ?? 0.05) * (actor.lustMods?.decay ?? 1) + (actor.lustMods?.calm ?? 0)))))
   }
-  const turnStartEffects: Effect[] = []
-  triggerTurnStart(combat, actor, rng, turnStartEffects, triggerHost)
+  const prevAp = actor.ap
   const totalRegenCap = combatRules.ap.total_regen_cap ?? 6
-  const rawRegen = Math.max(0, actor.apRegen + modsOf(actor).ap_regen)
+  const rawRegen = Math.max(0, actor.apRegen + modsOf(actor, combat).ap_regen)
   const effectiveRegen = actor.side === 'party' ? Math.min(totalRegenCap, rawRegen) : rawRegen
   actor.ap = Math.min(actor.apMax, actor.ap + effectiveRegen)
-  if (actor.side === 'enemy' && (actor.bossState || dungeonBossProfileFor(actor))) {
-    tickBossTurnStart(combat, actor, turnStartEffects, rng, triggerHost)
-  }
-  if (turnStartEffects.length) {
-    push(combat, { actor: actor.id, action: '回合觸發', result: 'none', effects: turnStartEffects })
-  }
-  actor.moveMax = Math.max(0, moveRangeFor(actor.attrs.dex) + (actor.moveBonus ?? 0))
+  const turnStartEffects: Effect[] = []
   actor.dashed = false
   actor.disengaged = false
   actor.reactionUsed = false
   let canAct = true
   const before = new Set(actor.statuses)
   for (const s of [...actor.statuses]) {
+    if (!s?.id) continue
     const def = statusDef(s.id)
     const source = combat.combatants.find((c) => c.id === s.source) ?? null
     if (def.dot) {
@@ -4665,13 +5209,26 @@ function startTurn(combat: CombatState, rng: Rng, actor: Combatant): boolean {
     push(combat, { actor: actor.id, action: '餘韻記憶', result: 'none', effects })
   }
   for (const s of actor.statuses) {
-    if (before.has(s) || statusDef(s.id).control !== 'stun' || !isActive(actor)) continue
+    if (!s?.id || before.has(s) || statusDef(s.id).control !== 'stun' || !isActive(actor)) continue
     canAct = false
     s.turns -= 1
     push(combat, { actor: actor.id, action: `${statusDef(s.id).name}・無法行動`, result: 'none' })
   }
-  actor.statuses = actor.statuses.filter((s) => s.turns > 0 || LINGERING_CONTROL.has(statusDef(s.id).control ?? ''))
-  actor.moveLeft = isRooted(actor) ? 0 : (actor.moveMax ?? moveRangeFor(actor.attrs.dex))
+  actor.statuses = actor.statuses.filter((s) => s.turns > 0 || lingersThroughTurn(actor, s))
+  // 基礎 AP 回復與舊狀態遞減清除後，再執行回合開始被動（避免回合初賦予的 deflecting 被當場刪除，且讓首輪額外 AP 不被 apMax 截斷）
+  if (isActive(actor)) {
+    triggerTurnStart(combat, actor, rng, turnStartEffects, triggerHost, prevAp)
+  }
+  const subMoveBonus = subclassStaticMods(combat, actor).moveBonus
+  actor.moveMax = Math.max(0, moveRangeFor(actor.attrs.dex) + (actor.moveBonus ?? 0) + subMoveBonus)
+  if (actor.side === 'enemy' && (actor.bossState || dungeonBossProfileFor(actor))) {
+    tickBossTurnStart(combat, actor, turnStartEffects, rng, triggerHost, { stunned: !canAct })
+  }
+  if (turnStartEffects.length) {
+    push(combat, { actor: actor.id, action: '回合觸發', result: 'none', effects: turnStartEffects })
+  }
+  const baseMove = actor.moveMax ?? moveRangeFor(actor.attrs.dex)
+  actor.moveLeft = isRooted(actor) ? 0 : actor.statuses.some((s) => s.id === 'prone') ? Math.floor(baseMove / 2) : baseMove
   checkEnd(combat)
   if (canAct && isActive(actor) && combat.status === 'ongoing' && controls(actor).has('confuse')) {
     // 困惑：隨機攻擊任何一個人，然後結束回合
@@ -4718,6 +5275,7 @@ const aiHost: CombatAiHost = {
   isThreatened,
   isInRange,
   weaponRangeOf,
+  weaponAttackApCost,
   abilityApCost,
   abilityRangeOf,
   combatAbilityDef,
@@ -4812,9 +5370,6 @@ export function finishCombat(state: GameState): Report {
     if ((f.climaxes ?? 0) > 0) addCondition(member, 'afterglow')
     // 戰鬥外施放的護盾只撐這一場
     delete member.tempHp
-    if (combat.status === 'victory' || combat.status === 'defeat') {
-      awardSubClassMastery(member, victory ? subClassRules.mastery_per_victory : subClassRules.mastery_per_defeat)
-    }
     const readyIds = awardSkillMastery(member, f.skillMasteryGain)
     if (readyIds.length) {
       newlyEvolvableNotes.push(`${member.name}的${readyIds.map((id) => `【${abilities[id]?.name ?? id}】`).join('、')}熟練度已滿，可進行自定義進化！`)

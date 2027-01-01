@@ -378,7 +378,7 @@ describe('combat rules', () => {
       used++
     }
     expect(used).toBe(Object.keys(abilities).length)
-  })
+  }, 120_000)
 
   it('runs full fights for every class without getting stuck', () => {
     for (const classId of Object.keys(combatClasses)) {

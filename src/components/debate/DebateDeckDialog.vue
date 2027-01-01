@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import HearthDebateCard from './HearthDebateCard.vue'
 import {
   DEBATE_DECK_MAX,
@@ -26,6 +26,30 @@ const deckError = ref('')
 const page = ref(0)
 const flipAnim = ref<'next' | 'prev' | null>(null)
 const PAGE_SIZE = 6
+const activeTimers = new Set<number>()
+let isUnmounted = false
+
+function trackTimeout(fn: () => void, ms: number): number {
+  const id = window.setTimeout(() => {
+    activeTimers.delete(id)
+    if (isUnmounted) return
+    fn()
+  }, ms)
+  activeTimers.add(id)
+  return id
+}
+
+function clearTimers(): void {
+  for (const id of activeTimers) {
+    window.clearTimeout(id)
+  }
+  activeTimers.clear()
+}
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  clearTimers()
+})
 
 const profile = computed(() => (game.state ? ensureDebateProfile(game.state) : null))
 
@@ -44,6 +68,9 @@ watch(
       deckError.value = ''
       page.value = 0
       triggerBookFlipSfx()
+    } else if (!open) {
+      clearTimers()
+      flipAnim.value = null
     }
   },
   { immediate: true },
@@ -156,7 +183,7 @@ function goPage(delta: -1 | 1) {
   flipAnim.value = delta > 0 ? 'next' : 'prev'
   page.value = next
   triggerBookFlipSfx()
-  window.setTimeout(() => { flipAnim.value = null }, 260)
+  trackTimeout(() => { flipAnim.value = null }, 260)
 }
 
 function copiesInDraft(cardId: string): number {

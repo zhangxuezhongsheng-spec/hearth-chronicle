@@ -87,6 +87,8 @@ import * as grid from '@/engine/grid'
 import { migrateMarketWards } from '@/engine/marketWards'
 import { ACTOR_RADIUS, nearestWalkablePoint, syncWorldNewsBubblePool } from '@/engine/freeMove'
 import { followsLeader } from '@/engine/squads'
+import { worldBossByMap } from '@/engine/worldBoss'
+import { specialMapOfKey } from '@/engine/data'
 import * as specialMaps from '@/engine/specialMaps'
 import * as masterHome from '@/engine/masterHome'
 import * as population from '@/engine/population'
@@ -1807,8 +1809,13 @@ export const useGame = defineStore('game', () => {
     const s = state.value
     if (!s || mustStopFreeMove(s, s.road ? here.value : undefined)) return
     const a = grid.currentArea(s)
-    if (a.kind !== 'wild' && !['novice_village','rivervale','soriel','dawnlight','rhineburg'].includes(s.location)) return
-    const i = a.cells.findIndex(c => a.kind === 'wild' ? c.kind === 'exit' : a.key.startsWith('rhineburg/') && a.key!=='rhineburg/gate' ? c.kind==='link' && (a.indoor ? c.dir!=='up' : !c.bldg) : a.key==='dawnlight/palace' ? c.kind==='link' : a.key==='sm/sm_idol_backstage' ? c.kind==='exit' : a.key.startsWith('soriel/') && !a.indoor && a.key!=='soriel/pilgrim' ? c.link?.area==='soriel/pilgrim' : a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
+    const bossGround = a.key.startsWith('sm/') && worldBossByMap(a.key.slice(3))
+    const entry = bossGround && specialMapOfKey(a.key)?.entry
+    if (!bossGround && a.kind !== 'wild' && !['novice_village','rivervale','soriel','dawnlight','rhineburg'].includes(s.location)) return
+    const i = entry && grid.walkable(grid.cellAt(a, entry.x, entry.y))
+      ? entry.y * a.width + entry.x
+      : bossGround ? a.cells.findIndex(c => c.kind === 'exit' || c.kind === 'link')
+      : a.cells.findIndex(c => a.kind === 'wild' ? c.kind === 'exit' : a.key.startsWith('rhineburg/') && a.key!=='rhineburg/gate' ? c.kind==='link' && (a.indoor ? c.dir!=='up' : !c.bldg) : a.key==='dawnlight/palace' ? c.kind==='link' : a.key==='sm/sm_idol_backstage' ? c.kind==='exit' : a.key.startsWith('soriel/') && !a.indoor && a.key!=='soriel/pilgrim' ? c.link?.area==='soriel/pilgrim' : a.key==='rivervale/upper' ? c.link?.area==='rivervale/bank' : c.kind===(a.indoor?'link':'gate'))
     if (i < 0) return
     stopWalk()
     run(st => grid.placeAt(st, a, i % a.width, Math.floor(i / a.width)), { onMap: true, fastWalk: true })
@@ -1912,6 +1919,7 @@ export const useGame = defineStore('game', () => {
   const debateInterjecting = ref(false)
   const debateDeckDialogOpen = ref(false)
   const nobilityPanelOpen = ref(false)
+  const subclassDialogMemberId = ref<string | null>(null)
   const newspaperModalOpen = ref(false)
   const newspaperTargetIssueId = ref<string | null>(null)
   const pendingWorldMapFocusLoc = ref<string | null>(null)
@@ -2064,7 +2072,7 @@ export const useGame = defineStore('game', () => {
   }
   watch(() => [state.value?.position?.area, !!state.value?.combat] as const, ([nextArea, inCombat], prev) => {
     if (inCombat) activeAutoRoute.value = null
-    if (inCombat || (prev && nextArea !== prev[0])) {
+    if (inCombat || (prev?.[0] && nextArea !== prev[0])) {
       focusedNpcId.value = null
       dialogueNpcId.value = null
       activeDebate.value = null
@@ -3560,6 +3568,22 @@ export const useGame = defineStore('game', () => {
     nobilityPanelOpen.value = false
   }
 
+  /** 開啟／關閉全局 5E「職業分支・子職業覺醒」面板（預設優先聚焦隊內首位可覺醒成員，否則聚焦主角） */
+  function openSubclassDialog(memberId?: string): void {
+    const s = state.value
+    if (!s) return
+    if (memberId && s.party.some((m) => m.id === memberId)) {
+      subclassDialogMemberId.value = memberId
+      return
+    }
+    const awakenable = s.party.find((m) => subclasses.needsSubclassChoice(m))
+    const fallback = s.party.find((m) => m.isPlayer) ?? s.party[0]
+    subclassDialogMemberId.value = awakenable?.id ?? fallback?.id ?? 'pc'
+  }
+  function closeSubclassDialog(): void {
+    subclassDialogMemberId.value = null
+  }
+
   /** 開啟《白鸛月報》報紙彈窗（確保當期已出刊並同步所有實景紅戳狀態、標記已讀與解鎖隱語暗號） */
   function openNewspaper(issueId?: string): void {
     const s = state.value
@@ -4071,6 +4095,12 @@ export const useGame = defineStore('game', () => {
   }
 
   function closeDebate() {
+    debateStartSeq++
+    debateStartAbort?.abort()
+    debateStartAbort = null
+    debateLoading.value = false
+    debateLoadingMeta.value = null
+    debateDeckDialogOpen.value = false
     finalizeDebateIfEnded()
     activeDebate.value = null
     debatePlayerBubble.value = null
@@ -5050,11 +5080,11 @@ export const useGame = defineStore('game', () => {
     // 技能攜帶上限：把學會的技能帶上或放回技能庫
     setAbilityCarried: (member: string, ability: string, on: boolean) => run((s) => town.setAbilityCarried(s, member, ability, on)),
     setAbilityHidden: (member: string, ability: string, hidden: boolean) => run((s) => town.setAbilityHidden(s, member, ability, hidden)),
-    /** 副職業骨架 A：拜師解鎖副職業與非戰鬥切換生效副職 */
-    unlockSubClass: (memberId: string, classId: string, opts?: { free?: boolean; ignoreLevel?: boolean; autoEquip?: boolean; source?: string }) =>
-      run((s) => subclasses.unlockSubClass(s, memberId, classId, opts)),
-    equipSubClass: (memberId: string, classId: string | null) =>
-      run((s) => subclasses.equipSubClass(s, memberId, classId)),
+    /** 5E 衍生子職業：Lv.3 免費覺醒進階分支與城鎮安全區付費轉修 */
+    chooseSubclass: (memberId: string, subclassId: string, opts?: { ignoreLevel?: boolean; source?: string }) =>
+      run((s) => subclasses.chooseSubclass(s, memberId, subclassId, opts)),
+    retrainSubclass: (memberId: string, newSubclassId: string, opts?: { free?: boolean; ignoreTown?: boolean }) =>
+      run((s) => subclasses.retrainSubclass(s, memberId, newSubclassId, opts)),
     /** 技能三軌分流：導師傳授中高階能力 */
     learnFromMentor: (memberId: string, abilityId: string, schoolName?: string) =>
       run((s) => skillTracks.learnFromMentor(s, memberId, abilityId, schoolName)),
@@ -5188,7 +5218,7 @@ export const useGame = defineStore('game', () => {
       stopWalk()
       return move(dx, dy, opts)
     },
-    walkTo, stopWalk, walkTarget, resetVillagePosition, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, canFreeMove, blockedOnMap,
+    walkTo, stopWalk, walkTarget, resetVillagePosition, syncFreeCell, engageLiveMonster, inspectDungeonCluster, inspectPreCombatCrush, crushLiveMonster, freeMoveAllowed, canFreeMove, blockedOnMap,
     worldPaused, setWorldPaused, toggleWorldPause, acquireWorldPause, releaseWorldPause, tickRealtimeClock,
     timeSpeed, setTimeSpeed, cycleTimeSpeed,
     focusedNpcId, dialogueNpcId, npcMapCommand, panCameraToNpc, walkSmoothToNpc, placeMapCommand, activeAutoRoute, panCameraToSpot, walkSmoothToBuilding, cancelAutoRoute, focusNpc, openNpcDialogue, closeNpcDialogue, pinNpcPosition,
@@ -5868,6 +5898,10 @@ export const useGame = defineStore('game', () => {
     nobilityPanelOpen,
     openNobilityPanel,
     closeNobilityPanel,
+    // 5E 職業分支・子職業覺醒全局彈窗
+    subclassDialogMemberId,
+    openSubclassDialog,
+    closeSubclassDialog,
     requestNobleEndorsement,
     promoteNobility,
     claimNobilityStipend,

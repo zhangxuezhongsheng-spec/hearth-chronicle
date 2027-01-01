@@ -315,14 +315,17 @@ export function inviteRefusal(state: GameState, npcId: string): string | undefin
   if (state.party.some((m) => m.id === npcId)) return `${rec.name}已經在隊伍裡了`
   if (state.campReserve?.some((m) => m.id === npcId)) return `${rec.name}已經在營地備戰席裡了`
   if (rec.dead) return `${rec.name}已經不在人世`
+  if (rec.hostile) return `${rec.name}對你心懷敵意，不會跟你同行`
   // 被制伏、等你處置的人：要在戰後處置決定（收為奴隸、放過……）
   if (state.captives?.npcs.includes(npcId)) return `${rec.name}被制伏了，要先在戰後處置決定怎麼對待`
+  // 開店中的店主、駐店居民、設施職員與公會職員：得顧店，不能邀請入隊
+  if (isShopStaff(rec) || rec.stationed || rec.facilityStaff || rec.keeper) return `${rec.name}得顧店，不能邀請入隊`
+  // 兒童不可被邀請隨行冒險（與 directInvitePreview 保持一致）
+  if (rec.tags?.includes('child')) return `${rec.name}年紀還小，不能邀請隨行冒險`
   if (rel.affinity < min) return `${rec.name}的親密度不夠（${rel.affinity}，至少要 ${min}）`
   if (state.flags[`invite_wait:${npcId}`]) return `${rec.name}說要再考慮，下次長休後再邀請`
   if (rec.staying) return `${rec.name}留在別處，要到那裡帶人`
   if (!presentHere(state, npcId)) return `${rec.name}不在身邊`
-  // 開店中的店主、公會職員：得顧店，不能邀請入隊
-  if (isShopStaff(rec)) return `${rec.name}得顧店，不能邀請入隊`
   return undefined
 }
 
@@ -345,7 +348,7 @@ export function directInvitePreview(state: GameState, npcId: string): DirectInvi
   if (state.campReserve?.some((m) => m.id === npcId)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
   if (state.captives?.npcs.includes(npcId)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
   if (inActiveSquad(state, npcId)) return { eligible: false, canInvite: false, dc: 0, isCommoner }
-  if (isShopStaff(rec) || rec.stationed || rec.fixed) return { eligible: false, canInvite: false, dc: 0, isCommoner }
+  if (isShopStaff(rec) || rec.stationed || rec.facilityStaff || rec.keeper || rec.fixed) return { eligible: false, canInvite: false, dc: 0, isCommoner }
   if (rec.tags?.includes('child')) return { eligible: false, canInvite: false, dc: 0, isCommoner }
 
   const rel = state.relationships?.[npcId]

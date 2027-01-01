@@ -292,8 +292,6 @@ const onOpenAction = () => {
   sheet.value = null
   openLogDrawer()
 }
-window.addEventListener(OPEN_ACTION_EVENT, onOpenAction)
-onBeforeUnmount(() => window.removeEventListener(OPEN_ACTION_EVENT, onOpenAction))
 // 冒險畫面上沒有面板時按返回鍵：先提示，兩秒內再按一次才離開遊戲
 guardExit(() => game.flash('再按一次返回鍵離開遊戲'))
 onBeforeUnmount(() => guardExit(null))
@@ -421,12 +419,14 @@ onMounted(() => {
   unsubAudio = tavernAudio.subscribe((st) => {
     audioState.value = st
   })
+  window.addEventListener(OPEN_ACTION_EVENT, onOpenAction)
   window.addEventListener('resize', onViewportResize)
 })
 onBeforeUnmount(() => {
   clearSkipNextClick()
   unsubAudio?.()
   unsubAudio = null
+  window.removeEventListener(OPEN_ACTION_EVENT, onOpenAction)
   window.removeEventListener('resize', onViewportResize)
 })
 </script>
@@ -538,8 +538,9 @@ onBeforeUnmount(() => {
         </section>
       </div>
 
-      <!-- 懸浮可隨意拖動的冒險日誌氣泡球：有新正文回饋時發亮提示 -->
+      <!-- 懸浮可隨意拖動的冒險日誌氣泡球：有新正文回饋時發亮提示（3D 地牢模式時隱藏以免遮擋右側觸控按鈕） -->
       <button
+        v-if="!dungeon3dView"
         type="button"
         class="log-fab"
         :class="{ glowing: logGlow || isNarratingNow, open: logOpen, dragging: orbDragging }"

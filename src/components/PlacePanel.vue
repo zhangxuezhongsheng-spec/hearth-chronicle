@@ -26,8 +26,8 @@ import UncursePanel from './UncursePanel.vue'
 import PurifyPanel from './PurifyPanel.vue'
 import { respecMembers } from '@/engine/respec'
 import RespecPanel from './RespecPanel.vue'
-import SubClassPanel from './SubClassPanel.vue'
 import MentorSkillPanel from './MentorSkillPanel.vue'
+import { formatClassWithSubclass, needsSubclassChoice } from '@/engine/subclasses'
 import { cursedGearOf } from '@/engine/restraints'
 import AdultShopMenu from './adult/AdultShopMenu.vue'
 import GuardStatus from './GuardStatus.vue'
@@ -377,29 +377,37 @@ const boardRows = computed<BoardRow[]>(() => [
   ...(showLowRank.value ? board.value.hidden.map((q) => ({ q, low: true })) : []),
 ])
 const filtered = computed(() => !!boardView.value.area || !!boardView.value.group)
-const showSubClass = ref(false)
 const showMentor = ref(false)
-const guildMenu = computed<MenuItem[]>(() => [
-  {
-    id: 'board', icon: 'scroll', label: '委託板',
-    detail: `${quests.value.filter((q) => q.status === 'available' && !rankTooLow(s.value, q)).length} 件可以接取${activeQuests.value.length ? `・進行中 ${activeQuests.value.length} 件` : ''}`,
-    badge: quests.value.filter((q) => canTurnIn(s.value, q)).length ? `${quests.value.filter((q) => canTurnIn(s.value, q)).length} 件可交付` : quests.value.length,
-    tone: quests.value.some((q) => canTurnIn(s.value, q)) ? 'gold' : undefined,
-  },
-  {
-    id: 'mentor', icon: 'sparkles', label: '導師高階傳授',
-    detail: '向戰技教頭、奧術導師與聖殿導師求學中高階技能與高環法術（副職最高限史詩）',
-  },
-  {
-    id: 'subclass', icon: 'book', label: '副職業導師拜師',
-    detail: '解鎖副職業、習得基礎技能並啟用第二核心機制被動（非戰鬥可隨時切換）',
-    badge: s.value.party[0]?.unlockedSubClasses?.length ? `已解鎖 ${s.value.party[0].unlockedSubClasses.length}` : undefined,
-  },
-])
+const awakenableCount = computed(() => s.value.party.filter((m) => needsSubclassChoice(m)).length)
+const guildMenu = computed<MenuItem[]>(() => {
+  const pc = s.value.party[0]
+  return [
+    {
+      id: 'board', icon: 'scroll', label: '委託板',
+      detail: `${quests.value.filter((q) => q.status === 'available' && !rankTooLow(s.value, q)).length} 件可以接取${activeQuests.value.length ? `・進行中 ${activeQuests.value.length} 件` : ''}`,
+      badge: quests.value.filter((q) => canTurnIn(s.value, q)).length ? `${quests.value.filter((q) => canTurnIn(s.value, q)).length} 件可交付` : quests.value.length,
+      tone: quests.value.some((q) => canTurnIn(s.value, q)) ? 'gold' : undefined,
+    },
+    {
+      id: 'mentor', icon: 'sparkles', label: '導師高階傳授',
+      detail: '向戰技教頭、奧術導師與聖殿導師求學主職與子職業專屬中高階戰技及高環法術',
+    },
+    {
+      id: 'subclass', icon: 'sparkles', label: '🌟 職業分支與子職業覺醒',
+      detail: '查看 4 階里程碑路線圖、達 Lv.3 免費覺醒子職業，或於城鎮安全區付費轉修職業分支',
+      badge: awakenableCount.value > 0
+        ? `✨ ${awakenableCount.value} 人可覺醒`
+        : pc?.subclass
+          ? formatClassWithSubclass(pc)
+          : 'Lv.3 解鎖',
+      tone: awakenableCount.value > 0 ? 'gold' : undefined,
+    },
+  ]
+})
 function pickGuildMenu(id: string) {
   if (id === 'subclass') {
     showGuildDesk.value = false
-    showSubClass.value = true
+    game.openSubclassDialog()
   } else if (id === 'mentor') {
     showGuildDesk.value = false
     showMentor.value = true
@@ -709,10 +717,6 @@ const shopDesc = computed(() => {
           <div v-else-if="promo.next" class="muted">功績與等級都夠了，各城鎮的公會都會發晉升考核（目標在各自附近，挑一個接）；通過才升階。交付委託（依委託階級）、打倒地下城層主、完成特殊任務都有功績。</div>
         </div>
         <BuildingMenu :items="guildMenu" @pick="pickGuildMenu" />
-      </AppDialog>
-
-      <AppDialog v-if="showPlace" :open="showSubClass" title="副職業導師拜師" icon="book" width="760px" @close="showSubClass = false">
-        <SubClassPanel />
       </AppDialog>
 
       <AppDialog v-if="showPlace" :open="showMentor" title="導師高階技能傳授" icon="sparkles" width="780px" @close="showMentor = false">

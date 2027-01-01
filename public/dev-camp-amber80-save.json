@@ -2,7 +2,7 @@
   "state": {
     "version": 1,
     "seed": 202612,
-    "rngState": 202612,
+    "rngState": -966491643,
     "time": {
       "day": 4,
       "hour": 21,
@@ -212,11 +212,13 @@
           "sneak_attack",
           "cunning_action",
           "hamstring",
+          "sc_assn_throat_slit",
           "uncanny_dodge",
           "blinding_dust",
           "skirmisher",
           "blade_flurry",
-          "psychic_blades"
+          "psychic_blades",
+          "sc_assn_venom_flask"
         ],
         "weapon": "dagger",
         "armor": "leather",
@@ -224,6 +226,11 @@
         "personality": "見風使舵、伶牙俐齒、愛錢如命，嘴巴停不下來，說出口的話十句有八句欠揍；表面吊兒郎當，其實自卑又敏感，最怕被人當成「可以賣的精靈」，被戳中痛處時會用更多廢話把話題岔開。",
         "gender": "female",
         "affinity": 80,
+        "subclass": "rogue_assassin",
+        "subclassGrantedAbilities": [
+          "sc_assn_throat_slit",
+          "sc_assn_venom_flask"
+        ],
         "gear": {
           "main_hand": {
             "name": "鋼匕首",
@@ -275,6 +282,12 @@
             }
           }
         },
+        "loadout": [
+          "sneak_attack",
+          "cunning_action",
+          "sc_assn_throat_slit",
+          "sc_assn_venom_flask"
+        ],
         "appearance": "身高 155 公分，嬌小靈動的精靈，看起來二十出頭；黑色短髮剪得參差不齊，尖耳上掛著好幾個來路不明的小耳環。一雙翠綠色的眼睛總是滴溜溜地打量別人的錢袋，白皙的臉上常沾著灰，嘴角掛著欠揍的笑。胸前平坦（A 罩杯），身形纖細輕盈。穿著袖口磨破的深色短斗篷、貼身短上衣、方便翻牆的短褲與軟皮靴，腰間掛滿暗袋，靴筒裡插著一把小刀。",
         "background": "看起來二十出頭，實際上已經三十多歲（在精靈裡算剛成年）。不知道父母是誰，從小在索里耶爾外環的貧民窟長大；精靈在人類的黑市裡值錢，從會走路起就有人想把她抓去賣，於是練就一身翻牆、鑽巷、甩掉追兵的本事。現在當個看錢辦事的遊蕩者，自稱「全城跑最快的精靈」，聽到哪裡有賞金就往哪裡湊。",
         "perks": [
@@ -614,14 +627,57 @@
         "qty": 12
       }
     ],
-    "quests": [],
+    "quests": [
+      {
+        "id": "q-news-1-soriel-1",
+        "title": "【月報紅榜】收集索里耶爾近郊丘陵鷹妖的風暴鷹嫩胸肉（3 份）",
+        "rank": "F",
+        "kind": "drop_wild",
+        "area": "outskirts",
+        "monster": "hill_harpy",
+        "item": "風暴鷹嫩胸肉",
+        "giver": "soriel",
+        "target": "soriel",
+        "goal": 3,
+        "progress": 0,
+        "max": 9,
+        "reward_cc": 133,
+        "status": "available",
+        "rewardCategory": "supply_craft",
+        "flags": {
+          "newspaperIssue": 1,
+          "pinnedUntilDay": 30
+        }
+      },
+      {
+        "id": "q-news-1-stilltide_oasis-2",
+        "title": "【月報紅榜】討伐在靜潮綠洲近郊出沒的哥布林",
+        "rank": "F",
+        "kind": "hunt",
+        "area": "outskirts",
+        "template": "goblin_scouts",
+        "giver": "stilltide_oasis",
+        "target": "stilltide_oasis",
+        "goal": 1,
+        "progress": 0,
+        "reward_cc": 62,
+        "status": "available",
+        "rewardCategory": "bounty_gold",
+        "flags": {
+          "newspaperIssue": 1,
+          "pinnedUntilDay": 30
+        }
+      }
+    ],
     "recruited": [
       "npc_amber",
       "npc_lina",
       "npc_selene"
     ],
     "reputation": {},
-    "flags": {},
+    "flags": {
+      "silvermoon:canopy-v2": true
+    },
     "reports": [],
     "nextReportNo": 1,
     "relationships": {
@@ -709,7 +765,7 @@
     },
     "memories": [],
     "memoryRules": 2,
-    "schema": 19,
+    "schema": 20,
     "guild": {
       "rank": "F",
       "merit": 0
@@ -731,6 +787,5926 @@
         "recent": []
       }
     },
+    "worldNews": {
+      "lastSettledMonth": 0,
+      "activeEvents": [],
+      "chronicle": [],
+      "issues": [
+        {
+          "id": "stork-0001",
+          "issueNo": 1,
+          "absMonth": 0,
+          "publishedDay": 1,
+          "dateLabel": "第 1 年 1 月・花芽月",
+          "season": "spring",
+          "moodTag": "風和日麗・百業興旺",
+          "weatherNote": "花信頻傳・午後偶有細雨",
+          "articles": [
+            {
+              "id": "p1-headline-1-0",
+              "page": 1,
+              "section": "front_headline",
+              "tag": "創刊頭條",
+              "headline": "《白鸛月報》創刊號面世：花芽月諸國安泰，冒險與商路正興",
+              "subhead": "全大陸首份聯動商情、懸賞與市井奇聞的月度小報",
+              "body": "由奧德聯邦白鸛郵局聯手各地通訊員編印之《白鸛月報》正式創刊！時值春季（花芽月），春風和煦、草木抽芽，河畔落櫻飛舞、偶有溫潤春雨。目前自晨光城至諸國重鎮商道暢通，冒險者公會與各地行商均於本期第二、三版刊出實打實的紅榜懸賞與特約高價收購令，歡迎各方旅人按圖索驥。",
+              "locationId": "dawnlight",
+              "locationName": "晨光城",
+              "modifierBadges": [
+                "🌸 花芽月・官道平順"
+              ]
+            },
+            {
+              "id": "p2-bounty-1-0",
+              "page": 2,
+              "section": "bounty_board",
+              "tag": "急徵採辦",
+              "headline": "索里耶爾紅榜（F 級）：煉金工坊行會急徵「收集索里耶爾近郊丘陵鷹妖的風暴鷹嫩胸肉（3 份）」",
+              "subhead": "煉金工坊行會出資・賞金 133 白鸛（行會為趕工期特批加急酬金）・鎖定留板至月底",
+              "body": "索里耶爾煉金工坊行會近來接下大筆急單，急缺一批源自索里耶爾本地及近郊的魔物素材，願以高於市價的實金收購。凡達 F 級之旅人皆可隨時赴索里耶爾公會接單，完事交付立得 133 白鸛（行會為趕工期特批加急酬金）。本報擔保該單全月留板，免去白跑一趟之苦。",
+              "locationId": "soriel",
+              "locationName": "索里耶爾",
+              "binding": {
+                "kind": "guild_quest",
+                "locationId": "soriel",
+                "questId": "q-news-1-soriel-1",
+                "pinnedUntilDay": 30,
+                "rank": "F",
+                "questKind": "drop_wild",
+                "rewardCategory": "supply_craft",
+                "rewardCc": 133
+              },
+              "status": "open"
+            },
+            {
+              "id": "p2-bounty-1-1",
+              "page": 2,
+              "section": "bounty_board",
+              "tag": "紅榜懸賞",
+              "headline": "靜潮綠洲紅榜（F 級）：藥師與草藥公會急徵「討伐在靜潮綠洲近郊出沒的哥布林」",
+              "subhead": "藥師與草藥公會出資・賞金 62 白鸛（含《白鸛月報》聯名紅榜加碼津貼）・鎖定留板至月底",
+              "body": "據稱靜潮綠洲近日頻現小股擾民風波，藥師與草藥公會為讓街坊安心做生意，特出資掛出這張整月保底賞單。公會執事證實，該紅榜對 F 級以上冒險者全月開放，目標地為靜潮綠洲本地及近郊，辦妥即可現領 62 白鸛（含《白鸛月報》聯名紅榜加碼津貼），童叟無欺！",
+              "locationId": "stilltide_oasis",
+              "locationName": "靜潮綠洲",
+              "binding": {
+                "kind": "guild_quest",
+                "locationId": "stilltide_oasis",
+                "questId": "q-news-1-stilltide_oasis-2",
+                "pinnedUntilDay": 30,
+                "rank": "F",
+                "questKind": "hunt",
+                "rewardCategory": "bounty_gold",
+                "rewardCc": 62
+              },
+              "status": "open"
+            },
+            {
+              "id": "p2-comm-1-0",
+              "page": 2,
+              "section": "bounty_board",
+              "tag": "調查急聘",
+              "headline": "【異常查訪】變異藥沼近來屢傳深夜怪響，腐沼村「達克」懸賞查明真相",
+              "subhead": "腐沼村居民「達克」親託・需實地打聽查證",
+              "body": "腐沼村居民「達克」投書急尋膽大心細之士：連日來變異藥沼一帶入夜便異響頻仍，街坊猜測紛紜。凡本月內查清源頭並攜回「核實後的風聲回執」者，可獲最高 95 白鸛 酬金。",
+              "locationId": "rotmarsh",
+              "locationName": "腐沼村",
+              "binding": {
+                "kind": "npc_commission",
+                "locationId": "rotmarsh",
+                "commissionId": "comm_news_1_rotmarsh_1_t7dpo",
+                "giverId": "cmn_19",
+                "giverName": "達克",
+                "pinnedUntilDay": 30,
+                "visibility": "direct"
+              },
+              "status": "open"
+            },
+            {
+              "id": "p2-comm-1-1",
+              "page": 2,
+              "section": "bounty_board",
+              "tag": "隱語密託",
+              "headline": "【徵孤本】萊茵堡急尋殘缺古棋譜與無字羊皮紙，誠意厚酬",
+              "subhead": "暗號對接・萊茵堡「伊蓮」・讀報自動減套話難度",
+              "body": "致有緣旅人：本人收藏癖發作，急徵「少了黑子的棋譜」一套，外行請勿打聽。若閣下身手俐落且守口如瓶，請於本月內親赴萊茵堡尋「伊蓮」，見面時低聲道出暗號：「舊皮靴不賣紅蘋果」。對上即議，酬金預算最高可達 168 白鸛。（讀過本期月報將自動記下暗號，當面套話 DC -3！）",
+              "locationId": "rhineburg",
+              "locationName": "萊茵堡",
+              "binding": {
+                "kind": "npc_commission",
+                "locationId": "rhineburg",
+                "commissionId": "comm_news_1_rhineburg_2_1l8oh",
+                "giverId": "adv_87",
+                "giverName": "伊蓮",
+                "pinnedUntilDay": 30,
+                "visibility": "hidden",
+                "codePhrase": "舊皮靴不賣紅蘋果"
+              },
+              "status": "open"
+            },
+            {
+              "id": "p2-lead-1-0",
+              "page": 2,
+              "section": "bounty_board",
+              "tag": "秘境線索",
+              "headline": "【實地線索】珊瑚灣鎮異動：珊瑚灣鎮近郊霧中怪商與稀罕私貨",
+              "subhead": "東海群島・珊瑚灣鎮・點「追蹤線索」即可標記進冒險筆記與地圖",
+              "body": "酒館小二打掃角落時撿到半頁邊角焦黑的冒險日記：有目擊者稱在珊瑚灣鎮近郊霧氣繚繞的舊石碑後側撞見一名推著漆黑貨車的怪異行商，對方不進城繳稅，卻據說帶著城裡買不到的稀罕珍品。經本報比對近期旅人回報，該處確實暗藏異動；按下「追蹤線索」寫入筆記後，前往當地即可親身一探究竟！",
+              "locationId": "coral_bay",
+              "locationName": "珊瑚灣鎮",
+              "binding": {
+                "kind": "intel_lead",
+                "regionId": "east_sea",
+                "locationId": "coral_bay",
+                "leadId": "lead-news-1-coral_bay-wild",
+                "leadSpec": {
+                  "id": "lead-news-1-coral_bay-wild",
+                  "region": "east_sea",
+                  "location": "coral_bay",
+                  "tier": 0,
+                  "event": "merchant",
+                  "level": 3,
+                  "title": "珊瑚灣鎮近郊霧中怪商與稀罕私貨",
+                  "text": "有目擊者稱在珊瑚灣鎮近郊霧氣繚繞的舊石碑後側撞見一名推著漆黑貨車的怪異行商，對方不進城繳稅，卻據說帶著城裡買不到的稀罕珍品。",
+                  "until": 30,
+                  "visibility": "hidden",
+                  "known": false,
+                  "status": "active"
+                }
+              },
+              "status": "open"
+            },
+            {
+              "id": "p3-pin-1-0",
+              "page": 3,
+              "section": "market_gossip",
+              "tag": "特約收購",
+              "headline": "晨光城商行發佈整月特約收購令：「草藥與藥水」收購價直漲 +38%！",
+              "subhead": "生效至第 1 年 1 月 30 日・全城商鋪實盤生效",
+              "body": "據本報商情記者核實，晨光城各主要商號因庫存告急，已聯合簽署第 1 期《白鸛月報》特約採購令：凡即日起至本月 30 日止，向晨光城出售任何「草藥與藥水」類貨品，收購價一律於現行市價基礎上額外疊加 +38%！手頭有存貨的行商與冒險者切莫錯過這波橫財。",
+              "locationId": "dawnlight",
+              "locationName": "晨光城",
+              "binding": {
+                "kind": "market_opportunity",
+                "locationId": "dawnlight",
+                "pinId": "mpin-1-dawnlight-herb",
+                "tradeCategory": "herb",
+                "mult": 1.38,
+                "endDay": 30
+              },
+              "status": "open"
+            },
+            {
+              "id": "p3-pin-1-1",
+              "page": 3,
+              "section": "market_gossip",
+              "tag": "特約收購",
+              "headline": "鐵爐堡商行發佈整月特約收購令：「酒」收購價直漲 +41%！",
+              "subhead": "生效至第 1 年 1 月 30 日・全城商鋪實盤生效",
+              "body": "據本報商情記者核實，鐵爐堡各主要商號因庫存告急，已聯合簽署第 1 期《白鸛月報》特約採購令：凡即日起至本月 30 日止，向鐵爐堡出售任何「酒」類貨品，收購價一律於現行市價基礎上額外疊加 +41%！手頭有存貨的行商與冒險者切莫錯過這波橫財。",
+              "locationId": "ironforge",
+              "locationName": "鐵爐堡",
+              "binding": {
+                "kind": "market_opportunity",
+                "locationId": "ironforge",
+                "pinId": "mpin-1-ironforge-liquor",
+                "tradeCategory": "liquor",
+                "mult": 1.41,
+                "endDay": 30
+              },
+              "status": "open"
+            },
+            {
+              "id": "p3-market-scan-1",
+              "page": 3,
+              "section": "market_gossip",
+              "tag": "白鸛商情",
+              "headline": "大陸實盤速遞：苔語村「木材」報價異動 +60%",
+              "subhead": "精準校驗全大陸各城動態行情，低買高賣正當時",
+              "body": "本報商情組實地核對各地商棧牌價，整理本月最值得跑商套利的即時波動：\n・【苔語村】受「林火」影響，「木材」緊俏大漲 +60%（預計持續至第 1 月 2 日）。\n・【雪嵴哨站】受「戰事」影響，「武器」緊俏大漲 +50%（預計持續至第 1 月 2 日）。\n・【雪嵴哨站】受「戰事」影響，「防具」緊俏大漲 +50%（預計持續至第 1 月 2 日）。\n總編點評：行商最忌聽風就是雨，請務必看準牌價截止日期再雇馬車出發！",
+              "locationId": "mosswhisper",
+              "locationName": "苔語村",
+              "binding": {
+                "kind": "market_opportunity",
+                "locationId": "mosswhisper",
+                "tradeCategory": "wood",
+                "mult": 1.6,
+                "endDay": 2
+              },
+              "status": "open"
+            },
+            {
+              "id": "p3-friends-1",
+              "page": 3,
+              "section": "market_gossip",
+              "tag": "人物風聞",
+              "headline": "大陸名士動態：瑟琳與艾爾溫近來各自忙碌",
+              "subhead": "名流百態，皆在白鸛眼底",
+              "body": "・【索里耶爾】瑟琳（知名人士）近來常在當地現身，不少仰慕者與旅人專程前去拜會。\n・【萊茵堡】艾爾溫（知名人士）亦照常坐鎮城中處理要務，據稱偶爾也會與有眼緣的冒險者攀談切磋。",
+              "locationId": "soriel",
+              "locationName": "索里耶爾"
+            },
+            {
+              "id": "p4-fluff-1-0",
+              "page": 4,
+              "section": "elona_fluff",
+              "tag": "名流怪癖",
+              "headline": "陰影之谷上流圈突興「懷舊苦行體驗」：豪紳花十倍高價只為排隊啃冷「新鮮番茄」",
+              "body": "陰影之谷居民「莫菲」宣稱唯有體驗基層旅人生活方能陶冶情操，昨午帶著四名撐傘隨從光臨毒蠍酒館，鄭重其事點了一盤最便宜的「新鮮番茄」。整場風波搞得夢魘迷堂前人山人海，連原本神情嚴肅的巡邏衛隊都悄悄放慢腳步，生怕錯過最精彩的下半場。最後雙方在毒蠍酒館碰杯言和，並鄭重約定「下個月絕對不幹這麼蠢的事」——本報對此深表懷疑。",
+              "locationId": "shadow_vale",
+              "locationName": "陰影之谷"
+            },
+            {
+              "id": "p4-fluff-1-1",
+              "page": 4,
+              "section": "elona_fluff",
+              "tag": "市井奇聞",
+              "headline": "一隻溜進雪嵴哨站的「陵鼠」吞了「冰嶺熊掌」後狂打嗝，竟吐出一串陳年假幣",
+              "body": "昨夜巡街時，雪嵴哨站居民「哈爾德・灰岩」在長明烽火暗巷撞見一隻正扶牆乾嘔的「陵鼠」，本以為要爆發惡戰，豈料對方含淚吐出一堆亮閃閃的破爛。一番你追我趕繞著長明烽火跑了整整三圈後，追捕隊伍全員氣喘吁吁扶牆休息，肇事者則淡定地坐在石階上理起毛來。事後當事人堅稱這一切全在精密計畫之中，只是「計畫的後半段剛好忘在床頭了」。",
+              "locationId": "snowridge",
+              "locationName": "雪嵴哨站"
+            },
+            {
+              "id": "p4-fluff-1-2",
+              "page": 4,
+              "section": "elona_fluff",
+              "tag": "酒館風波",
+              "headline": "碧波酒樓酒客破天荒集資二十白鸛，只求駐唱高手「今晚安靜吃森林白蘑菇別開嗓」",
+              "body": "滄月闕居民「鯨歌」自認嗓音宛如天籟，昨夜在碧波酒樓硬是拿「銀製幸運之戒」當節拍器連唱四十段即興史詩，震得樑上灰塵簌簌落下。不甘心丟臉的當事人試圖就地挽尊，又連著補救了兩招，結果不僅撞歪了碧波酒樓的吊燈，還把自己的靴帶打了個死結。本案原定提交巡迴仲裁庭，但捲宗在半路被一隻路過山羊啃掉了關鍵證詞，只得當庭作罷。",
+              "locationId": "canglue",
+              "locationName": "滄月闕"
+            },
+            {
+              "id": "p4-ad-1-0",
+              "page": 4,
+              "section": "elona_fluff",
+              "tag": "特惠廣告",
+              "headline": "矮人秘製「鐵砧牌亮鬍油」限時促銷——讓你的鬍子能彈開冷箭！",
+              "body": "還在為冬季風雪把鬍鬚吹成枯草而煩惱嗎？雙鴿旅店最新上架純天然松脂亮鬍油，一抹柔順如緞、兩抹光可鑑人。精靈顧客亦可拿來擦拭弓弦，恕不對「擦太滑拿不住酒杯」負責。",
+              "locationId": "rivervale",
+              "locationName": "河谷鎮"
+            },
+            {
+              "id": "p4-ad-1-1",
+              "page": 4,
+              "section": "elona_fluff",
+              "tag": "讀者來信",
+              "headline": "【讀者來信】強烈呼籲公會開設「替鄰居公雞調時差」的 F 級常駐委託！",
+              "body": "編輯部各位大人：我家住在銀月城的月輝之母後方，隔壁養的那隻紅公雞從不看日頭，每晚丑時準點開嗓飆高音。我高度懷疑牠吸收了地下城漏出的混亂魔力，請問報社能不能幫我聯繫驅魔師？——愛護公物的熱心路人甲 敬上。（總編毒舌按：已派見習記者實地核查，結果記者也被那陣仗嚇回來了，暫且擱置。）",
+              "locationId": "silvermoon",
+              "locationName": "銀月城"
+            },
+            {
+              "id": "p4-drama-1-dyn_plaza_animals_rotmarsh_11cba-ep1",
+              "page": 4,
+              "section": "serial_drama",
+              "tag": "月報連載",
+              "headline": "《腐沼村頑固山羊隊霸佔變異藥沼事件》【第一回】頑固山羊隊清晨列隊封鎖變異藥沼，只因嫌路人腳步聲吵了午睡",
+              "subhead": "第 1／4 回・欲知後事，下月再見分曉",
+              "body": "腐沼村昨日一早爆發罕見交通癱瘓——十餘隻精神抖擻的頑固山羊隊整齊排成橫陣堵住變異藥沼主通道，見人靠近便齊聲示威。受困其中的「伊希塔」請來懂獸語的牧師翻譯，對方竟理直氣壯控訴近期街頭太吵，要求每日賠償半筐熱「梅子酒」。",
+              "locationId": "rotmarsh",
+              "locationName": "腐沼村"
+            }
+          ],
+          "promptDigest": "【第 1 年 1 月・花芽月白鸛月報】頭條：《白鸛月報》創刊號面世：花芽月諸國安泰，冒險與商路正。商情：晨光城草藥與藥水+38%。趣聞：《腐沼村頑固山羊隊霸佔變異藥沼事件》【第一回。",
+          "rumorBubbles": {
+            "general": [
+              "聽說白鸛月報創刊了",
+              "聽說珊瑚灣鎮冒出新秘境線索",
+              "陰影之谷豪紳帶隨從排隊體驗啃冷新",
+              "碧波酒樓眾客籌錢求歌神別再開嗓",
+              "腐沼村頑固山羊隊堵住變異藥沼抗議",
+              "這期《白鸛月報》你看過沒？",
+              "花芽月商路消息真不少"
+            ],
+            "chat": [
+              "索里耶爾公會掛出F級紅榜重賞",
+              "靜潮綠洲公會掛出F級紅榜重賞",
+              "晨光城高價收草藥與藥水+38%",
+              "鐵爐堡高價收酒+41%",
+              "苔語村木材+60%",
+              "雪嵴哨站暗巷陵鼠吃壞肚子原地吐贓"
+            ],
+            "byLocation": {
+              "soriel": [
+                "公會紅榜開價133白鸛"
+              ],
+              "stilltide_oasis": [
+                "公會紅榜開價62白鸛"
+              ],
+              "rotmarsh": [
+                "達克懸賞調查變異藥沼怪響",
+                "腐沼村頑固山羊隊堵住變異藥沼抗議"
+              ],
+              "rhineburg": [
+                "伊蓮登了條古怪暗號廣告"
+              ],
+              "coral_bay": [
+                "郊外最近有秘境異動傳聞"
+              ],
+              "dawnlight": [
+                "城裡正加價+38%收草藥與藥水"
+              ],
+              "ironforge": [
+                "城裡正加價+41%收酒"
+              ],
+              "shadow_vale": [
+                "陰影之谷豪紳帶隨從排隊體驗啃冷新"
+              ],
+              "snowridge": [
+                "雪嵴哨站暗巷陵鼠吃壞肚子原地吐贓"
+              ],
+              "canglue": [
+                "碧波酒樓眾客籌錢求歌神別再開嗓"
+              ],
+              "silvermoon": [
+                "銀月城住戶寫信控訴公雞半夜飆高音"
+              ]
+            }
+          },
+          "read": false,
+          "polishStatus": "offline"
+        }
+      ],
+      "activeMarketPins": [
+        {
+          "id": "mpin-1-dawnlight-herb",
+          "issueNo": 1,
+          "locationId": "dawnlight",
+          "locationName": "晨光城",
+          "tradeCategory": "herb",
+          "mult": 1.38,
+          "startDay": 1,
+          "endDay": 30,
+          "label": "月報特約收購：草藥與藥水 +38%"
+        },
+        {
+          "id": "mpin-1-ironforge-liquor",
+          "issueNo": 1,
+          "locationId": "ironforge",
+          "locationName": "鐵爐堡",
+          "tradeCategory": "liquor",
+          "mult": 1.41,
+          "startDay": 1,
+          "endDay": 30,
+          "label": "月報特約收購：酒 +41%"
+        }
+      ],
+      "clippings": [],
+      "eventCooldowns": {},
+      "recentCategories": [],
+      "monthsSinceBlackSwan": 0,
+      "blackSwanCooldownUntilMonth": 0,
+      "triggeredUniqueEvents": [],
+      "fluffCooldowns": {
+        "ad_beard_oil": 0
+      },
+      "errataQueue": [],
+      "knownCodePhrases": {},
+      "playerAntics": [],
+      "serialDrama": {
+        "seriesId": "dyn_plaza_animals_rotmarsh_11cba",
+        "nextEpisode": 1,
+        "townId": "rotmarsh",
+        "npcName": "伊希塔",
+        "finishedSeriesIds": [],
+        "dynamicTitle": "腐沼村頑固山羊隊霸佔變異藥沼事件",
+        "dynamicEpisodes": [
+          {
+            "title": "【第一回】頑固山羊隊清晨列隊封鎖變異藥沼，只因嫌路人腳步聲吵了午睡",
+            "body": "腐沼村昨日一早爆發罕見交通癱瘓——十餘隻精神抖擻的頑固山羊隊整齊排成橫陣堵住變異藥沼主通道，見人靠近便齊聲示威。受困其中的「伊希塔」請來懂獸語的牧師翻譯，對方竟理直氣壯控訴近期街頭太吵，要求每日賠償半筐熱「梅子酒」。",
+            "rumor": "腐沼村頑固山羊隊堵住變異藥沼抗議"
+          },
+          {
+            "title": "【第二回】城防隊全副武裝勸離反遭包夾，「伊希塔」的帽子被叼上屋簷",
+            "body": "為維護腐沼村秩序，城防隊與「伊希塔」今晨端著捕網列陣推進，試圖和平請走這幫不速之客。不料胖橘老大指揮若定，分三路佯攻小腿與腳踝，短短半刻鐘便令陣腳大亂，連沙鴉秘藥坊門口的促銷小旗都被叼走插進了花壇。",
+            "rumor": "腐沼村驅趕頑固山羊隊反被搶走店旗"
+          },
+          {
+            "title": "【第三回】市民反手成立「應援會」，沙鴉秘藥坊順勢推出聯名款「梅子酒」賣爆",
+            "body": "風波非但沒平息，反而迎來荒誕反轉：滿街看熱鬧的旅人紛紛讚嘆胖橘老大英姿颯爽，甚至自發捐糧聲援；「丹尼爾」更在沙鴉秘藥坊掛出肖像畫賣起周邊「梅子酒」。迫於全城輿論，官署只好請書記官在變異藥沼擺下談判桌。",
+            "rumor": "腐沼村市民竟給胖橘老大建了應援會"
+          },
+          {
+            "title": "【大結局】《和平共處憲章》簽署，胖橘老大榮任變異藥沼夜間義務巡查長",
+            "body": "歷經三輪拉鋸，腐沼村官署與胖橘老大終於達成歷史性和解：街坊每日定時投餵半筐熱「梅子酒」，作為回報，這支頑固山羊隊正式接管變異藥沼夜間防盜值守——據「伊希塔」最新回報，昨晚已有兩名意圖偷貨的毛賊被追著繞廣場跑了整整五圈。",
+            "rumor": "腐沼村胖橘老大轉正當上夜間巡查長"
+          }
+        ]
+      },
+      "unnotifiedIssueId": "stork-0001"
+    },
+    "rosters": {
+      "rotmarsh": {
+        "members": [
+          "npc_morg_herbwife",
+          "npc_nick_halfdemon",
+          "npc_pururu",
+          "npc_mentor_beast",
+          "adv_8",
+          "adv_9",
+          "adv_10",
+          "adv_11",
+          "adv_12",
+          "adv_13",
+          "adv_14",
+          "adv_15",
+          "cmn_16",
+          "cmn_17",
+          "cmn_18",
+          "cmn_19",
+          "cmn_20",
+          "cmn_21",
+          "cmn_22",
+          "cmn_23",
+          "cmn_24",
+          "cmn_25",
+          "cmn_26",
+          "cmn_27",
+          "cmn_28",
+          "cmn_29",
+          "cmn_30",
+          "cmn_31",
+          "cmn_32"
+        ],
+        "day": 1
+      },
+      "rhineburg": {
+        "members": [
+          "npc_ael",
+          "npc_otto_iii",
+          "npc_eleanora_rhine",
+          "npc_gottfried_horn",
+          "npc_brandt_copperbeard",
+          "npc_seraphina_weiss",
+          "npc_rock_the_rat",
+          "npc_brunhild",
+          "npc_leonhart",
+          "npc_wolfgang",
+          "npc_rosalind",
+          "npc_isadora",
+          "npc_margarete",
+          "npc_lieselotte",
+          "npc_clara",
+          "npc_eve",
+          "npc_count_krause",
+          "npc_lukas_krause",
+          "npc_hans_fingers",
+          "npc_mentor_punishment",
+          "adv_59",
+          "adv_60",
+          "adv_61",
+          "adv_62",
+          "adv_63",
+          "adv_64",
+          "adv_65",
+          "adv_66",
+          "adv_67",
+          "adv_68",
+          "adv_69",
+          "adv_70",
+          "adv_71",
+          "adv_72",
+          "adv_73",
+          "adv_74",
+          "adv_75",
+          "adv_76",
+          "adv_77",
+          "adv_78",
+          "adv_79",
+          "adv_80",
+          "adv_81",
+          "adv_82",
+          "adv_83",
+          "adv_84",
+          "adv_85",
+          "adv_86",
+          "adv_87",
+          "adv_88",
+          "adv_89",
+          "adv_90",
+          "adv_91",
+          "adv_92",
+          "adv_93",
+          "adv_94",
+          "adv_95",
+          "cmn_96",
+          "cmn_97",
+          "cmn_98",
+          "cmn_99",
+          "cmn_100",
+          "cmn_101",
+          "cmn_102",
+          "cmn_103",
+          "cmn_104",
+          "cmn_105",
+          "cmn_106",
+          "cmn_107",
+          "cmn_108",
+          "cmn_109",
+          "cmn_110",
+          "cmn_111",
+          "cmn_112",
+          "cmn_113",
+          "cmn_114",
+          "cmn_115",
+          "cmn_116",
+          "cmn_117",
+          "cmn_118",
+          "cmn_119",
+          "cmn_120",
+          "cmn_121",
+          "cmn_122",
+          "cmn_123",
+          "cmn_124",
+          "cmn_125",
+          "cmn_126",
+          "cmn_127",
+          "cmn_128",
+          "cmn_129",
+          "cmn_130",
+          "cmn_131",
+          "cmn_132",
+          "cmn_133",
+          "cmn_134",
+          "cmn_135",
+          "cmn_136",
+          "cmn_137",
+          "cmn_138",
+          "cmn_139",
+          "cmn_140"
+        ],
+        "day": 1
+      }
+    },
+    "npcs": {
+      "keeper_rotmarsh_brothel": {
+        "id": "keeper_rotmarsh_brothel",
+        "name": "貝琳達",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 5,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "沉默寡言；講究紀律與榮譽；嘴硬心軟；溫和；把家族的名聲看得很重。",
+        "appearance": "身形嬌小、骨架纖細；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；笑起來有兩個淺淺的酒窩，一隻眼睛蒙著眼罩；一頭亞麻色的長髮，隨意披散；胸部大小適中，胸前擠出一道深深的溝壑；腰臀比例勻稱、骨盆纖細，臀部窄小；白皙光滑的雙腿，腳踝纖細。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 46,
+        "age": 46,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "老鴇",
+        "spot": "brothel",
+        "generated": true,
+        "profession": "madam",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rotmarsh/main_b_in"
+      },
+      "mch_rotmarsh_rotmarsh_main_i_in_inn": {
+        "id": "mch_rotmarsh_rotmarsh_main_i_in_inn",
+        "name": "格里姆",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 3,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；信奉力量階序，對強者格外尊重；精明市儈；溫和；嗜甜如命。",
+        "appearance": "身材高挑、略帶豐腴；蜜金色的肌膚，背後一對小而鋒利的翅膀；曬得黝黑的臉，一隻眼睛蒙著眼罩；一頭灰白的長髮，編成辮子；胸膛寬厚；腰圍粗壯、臀部緊實；一雙 O 型腿，腳底滿是老繭。披著繡有商會紋章的披風。",
+        "baseAge": 57,
+        "age": 57,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "旅店掌櫃",
+        "spot": "inn",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rotmarsh/main_i_in"
+      },
+      "mch_rotmarsh_rotmarsh_main_t_in_tavern": {
+        "id": "mch_rotmarsh_rotmarsh_main_t_in_tavern",
+        "name": "德拉肯",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 4,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；一絲不苟；嘴硬心軟；情緒起伏很大；喜歡收集亮晶晶的小東西。",
+        "appearance": "中等偏高的個子、肩寬背厚；蜜金色的肌膚，背後一對小而鋒利的翅膀；鼻梁挺直，細長的鳳眼；一頭深棕色的長髮，編成辮子；胸口平坦；小腹微凸、骨盆略寬；一雙 O 型腿，習慣踮著腳走路。披著繡有商會紋章的披風。",
+        "baseAge": 52,
+        "age": 52,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "酒館掌櫃",
+        "spot": "tavern",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "tavern",
+        "homeArea": "rotmarsh/main_t_in"
+      },
+      "mch_rotmarsh_rotmarsh_main_s_in_shop": {
+        "id": "mch_rotmarsh_rotmarsh_main_s_in_shop",
+        "name": "赫卡蒂",
+        "gender": "ts",
+        "race": "demon",
+        "class": "",
+        "level": 5,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "寡言而神祕，行事隱密；想得多做得少；熱心助人；脾氣火爆；喜歡收集亮晶晶的小東西。",
+        "appearance": "中等偏高的個子、精瘦如影；泛著墨藍微光的肌膚；眉間有一道淡淡的疤，翠綠的眼睛；一頭淡金色的長髮，紮成雙馬尾；胸部大小適中，胸型呈水滴狀，下緣飽滿；纖腰上繫著細細的腰鏈、臀型小巧緊緻；纖細的腿，小巧的腳。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 59,
+        "age": 59,
+        "ageStartDay": 1,
+        "lineage": "影魔（暗影氏族）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "雜貨掌櫃",
+        "spot": "shop",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "general",
+        "homeArea": "rotmarsh/main_s_in"
+      },
+      "clerk_rotmarsh_rotmarsh_main_g_in": {
+        "id": "clerk_rotmarsh_rotmarsh_main_g_in",
+        "name": "伊薩克斯",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "寡言而神祕，行事隱密；沉著冷靜；油滑狡黠；疲憊而淡漠；怕水。",
+        "appearance": "比一般人高出一個頭、精瘦如影；灰黑的肌膚，面容隱在暗紋之下，帶著魔能氣息的體溫；曬得黝黑的臉，翠綠的眼睛；一頭淡金色的短髮；胸口平坦；腰身纖細、窄臀；大腿上有道疤，小巧的腳。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 31,
+        "age": 31,
+        "ageStartDay": 1,
+        "lineage": "影魔（暗影氏族）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "公會接待員",
+        "spot": "guild",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rotmarsh/main_g_in"
+      },
+      "mch_rotmarsh_out_smithy": {
+        "id": "mch_rotmarsh_out_smithy",
+        "name": "庫爾薩",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 4,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；信奉力量階序，對強者格外尊重；精明市儈；好戰，受不了律法的束縛；對冒險者又敬又怕。",
+        "appearance": "中等偏高的個子、體格雄壯如鐵塔；炭黑龜裂如熔岩岩殼的肌膚；嘴角總是微微上揚，一隻眼睛蒙著眼罩；一頭亞麻色的長髮，編成辮子；胸前有道舊傷；腰圍粗壯、骨盆略寬；大腿上有道疤，腳底滿是老繭。穿著體面的羊毛外套。",
+        "baseAge": 54,
+        "age": 54,
+        "ageStartDay": 1,
+        "lineage": "炎魔（炎獄軍團）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "鐵匠",
+        "spot": "smithy",
+        "generated": true,
+        "profession": "blacksmith",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "smithy",
+        "homeArea": "rotmarsh/main",
+        "stationAnchor": {
+          "area": "rotmarsh/main",
+          "x": 10,
+          "y": 10
+        }
+      },
+      "mch_rotmarsh_out_tailor": {
+        "id": "mch_rotmarsh_out_tailor",
+        "name": "蓋拉斯",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 3,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；隨性散漫；正直守信；好戰，受不了律法的束縛；一緊張就會結巴。",
+        "appearance": "個子矮小、體格雄壯如鐵塔；炭黑龜裂如熔岩岩殼的肌膚，帶著魔能氣息的體溫；高顴骨，翠綠的眼睛；一頭淡金色的捲髮，垂到肩頭；胸口平坦；腰身緊實、臀部緊實；一雙 O 型腿，大腳板。手指上戴著好幾枚戒指。",
+        "baseAge": 57,
+        "age": 57,
+        "ageStartDay": 1,
+        "lineage": "炎魔（炎獄軍團）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "裁縫",
+        "spot": "tailor",
+        "generated": true,
+        "profession": "tailor",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "tailor",
+        "homeArea": "rotmarsh/main",
+        "stationAnchor": {
+          "area": "rotmarsh/main",
+          "x": 17,
+          "y": 8
+        }
+      },
+      "adv_8": {
+        "id": "adv_8",
+        "name": "維洛卡",
+        "gender": "unknown",
+        "race": "demon",
+        "class": "ranger",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 100,
+        "personality": "隨和好相處；崇尚蠻力，有話直說；出手大方；憂鬱；出發前一定要把行囊整理三遍。",
+        "appearance": "中等偏高的個子、強健而線條圓潤；苔綠色的肌膚，頭頂一對纖細彎曲的角，帶著魔能氣息的體溫；柳葉眉，眉眼溫婉，眼下有淡淡的黑眼圈；一頭深棕色的短髮，耳側留著兩綹長鬢髮；胸部大小適中，胸型渾圓挺翹；腰身柔軟，帶著一點肉感、臀型小巧緊緻；白皙光滑的雙腿，腳步輕盈。穿著剪裁合身的旅行裝。",
+        "baseAge": 45,
+        "age": 45,
+        "ageStartDay": 1,
+        "lineage": "獸人（血角氏族）",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bloodplume",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          },
+          {
+            "location": "ember_rift",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rotmarsh_1"
+      },
+      "adv_9": {
+        "id": "adv_9",
+        "name": "茵格麗・銅鬚",
+        "gender": "female",
+        "race": "dwarf",
+        "class": "paladin",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 160,
+        "personality": "冷淡疏離；謹慎多疑；精明健談，什麼都能拿來做生意；樂天；嗜甜如命。",
+        "appearance": "矮壯、厚實得像一塊岩石；腰間掛滿精巧的小工具，手臂上滿是鍛造留下的燙疤；眼角一顆淚痣，如熔金般發亮的眼睛；一頭赤銅色的長髮，編成髮辮繞在頭頂，像一頂冠冕；胸部大小適中，胸型勻稱；腰圍粗壯、走路時臀部輕輕搖擺；大腿上有道疤，腳趾圓潤，塗著淡色的蔻丹。腰間掛著一排小藥瓶。",
+        "baseAge": 61,
+        "age": 61,
+        "ageStartDay": 1,
+        "lineage": "銅鬚氏族",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bloodplume",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          },
+          {
+            "location": "ember_rift",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rotmarsh_1"
+      },
+      "adv_10": {
+        "id": "adv_10",
+        "name": "珈菈",
+        "gender": "female",
+        "race": "demon",
+        "class": "bard",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 140,
+        "personality": "冷淡疏離；崇尚蠻力，有話直說；正直守信；疲憊而淡漠；愛哼歌。",
+        "appearance": "身形嬌小；苔綠色的肌膚，頭頂一對纖細彎曲的角，帶著魔能氣息的體溫；瓜子臉，下巴尖巧，琥珀色的眼睛；一頭銀白的波浪長捲髮，蓬鬆地垂在背後；一手剛好可以握住的胸部，胸型呈水滴狀，下緣飽滿；平坦的小腹，隱約可見線條、臀型小巧緊緻；纖細的腿，一雙白嫩的小腳。穿著磨舊的皮甲。",
+        "baseAge": 32,
+        "age": 32,
+        "ageStartDay": 1,
+        "lineage": "獸人（血角氏族）",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bloodplume",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          },
+          {
+            "location": "ember_rift",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rotmarsh_1"
+      },
+      "adv_11": {
+        "id": "adv_11",
+        "name": "尼歐",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "ranger",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 135,
+        "personality": "怕生，熟了才放得開；謹慎多疑；圓融，擅長調解與帶路；疲憊而淡漠；說話愛引用老話。",
+        "appearance": "高大挺拔、骨架纖細；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印，頭頂豎著毛茸茸的貓耳，脊後垂著修長的尾巴；高顴骨，深褐色的眼睛；一頭沙金色的長髮，隨意披散；胸口平坦；腰身緊實、臀部緊實；一雙 O 型腿，跳得又高又遠。脖子上掛著護身符。",
+        "baseAge": 22,
+        "age": 22,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bloodplume",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          },
+          {
+            "location": "ember_rift",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_12": {
+        "id": "adv_12",
+        "name": "柯爾",
+        "gender": "male",
+        "race": "human",
+        "class": "ranger",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 135,
+        "personality": "沉默寡言；講究紀律與榮譽；嘴硬心軟；脾氣火爆；把家族的名聲看得很重。",
+        "appearance": "中等身高、骨架纖細；站姿筆挺，帶著軍人的習慣，耳垂上戴著小小的銅環；下巴留著修剪整齊的短鬚，灰藍色的眼睛；一頭栗色的短髮；胸前有道舊傷；腰身緊實、臀部緊實；大腿上有道疤，小巧的腳。穿著磨舊的皮甲。",
+        "baseAge": 24,
+        "age": 24,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bloodplume",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          },
+          {
+            "location": "ember_rift",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_13": {
+        "id": "adv_13",
+        "name": "卡蜜菈",
+        "gender": "female",
+        "race": "demon",
+        "class": "fighter",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 95,
+        "personality": "沉默寡言；信奉力量階序，對強者格外尊重；油滑狡黠；好戰，受不了律法的束縛；迷信，出門前要做些古怪的小儀式。",
+        "appearance": "身形嬌小、體態精悍矯健；炭黑龜裂如熔岩岩殼的肌膚，帶著魔能氣息的體溫；臉上有雀斑，灰藍色的眼睛；一頭栗色的長髮，隨意披散；胸前一片平坦，像個少年，胸型勻稱；腰肢纖柔，走起路來輕輕擺動、臀型小巧緊緻；一雙 O 型腿，習慣赤著腳走路。穿著剪裁合身的旅行裝。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "炎魔（炎獄軍團）",
+        "kind": "adventurer",
+        "tags": [],
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 2
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "ashport",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_14": {
+        "id": "adv_14",
+        "name": "多恩",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "bard",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 95,
+        "personality": "開朗健談；謹慎多疑；圓融，擅長調解與帶路；脾氣火爆；喜歡和隊友比較戰果。",
+        "appearance": "比一般人高出一個頭、柔韌而有彈性；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印，頭頂豎著毛茸茸的貓耳，脊後垂著修長的尾巴；鼻梁挺直，深褐色的眼睛；一頭沙金色的短髮；胸膛寬厚；腰圍粗壯、窄臀；結實的小腿，小巧的腳。腰間掛著一排小藥瓶。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "ashport",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "ember_rift",
+            "zone": "dungeon",
+            "weight": 0.5
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_15": {
+        "id": "adv_15",
+        "name": "莫格斯",
+        "gender": "male",
+        "race": "demon",
+        "class": "monk",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 135,
+        "personality": "開朗健談；信奉力量階序，對強者格外尊重；出手大方；好戰，受不了律法的束縛；一緊張就會結巴。",
+        "appearance": "身材高挑、體格雄壯如鐵塔；炭黑龜裂如熔岩岩殼的肌膚，帶著魔能氣息的體溫；下巴留著修剪整齊的短鬚，深褐色的眼睛；一頭栗色的長髮，高高紮成馬尾；胸口平坦；腰身緊實、窄臀；修長的雙腿，走路有點跛。手腕纏著褪色的布條。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "炎魔（炎獄軍團）",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bloodplume",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "hell_greenhouse",
+            "zone": "dungeon",
+            "weight": 0.5
+          },
+          {
+            "location": "ember_rift",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "cmn_16": {
+        "id": "cmn_16",
+        "name": "莉莉絲",
+        "gender": "ts",
+        "race": "demon",
+        "class": "",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；想得多做得少；出手大方；脾氣火爆；好奇心旺盛，看到沒見過的東西就想伸手碰。",
+        "appearance": "比一般人高出一個頭、骨架纖細；緋紅透亮的肌膚，背後雙翼舒展如烈焰；鵝蛋臉，圓溜溜的大眼睛；一頭栗色的波浪長捲髮，蓬鬆地垂在背後；胸前一片平坦，像個少年，胸型小巧玲瓏；腰身柔韌，扭動時格外靈活、臀型小巧緊緻；結實的小腿，走路時步子細碎。頭上包著褪色的頭巾。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "soldier"
+        ],
+        "occupation": "士兵",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "soldier",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_17": {
+        "id": "cmn_17",
+        "name": "阿茲雷",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；信奉力量階序，對強者格外尊重；精明市儈；情緒起伏很大；虔誠，每天早晚禱告。",
+        "appearance": "身材高挑、體態修長而陰柔；蜜金色的肌膚，背後一對小而鋒利的翅膀；棱角分明的下顎，目光銳利；一頭深棕色的長髮，編成辮子；胸口平坦；腰身緊實、臀部緊實；修長的雙腿，腳步輕盈。穿著潔白的神官袍。",
+        "baseAge": 52,
+        "age": 52,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "farmer"
+        ],
+        "occupation": "農民",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "farmer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_18": {
+        "id": "cmn_18",
+        "name": "艾薩克",
+        "gender": "unknown",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "沉默寡言；謹慎多疑；嘴硬心軟；樂天；說話常提起光明三神。",
+        "appearance": "身材高挑、柔韌而有彈性；頸上掛著小小的白金環，典型平原人的輪廓，膚色健康；嘴角總是微微上揚，灰藍色的眼睛；一頭淡金色的短髮，亂翹著；胸口平坦；腰身纖細、窄臀；纖細的腿，大腳板。穿著打了補丁的外套。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "fisher"
+        ],
+        "occupation": "漁夫",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "fisher",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_19": {
+        "id": "cmn_19",
+        "name": "達克",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "開朗健談；一絲不苟；圓融，擅長調解與帶路；憂鬱；說起家人就停不下來。",
+        "appearance": "高大挺拔、魁梧壯碩；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印；鵝蛋臉，翠綠的眼睛；一頭沙金色的短髮，亂翹著；胸前有道舊傷；腰圍粗壯、窄臀；修長的雙腿，腳步輕盈無聲。穿著繡金線的華服。",
+        "baseAge": 38,
+        "age": 38,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "soldier"
+        ],
+        "occupation": "士兵",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "soldier",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_20": {
+        "id": "cmn_20",
+        "name": "馬洛斯",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 3,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；沉著冷靜；出手大方；溫和；怕水。",
+        "appearance": "個子矮小、體態修長而陰柔；蜜金色的肌膚，背後一對小而鋒利的翅膀，帶著魔能氣息的體溫；棱角分明的下顎，深褐色的眼睛；一頭淡金色的長髮，盤成髮髻；胸前有道舊傷；腰身緊實、骨盆略寬；結實的小腿，大腳板。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "noble"
+        ],
+        "occupation": "騎士",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "noble",
+        "stationed": false,
+        "facilityStaff": false,
+        "nobleRank": "knight"
+      },
+      "cmn_21": {
+        "id": "cmn_21",
+        "name": "蘿薇娜",
+        "gender": "female",
+        "race": "demon",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "寡言而神祕，行事隱密；沉著冷靜；精明市儈；疲憊而淡漠；總想打聽外地的新鮮事。",
+        "appearance": "中等身高、魁梧壯碩；泛著墨藍微光的肌膚；臉頰總帶著淡淡的紅暈，幽光似鬼火的雙眸；一頭烏黑的捲髮，垂到肩頭；胸部小巧，胸型渾圓挺翹；腰側有兩個淺淺的腰窩、髖部寬闊；一雙筆直勻稱的長腿，腳底滿是老繭。捲起袖子露出結實的手臂。",
+        "baseAge": 36,
+        "age": 36,
+        "ageStartDay": 1,
+        "lineage": "影魔（暗影氏族）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "soldier"
+        ],
+        "occupation": "士兵",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "soldier",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_22": {
+        "id": "cmn_22",
+        "name": "歐菈",
+        "gender": "female",
+        "race": "demon",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；想得多做得少；嘴硬心軟；脾氣火爆；總想打聽外地的新鮮事。",
+        "appearance": "身形嬌小、骨架纖細；緋紅透亮的肌膚，背後雙翼舒展如烈焰，帶著魔能氣息的體溫；圓潤的蘋果肌，笑起來很甜，翠綠的眼睛；一頭亞麻色的長髮，半紮半披，繫著緞帶；胸部大小適中，胸型呈水滴狀，下緣飽滿；腰身柔韌，扭動時格外靈活、臀型小巧緊緻；白皙光滑的雙腿，小巧的腳。捲起袖子露出結實的手臂。",
+        "baseAge": 55,
+        "age": 55,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "cook"
+        ],
+        "occupation": "廚師",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "cook",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_23": {
+        "id": "cmn_23",
+        "name": "伊希塔",
+        "gender": "female",
+        "race": "demon",
+        "class": "",
+        "level": 3,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；信奉力量階序，對強者格外尊重；嘴硬心軟；溫和；對冒險者又敬又怕。",
+        "appearance": "身材高挑、骨架纖細；緋紅透亮的肌膚，背後雙翼舒展如烈焰，帶著魔能氣息的體溫；臉頰總帶著淡淡的紅暈，眼角微垂，帶著睏意；一頭淡金色的短髮，亂翹著；胸部小巧，胸型小巧玲瓏；柳腰不盈一握、臀線緊實上翹；走路略有點外八，腳踝上戴著細細的腳鍊。穿著體面的羊毛外套。",
+        "baseAge": 35,
+        "age": 35,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "fisher"
+        ],
+        "occupation": "漁夫",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "fisher",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_24": {
+        "id": "cmn_24",
+        "name": "歐羅斯",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "開朗健談；信奉力量階序，對強者格外尊重；嘴硬心軟；好戰，受不了律法的束縛；對冒險者又敬又怕。",
+        "appearance": "高大挺拔、體格雄壯如鐵塔；炭黑龜裂如熔岩岩殼的肌膚；嘴角總是微微上揚，一隻眼睛蒙著眼罩；一頭銀白的平頭，削得極短；胸膛寬厚；腰圍粗壯、臀部緊實；走路略有點外八，腳步輕盈。捲起袖子露出結實的手臂。",
+        "baseAge": 47,
+        "age": 47,
+        "ageStartDay": 1,
+        "lineage": "炎魔（炎獄軍團）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "sailor"
+        ],
+        "occupation": "水手",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "sailor",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_25": {
+        "id": "cmn_25",
+        "name": "賽門・費爾德",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "自來熟；隨性散漫；腳踏實地，相信努力就有回報；樂天；嗜甜如命。",
+        "appearance": "比一般人高出一個頭、圓潤福態；衣角別著行會的小徽章，典型平原人的輪廓，膚色健康；眉間有一道淡淡的疤，深褐色的眼睛；一頭灰白的長髮，編成辮子；胸口平坦；小腹微凸、骨盆略寬；走路略有點外八，習慣踮著腳走路。披著繡有商會紋章的披風。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "hunter"
+        ],
+        "occupation": "獵人",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "hunter",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_26": {
+        "id": "cmn_26",
+        "name": "達穆爾",
+        "gender": "femboy",
+        "race": "demon",
+        "class": "",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "寡言而神祕，行事隱密；謹慎多疑；正直守信；樂天；好勝心強，什麼都要比。",
+        "appearance": "比一般人高出一個頭、柔韌而有彈性；泛著墨藍微光的肌膚，帶著魔能氣息的體溫；小巧的鼻子，嘴唇豐潤，幽光似鬼火的雙眸；一頭烏黑的長髮，盤成髮髻；腰身纖細、蜜桃般圓翹的臀部；結實的小腿，腳趾圓潤，塗著淡色的蔻丹。捲起袖子露出結實的手臂。",
+        "baseAge": 38,
+        "age": 38,
+        "ageStartDay": 1,
+        "lineage": "影魔（暗影氏族）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "mercenary"
+        ],
+        "occupation": "傭兵",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "mercenary",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_27": {
+        "id": "cmn_27",
+        "name": "卡雷斯",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 3,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；莽撞衝動；精明市儈；情緒起伏很大；迷信，出門前要做些古怪的小儀式。",
+        "appearance": "高大挺拔、圓潤福態；蜜金色的肌膚，背後一對小而鋒利的翅膀；嘴角總是微微上揚，圓溜溜的大眼睛；一頭亞麻色的捲髮，垂到肩頭；胸口平坦；小腹微凸、骨盆略寬；一雙 O 型腿，腳底滿是老繭。穿著打了補丁的外套。",
+        "baseAge": 31,
+        "age": 31,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "cook"
+        ],
+        "occupation": "廚師",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "cook",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_28": {
+        "id": "cmn_28",
+        "name": "丹尼爾",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；躁動又有野心，總想在短短一生做出點什麼；腳踏實地，相信努力就有回報；樂天；好奇心旺盛，看到沒見過的東西就想伸手碰。",
+        "appearance": "個子矮小、柔韌而有彈性；站姿筆挺，帶著軍人的習慣，典型平原人的輪廓，膚色健康；曬得黝黑的臉，翠綠的眼睛；一頭淡金色的短髮；胸前有道舊傷；腰身纖細、窄臀；纖細的腿，大腳板。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 28,
+        "age": 28,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "maid"
+        ],
+        "occupation": "侍女",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "maid",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_29": {
+        "id": "cmn_29",
+        "name": "伊芙菈",
+        "gender": "futa",
+        "race": "demon",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "隨和好相處；崇尚蠻力，有話直說；精明市儈；溫和；見錢眼開。",
+        "appearance": "身材高挑、強健而線條圓潤；苔綠色的肌膚，頭頂一對纖細彎曲的角，帶著魔能氣息的體溫；瓜子臉，下巴尖巧，翠綠的眼睛；一頭栗色的長髮，編成髮辮繞在頭頂，像一頂冠冕；胸部大小適中，胸型渾圓挺翹；平坦的小腹，隱約可見線條、臀線緊實上翹；腿部粗壯，腳趾圓潤，塗著淡色的蔻丹。穿著樸素的麻布衣。",
+        "baseAge": 28,
+        "age": 28,
+        "ageStartDay": 1,
+        "lineage": "獸人（血角氏族）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "mercenary"
+        ],
+        "occupation": "傭兵",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rotmarsh",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "mercenary",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_30": {
+        "id": "cmn_30",
+        "name": "洛瑟",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 1,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "自來熟；一絲不苟；油滑狡黠；陰冷，對生死冷眼旁觀；對自己的過去閉口不談。",
+        "appearance": "身材高挑、清癯纖瘦；灰白似枯骨的肌膚，周身繚繞冷霧，帶著魔能氣息的體溫；左頰有顆小痣，深褐色的眼睛；一頭灰白的長髮，高高紮成馬尾；胸前有道舊傷；腰身緊實、臀部緊實；大腿上有道疤，習慣踮著腳走路。頭上包著褪色的頭巾。",
+        "baseAge": 42,
+        "age": 42,
+        "ageStartDay": 1,
+        "lineage": "死靈（幽冥典儀會）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "prostitute"
+        ],
+        "occupation": "娼妓",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "prostitute",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_31": {
+        "id": "cmn_31",
+        "name": "黛芙妮",
+        "gender": "female",
+        "race": "demon",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；信奉力量階序，對強者格外尊重；對人冷酷，只講利害；樂天；虔誠，每天早晚禱告。",
+        "appearance": "身材高挑、骨架纖細；緋紅透亮的肌膚，背後雙翼舒展如烈焰；鵝蛋臉，深褐色的眼睛；一頭亞麻色的捲髮，垂到肩頭；胸前一片平坦，像個少年，胸型小巧玲瓏；纖腰上繫著細細的腰鏈、臀型小巧緊緻；結實的小腿，大腳板。頭上包著褪色的頭巾。",
+        "baseAge": 18,
+        "age": 18,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "prostitute"
+        ],
+        "occupation": "娼妓",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "prostitute",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_32": {
+        "id": "cmn_32",
+        "name": "琪琪",
+        "gender": "female",
+        "race": "catfolk",
+        "class": "",
+        "level": 2,
+        "location": "rotmarsh",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；莽撞衝動；正直守信；勇猛好戰，喜歡正面硬碰硬；感官敏銳，一點聲響就豎起耳朵。",
+        "appearance": "比一般人高出一個頭、柔韌而有彈性；烈焰般赤棕色的耳尾，耳側延伸出一小簇鬃毛，會隨光線收縮的豎瞳，暗處也看得清楚；臉頰總帶著淡淡的紅暈，琥珀色的眼睛；一頭赤棕色的長髮，編成蓬鬆的側辮垂在胸前；胸前沉甸甸的，胸型渾圓挺翹；腰身柔韌，扭動時格外靈活、臀線圓潤；大腿上有道疤，腳趾圓潤，塗著淡色的蔻丹。繫著沾滿麵粉的圍裙。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "赤鬃部落",
+        "faction": "demon_council",
+        "kind": "commoner",
+        "tags": [
+          "prostitute"
+        ],
+        "occupation": "娼妓",
+        "haunts": [
+          {
+            "location": "rotmarsh",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "prostitute",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "keeper_rhineburg_brothel": {
+        "id": "keeper_rhineburg_brothel",
+        "name": "索爾・鐵爐",
+        "gender": "male",
+        "race": "dwarf",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；隨性散漫；重承諾，說到做到；憂鬱；對做工粗糙的東西嗤之以鼻。",
+        "appearance": "個子不高卻像塊岩石、勻稱結實；手臂上滿是鍛造留下的燙疤；赤銅色的大鬍子，灰藍色的眼睛；一頭蜂蜜色的捲髮，垂到肩頭；胸前有道舊傷；腰身緊實、臀部緊實；大腿上有道疤，走路有點跛。穿著體面的羊毛外套。",
+        "baseAge": 85,
+        "age": 85,
+        "ageStartDay": 1,
+        "lineage": "鐵爐氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "老鴇",
+        "spot": "brothel",
+        "generated": true,
+        "profession": "madam",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/lower_b_in"
+      },
+      "clerk_rhineburg_rhineburg_gate_g_in": {
+        "id": "clerk_rhineburg_rhineburg_gate_g_in",
+        "name": "馬魯",
+        "gender": "femboy",
+        "race": "catfolk",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；一絲不苟；對人冷酷，只講利害；疲憊而淡漠；感官敏銳，一點聲響就豎起耳朵。",
+        "appearance": "個子矮小、輕盈靈動，四肢富有彈性；深黑近墨的耳尾，會隨光線收縮的豎瞳，暗處也看得清楚；長而捲翹的睫毛，細長的鳳眼；一頭烏黑的短髮，耳側留著兩綹長鬢髮；柳腰不盈一握、臀部緊實；腿型纖細筆直，小巧的腳。披著繡有商會紋章的披風。",
+        "baseAge": 18,
+        "age": 18,
+        "ageStartDay": 1,
+        "lineage": "夜爪部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "公會接待員",
+        "spot": "guild",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate_g_in"
+      },
+      "mch_rhineburg_rhineburg_gate_x_in_carver": {
+        "id": "mch_rhineburg_rhineburg_gate_x_in_carver",
+        "name": "溫蒂・摩爾",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；講究紀律與榮譽；腳踏實地，相信努力就有回報；樂天；記性很差。",
+        "appearance": "身材高挑、略帶豐腴；站姿筆挺，帶著軍人的習慣；曬得黝黑的臉，灰藍色的眼睛；一頭灰白的長髮，半紮半披，繫著緞帶；胸部只是微微隆起，胸型尖挺；腰身柔韌，扭動時格外靈活、髖部寬闊；白皙光滑的雙腿，腳趾圓潤，塗著淡色的蔻丹。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "刻印師",
+        "spot": "carver",
+        "generated": true,
+        "profession": "carpenter",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate_x_in"
+      },
+      "mch_rhineburg_rhineburg_gate_i_in_inn": {
+        "id": "mch_rhineburg_rhineburg_gate_i_in_inn",
+        "name": "傑佛瑞",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；躁動又有野心，總想在短短一生做出點什麼；凡事講契約，算得很清楚；憂鬱；愛哼歌。",
+        "appearance": "中等偏高的個子、肩寬背厚；衣角別著行會的小徽章，手上有長年勞作留下的繭；左頰有顆小痣，灰藍色的眼睛；一頭蜂蜜色的長髮，隨意披散；胸前有道舊傷；腰身緊實、窄臀；走路略有點外八，小巧的腳。穿著體面的羊毛外套。",
+        "baseAge": 38,
+        "age": 38,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "旅店掌櫃",
+        "spot": "inn",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate_i_in"
+      },
+      "mch_rhineburg_rhineburg_gate_t_in_tavern": {
+        "id": "mch_rhineburg_rhineburg_gate_t_in_tavern",
+        "name": "索蕾娜・風歌",
+        "gender": "female",
+        "race": "elf",
+        "class": "",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "優雅而矜持，與外族保持距離；想得多做得少；對人冷酷，只講利害；情緒起伏很大；習慣在林間打赤腳。",
+        "appearance": "中等身高、魁梧壯碩；身上帶著淡淡的草木香；眉眼間帶著幾分嫵媚，一隻眼睛蒙著眼罩；一頭栗色的長直髮，留著整齊的瀏海；胸前沉甸甸的，胸型勻稱；腰身柔軟，帶著一點肉感、臀部柔軟豐腴；大腿豐腴，膝蓋小巧，腳趾圓潤，塗著淡色的蔻丹。披著繡有商會紋章的披風。",
+        "baseAge": 147,
+        "age": 147,
+        "ageStartDay": 1,
+        "lineage": "森居族群",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "酒館掌櫃",
+        "spot": "tavern",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "tavern",
+        "homeArea": "rhineburg/gate_t_in"
+      },
+      "mch_rhineburg_rhineburg_avenue_j_in_jeweler": {
+        "id": "mch_rhineburg_rhineburg_avenue_j_in_jeweler",
+        "name": "亨利・格雷",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；講究紀律與榮譽；腳踏實地，相信努力就有回報；情緒起伏很大；嗜甜如命。",
+        "appearance": "身材高挑、略帶豐腴；站姿筆挺，帶著軍人的習慣，曬得黝黑的皮膚，帶著田野的氣息；高顴骨，黑亮的眼睛；一頭栗色的平頭，削得極短；胸口平坦；小腹微凸、窄臀；一雙 O 型腿，大腳板。穿著體面的羊毛外套。",
+        "baseAge": 27,
+        "age": 27,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "珠寶匠",
+        "spot": "jeweler",
+        "generated": true,
+        "profession": "jeweler",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "jeweler",
+        "homeArea": "rhineburg/avenue_j_in"
+      },
+      "mch_rhineburg_rhineburg_avenue_d_in_tailor": {
+        "id": "mch_rhineburg_rhineburg_avenue_d_in_tailor",
+        "name": "瑪莎",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；想得多做得少；油滑狡黠；疲憊而淡漠；對信仰半信半疑。",
+        "appearance": "個子矮小、體格精瘦；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；眉間有一道淡淡的疤，翠綠的眼睛；一頭深棕色的短髮；胸部只是微微隆起，胸型小巧玲瓏；腰側有兩個淺淺的腰窩、臀部緊實；結實的小腿，腳步輕盈。穿著體面的羊毛外套。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "裁縫",
+        "spot": "tailor",
+        "generated": true,
+        "profession": "tailor",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "tailor",
+        "homeArea": "rhineburg/avenue_d_in"
+      },
+      "mch_rhineburg_rhineburg_avenue_k_in_tattoo": {
+        "id": "mch_rhineburg_rhineburg_avenue_k_in_tattoo",
+        "name": "泰莎",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；講究紀律與榮譽；對人冷酷，只講利害；疲憊而淡漠；把家族的名聲看得很重。",
+        "appearance": "身材高挑、魁梧壯碩；站姿筆挺，帶著軍人的習慣；柳葉眉，眉眼溫婉，深褐色的眼睛；一頭栗色的長髮，編成蓬鬆的側辮垂在胸前；胸部飽滿得幾乎撐開衣襟，胸型勻稱；腰圍粗壯、髖部寬闊；一雙筆直勻稱的長腿，習慣踮著腳走路。披著繡有商會紋章的披風。",
+        "baseAge": 26,
+        "age": 26,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "紋身師",
+        "spot": "tattoo",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/avenue_k_in"
+      },
+      "mch_rhineburg_rhineburg_avenue_m_in_magic": {
+        "id": "mch_rhineburg_rhineburg_avenue_m_in_magic",
+        "name": "奧斯卡・克羅斯",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；沉著冷靜；正直守信；憂鬱；說話常提起光明三神。",
+        "appearance": "高大挺拔、魁梧壯碩；頸上掛著小小的白金環；棱角分明的下顎，深褐色的眼睛；一頭蜂蜜色的長髮，編成辮子；胸前有道舊傷；小腹微凸、窄臀；修長的雙腿，小巧的腳。穿著體面的羊毛外套。",
+        "baseAge": 26,
+        "age": 26,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "煉金術士",
+        "spot": "magic",
+        "generated": true,
+        "profession": "alchemist",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "magic",
+        "homeArea": "rhineburg/avenue_m_in"
+      },
+      "mch_rhineburg_rhineburg_avenue_n_in_informant": {
+        "id": "mch_rhineburg_rhineburg_avenue_n_in_informant",
+        "name": "艾德蒙",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；講究紀律與榮譽；腳踏實地，相信努力就有回報；樂天；記性很差。",
+        "appearance": "中等偏高的個子、魁梧壯碩；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；嘴角總是微微上揚，細長的鳳眼；一頭灰白的短髮，亂翹著；胸膛寬厚；腰身緊實、臀部緊實；腿部粗壯，習慣踮著腳走路。手指上戴著好幾枚戒指。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "密信情報商",
+        "spot": "informant",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "informant",
+        "homeArea": "rhineburg/avenue_n_in"
+      },
+      "mch_rhineburg_rhineburg_avenue_c_in_temple": {
+        "id": "mch_rhineburg_rhineburg_avenue_c_in_temple",
+        "name": "貝菈朵",
+        "gender": "female",
+        "race": "demon",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；謹慎多疑；精明市儈；陰冷，對生死冷眼旁觀；有潔癖。",
+        "appearance": "個子矮小、清癯纖瘦；灰白似枯骨的肌膚，周身繚繞冷霧，帶著魔能氣息的體溫；左頰有顆小痣，黑亮的眼睛；一頭枯槁如霜的長髮，盤成髮髻；胸部豐滿，雙峰略微向兩側外擴；腰臀比例勻稱、臀部豐滿挺翹；走路略有點外八，腳趾圓潤，塗著淡色的蔻丹。披著繡有商會紋章的披風。",
+        "baseAge": 37,
+        "age": 37,
+        "ageStartDay": 1,
+        "lineage": "死靈（幽冥典儀會）",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "神殿看守",
+        "spot": "temple",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "temple",
+        "homeArea": "rhineburg/avenue_c_in"
+      },
+      "mch_rhineburg_rhineburg_lower_t_in_tavern": {
+        "id": "mch_rhineburg_rhineburg_lower_t_in_tavern",
+        "name": "漣漪",
+        "gender": "female",
+        "race": "yulin",
+        "class": "",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；謹慎多疑；精明市儈；樂天知命；愛哼歌。",
+        "appearance": "身材高挑、魁梧壯碩；腰後一條像鯨尾般肥厚的鱗尾，尾端是寬大的尾鰭，雙腿上隱約留著玉色鱗紋；臉上有雀斑，細長的鳳眼；一頭烏黑的長髮，如水草般柔順地披散；一手剛好可以握住的胸部，胸型小巧玲瓏；腰身柔軟，帶著一點肉感、臀型小巧緊緻；修長的雙腿，習慣踮著腳走路。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 40,
+        "age": 40,
+        "ageStartDay": 1,
+        "lineage": "秋珊苑",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "酒館掌櫃",
+        "spot": "tavern",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "tavern",
+        "homeArea": "rhineburg/lower_t_in"
+      },
+      "mch_rhineburg_rhineburg_lower_i_in_inn": {
+        "id": "mch_rhineburg_rhineburg_lower_i_in_inn",
+        "name": "李奧納多",
+        "gender": "femboy",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；講究紀律與榮譽；腳踏實地，相信努力就有回報；脾氣火爆；見錢眼開。",
+        "appearance": "比一般人高出一個頭、柔韌而有彈性；站姿筆挺，帶著軍人的習慣；臉上有雀斑，一隻眼睛蒙著眼罩；一頭亞麻色的長髮，挽成慵懶的低髮髻；腰臀比例勻稱、臀部緊實；大腿豐腴，膝蓋小巧，小巧的腳。穿著體面的羊毛外套。",
+        "baseAge": 33,
+        "age": 33,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "旅店掌櫃",
+        "spot": "inn",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/lower_i_in"
+      },
+      "mch_rhineburg_rhineburg_lower_d_in_tailor": {
+        "id": "mch_rhineburg_rhineburg_lower_d_in_tailor",
+        "name": "奧斯克・灰岩",
+        "gender": "male",
+        "race": "dwarf",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默堅毅，守誓如命；固執得像塊石頭；出手大方；樂天；喝醉會唱走調的戰歌。",
+        "appearance": "矮壯、勻稱結實；盾牌上刻著灰岩氏族的誓紋；左頰有顆小痣，灰藍色的眼睛；一頭鐵灰色的長髮，隨意披散；胸前有道舊傷；腰圍粗壯、骨盆略寬；腿部粗壯，腳底滿是老繭。披著繡有商會紋章的披風。",
+        "baseAge": 42,
+        "age": 42,
+        "ageStartDay": 1,
+        "lineage": "灰岩氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "裁縫",
+        "spot": "tailor",
+        "generated": true,
+        "profession": "tailor",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "tailor",
+        "homeArea": "rhineburg/lower_d_in"
+      },
+      "mch_rhineburg_rhineburg_noble_c_in_temple": {
+        "id": "mch_rhineburg_rhineburg_noble_c_in_temple",
+        "name": "羅蘭",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；講究紀律與榮譽；嘴硬心軟；憂鬱；愛哼歌。",
+        "appearance": "中等身高、肩寬背厚；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；臉上有雀斑，深褐色的眼睛；剃得精光的光頭；胸前有道舊傷；小腹微凸、窄臀；大腿上有道疤，走路有點跛。手指上戴著好幾枚戒指。",
+        "baseAge": 21,
+        "age": 21,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "神殿看守",
+        "spot": "temple",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "temple",
+        "homeArea": "rhineburg/noble_c_in"
+      },
+      "mch_rhineburg_out_shop": {
+        "id": "mch_rhineburg_out_shop",
+        "name": "白芷",
+        "gender": "male",
+        "race": "yulin",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；難得地沉靜，喜歡詩文與史籍；對人冷酷，只講利害；疲憊而淡漠；愛哼歌。",
+        "appearance": "身形嬌小、勻稱結實；耳後與頸側有細密的鰓裂，腰後拖著一條粗圓的玉色鱗尾；眼角一顆淚痣，圓溜溜的大眼睛；一頭深海般幽藍的長髮，紮成雙馬尾；胸部大小適中，胸型渾圓挺翹；纖腰上繫著細細的腰鏈、臀線緊實上翹；結實的小腿，足弓秀氣。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 47,
+        "age": 47,
+        "ageStartDay": 1,
+        "lineage": "秋珊苑",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "雜貨掌櫃",
+        "spot": "shop",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "general",
+        "homeArea": "rhineburg/gate",
+        "stationAnchor": {
+          "area": "rhineburg/gate",
+          "x": 24,
+          "y": 21
+        }
+      },
+      "mch_rhineburg_out_smithy": {
+        "id": "mch_rhineburg_out_smithy",
+        "name": "華特・帕克",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；講究紀律與榮譽；出手大方；脾氣火爆；愛吹噓自己的經歷。",
+        "appearance": "比一般人高出一個頭、柔韌而有彈性；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；鵝蛋臉，眼下有淡淡的黑眼圈；剃得精光的光頭；胸膛寬厚；腰身纖細、臀部緊實；大腿上有道疤，腳步輕盈。穿著體面的羊毛外套。",
+        "baseAge": 35,
+        "age": 35,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "鐵匠",
+        "spot": "smithy",
+        "generated": true,
+        "profession": "blacksmith",
+        "stationed": true,
+        "facilityStaff": true,
+        "keeper": "smithy",
+        "homeArea": "rhineburg/gate",
+        "stationAnchor": {
+          "area": "rhineburg/gate",
+          "x": 6,
+          "y": 15
+        }
+      },
+      "mch_rhineburg_out_stable": {
+        "id": "mch_rhineburg_out_stable",
+        "name": "西奧多",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；講究紀律與榮譽；油滑狡黠；憂鬱；把家族的名聲看得很重。",
+        "appearance": "比一般人高出一個頭、柔韌而有彈性；站姿筆挺，帶著軍人的習慣；眉間有一道淡淡的疤，深褐色的眼睛；剃得精光的光頭；胸前有道舊傷；腰圍粗壯、骨盆略寬；結實的小腿，大腳板。手指上戴著好幾枚戒指。",
+        "baseAge": 24,
+        "age": 24,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "馬廄看管人",
+        "spot": "stable",
+        "generated": true,
+        "profession": "keeper",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate",
+        "stationAnchor": {
+          "area": "rhineburg/gate",
+          "x": 33,
+          "y": 15
+        }
+      },
+      "mch_rhineburg_stall_produce": {
+        "id": "mch_rhineburg_stall_produce",
+        "name": "塞德里克",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；講究紀律與榮譽；精明市儈；脾氣火爆；愛吹噓自己的經歷。",
+        "appearance": "高大挺拔、體格精瘦；站姿筆挺，帶著軍人的習慣；嘴角總是微微上揚，眼下有淡淡的黑眼圈；一頭烏黑的短髮，亂翹著；胸前有道舊傷；腰身纖細、窄臀；結實的小腿，大腳板。手指上戴著好幾枚戒指。",
+        "baseAge": 22,
+        "age": 22,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "蔬果攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate",
+        "stallKind": "produce",
+        "stationAnchor": {
+          "area": "rhineburg/gate",
+          "x": 11,
+          "y": 23
+        }
+      },
+      "mch_rhineburg_stall_fish_dried": {
+        "id": "mch_rhineburg_stall_fish_dried",
+        "name": "青嵐",
+        "gender": "female",
+        "race": "yulin",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默寡言；細緻內斂，講究工藝；對人冷酷，只講利害；憂鬱；迷信，出門前要做些古怪的小儀式。",
+        "appearance": "個子矮小、體格精瘦；身上佩著精雕的雪玉璜環，腰後一條像鯨尾般肥厚的鱗尾，尾端是寬大的尾鰭，雙腿上隱約留著玉色鱗紋；鼻梁挺直，眼下有淡淡的黑眼圈；一頭銀白的波浪長捲髮，蓬鬆地垂在背後；胸部豐滿，胸型勻稱；平坦的小腹，隱約可見線條、腰臀曲線起伏分明；纖細的腿，腳底滿是老繭。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 21,
+        "age": 21,
+        "ageStartDay": 1,
+        "lineage": "冬璃宮",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "河鮮攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate",
+        "stallKind": "fish_dried",
+        "stationAnchor": {
+          "area": "rhineburg/gate",
+          "x": 14,
+          "y": 23
+        }
+      },
+      "mch_rhineburg_stall_spice_herb": {
+        "id": "mch_rhineburg_stall_spice_herb",
+        "name": "知秋",
+        "gender": "male",
+        "race": "yulin",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；細緻內斂，講究工藝；精明市儈；脾氣火爆；愛吹噓自己的經歷。",
+        "appearance": "個子矮小、魁梧壯碩；身上佩著精雕的雪玉璜環，腰後一條像鯨尾般肥厚的鱗尾，尾端是寬大的尾鰭，雙腿上隱約留著玉色鱗紋；娃娃臉，眼角微垂，帶著睏意；一頭深棕色的短髮，耳側留著兩綹長鬢髮；胸部小巧，胸型渾圓挺翹；腰身柔軟，帶著一點肉感、走路時臀部輕輕搖擺；腿部粗壯，走路有點跛。穿著體面的羊毛外套。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "冬璃宮",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "調料攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate",
+        "stallKind": "spice_herb",
+        "stationAnchor": {
+          "area": "rhineburg/gate",
+          "x": 23,
+          "y": 23
+        }
+      },
+      "mch_rhineburg_stall_3_produce": {
+        "id": "mch_rhineburg_stall_3_produce",
+        "name": "奧利佛",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默寡言；謹慎多疑；凡事講契約，算得很清楚；憂鬱；怕水。",
+        "appearance": "比一般人高出一個頭、體格精瘦；衣角別著行會的小徽章，手上有長年勞作留下的繭；蒼白而精緻的臉龐，眼下有淡淡的黑眼圈；一頭深棕色的長髮，編成辮子；胸口平坦；腰身纖細、骨盆略寬；修長的雙腿，腳步輕盈。披著繡有商會紋章的披風。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "蔬果攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/gate",
+        "stallKind": "produce",
+        "stationAnchor": {
+          "area": "rhineburg/gate",
+          "x": 26,
+          "y": 23
+        }
+      },
+      "mch_rhineburg_rhineburg_avenue_stall_0_produce": {
+        "id": "mch_rhineburg_rhineburg_avenue_stall_0_produce",
+        "name": "雪鳶",
+        "gender": "male",
+        "race": "yulin",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；難得地沉靜，喜歡詩文與史籍；正直守信；溫和；對冒險者又敬又怕。",
+        "appearance": "中等偏高的個子、勻稱結實；耳後與頸側有細密的鰓裂，腰後拖著一條粗圓的玉色鱗尾；眉間有一道淡淡的疤，在光線下泛起珍珠般虹彩的眼瞳；一頭灰白的長髮，用一支髮簪鬆鬆綰起；一手剛好可以握住的胸部，雙峰略微向兩側外擴；腰身緊實、腰臀曲線起伏分明；大腿上有道疤，小巧的腳。穿著體面的羊毛外套。",
+        "baseAge": 24,
+        "age": 24,
+        "ageStartDay": 1,
+        "lineage": "秋珊苑",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "蔬果攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/avenue",
+        "stallKind": "produce",
+        "stationAnchor": {
+          "area": "rhineburg/avenue",
+          "x": 30,
+          "y": 16
+        }
+      },
+      "mch_rhineburg_rhineburg_avenue_stall_1_fish_dried": {
+        "id": "mch_rhineburg_rhineburg_avenue_stall_1_fish_dried",
+        "name": "拉拉",
+        "gender": "female",
+        "race": "catfolk",
+        "class": "",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；莽撞衝動；圓融，擅長調解與帶路；憂鬱；怕水。",
+        "appearance": "比一般人高出一個頭、勻稱結實；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印；娃娃臉，圓溜溜的大眼睛；一頭沙金色的長髮，用一支髮簪鬆鬆綰起；胸前一片平坦，像個少年，胸型小巧玲瓏；平坦的小腹，隱約可見線條、臀型小巧緊緻；腿部粗壯，走路有點跛。穿著體面的羊毛外套。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "河鮮攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/avenue",
+        "stallKind": "fish_dried",
+        "stationAnchor": {
+          "area": "rhineburg/avenue",
+          "x": 33,
+          "y": 16
+        }
+      },
+      "mch_rhineburg_rhineburg_lower_stall_0_produce": {
+        "id": "mch_rhineburg_rhineburg_lower_stall_0_produce",
+        "name": "朱利安",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；沉著冷靜；腳踏實地，相信努力就有回報；疲憊而淡漠；愛談論詩歌與魔法。",
+        "appearance": "高大挺拔、魁梧壯碩；舉止優雅，口音帶著晨光城的腔調，耳垂上戴著小小的銅環；高顴骨，目光銳利；剃得精光的光頭；胸膛寬厚；小腹微凸、骨盆略寬；走路略有點外八，小巧的腳。手指上戴著好幾枚戒指。",
+        "baseAge": 27,
+        "age": 27,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "蔬果攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/lower",
+        "stallKind": "produce",
+        "stationAnchor": {
+          "area": "rhineburg/lower",
+          "x": 10,
+          "y": 14
+        }
+      },
+      "mch_rhineburg_rhineburg_lower_stall_1_fish_dried": {
+        "id": "mch_rhineburg_rhineburg_lower_stall_1_fish_dried",
+        "name": "艾芙琳",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默寡言；躁動又有野心，總想在短短一生做出點什麼；嘴硬心軟；憂鬱；愛談論詩歌與魔法。",
+        "appearance": "中等偏高的個子、體格精瘦；舉止優雅，口音帶著晨光城的腔調；圓潤的蘋果肌，笑起來很甜，琥珀色的眼睛；一頭烏黑的短髮，亂翹著；胸部大小適中，胸前擠出一道深深的溝壑；纖腰上繫著細細的腰鏈、蜜桃般圓翹的臀部；一雙筆直勻稱的長腿，腳踝上戴著細細的腳鍊。手指上戴著好幾枚戒指。",
+        "baseAge": 20,
+        "age": 20,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "merchant"
+        ],
+        "occupation": "河鮮攤主",
+        "spot": "stall",
+        "generated": true,
+        "profession": "stall_vendor",
+        "stationed": true,
+        "facilityStaff": true,
+        "homeArea": "rhineburg/lower",
+        "stallKind": "fish_dried",
+        "stationAnchor": {
+          "area": "rhineburg/lower",
+          "x": 19,
+          "y": 14
+        }
+      },
+      "adv_59": {
+        "id": "adv_59",
+        "name": "克萊兒",
+        "gender": "unknown",
+        "race": "human",
+        "class": "wizard",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 220,
+        "personality": "怕生，熟了才放得開；一絲不苟；嘴硬心軟；脾氣火爆；說話常提起光明三神。",
+        "appearance": "個子矮小、柔韌而有彈性；頸上掛著小小的白金環，曬得黝黑的皮膚，帶著田野的氣息；飽經風霜的面容，細長的鳳眼；一頭淡金色的短髮，亂翹著；胸部小巧；腰臀比例勻稱、臀部豐滿挺翹；纖細的腿，小巧的腳。衣服上打滿了補丁。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rhineburg_1"
+      },
+      "adv_60": {
+        "id": "adv_60",
+        "name": "塞德里克・艾佛瑞",
+        "gender": "male",
+        "race": "human",
+        "class": "druid",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 140,
+        "personality": "開朗健談；謹慎多疑；對人冷酷，只講利害；溫和；說話常提起光明三神。",
+        "appearance": "中等偏高的個子、魁梧壯碩；頸上掛著小小的白金環；下巴留著修剪整齊的短鬚，細長的鳳眼；一頭深棕色的平頭，削得極短；胸口平坦；小腹微凸、骨盆略寬；修長的雙腿，習慣踮著腳走路。衣服上打滿了補丁。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rhineburg_1"
+      },
+      "adv_61": {
+        "id": "adv_61",
+        "name": "澤戈斯",
+        "gender": "male",
+        "race": "demon",
+        "class": "barbarian",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 115,
+        "personality": "自來熟；信奉力量階序，對強者格外尊重；精明市儈；疲憊而淡漠；出發前一定要把行囊整理三遍。",
+        "appearance": "中等身高、魁梧如戰獸，肌肉賁張；灰褐粗礪的肌膚，頭頂一對厚重的巨角，獠牙外露，帶著魔能氣息的體溫；鼻梁挺直，眼神凶悍；一頭深棕色的捲髮，垂到肩頭；胸膛寬厚；腰身緊實、窄臀；腿部粗壯，習慣踮著腳走路。衣服上打滿了補丁。",
+        "baseAge": 26,
+        "age": 26,
+        "ageStartDay": 1,
+        "lineage": "獸人（血角氏族）",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rhineburg_1"
+      },
+      "adv_62": {
+        "id": "adv_62",
+        "name": "埃瑞斯",
+        "gender": "male",
+        "race": "elf",
+        "class": "bard",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 365,
+        "personality": "自來熟；做事從容不迫，彷彿時間永遠用不完；正直守信；憂鬱；習慣在林間打赤腳。",
+        "appearance": "比一般人高出一個頭、骨架纖細；身上帶著淡淡的草木香；飽經風霜的面容，黑亮的眼睛；一頭銀白的長髮，高高紮成馬尾；胸口平坦；腰身纖細、窄臀；大腿上有道疤，走路有點跛。穿著磨舊的皮甲。",
+        "baseAge": 132,
+        "age": 132,
+        "ageStartDay": 1,
+        "lineage": "森居族群",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "bard_lore",
+        "group": "sq_rhineburg_1"
+      },
+      "adv_63": {
+        "id": "adv_63",
+        "name": "希爾凡・翠影",
+        "gender": "male",
+        "race": "elf",
+        "class": "monk",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 185,
+        "personality": "怕生，熟了才放得開；隨性散漫；對人冷酷，只講利害；憂鬱；習慣在林間打赤腳。",
+        "appearance": "身材高挑、輕盈勻稱；身上帶著淡淡的草木香；左頰有顆小痣，翡翠色的眼眸；一頭淺金色的長髮，盤成髮髻；胸口平坦；腰身緊實、臀部緊實；結實的小腿，大腳板。穿著剪裁合身的旅行裝。",
+        "baseAge": 124,
+        "age": 124,
+        "ageStartDay": 1,
+        "lineage": "森居族群",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bone_hills",
+            "zone": "town",
+            "weight": 0.77
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.73
+          },
+          {
+            "location": "rivervale",
+            "zone": "town",
+            "weight": 0.77
+          },
+          {
+            "location": "novice_village",
+            "zone": "town",
+            "weight": 0.75
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rhineburg_2"
+      },
+      "adv_64": {
+        "id": "adv_64",
+        "name": "奧莉薇亞・格雷",
+        "gender": "female",
+        "race": "human",
+        "class": "paladin",
+        "level": 6,
+        "location": "rhineburg",
+        "hire_cc": 665,
+        "personality": "沉默寡言；躁動又有野心，總想在短短一生做出點什麼；出手大方；樂天；愛談論詩歌與魔法。",
+        "appearance": "身形嬌小、體格精瘦；舉止優雅，口音帶著晨光城的腔調，耳垂上戴著小小的銅環；眉峰微挑，秀氣裡透著英氣，眼下有淡淡的黑眼圈；一頭深棕色的短髮，亂翹著；胸前一片平坦，像個少年，胸型小巧玲瓏；纖腰上繫著細細的腰鏈、臀部緊實；腿型纖細筆直，小巧的腳。穿著磨舊的皮甲。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "kind": "adventurer",
+        "tags": [
+          "priest"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "bone_hills",
+            "zone": "town",
+            "weight": 0.77
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.73
+          },
+          {
+            "location": "rivervale",
+            "zone": "town",
+            "weight": 0.77
+          },
+          {
+            "location": "novice_village",
+            "zone": "town",
+            "weight": 0.75
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "paladin_vengeance",
+        "group": "sq_rhineburg_2"
+      },
+      "adv_65": {
+        "id": "adv_65",
+        "name": "葛蕾塔",
+        "gender": "female",
+        "race": "human",
+        "class": "cleric",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 335,
+        "personality": "自來熟；講究紀律與榮譽；對人冷酷，只講利害；溫和；把家族的名聲看得很重。",
+        "appearance": "中等偏高的個子、圓潤福態；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；飽經風霜的面容，眼下有淡淡的黑眼圈；一頭栗色的及腰長髮，髮尾微微捲起；胸部飽滿得幾乎撐開衣襟，胸型渾圓挺翹；腰身柔軟，帶著一點肉感、蜜桃般圓翹的臀部；修長的雙腿，腳踝纖細。穿著磨舊的皮甲。",
+        "baseAge": 22,
+        "age": 22,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "good"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "cleric_light",
+        "group": "sq_rhineburg_3"
+      },
+      "adv_66": {
+        "id": "adv_66",
+        "name": "湘君",
+        "gender": "male",
+        "race": "yulin",
+        "class": "cleric",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 345,
+        "personality": "沉默寡言；有點迷糊少根筋；豪爽好客，酒量驚人；溫和；愛哼歌。",
+        "appearance": "身材高挑、體格精瘦；腰後一條像鯨尾般肥厚的鱗尾，尾端是寬大的尾鰭，雙腿上隱約留著玉色鱗紋；鼻梁挺直，在光線下泛起珍珠般虹彩的眼瞳；一頭深海般幽藍的長髮，隨意披散；胸部小巧，胸型緊實高聳；柳腰不盈一握、臀部豐滿挺翹；走路略有點外八，腳步輕盈。背著一個鼓鼓的行囊。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "夏瀾殿",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "cleric_light",
+        "group": "sq_rhineburg_3"
+      },
+      "adv_67": {
+        "id": "adv_67",
+        "name": "阿爾弗雷德",
+        "gender": "male",
+        "race": "human",
+        "class": "barbarian",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 160,
+        "personality": "自來熟；沉著冷靜；出手大方；樂天；說話常提起光明三神。",
+        "appearance": "高大挺拔、魁梧壯碩；頸上掛著小小的白金環，手上有長年勞作留下的繭；嘴角總是微微上揚，琥珀色的眼睛；一頭深棕色的捲髮，垂到肩頭；胸膛寬厚；腰身緊實、臀部緊實；結實的小腿，習慣踮著腳走路。背著一個鼓鼓的行囊。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "group": "sq_rhineburg_4"
+      },
+      "adv_68": {
+        "id": "adv_68",
+        "name": "薇拉",
+        "gender": "female",
+        "race": "human",
+        "class": "fighter",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 455,
+        "personality": "自來熟；隨性散漫；油滑狡黠；憂鬱；把家族的名聲看得很重。",
+        "appearance": "中等偏高的個子、骨架纖細；站姿筆挺，帶著軍人的習慣；唇色嫣紅，像點了胭脂，圓溜溜的大眼睛；一頭烏黑的長髮，高高紮成馬尾；胸部只是微微隆起，胸型渾圓挺翹；腰線收得極細，襯得臀部更圓、臀線圓潤；大腿上有道疤，小巧的腳。衣服上打滿了補丁。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler",
+          "villain"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "fighter_champion",
+        "group": "sq_rhineburg_4"
+      },
+      "adv_69": {
+        "id": "adv_69",
+        "name": "華特",
+        "gender": "male",
+        "race": "human",
+        "class": "wizard",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 240,
+        "personality": "隨和好相處；講究紀律與榮譽；熱心助人；樂天；總在擦拭自己的武器。",
+        "appearance": "身材高挑、勻稱結實；站姿筆挺，帶著軍人的習慣；蒼白而精緻的臉龐，灰藍色的眼睛；一頭深棕色的短髮；胸膛寬厚；腰身緊實、窄臀；腿部粗壯，腳步輕盈。腰間掛著一排小藥瓶。",
+        "baseAge": 35,
+        "age": 35,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "wizard_evocation",
+        "group": "sq_rhineburg_4"
+      },
+      "adv_70": {
+        "id": "adv_70",
+        "name": "賽門",
+        "gender": "male",
+        "race": "human",
+        "class": "cleric",
+        "level": 6,
+        "location": "rhineburg",
+        "hire_cc": 830,
+        "personality": "自來熟；謹慎多疑；腳踏實地，相信努力就有回報；疲憊而淡漠；遇到真正的危險時意外地可靠。",
+        "appearance": "高大挺拔、魁梧壯碩；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；曬得黝黑的臉，灰藍色的眼睛；一頭淡金色的長髮，高高紮成馬尾；胸膛寬厚；小腹微凸、骨盆略寬；修長的雙腿，大腳板。穿著磨舊的皮甲。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "good"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "cleric_life",
+        "group": "sq_rhineburg_5"
+      },
+      "adv_71": {
+        "id": "adv_71",
+        "name": "哈娜",
+        "gender": "female",
+        "race": "catfolk",
+        "class": "wizard",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 385,
+        "personality": "警覺而隱密，習慣夜行；隨性散漫；精明市儈；溫和；有潔癖。",
+        "appearance": "個子矮小、體格精瘦；深黑近墨的耳尾，會隨光線收縮的豎瞳，暗處也看得清楚；唇角有顆小小的美人痣，圓溜溜的大眼睛；一頭烏黑的鮑伯頭，剛好齊肩；胸部只是微微隆起，胸型尖挺；腰身緊實、臀部豐滿挺翹；纖細的腿，習慣赤著腳走路。穿著磨舊的皮甲。",
+        "baseAge": 31,
+        "age": 31,
+        "ageStartDay": 1,
+        "lineage": "夜爪部落",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "wizard_abjuration",
+        "group": "sq_rhineburg_5"
+      },
+      "adv_72": {
+        "id": "adv_72",
+        "name": "柯林・灰岩",
+        "gender": "male",
+        "race": "dwarf",
+        "class": "bard",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 390,
+        "personality": "隨和好相處；沉著冷靜；重承諾，說到做到；疲憊而淡漠；對做工粗糙的東西嗤之以鼻。",
+        "appearance": "個子不高卻像塊岩石、柔韌而有彈性；盾牌上刻著灰岩氏族的誓紋，被爐火燻黑的粗壯手指；曬得黝黑的臉，如熔金般發亮的眼睛；一頭銀白的長髮，高高紮成馬尾；胸口平坦；腰身緊實、骨盆略寬；一雙 O 型腿，腳步輕盈。披著沾滿塵土的斗篷。",
+        "baseAge": 78,
+        "age": 78,
+        "ageStartDay": 1,
+        "lineage": "灰岩氏族",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "bard_lore",
+        "group": "sq_rhineburg_6"
+      },
+      "adv_73": {
+        "id": "adv_73",
+        "name": "溫蒂・諾斯",
+        "gender": "female",
+        "race": "human",
+        "class": "ranger",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 445,
+        "personality": "開朗健談；躁動又有野心，總想在短短一生做出點什麼；腳踏實地，相信努力就有回報；疲憊而淡漠；嗜甜如命。",
+        "appearance": "身形嬌小、勻稱結實；舉止優雅，口音帶著晨光城的腔調，耳垂上戴著小小的銅環；鵝蛋臉，深褐色的眼睛；一頭栗色的鮑伯頭，剛好齊肩；胸前一片平坦，像個少年，胸型勻稱；腰側有兩個淺淺的腰窩、骨盆纖細，臀部窄小；大腿上有道疤，足弓秀氣。穿著磨舊的皮甲。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler",
+          "priest"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "ranger_gloom_stalker",
+        "group": "sq_rhineburg_6"
+      },
+      "adv_74": {
+        "id": "adv_74",
+        "name": "亞瑟",
+        "gender": "male",
+        "race": "human",
+        "class": "fighter",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 290,
+        "personality": "冷淡疏離；躁動又有野心，總想在短短一生做出點什麼；精明市儈；憂鬱；把家族的名聲看得很重。",
+        "appearance": "中等偏高的個子、略帶豐腴；站姿筆挺，帶著軍人的習慣；眉間有一道淡淡的疤，灰藍色的眼睛；一頭栗色的長髮，隨意披散；胸前有道舊傷；腰圍粗壯、臀部緊實；腿部粗壯，腳步輕盈。穿著磨舊的皮甲。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "fighter_battle_master",
+        "group": "sq_rhineburg_6"
+      },
+      "adv_75": {
+        "id": "adv_75",
+        "name": "靜姝",
+        "gender": "femboy",
+        "race": "yulin",
+        "class": "paladin",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 425,
+        "personality": "隨和好相處；難得地沉靜，喜歡詩文與史籍；對人冷酷，只講利害；樂天知命；總在擦拭自己的武器。",
+        "appearance": "身材高挑、勻稱結實；腰後一條像鯨尾般肥厚的鱗尾，尾端是寬大的尾鰭，雙腿上隱約留著玉色鱗紋；嘴角總是微微上揚，在光線下泛起珍珠般虹彩的眼瞳；一頭灰白的長髮，高高紮成馬尾；腰圍粗壯、臀線圓潤；修長的雙腿，足弓秀氣。披著沾滿塵土的斗篷。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "秋珊苑",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "paladin_vengeance"
+      },
+      "adv_76": {
+        "id": "adv_76",
+        "name": "諾拉・哈特",
+        "gender": "female",
+        "race": "human",
+        "class": "cleric",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 145,
+        "personality": "冷淡疏離；躁動又有野心，總想在短短一生做出點什麼；精明市儈；憂鬱；說話常提起光明三神。",
+        "appearance": "身形嬌小、柔韌而有彈性；頸上掛著小小的白金環；五官精緻小巧，黑亮的眼睛；一頭烏黑的長髮，頭頂盤著兩個小圓髻；胸部小巧，胸型緊實高聳；腰身柔韌，扭動時格外靈活、臀線圓潤；纖細的腿，走路時步子細碎。背著一個鼓鼓的行囊。",
+        "baseAge": 31,
+        "age": 31,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "kind": "adventurer",
+        "tags": [
+          "priest"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "noble",
+            "weight": 0.4
+          },
+          {
+            "location": "rhineburg",
+            "zone": "temple",
+            "weight": 1.2
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_77": {
+        "id": "adv_77",
+        "name": "黛安娜",
+        "gender": "female",
+        "race": "human",
+        "class": "barbarian",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 205,
+        "personality": "怕生，熟了才放得開；講究紀律與榮譽；精明市儈；溫和；總在擦拭自己的武器。",
+        "appearance": "身形嬌小、勻稱結實；站姿筆挺，帶著軍人的習慣，耳垂上戴著小小的銅環；娃娃臉，眼下有淡淡的黑眼圈；一頭淡金色的及肩短髮，髮尾向內捲；胸前一片平坦，像個少年，胸型勻稱；腰身緊實、臀線緊實上翹；走路略有點外八，走路時步子細碎。背著一個鼓鼓的行囊。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_78": {
+        "id": "adv_78",
+        "name": "吉爾伯特・韋斯特",
+        "gender": "male",
+        "race": "human",
+        "class": "wufu",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 105,
+        "personality": "沉默寡言；躁動又有野心，總想在短短一生做出點什麼；腳踏實地，相信努力就有回報；溫和；酒量很好，也很愛喝。",
+        "appearance": "個子矮小、圓潤福態；站姿筆挺，帶著軍人的習慣；娃娃臉，灰藍色的眼睛；一頭栗色的長髮，隨意披散；胸膛寬厚；腰圍粗壯、窄臀；大腿上有道疤，小巧的腳。手腕纏著褪色的布條。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "villain"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.8
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.49
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.9
+          }
+        ],
+        "generated": true
+      },
+      "adv_79": {
+        "id": "adv_79",
+        "name": "瑤光",
+        "gender": "male",
+        "race": "yulin",
+        "class": "rogue",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 90,
+        "personality": "活潑跳脫，熱衷籌辦慶典；沉著冷靜；嘴硬心軟；樂天知命；愛哼歌。",
+        "appearance": "比一般人高出一個頭、柔韌而有彈性；腰後一條像鯨尾般肥厚的鱗尾，尾端是寬大的尾鰭，雙腿上隱約留著玉色鱗紋；臉頰總帶著淡淡的紅暈，在光線下泛起珍珠般虹彩的眼瞳；一頭灰白的短髮，耳側留著兩綹長鬢髮；胸部豐滿，雙峰略微向兩側外擴；平坦的小腹，隱約可見線條、蜜桃般圓翹的臀部；腿部粗壯，腳底滿是老繭。披著沾滿塵土的斗篷。",
+        "baseAge": 23,
+        "age": 23,
+        "ageStartDay": 1,
+        "lineage": "春潮閣",
+        "kind": "adventurer",
+        "tags": [
+          "traveler",
+          "villain"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.8
+          },
+          {
+            "location": "albena",
+            "zone": "town",
+            "weight": 0.77
+          },
+          {
+            "location": "coast_ferry",
+            "zone": "town",
+            "weight": 0.8
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.9
+          }
+        ],
+        "generated": true
+      },
+      "adv_80": {
+        "id": "adv_80",
+        "name": "巴克",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "barbarian",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 285,
+        "personality": "警覺而隱密，習慣夜行；沉著冷靜；正直守信；樂天；好勝心強，什麼都要比。",
+        "appearance": "中等身高、體格精瘦；深黑近墨的耳尾，會隨光線收縮的豎瞳，暗處也看得清楚；鼻梁挺直，深褐色的眼睛；一頭烏黑的捲髮，垂到肩頭；胸前有道舊傷；腰身纖細、臀部緊實；一雙 O 型腿，腳步輕盈無聲。披著沾滿塵土的斗篷。",
+        "baseAge": 33,
+        "age": 33,
+        "ageStartDay": 1,
+        "lineage": "夜爪部落",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.5
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "noble",
+            "weight": 1.5
+          },
+          {
+            "location": "coast_ferry",
+            "zone": "town",
+            "weight": 0.75
+          },
+          {
+            "location": "bone_hills",
+            "zone": "town",
+            "weight": 0.56
+          },
+          {
+            "location": "rivervale",
+            "zone": "town",
+            "weight": 0.78
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "barbarian_totem"
+      },
+      "adv_81": {
+        "id": "adv_81",
+        "name": "棉棉",
+        "gender": "female",
+        "race": "catfolk",
+        "class": "fighter",
+        "level": 7,
+        "location": "rhineburg",
+        "hire_cc": 995,
+        "personality": "開朗健談；一絲不苟；圓融，擅長調解與帶路；情緒起伏很大；相信祖靈的低語。",
+        "appearance": "中等身高、輕盈靈動，四肢富有彈性；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印，頭頂豎著毛茸茸的貓耳，脊後垂著修長的尾巴；眼角一顆淚痣，黑亮的眼睛；一頭沙金色的長髮，半紮半披，繫著緞帶；胸部小巧，雙峰略微向兩側外擴；腰身柔韌，扭動時格外靈活、髖部寬闊；纖細的腿，腳步輕盈無聲。手腕纏著褪色的布條。",
+        "baseAge": 30,
+        "age": 30,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "coast_ferry",
+            "zone": "town",
+            "weight": 0.61
+          },
+          {
+            "location": "silverkeep",
+            "zone": "town",
+            "weight": 0.7
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.71
+          },
+          {
+            "location": "albena",
+            "zone": "town",
+            "weight": 0.77
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "fighter_champion"
+      },
+      "adv_82": {
+        "id": "adv_82",
+        "name": "暮雲",
+        "gender": "male",
+        "race": "yulin",
+        "class": "fighter",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 550,
+        "personality": "自來熟；難得地沉靜，喜歡詩文與史籍；嘴硬心軟；樂天知命；討厭貴族。",
+        "appearance": "中等身高、魁梧壯碩；耳後與頸側有細密的鰓裂，腰後拖著一條粗圓的玉色鱗尾；左頰有顆小痣，眼角微垂，帶著睏意；一頭深棕色的長髮，如水草般柔順地披散；胸部只是微微隆起，胸型勻稱；小腹微凸、臀線圓潤；大腿上有道疤，走路有點跛。衣服上打滿了補丁。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "秋珊苑",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "fighter_champion"
+      },
+      "adv_83": {
+        "id": "adv_83",
+        "name": "艾瑞妮",
+        "gender": "female",
+        "race": "elf",
+        "class": "monk",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 495,
+        "personality": "怕生，熟了才放得開；做事從容不迫，彷彿時間永遠用不完；精明市儈；憂鬱；對星象與時間法術著迷。",
+        "appearance": "身形修長、體格精瘦；指尖有洗不掉的星墨痕跡，身上帶著淡淡的草木香；臉上有雀斑，翡翠色的眼眸；一頭淡綠的捲髮，垂到肩頭；胸前一片平坦，像個少年，胸型勻稱；腰側有兩個淺淺的腰窩、臀型小巧緊緻；腿型纖細筆直，一雙白嫩的小腳。穿著磨舊的皮甲。",
+        "baseAge": 34,
+        "age": 34,
+        "ageStartDay": 1,
+        "lineage": "星月之環的學者",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "monk_open_hand"
+      },
+      "adv_84": {
+        "id": "adv_84",
+        "name": "班奈特",
+        "gender": "male",
+        "race": "human",
+        "class": "barbarian",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 620,
+        "personality": "沉默寡言；講究紀律與榮譽；精明市儈；疲憊而淡漠；見錢眼開。",
+        "appearance": "比一般人高出一個頭、略帶豐腴；站姿筆挺，帶著軍人的習慣；下巴留著修剪整齊的短鬚，深褐色的眼睛；一頭淡金色的捲髮，垂到肩頭；胸口平坦；腰圍粗壯、臀部緊實；大腿上有道疤，小巧的腳。背著一個鼓鼓的行囊。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "albena",
+            "zone": "town",
+            "weight": 0.88
+          },
+          {
+            "location": "novice_village",
+            "zone": "town",
+            "weight": 0.76
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "barbarian_totem"
+      },
+      "adv_85": {
+        "id": "adv_85",
+        "name": "奧莉薇亞",
+        "gender": "female",
+        "race": "human",
+        "class": "barbarian",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 290,
+        "personality": "冷淡疏離；謹慎多疑；精明市儈；溫和；說話常提起光明三神。",
+        "appearance": "身材高挑、圓潤福態；頸上掛著小小的白金環；鵝蛋臉，目光銳利；一頭淡金色的長髮，高高紮成馬尾；胸前一片平坦，像個少年，胸型勻稱；腰臀比例勻稱、臀型小巧緊緻；一雙筆直勻稱的長腿，走路時步子細碎。衣服上打滿了補丁。",
+        "baseAge": 16,
+        "age": 16,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "barbarian_totem"
+      },
+      "adv_86": {
+        "id": "adv_86",
+        "name": "法蘭西斯",
+        "gender": "male",
+        "race": "human",
+        "class": "druid",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 165,
+        "personality": "隨和好相處；講究紀律與榮譽；對人冷酷，只講利害；樂天；把家族的名聲看得很重。",
+        "appearance": "中等偏高的個子、勻稱結實；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；鼻梁挺直，深褐色的眼睛；剃得精光的光頭；胸前有道舊傷；腰身纖細、骨盆略寬；修長的雙腿，大腳板。披著沾滿塵土的斗篷。",
+        "baseAge": 28,
+        "age": 28,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler",
+          "good"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.61
+          },
+          {
+            "location": "bone_hills",
+            "zone": "town",
+            "weight": 0.8
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_87": {
+        "id": "adv_87",
+        "name": "伊蓮",
+        "gender": "female",
+        "race": "human",
+        "class": "fighter",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 475,
+        "personality": "開朗健談；沉著冷靜；腳踏實地，相信努力就有回報；樂天；出發前一定要把行囊整理三遍。",
+        "appearance": "比一般人高出一個頭、略帶豐腴；站姿筆挺，帶著軍人的習慣；飽經風霜的面容，灰藍色的眼睛；一頭烏黑的長髮，用一支髮簪鬆鬆綰起；胸前一片平坦，像個少年，胸型勻稱；腰臀比例勻稱、臀型小巧緊緻；雙腿修長，走起路來像貓步，腳踝上戴著細細的腳鍊。背著一個鼓鼓的行囊。",
+        "baseAge": 18,
+        "age": 18,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "fighter_champion"
+      },
+      "adv_88": {
+        "id": "adv_88",
+        "name": "茉莉・韋斯特",
+        "gender": "female",
+        "race": "human",
+        "class": "fighter",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 140,
+        "personality": "冷淡疏離；躁動又有野心，總想在短短一生做出點什麼；正直守信；情緒起伏很大；把家族的名聲看得很重。",
+        "appearance": "中等身高、柔韌而有彈性；衣角別著行會的小徽章；小巧的鼻子，嘴唇豐潤，深褐色的眼睛；一頭銀白的長髮，高高紮成馬尾；胸部飽滿得幾乎撐開衣襟，胸型緊實高聳；腰身緊實、臀線圓潤；白皙光滑的雙腿，腳趾圓潤，塗著淡色的蔻丹。脖子上掛著護身符。",
+        "baseAge": 24,
+        "age": 24,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "kind": "adventurer",
+        "tags": [
+          "priest"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "noble",
+            "weight": 0.4
+          },
+          {
+            "location": "rhineburg",
+            "zone": "temple",
+            "weight": 1.2
+          },
+          {
+            "location": "soriel",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_89": {
+        "id": "adv_89",
+        "name": "映雪",
+        "gender": "female",
+        "race": "yulin",
+        "class": "barbarian",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 175,
+        "personality": "自來熟；難得地沉靜，喜歡詩文與史籍；正直守信；溫和；喜歡和隊友比較戰果。",
+        "appearance": "中等身高、魁梧壯碩；腰後一條像鯨尾般肥厚的鱗尾，尾端是寬大的尾鰭，雙腿上隱約留著玉色鱗紋；蒼白而精緻的臉龐，黑亮的眼睛；一頭烏黑的短髮，耳側留著兩綹長鬢髮；胸部飽滿得幾乎撐開衣襟，胸型緊實高聳；腰身柔韌，扭動時格外靈活、臀線圓潤；一雙筆直勻稱的長腿，習慣踮著腳走路。脖子上掛著護身符。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "秋珊苑",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_90": {
+        "id": "adv_90",
+        "name": "艾德溫",
+        "gender": "male",
+        "race": "human",
+        "class": "bard",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 305,
+        "personality": "隨和好相處；講究紀律與榮譽；油滑狡黠；溫和；嗜甜如命。",
+        "appearance": "個子矮小、體格精瘦；站姿筆挺，帶著軍人的習慣，耳垂上戴著小小的銅環；飽經風霜的面容，圓溜溜的大眼睛；一頭烏黑的捲髮，垂到肩頭；胸膛寬厚；腰身纖細、臀部緊實；結實的小腿，習慣踮著腳走路。脖子上掛著護身符。",
+        "baseAge": 26,
+        "age": 26,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "priest"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "noble",
+            "weight": 0.4
+          },
+          {
+            "location": "rhineburg",
+            "zone": "temple",
+            "weight": 1.2
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "bard_swords"
+      },
+      "adv_91": {
+        "id": "adv_91",
+        "name": "葛雷格・克羅斯",
+        "gender": "male",
+        "race": "human",
+        "class": "barbarian",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 170,
+        "personality": "冷淡疏離；講究紀律與榮譽；出手大方；疲憊而淡漠；說話愛引用老話。",
+        "appearance": "比一般人高出一個頭、魁梧壯碩；站姿筆挺，帶著軍人的習慣；娃娃臉，深褐色的眼睛；一頭栗色的捲髮，垂到肩頭；胸前有道舊傷；腰身緊實、骨盆略寬；走路略有點外八，習慣踮著腳走路。背著一個鼓鼓的行囊。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler",
+          "villain"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.8
+          },
+          {
+            "location": "novice_village",
+            "zone": "town",
+            "weight": 0.71
+          },
+          {
+            "location": "coast_ferry",
+            "zone": "town",
+            "weight": 0.52
+          },
+          {
+            "location": "bone_hills",
+            "zone": "town",
+            "weight": 0.77
+          },
+          {
+            "location": "albena",
+            "zone": "town",
+            "weight": 0.87
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.9
+          }
+        ],
+        "generated": true
+      },
+      "adv_92": {
+        "id": "adv_92",
+        "name": "佐格",
+        "gender": "male",
+        "race": "demon",
+        "class": "ranger",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 95,
+        "personality": "擅於揣摩人心，笑起來慵懶而危險；信奉力量階序，對強者格外尊重；對人冷酷，只講利害；脾氣火爆；喜歡收集亮晶晶的小東西。",
+        "appearance": "身材高挑、體態修長而陰柔；蜜金色的肌膚，背後一對小而鋒利的翅膀，帶著魔能氣息的體溫；下巴留著修剪整齊的短鬚，眉眼間自帶蠱惑的魅光；一頭灰白的捲髮，垂到肩頭；胸前有道舊傷；腰身緊實、臀部緊實；一雙 O 型腿，腳步輕盈。手腕纏著褪色的布條。",
+        "baseAge": 38,
+        "age": 38,
+        "ageStartDay": 1,
+        "lineage": "魅魔（赤翼宮廷）",
+        "kind": "adventurer",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_93": {
+        "id": "adv_93",
+        "name": "螢",
+        "gender": "female",
+        "race": "yulin",
+        "class": "wufu",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 215,
+        "personality": "活潑跳脫，熱衷籌辦慶典；隨性散漫；對人冷酷，只講利害；情緒起伏很大；好奇心旺盛，看到沒見過的東西就想伸手碰。",
+        "appearance": "身形嬌小、略帶豐腴；耳後與頸側有細密的鰓裂，腰後拖著一條粗圓的玉色鱗尾；唇角有顆小小的美人痣，目光銳利；一頭深海般幽藍的長髮，綰成髮髻、插著珍珠簪；胸部只是微微隆起，胸型小巧玲瓏；腰身柔韌，扭動時格外靈活、臀部緊實；白皙光滑的雙腿，習慣踮著腳走路。脖子上掛著護身符。",
+        "baseAge": 35,
+        "age": 35,
+        "ageStartDay": 1,
+        "lineage": "春潮閣",
+        "kind": "adventurer",
+        "tags": [],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.5
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "noble",
+            "weight": 1.5
+          },
+          {
+            "location": "albena",
+            "zone": "town",
+            "weight": 0.24
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true
+      },
+      "adv_94": {
+        "id": "adv_94",
+        "name": "黛博拉",
+        "gender": "female",
+        "race": "human",
+        "class": "barbarian",
+        "level": 5,
+        "location": "rhineburg",
+        "hire_cc": 405,
+        "personality": "自來熟；講究紀律與榮譽；對人冷酷，只講利害；脾氣火爆；對信仰半信半疑。",
+        "appearance": "身材高挑、體格精瘦；站姿筆挺，帶著軍人的習慣，耳垂上戴著小小的銅環；長而捲翹的睫毛，灰藍色的眼睛；一頭深棕色的長髮，用一支髮簪鬆鬆綰起；胸前一片平坦，像個少年，胸型勻稱；腰肢纖柔，走起路來輕輕擺動、臀部緊實；白皙光滑的雙腿，腳底滿是老繭。衣服上打滿了補丁。",
+        "baseAge": 18,
+        "age": 18,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.5
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "noble",
+            "weight": 1.5
+          },
+          {
+            "location": "silverkeep",
+            "zone": "town",
+            "weight": 0.8
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.79
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.74
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.5
+          }
+        ],
+        "generated": true,
+        "subclass": "barbarian_berserker"
+      },
+      "adv_95": {
+        "id": "adv_95",
+        "name": "凱瑟琳",
+        "gender": "female",
+        "race": "human",
+        "class": "ranger",
+        "level": 4,
+        "location": "rhineburg",
+        "hire_cc": 410,
+        "personality": "開朗健談；躁動又有野心，總想在短短一生做出點什麼；出手大方；情緒起伏很大；把家族的名聲看得很重。",
+        "appearance": "中等身高、體格精瘦；頸上掛著小小的白金環；鼻梁挺直，圓溜溜的大眼睛；一頭灰白的長髮，紮成低馬尾搭在肩上；胸部大小適中，胸型勻稱；柳腰不盈一握、走路時臀部輕輕搖擺；走路略有點外八，腳踝上戴著細細的腳鍊。披著沾滿塵土的斗篷。",
+        "baseAge": 31,
+        "age": 31,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "kind": "adventurer",
+        "tags": [
+          "traveler",
+          "villain"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 0.6
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.8
+          },
+          {
+            "location": "albena",
+            "zone": "town",
+            "weight": 0.87
+          },
+          {
+            "location": "novice_village",
+            "zone": "town",
+            "weight": 0.84
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.59
+          },
+          {
+            "location": "bone_hills",
+            "zone": "town",
+            "weight": 0.52
+          },
+          {
+            "location": "whisper_crypt",
+            "zone": "dungeon",
+            "weight": 0.9
+          }
+        ],
+        "generated": true,
+        "subclass": "ranger_gloom_stalker"
+      },
+      "cmn_96": {
+        "id": "cmn_96",
+        "name": "赫德拉・迷石",
+        "gender": "female",
+        "race": "dwarf",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；莽撞衝動；重承諾，說到做到；樂天；常低聲對著石頭說話。",
+        "appearance": "個子不高卻像塊岩石、勻稱結實；皮膚上刻著淡淡發光的古老符文，帶著礦石般色澤的肌膚；臉上有雀斑，鐵灰色的眼睛；一頭赤銅色的長髮，紮成雙馬尾；胸前一片平坦，像個少年，胸型小巧玲瓏；腰身緊實、臀型小巧緊緻；白皙光滑的雙腿，腳底滿是老繭。穿著樸素的麻布衣。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "迷石氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "fisher"
+        ],
+        "occupation": "漁夫",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "fisher",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_97": {
+        "id": "cmn_97",
+        "name": "妮可",
+        "gender": "female",
+        "race": "catfolk",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；一絲不苟；圓融，擅長調解與帶路；憂鬱；感官敏銳，一點聲響就豎起耳朵。",
+        "appearance": "中等偏高的個子、輕盈靈動，四肢富有彈性；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印；唇角有顆小小的美人痣，眼下有淡淡的黑眼圈；一頭沙金色的短髮，亂翹著；胸部豐滿，胸型尖挺；腰肢纖柔，走起路來輕輕擺動、腰臀曲線起伏分明；修長的雙腿，跳得又高又遠。頭上包著褪色的頭巾。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "maid"
+        ],
+        "occupation": "侍女",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "maid",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_98": {
+        "id": "cmn_98",
+        "name": "芙洛拉",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；講究紀律與榮譽；腳踏實地，相信努力就有回報；疲憊而淡漠；迷信，出門前要做些古怪的小儀式。",
+        "appearance": "身材高挑、勻稱結實；站姿筆挺，帶著軍人的習慣；娃娃臉，深褐色的眼睛；一頭栗色的短髮；一手剛好可以握住的胸部，雙峰略微向兩側外擴；腰身緊實、臀型小巧緊緻；小腿線條優美，走路時步子細碎。穿著打了補丁的外套。",
+        "baseAge": 28,
+        "age": 28,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "mercenary"
+        ],
+        "occupation": "傭兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "mercenary",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_99": {
+        "id": "cmn_99",
+        "name": "昆汀",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；講究紀律與榮譽；油滑狡黠；脾氣火爆；手上的活一刻也停不下來。",
+        "appearance": "中等偏高的個子、勻稱結實；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；曬得黝黑的臉，深褐色的眼睛；一頭深棕色的長髮，編成辮子；胸前有道舊傷；腰身緊實、窄臀；結實的小腿，腳底滿是老繭。腰間掛著鼓鼓的錢袋。",
+        "baseAge": 28,
+        "age": 28,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "cook"
+        ],
+        "occupation": "廚師",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "cook",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_100": {
+        "id": "cmn_100",
+        "name": "卡琳・迷石",
+        "gender": "female",
+        "race": "dwarf",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；謹慎多疑；油滑狡黠；溫和；常低聲對著石頭說話。",
+        "appearance": "個子不高卻像塊岩石、柔韌而有彈性；皮膚上刻著淡淡發光的古老符文，被爐火燻黑的粗壯手指；娃娃臉，如熔金般發亮的眼睛；一頭赤銅色的長直髮，留著整齊的瀏海；胸部飽滿得幾乎撐開衣襟，雙峰略微向兩側外擴；腰身緊實、臀線緊實上翹；腿部粗壯，足弓秀氣。捲起袖子露出結實的手臂。",
+        "baseAge": 61,
+        "age": 61,
+        "ageStartDay": 1,
+        "lineage": "迷石氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "slave"
+        ],
+        "occupation": "奴隸",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "slave",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_101": {
+        "id": "cmn_101",
+        "name": "蕾貝卡",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；一絲不苟；腳踏實地，相信努力就有回報；憂鬱；說話常提起光明三神。",
+        "appearance": "身材高挑、體格精瘦；頸上掛著小小的白金環；柳葉眉，眉眼溫婉，黑亮的眼睛；一頭淡金色的長髮，用一支髮簪鬆鬆綰起；胸部大小適中，胸型柔軟，微微下垂；腰身纖細、骨盆纖細，臀部窄小；走路略有點外八，走路時步子細碎。頭上包著褪色的頭巾。",
+        "baseAge": 22,
+        "age": 22,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "mercenary"
+        ],
+        "occupation": "傭兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "mercenary",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_102": {
+        "id": "cmn_102",
+        "name": "茱恩・阿什福德",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；講究紀律與榮譽；對人冷酷，只講利害；疲憊而淡漠；見錢眼開。",
+        "appearance": "個子矮小、柔韌而有彈性；站姿筆挺，帶著軍人的習慣；飽經風霜的面容，深褐色的眼睛；一頭栗色的長髮，紮成雙馬尾；胸部大小適中，胸型呈水滴狀，下緣飽滿；腰身纖細、臀線緊實上翹；腿型纖細筆直，足弓秀氣。頭上包著褪色的頭巾。",
+        "baseAge": 21,
+        "age": 21,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "good",
+          "maid"
+        ],
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "maid",
+        "stationed": false,
+        "facilityStaff": false,
+        "occupation": "侍女"
+      },
+      "cmn_103": {
+        "id": "cmn_103",
+        "name": "托戈",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；一絲不苟；油滑狡黠；憂鬱；感官敏銳，一點聲響就豎起耳朵。",
+        "appearance": "高大挺拔、魁梧壯碩；銀灰泛藍的耳尾，尾上繫著銀鈴，會隨光線收縮的豎瞳，暗處也看得清楚；鼻梁挺直，目光銳利；一頭銀灰色的捲髮，垂到肩頭；胸膛寬厚；腰身緊實、臀部緊實；腿部粗壯，跳得又高又遠。捲起袖子露出結實的手臂。",
+        "baseAge": 22,
+        "age": 22,
+        "ageStartDay": 1,
+        "lineage": "月尾部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "cook"
+        ],
+        "occupation": "廚師",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "cook",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_104": {
+        "id": "cmn_104",
+        "name": "費迪南",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；沉著冷靜；熱心助人；樂天；愛談論詩歌與魔法。",
+        "appearance": "比一般人高出一個頭、體格精瘦；舉止優雅，口音帶著晨光城的腔調；臉上有雀斑，圓溜溜的大眼睛；一頭蜂蜜色的長髮，高高紮成馬尾；胸口平坦；腰身纖細、骨盆略寬；纖細的腿，習慣踮著腳走路。捲起袖子露出結實的手臂。",
+        "baseAge": 27,
+        "age": 27,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "slave"
+        ],
+        "occupation": "奴隸",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "slave",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_105": {
+        "id": "cmn_105",
+        "name": "斯凡娜・灰岩",
+        "gender": "female",
+        "race": "dwarf",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默堅毅，守誓如命；固執得像塊石頭；正直守信；疲憊而淡漠；怕水。",
+        "appearance": "個子不高卻像塊岩石、厚實得像一塊岩石；盾牌上刻著灰岩氏族的誓紋，手臂上滿是鍛造留下的燙疤；飽經風霜的面容，目光銳利；一頭鐵灰色的長髮，編成辮子；一手剛好可以握住的胸部，胸型小巧玲瓏；腰圍粗壯、臀型小巧緊緻；大腿肉感十足，腳步輕盈。頭上包著褪色的頭巾。",
+        "baseAge": 43,
+        "age": 43,
+        "ageStartDay": 1,
+        "lineage": "灰岩氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "hunter"
+        ],
+        "occupation": "獵人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "hunter",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_106": {
+        "id": "cmn_106",
+        "name": "碧翠絲・費爾德",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；沉著冷靜；凡事講契約，算得很清楚；溫和；一緊張就會結巴。",
+        "appearance": "中等身高、魁梧壯碩；衣角別著行會的小徽章，典型平原人的輪廓，膚色健康；臉上有雀斑，眼角微垂，帶著睏意；一頭栗色的長髮，紮成雙馬尾；胸部豐滿，胸前擠出一道深深的溝壑；腰身柔韌，扭動時格外靈活、蜜桃般圓翹的臀部；大腿豐腴，膝蓋小巧，腳步輕盈。披著繡有商會紋章的披風。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "performer"
+        ],
+        "occupation": "藝人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "performer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_107": {
+        "id": "cmn_107",
+        "name": "布倫希・鐵爐",
+        "gender": "female",
+        "race": "dwarf",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "帶著山之王系的驕傲與威嚴；想得多做得少；精明市儈；樂天；對做工粗糙的東西嗤之以鼻。",
+        "appearance": "個子不高卻像塊岩石、結實粗壯；手臂上滿是鍛造留下的燙疤；臉上有雀斑，如熔金般發亮的眼睛；一頭煤黑的及肩短髮，髮尾向內捲；胸部只是微微隆起，胸型勻稱；平坦的小腹，隱約可見線條、走路時臀部輕輕搖擺；一雙 O 型腿，腳趾圓潤，塗著淡色的蔻丹。穿著樸素的麻布衣。",
+        "baseAge": 40,
+        "age": 40,
+        "ageStartDay": 1,
+        "lineage": "鐵爐氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "hunter"
+        ],
+        "occupation": "獵人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "hunter",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_108": {
+        "id": "cmn_108",
+        "name": "巴魯",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；謹慎多疑；圓融，擅長調解與帶路；樂天；一緊張就會結巴。",
+        "appearance": "高大挺拔、輕盈靈動，四肢富有彈性；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印，會隨光線收縮的豎瞳，暗處也看得清楚；蒼白而精緻的臉龐，琥珀色的眼睛；一頭沙金色的捲髮，垂到肩頭；胸膛寬厚；腰身纖細、臀部緊實；結實的小腿，腳步輕盈無聲。捲起袖子露出結實的手臂。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "maid"
+        ],
+        "occupation": "侍女",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "maid",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_109": {
+        "id": "cmn_109",
+        "name": "西奧多・韋斯特",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；沉著冷靜；凡事講契約，算得很清楚；疲憊而淡漠；好奇心旺盛，看到沒見過的東西就想伸手碰。",
+        "appearance": "高大挺拔、勻稱結實；衣角別著行會的小徽章，曬得黝黑的皮膚，帶著田野的氣息；棱角分明的下顎，黑亮的眼睛；一頭深棕色的長髮，盤成髮髻；胸膛寬厚；腰身緊實、骨盆略寬；走路略有點外八，習慣踮著腳走路。手指上戴著好幾枚戒指。",
+        "baseAge": 23,
+        "age": 23,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "soldier"
+        ],
+        "occupation": "士兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "soldier",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_110": {
+        "id": "cmn_110",
+        "name": "派崔克・杜蘭",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；一絲不苟；腳踏實地，相信努力就有回報；樂天；說話常提起光明三神。",
+        "appearance": "中等偏高的個子、魁梧壯碩；頸上掛著小小的白金環，耳垂上戴著小小的銅環；鵝蛋臉，琥珀色的眼睛；一頭淡金色的平頭，削得極短；胸膛寬厚；腰圍粗壯、臀部緊實；結實的小腿，習慣踮著腳走路。手持鑲寶石的權杖。",
+        "baseAge": 28,
+        "age": 28,
+        "ageStartDay": 1,
+        "lineage": "聖環教廷出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "farmer"
+        ],
+        "occupation": "農民",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "farmer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_111": {
+        "id": "cmn_111",
+        "name": "泰莎・艾佛瑞",
+        "gender": "ts",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；一絲不苟；嘴硬心軟；溫和；對信仰半信半疑。",
+        "appearance": "身材高挑、略帶豐腴；站姿筆挺，帶著軍人的習慣，典型平原人的輪廓，膚色健康；娃娃臉，灰藍色的眼睛；一頭淡金色的長髮，紮成低馬尾搭在肩上；胸部飽滿得幾乎撐開衣襟，胸型渾圓挺翹；小腹微凸、臀部柔軟豐腴；走路略有點外八，腳踝纖細。穿著潔白的神官袍。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "performer"
+        ],
+        "occupation": "藝人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "performer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_112": {
+        "id": "cmn_112",
+        "name": "問荷",
+        "gender": "female",
+        "race": "yulin",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；難得地沉靜，喜歡詩文與史籍；嘴硬心軟；樂天知命；嗜甜如命。",
+        "appearance": "比一般人高出一個頭、勻稱結實；耳後與頸側有細密的鰓裂，腰後拖著一條粗圓的玉色鱗尾；曬得黝黑的臉，眼下有淡淡的黑眼圈；一頭深海般幽藍的鮑伯頭，剛好齊肩；胸前一片平坦，像個少年，胸型勻稱；纖腰上繫著細細的腰鏈、臀部緊實；結實的小腿，腳底滿是老繭。穿著打了補丁的外套。",
+        "baseAge": 18,
+        "age": 18,
+        "ageStartDay": 1,
+        "lineage": "秋珊苑",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "cook"
+        ],
+        "occupation": "廚師",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "cook",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_113": {
+        "id": "cmn_113",
+        "name": "阿托",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；沉靜神祕，精通草藥與占卜；油滑狡黠；溫和；愛哼歌。",
+        "appearance": "中等偏高的個子、柔韌而有彈性；銀灰泛藍的耳尾，尾上繫著銀鈴；左頰有顆小痣，深褐色的眼睛；一頭淺藍色的短髮；胸口平坦；腰身緊實、窄臀；纖細的腿，腳步輕盈。穿著體面的羊毛外套。",
+        "baseAge": 23,
+        "age": 23,
+        "ageStartDay": 1,
+        "lineage": "月尾部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "maid"
+        ],
+        "occupation": "侍女",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "maid",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_114": {
+        "id": "cmn_114",
+        "name": "羅蘭・福勒",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；莽撞衝動；凡事講契約，算得很清楚；疲憊而淡漠；嗜甜如命。",
+        "appearance": "比一般人高出一個頭、圓潤福態；衣角別著行會的小徽章，典型平原人的輪廓，膚色健康；臉上有雀斑，深褐色的眼睛；一頭烏黑的捲髮，垂到肩頭；胸口平坦；小腹微凸、骨盆略寬；大腿上有道疤，走路有點跛。胸前掛著聖徽。",
+        "baseAge": 20,
+        "age": 20,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "prostitute"
+        ],
+        "occupation": "娼妓",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "prostitute",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_115": {
+        "id": "cmn_115",
+        "name": "伊莎貝拉",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；沉著冷靜；出手大方；樂天；愛談論詩歌與魔法。",
+        "appearance": "個子矮小、柔韌而有彈性；舉止優雅，口音帶著晨光城的腔調；小巧的鼻子，嘴唇豐潤，深褐色的眼睛；一頭淡金色的長髮，用一支髮簪鬆鬆綰起；胸前沉甸甸的，胸前擠出一道深深的溝壑；腰身緊實、走路時臀部輕輕搖擺；小腿線條優美，足弓秀氣。穿著樸素的麻布衣。",
+        "baseAge": 20,
+        "age": 20,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "hunter"
+        ],
+        "occupation": "獵人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "hunter",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_116": {
+        "id": "cmn_116",
+        "name": "哈奇",
+        "gender": "femboy",
+        "race": "catfolk",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默寡言；沉靜神祕，精通草藥與占卜；油滑狡黠；憂鬱；好奇心旺盛，看到沒見過的東西就想伸手碰。",
+        "appearance": "中等偏高的個子、輕盈靈動，四肢富有彈性；銀灰泛藍的耳尾，尾上繫著銀鈴；臉頰總帶著淡淡的紅暈，眼角微垂，帶著睏意；一頭銀灰色的波浪長捲髮，蓬鬆地垂在背後；腰身纖細、臀線緊實上翹；白皙光滑的雙腿，腳趾圓潤，塗著淡色的蔻丹。穿著體面的羊毛外套。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "月尾部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "fisher"
+        ],
+        "occupation": "漁夫",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "fisher",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_117": {
+        "id": "cmn_117",
+        "name": "哈羅德",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；講究紀律與榮譽；油滑狡黠；脾氣火爆；對自己的過去閉口不談。",
+        "appearance": "高大挺拔、略帶豐腴；站姿筆挺，帶著軍人的習慣；高顴骨，深褐色的眼睛；一頭烏黑的平頭，削得極短；胸膛寬厚；腰圍粗壯、窄臀；大腿上有道疤，小巧的腳。手持雕花的手杖。",
+        "baseAge": 39,
+        "age": 39,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "performer"
+        ],
+        "occupation": "藝人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "performer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_118": {
+        "id": "cmn_118",
+        "name": "約倫・銅鬚",
+        "gender": "male",
+        "race": "dwarf",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；謹慎多疑；精明健談，什麼都能拿來做生意；脾氣火爆；手上的活一刻也停不下來。",
+        "appearance": "個子不高卻像塊岩石、略帶豐腴；腰間掛滿精巧的小工具；臉頰紅潤，鼻頭圓大，如熔金般發亮的眼睛；一頭蜂蜜色的長髮，高高紮成馬尾；胸口平坦；腰身緊實、骨盆略寬；大腿上有道疤，腳步輕盈。穿著樸素的麻布衣。",
+        "baseAge": 11,
+        "age": 11,
+        "ageStartDay": 1,
+        "lineage": "銅鬚氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "child"
+        ],
+        "occupation": "在廣場玩耍的兒子",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1.2
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.3
+          },
+          {
+            "location": "windspeak",
+            "zone": "town",
+            "weight": 0.1
+          }
+        ],
+        "generated": true
+      },
+      "cmn_119": {
+        "id": "cmn_119",
+        "name": "馬提亞斯",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默寡言；講究紀律與榮譽；精明市儈；脾氣火爆；怕水。",
+        "appearance": "高大挺拔、骨架纖細；站姿筆挺，帶著軍人的習慣，曬得黝黑的皮膚，帶著田野的氣息；高顴骨，翠綠的眼睛；一頭淡金色的捲髮，垂到肩頭；胸前有道舊傷；腰身纖細、臀部緊實；一雙 O 型腿，習慣踮著腳走路。頭上包著褪色的頭巾。",
+        "baseAge": 21,
+        "age": 21,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "farmer"
+        ],
+        "occupation": "農民",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "farmer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_120": {
+        "id": "cmn_120",
+        "name": "莎拉",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "怕生，熟了才放得開；隨性散漫；凡事講契約，算得很清楚；溫和；見錢眼開。",
+        "appearance": "中等身高、魁梧壯碩；衣角別著行會的小徽章，曬得黝黑的皮膚，帶著田野的氣息；唇色嫣紅，像點了胭脂，圓溜溜的大眼睛；一頭淡金色的長髮，盤成髮髻；胸前沉甸甸的，雙峰略微向兩側外擴；腰身緊實、臀部緊實；大腿上有道疤，大腳板。穿著打了補丁的外套。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "mercenary"
+        ],
+        "occupation": "傭兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "mercenary",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_121": {
+        "id": "cmn_121",
+        "name": "葛溫",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；講究紀律與榮譽；正直守信；樂天；喜歡收集亮晶晶的小東西。",
+        "appearance": "個子矮小、體格精瘦；站姿筆挺，帶著軍人的習慣，耳垂上戴著小小的銅環；瓜子臉，下巴尖巧，目光銳利；一頭深棕色的短髮，亂翹著；胸部小巧，胸型小巧玲瓏；柳腰不盈一握、臀線緊實上翹；白皙光滑的雙腿，足弓秀氣。穿著樸素的麻布衣。",
+        "baseAge": 25,
+        "age": 25,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "cook"
+        ],
+        "occupation": "廚師",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "cook",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_122": {
+        "id": "cmn_122",
+        "name": "蘇菲亞",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；謹慎多疑；腳踏實地，相信努力就有回報；脾氣火爆；愛談論詩歌與魔法。",
+        "appearance": "身形嬌小、骨架纖細；舉止優雅，口音帶著晨光城的腔調；柳葉眉，眉眼溫婉，灰藍色的眼睛；一頭淡金色的長髮，高高紮成馬尾；胸前一片平坦，像個少年，胸型勻稱；柳腰不盈一握、臀線緊實上翹；大腿上有道疤，走路有點跛。頭上包著褪色的頭巾。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "maid"
+        ],
+        "occupation": "侍女",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "maid",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_123": {
+        "id": "cmn_123",
+        "name": "艾莉諾",
+        "gender": "unknown",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；躁動又有野心，總想在短短一生做出點什麼；凡事講契約，算得很清楚；溫和；總想打聽外地的新鮮事。",
+        "appearance": "中等偏高的個子、圓潤福態；衣角別著行會的小徽章，手上有長年勞作留下的繭；瓜子臉，下巴尖巧，一隻眼睛蒙著眼罩；一頭深棕色的長髮，隨意披散；胸口平坦；腰圍粗壯、臀部柔軟豐腴；雙腿修長，走起路來像貓步，腳趾圓潤，塗著淡色的蔻丹。穿著打了補丁的外套。",
+        "baseAge": 18,
+        "age": 18,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "sailor"
+        ],
+        "occupation": "水手",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "sailor",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_124": {
+        "id": "cmn_124",
+        "name": "潔瑪",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；講究紀律與榮譽；正直守信；樂天；把家族的名聲看得很重。",
+        "appearance": "身形嬌小、略帶豐腴；站姿筆挺，帶著軍人的習慣；飽經風霜的面容，眼下有淡淡的黑眼圈；一頭淡金色的長髮，半紮半披，繫著緞帶；胸部只是微微隆起，胸型小巧玲瓏；小腹微凸、臀型小巧緊緻；一雙 O 型腿，走路有點跛。穿著樸素的麻布衣。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "mercenary"
+        ],
+        "occupation": "傭兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "mercenary",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_125": {
+        "id": "cmn_125",
+        "name": "康拉德",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；謹慎多疑；油滑狡黠；憂鬱；愛談論詩歌與魔法。",
+        "appearance": "中等偏高的個子、圓潤福態；舉止優雅，口音帶著晨光城的腔調，曬得黝黑的皮膚，帶著田野的氣息；曬得黝黑的臉，灰藍色的眼睛；一頭栗色的短髮，亂翹著；胸口平坦；腰圍粗壯、窄臀；修長的雙腿，習慣踮著腳走路。繫著沾滿麵粉的圍裙。",
+        "baseAge": 28,
+        "age": 28,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "hunter"
+        ],
+        "occupation": "獵人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "hunter",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_126": {
+        "id": "cmn_126",
+        "name": "葛溫・葛林",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；躁動又有野心，總想在短短一生做出點什麼；腳踏實地，相信努力就有回報；情緒起伏很大；愛哼歌。",
+        "appearance": "身形嬌小、骨架纖細；站姿筆挺，帶著軍人的習慣；唇角有顆小小的美人痣，灰藍色的眼睛；一頭深棕色的短髮；胸前一片平坦，像個少年，胸型小巧玲瓏；腰身纖細、骨盆纖細，臀部窄小；小腿線條優美，走路有點跛。捲起袖子露出結實的手臂。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "performer"
+        ],
+        "occupation": "藝人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "performer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_127": {
+        "id": "cmn_127",
+        "name": "菲瑞絲",
+        "gender": "futa",
+        "race": "elf",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "優雅而矜持，與外族保持距離；莽撞衝動；正直守信；情緒起伏很大；習慣在林間打赤腳。",
+        "appearance": "身形修長、骨架纖細；幾乎不見歲月痕跡的肌膚；五官精緻小巧，翡翠色的眼眸；一頭月白的波浪長捲髮，蓬鬆地垂在背後；胸部只是微微隆起，胸型勻稱；腰身纖細、髖部寬闊；大腿上有道疤，一雙白嫩的小腳。捲起袖子露出結實的手臂。",
+        "baseAge": 9,
+        "age": 9,
+        "ageStartDay": 1,
+        "lineage": "森居族群",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "child"
+        ],
+        "occupation": "幫家裡跑腿的女兒",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1.2
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.3
+          },
+          {
+            "location": "dawnlight",
+            "zone": "town",
+            "weight": 0.1
+          }
+        ],
+        "generated": true
+      },
+      "cmn_128": {
+        "id": "cmn_128",
+        "name": "賈克",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；謹慎多疑；圓融，擅長調解與帶路；樂天；怕水。",
+        "appearance": "個子矮小、骨架纖細；淺沙黃色的耳尾，尾梢一撮深褐色的部族之印，頭頂豎著毛茸茸的貓耳，脊後垂著修長的尾巴；蒼白而精緻的臉龐，眼角微垂，帶著睏意；一頭沙金色的長髮，盤成髮髻；胸前有道舊傷；腰身緊實、窄臀；結實的小腿，腳步輕盈無聲。穿著粗糙的灰衣。",
+        "baseAge": 19,
+        "age": 19,
+        "ageStartDay": 1,
+        "lineage": "沙痕部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "soldier"
+        ],
+        "occupation": "士兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "soldier",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_129": {
+        "id": "cmn_129",
+        "name": "布蘭登・哈特",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；講究紀律與榮譽；熱心助人；脾氣火爆；對自己的過去閉口不談。",
+        "appearance": "身材高挑、略帶豐腴；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；娃娃臉，眼角微垂，帶著睏意；一頭栗色的短髮；胸口平坦；小腹微凸、骨盆略寬；走路略有點外八，走路有點跛。穿著體面的羊毛外套。",
+        "baseAge": 20,
+        "age": 20,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "mercenary"
+        ],
+        "occupation": "傭兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "mercenary",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_130": {
+        "id": "cmn_130",
+        "name": "貝希拉",
+        "gender": "female",
+        "race": "elf",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "優雅而矜持，與外族保持距離；隨性散漫；對人冷酷，只講利害；溫和；虔誠，每天早晚禱告。",
+        "appearance": "中等身高、魁梧壯碩；長而尖的耳朵；鵝蛋臉，灰藍色的眼睛；一頭淺金色的及肩短髮，髮尾向內捲；胸部只是微微隆起，胸型緊實高聳；腰圍粗壯、臀型小巧緊緻；大腿上有道疤，一雙白嫩的小腳。頭上包著褪色的頭巾。",
+        "baseAge": 7,
+        "age": 7,
+        "ageStartDay": 1,
+        "lineage": "新芽同盟",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "child"
+        ],
+        "occupation": "在廣場玩耍的女兒",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1.2
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.3
+          },
+          {
+            "location": "albena",
+            "zone": "town",
+            "weight": 0.1
+          }
+        ],
+        "generated": true
+      },
+      "cmn_131": {
+        "id": "cmn_131",
+        "name": "埃瑞戈",
+        "gender": "male",
+        "race": "demon",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；謹慎多疑；嘴硬心軟；好戰，受不了律法的束縛；有潔癖。",
+        "appearance": "中等偏高的個子、體格雄壯如鐵塔；炭黑龜裂如熔岩岩殼的肌膚，帶著魔能氣息的體溫；飽經風霜的面容，眼角微垂，帶著睏意；一頭深棕色的短髮，亂翹著；胸口平坦；小腹微凸、窄臀；大腿上有道疤，習慣踮著腳走路。頭上包著褪色的頭巾。",
+        "baseAge": 29,
+        "age": 29,
+        "ageStartDay": 1,
+        "lineage": "炎魔（炎獄軍團）",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "performer"
+        ],
+        "occupation": "藝人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "performer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_132": {
+        "id": "cmn_132",
+        "name": "梅莉・銅鬚",
+        "gender": "female",
+        "race": "dwarf",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；莽撞衝動；精明健談，什麼都能拿來做生意；情緒起伏很大；對做工粗糙的東西嗤之以鼻。",
+        "appearance": "比人類矮了一大截、厚實得像一塊岩石；腰間掛滿精巧的小工具；飽經風霜的面容，深褐色的眼睛；一頭淡金色的長髮，紮成雙馬尾；胸部大小適中，胸前擠出一道深深的溝壑；腰身緊實、蜜桃般圓翹的臀部；大腿肉感十足，腳趾圓潤，塗著淡色的蔻丹。捲起袖子露出結實的手臂。",
+        "baseAge": 69,
+        "age": 69,
+        "ageStartDay": 1,
+        "lineage": "銅鬚氏族",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "farmer"
+        ],
+        "occupation": "農民",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "farmer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_133": {
+        "id": "cmn_133",
+        "name": "伊洛",
+        "gender": "male",
+        "race": "catfolk",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；謹慎多疑；出手大方；勇猛好戰，喜歡正面硬碰硬；愛哼歌。",
+        "appearance": "中等身高、魁梧壯碩；烈焰般赤棕色的耳尾，耳側延伸出一小簇鬃毛，會隨光線收縮的豎瞳，暗處也看得清楚；高顴骨，一隻眼睛蒙著眼罩；一頭赤棕色的短髮，亂翹著；胸膛寬厚；腰圍粗壯、窄臀；走路略有點外八，習慣踮著腳走路。穿著粗糙的灰衣。",
+        "baseAge": 23,
+        "age": 23,
+        "ageStartDay": 1,
+        "lineage": "赤鬃部落",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "fisher"
+        ],
+        "occupation": "漁夫",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "fisher",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_134": {
+        "id": "cmn_134",
+        "name": "朱利安・艾佛瑞",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "沉默寡言；莽撞衝動；腳踏實地，相信努力就有回報；情緒起伏很大；愛談論詩歌與魔法。",
+        "appearance": "身材高挑、魁梧壯碩；舉止優雅，口音帶著晨光城的腔調；鼻梁挺直，一隻眼睛蒙著眼罩；一頭亞麻色的長髮，高高紮成馬尾；胸口平坦；腰身緊實、窄臀；腿部粗壯，習慣踮著腳走路。頭上包著褪色的頭巾。",
+        "baseAge": 21,
+        "age": 21,
+        "ageStartDay": 1,
+        "lineage": "晨曦王國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "soldier"
+        ],
+        "occupation": "士兵",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "soldier",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_135": {
+        "id": "cmn_135",
+        "name": "瑪格麗特・哈特",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 3,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "開朗健談；想得多做得少；凡事講契約，算得很清楚；樂天；怕水。",
+        "appearance": "比一般人高出一個頭、魁梧壯碩；衣角別著行會的小徽章，手上有長年勞作留下的繭；輪廓柔和的臉龐，深褐色的眼睛；一頭赤紅的長髮，挽成慵懶的低髮髻；胸部只是微微隆起，胸型渾圓挺翹；腰身緊實、臀線緊實上翹；雙腿修長，走起路來像貓步，大腳板。捲起袖子露出結實的手臂。",
+        "baseAge": 27,
+        "age": 27,
+        "ageStartDay": 1,
+        "lineage": "奧德聯邦出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "performer"
+        ],
+        "occupation": "藝人",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "performer",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_136": {
+        "id": "cmn_136",
+        "name": "凱拉妮",
+        "gender": "female",
+        "race": "elf",
+        "class": "",
+        "level": 1,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "冷淡疏離；隨性散漫；對人冷酷，只講利害；疲憊而淡漠；習慣在林間打赤腳。",
+        "appearance": "身形修長、骨架纖細；身上帶著淡淡的草木香；唇角有顆小小的美人痣，眼角微垂，帶著睏意；一頭淡綠的長髮，綁成高高的丸子頭；胸部豐滿，胸型渾圓挺翹；腰肢纖柔，走起路來輕輕擺動、臀線圓潤；走路略有點外八，習慣赤著腳走路。手指上戴著好幾枚戒指。",
+        "baseAge": 51,
+        "age": 51,
+        "ageStartDay": 1,
+        "lineage": "森居族群",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "prostitute"
+        ],
+        "occupation": "娼妓",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "prostitute",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_137": {
+        "id": "cmn_137",
+        "name": "芙蕾雅",
+        "gender": "female",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；隨性散漫；腳踏實地，相信努力就有回報；情緒起伏很大；愛吹噓自己的經歷。",
+        "appearance": "身材高挑、魁梧壯碩；站姿筆挺，帶著軍人的習慣；高顴骨，一隻眼睛蒙著眼罩；一頭栗色的長髮，頭頂盤著兩個小圓髻；胸部大小適中，胸型勻稱；小腹微凸、臀型小巧緊緻；小腿線條優美，習慣踮著腳走路。繫著沾滿麵粉的圍裙。",
+        "baseAge": 24,
+        "age": 24,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "prostitute"
+        ],
+        "occupation": "娼妓",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "prostitute",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_138": {
+        "id": "cmn_138",
+        "name": "羅蘭・葛林",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；講究紀律與榮譽；對人冷酷，只講利害；疲憊而淡漠；很在意街坊的眼光。",
+        "appearance": "個子矮小、柔韌而有彈性；站姿筆挺，帶著軍人的習慣，手上有長年勞作留下的繭；棱角分明的下顎，深褐色的眼睛；一頭深棕色的長髮，編成辮子；胸膛寬厚；腰圍粗壯、臀部緊實；走路略有點外八，大腳板。穿著體面的羊毛外套。",
+        "baseAge": 21,
+        "age": 21,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "cook"
+        ],
+        "occupation": "廚師",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "cook",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_139": {
+        "id": "cmn_139",
+        "name": "派崔克",
+        "gender": "male",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "隨和好相處；講究紀律與榮譽；精明市儈；溫和；有潔癖。",
+        "appearance": "比一般人高出一個頭、略帶豐腴；站姿筆挺，帶著軍人的習慣，耳垂上戴著小小的銅環；棱角分明的下顎，眼下有淡淡的黑眼圈；一頭深棕色的短髮，亂翹著；胸膛寬厚；腰圍粗壯、窄臀；一雙 O 型腿，習慣踮著腳走路。頭上包著褪色的頭巾。",
+        "baseAge": 22,
+        "age": 22,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "sailor"
+        ],
+        "occupation": "水手",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          }
+        ],
+        "generated": true,
+        "profession": "sailor",
+        "stationed": false,
+        "facilityStaff": false
+      },
+      "cmn_140": {
+        "id": "cmn_140",
+        "name": "雷納德",
+        "gender": "unknown",
+        "race": "human",
+        "class": "",
+        "level": 2,
+        "location": "rhineburg",
+        "hire_cc": 0,
+        "personality": "自來熟；躁動又有野心，總想在短短一生做出點什麼；嘴硬心軟；疲憊而淡漠；喜歡收集亮晶晶的小東西。",
+        "appearance": "身材高挑、勻稱結實；站姿筆挺，帶著軍人的習慣；高顴骨，細長的鳳眼；一頭深棕色的長髮，編成兩條麻花辮；胸前一片平坦，像個少年，胸型勻稱；腰側有兩個淺淺的腰窩、臀線緊實上翹；一雙 O 型腿，小巧的腳。頸上戴著刻有印記的鐵環。",
+        "baseAge": 17,
+        "age": 17,
+        "ageStartDay": 1,
+        "lineage": "萊茵帝國出身",
+        "faction": "rhine_empire",
+        "kind": "commoner",
+        "tags": [
+          "fisher"
+        ],
+        "occupation": "漁夫",
+        "haunts": [
+          {
+            "location": "rhineburg",
+            "zone": "town",
+            "weight": 1
+          },
+          {
+            "location": "rhineburg",
+            "zone": "outskirts",
+            "weight": 0.45
+          }
+        ],
+        "generated": true,
+        "profession": "fisher",
+        "stationed": false,
+        "facilityStaff": false
+      }
+    },
+    "commissions": [
+      {
+        "id": "comm_news_1_rotmarsh_1_t7dpo",
+        "location": "rotmarsh",
+        "giverId": "cmn_19",
+        "giverName": "達克",
+        "createdDay": 1,
+        "expireDay": 30,
+        "category": "investigate",
+        "risk": "normal",
+        "status": "offered",
+        "visibility": "direct",
+        "mood": "皺著眉頭想弄清城裡這樁怪事的底細",
+        "title": "替達克調查變異藥沼深夜異響",
+        "brief": "前往腐沼村的變異藥沼及周邊打聽近期午夜怪聲與可疑腳印的來歷，帶回「核實後的風聲回執」向「達克」覆命。",
+        "currentObjective": "前往腐沼村會見「達克」了解案情，查訪取得「核實後的風聲回執」後回去覆命。",
+        "pitch": "這幾天每到三更，變異藥沼附近就傳來咕嚕咕嚕的怪動靜，搞得整條街人心惶惶！我膽子小不敢自己去瞧，幫我查明是人是鬼還是魔物，酬勞少不了你的！",
+        "targetNpcId": "adv_15",
+        "targetNpcName": "莫格斯",
+        "questItemName": "核實後的風聲回執",
+        "rewardBudget": {
+          "moneyMax": 95,
+          "xpMax": 58,
+          "affinityMax": 18
+        },
+        "progressNotes": [
+          "【白鸛月報第 1 期調查急聘】地點：腐沼村（變異藥沼周邊）。"
+        ],
+        "source": "newspaper"
+      },
+      {
+        "id": "comm_news_1_rhineburg_2_1l8oh",
+        "location": "rhineburg",
+        "giverId": "adv_87",
+        "giverName": "伊蓮",
+        "createdDay": 1,
+        "expireDay": 30,
+        "category": "steal",
+        "risk": "shady",
+        "status": "offered",
+        "visibility": "hidden",
+        "revealCheck": {
+          "attr": "int",
+          "dc": 12,
+          "tell": "伊蓮壓低聲音假裝在清點銅幣，眼角餘光卻悄悄打量你是否看懂了報上玄機。",
+          "surfaceLine": "找我買舊貨？那你可得先說出報上寫的那句暗語，不然我可不認帳。",
+          "attempts": 0
+        },
+        "mood": "壓低帽簷、神色謹慎地等人對暗號",
+        "title": "隱秘請託：向雷納德取回私物",
+        "brief": "設法從「雷納德」處取回關鍵私物（說服、交換、花錢或暗中得手皆可），交回給「伊蓮」。",
+        "currentObjective": "前往萊茵堡尋找「伊蓮」並亮出報紙暗號「舊皮靴不賣紅蘋果」探明真意。",
+        "pitch": "噓……看來你真帶著報上的暗號來了。城裡「雷納德」攥著我一份要命的東西不肯撒手，幫我弄回來，價碼絕不虧待！",
+        "targetNpcId": "cmn_140",
+        "targetNpcName": "雷納德",
+        "questItemName": "被扣押的私密契紙",
+        "rewardBudget": {
+          "moneyMax": 168,
+          "xpMax": 86,
+          "affinityMax": 22
+        },
+        "progressNotes": [
+          "【白鸛月報第 1 期隱語廣告】暗號：「舊皮靴不賣紅蘋果」"
+        ],
+        "source": "newspaper",
+        "codePhrase": "舊皮靴不賣紅蘋果"
+      }
+    ],
     "areas": {},
     "visitedTowns": [
       "dawnlight"

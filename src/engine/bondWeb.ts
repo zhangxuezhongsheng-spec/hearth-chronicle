@@ -463,7 +463,7 @@ const NOBLE_TAGS = new Set(['貴族', '爵位', '引薦', '宮廷', '王室', '�
 const MENTOR_TAGS = new Set(['請教', '受訓', '師徒', '教學', '傳授'])
 const HOUSEHOLD_TAGS = new Set(['家僕', '同居', '家務', '後勤', '營地'])
 const DEBATE_TAGS = new Set(['舌戰', '辯論'])
-const TRADE_TAGS = new Set(['交易', '商貿', '砍價', '談判', '委託'])
+const TRADE_TAGS = new Set(['交易', '商貿', '砍價', '殺價', '議價', '談判', '委託'])
 const COMBAT_TAGS = new Set(['戰鬥', '討伐', '首領', '頭目', '地下城', '勝利', '戰敗', '慾望勝利'])
 const HEART_TALK_TAGS = new Set(['聊天', '送禮', '談心', '夜話', '陪伴', '安撫', '長休'])
 const QUEST_DONE_TAGS = new Set(['特殊任務', '任務完成', 'story_completed'])
@@ -481,7 +481,7 @@ const RE_MENTOR = /授業|授业|請教|请教|傳授|传授|指導|指导|教�
 const RE_HOUSEHOLD_INDELIBLE = /搬進|搬进|同居|聘為家僕|聘为家仆|入住.*宅|住進.*家|住进.*家/
 const RE_HOUSEHOLD = /家僕|家仆|營地後勤|营地后勤|後勤|后勤|備戰營地|备战营地|管家|廚娘|園丁|女僕|僕役|打理家務|打理家务|家裡|家里|起居|安家|留守家中|照看房屋|居家|持家|下廚|料理營地|營地整備/
 const RE_DEBATE = /舌戰|舌战|辯論|辩论|唇槍舌劍|唇枪舌剑|論辯|论辩|說服對決|以理服人|據理力爭|据理力争|駁倒|驳倒|話術對決/
-const RE_TRADE = /買賣|买卖|交易|商貿|商贸|採購|采购|批發|批发|貨品|货品|砍價|砍价|議價|议价|討價還價|讨价还价|商舖|商铺|商店|店鋪|店铺|貨款|進貨|进货|出貨|售出|買下|买下|購買|购买|成交|商隊|商队|生意|訂單|订单|打造委託|拍賣|拍卖|酬金|報酬|报酬|工錢|結帳|结账|折扣|行商|談判|谈判|市集|貨物|交付委託|交付委托/
+const RE_TRADE = /買賣|买卖|交易|商貿|商贸|採購|采购|批發|批发|貨品|货品|砍價|砍价|殺價|杀价|議價|议价|讓價|让价|原價|原价|整車|整车|這一車|这一车|討價還價|讨价还价|(?:降到|漲到|涨到)\s*\d+|商舖|商铺|商店|店鋪|店铺|貨款|進貨|进货|出貨|售出|買下|买下|買了|买了|賣了|卖了|購買|购买|成交|商隊|商队|生意|訂單|订单|打造委託|拍賣|拍卖|酬金|報酬|报酬|工錢|結帳|结账|折扣|行商|談判|谈判|市集|貨物|交付委託|交付委托/
 const RE_COMBAT_INDELIBLE = /首領|頭目|层主|層主|魔龍|魔龙|世界首領|魔王|巨龍|巨龙|擊潰強敵|生死一戰/
 const RE_COMBAT = /戰鬥|战斗|討伐|讨伐|地下城|擊敗|击败|擊退|击退|擊殺|击杀|伏擊|伏击|激戰|激战|血戰|血战|迎戰|迎战|交戰|交战|突圍|突围|魔物|怪物|強盜|盜匪|哥布林|狼群|巨鼠|骷髏|冒險|探索|清剿|護衛|巡邏|並肩作戰|并肩作战|戰勝|战胜|獲勝|获胜|加入隊伍|加入了隊伍|入隊|並肩同行|結伴同行|同行冒險/
 const RE_HEART_TALK = /談心|谈心|長談|长谈|交談|交谈|聊得|投機|投机|知己|聊天|閒聊|闲聊|送禮|送礼|禮物|礼物|贈送|赠送|夜話|夜话|營火|营火|長休|长休|陪伴|安撫|安抚|傾訴|倾诉|吐露|心事|秘密|怕水|往事|過往|安慰|鼓勵|鼓励|共飲|喝酒|把酒|敘舊|叙旧|慶功|庆功|散步|看星|賞月|交心|信任|道謝|感謝|感谢|關心|关心|幫忙|帮助|幫助|說開|说开/
@@ -609,7 +609,9 @@ function isFormalPositiveBond(type: BondType): boolean {
 }
 
 function isCoreTagForBond(tag: BondMemoryTag, bondType: BondType): boolean {
-  const target = BOND_MEMORY_TAG_META[tag].targetBond
+  const meta = BOND_MEMORY_TAG_META[tag]
+  if (!meta) return false
+  const target = meta.targetBond
   if (target === bondType) return true
   if (bondType === 'confidant' && tag === 'heart_talk') return true
   if (bondType === 'kin' && (tag === 'household' || tag === 'heart_talk' || tag === 'rescue')) return true
@@ -1028,7 +1030,7 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
       }
     }
 
-    if (isSpouseHard && bond.type !== 'spouse' && !isHostileBond(bond.type)) {
+    if (isSpouseHard && bond.type !== 'spouse' && bond.type !== 'kin' && !isHostileBond(bond.type)) {
       pushPastBond(bond.pastBonds, bond.type)
       bond.type = 'spouse'
       bond.transition = null
@@ -1036,7 +1038,7 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
       delete bond.aiRefinedDay
       bond.causeTag = deriveCauseTag(state, rel, 'spouse', relatedMemories)
       bond.innerView = deriveInnerView('spouse', bond.solidity, null)
-    } else if (isLoverHard && bond.type !== 'lover' && bond.type !== 'spouse' && !isHostileBond(bond.type)) {
+    } else if (isLoverHard && bond.type !== 'lover' && bond.type !== 'spouse' && bond.type !== 'kin' && !isHostileBond(bond.type)) {
       pushPastBond(bond.pastBonds, bond.type)
       bond.type = 'lover'
       bond.transition = null
@@ -1086,6 +1088,7 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
   const isLoverFlag = rel.romance === 'lover' || !!state.flags?.[`camp:lover:${npcId}`]
 
   // 單向敵意最優先：敵對旗標或好感 <= -25 → enemy；-12 ~ -24 → rival（與 syncHostileBondFromAffinity 一致）
+  // 正面關係嚴格按 5 級階梯由高至低推導（T4 親人/情侶 → T3 摯友/恩護 → T2 朋友/戰友 → T1 合作夥伴 → T0 路人）
   if (storedNpc?.hostile || rel.affinity <= -25) {
     type = 'enemy'
   } else if (rel.affinity <= -12) {
@@ -1100,12 +1103,12 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
     }
   } else if (rescueCount > 0 && rel.affinity >= 10) {
     type = 'benefactor'
+  } else if (rel.affinity >= 65) {
+    type = 'confidant'
+  } else if (partyMember && (partyMember.bond === 'voluntary' || partyMember.bond === 'ally')) {
+    type = 'comrade'
   } else if (isHouseholdNpc(state, npcId, npcRec)) {
     type = 'household'
-  } else if (partyMember && (partyMember.bond === 'voluntary' || partyMember.bond === 'ally')) {
-    type = (tagWeights.heart_talk ?? 0) > (tagWeights.combat ?? 0) + 30 && rel.affinity >= 65
-      ? 'confidant'
-      : 'comrade'
   } else if (isNobleNpc(npcRec) && (rel.affinity >= 25 || (tagWeights.noble_favor ?? 0) >= 26)) {
     type = 'patron'
   } else if (isMerchantNpc(state, npcId, npcRec) && (tagWeights.trade ?? 0) >= 36 && rel.affinity >= 10) {
@@ -1124,7 +1127,7 @@ export function ensureBondState(state: GameState, npcId: string): RelationshipBo
       }
     }
     if (bestTag && bestWeight >= 40) {
-      const target = BOND_MEMORY_TAG_META[bestTag].targetBond
+      const target = BOND_MEMORY_TAG_META[bestTag]?.targetBond
       if (bestTag === 'heart_talk') {
         type = rel.affinity >= 60 && bestWeight >= 70 ? 'confidant' : 'friend'
       } else if (target === 'lover') {
@@ -1245,7 +1248,9 @@ export function applyMemoryToBonds(
 
   const events: BondMemoryEvent[] = []
   const bondTag = memory.bondTag
-  const targetBond = BOND_MEMORY_TAG_META[bondTag].targetBond
+  const meta = bondTag ? BOND_MEMORY_TAG_META[bondTag] : undefined
+  if (!meta) return events
+  const targetBond = meta.targetBond
   const day = memory.time?.day ?? state.time.day
   const gain = calcMemoryGain(memory, cls.weight, bondTag)
   const uniqueParticipants = [...new Set(memory.participants)]
@@ -1594,6 +1599,7 @@ export function reconcileHostileBond(
   const rel = state.relationships?.[npcId]
   if (!rel) return null
   const wasHostile = !!rel.bond && isHostileBond(rel.bond.type)
+  const savedPastBonds = [...(rel.bond?.pastBonds ?? [])]
   const stored = state.npcs?.[npcId]
   if (stored?.hostile) delete stored.hostile
   const bond = ensureBondState(state, npcId)
@@ -1601,8 +1607,22 @@ export function reconcileHostileBond(
   if (!wasHostile && !isHostileBond(bond.type) && bond.type !== 'acquaintance') return bond
 
   const safeTarget: BondType = BOND_TYPE_META[targetType] && !isHostileBond(targetType) ? targetType : 'acquaintance'
-  if (bond.type !== safeTarget) pushPastBond(bond.pastBonds, bond.type)
-  bond.type = safeTarget
+  // 尊重過往更高階非敵對淵源（pastBonds）：若好感仍滿足該階門檻，冰釋後恢復至對應高階而非抹平降級
+  let resolvedTarget: BondType = safeTarget
+  const candidatePast: BondType[] = [
+    ...savedPastBonds,
+    ...bond.pastBonds,
+    ...(!isHostileBond(bond.type) ? [bond.type] : []),
+  ]
+  for (const pb of candidatePast) {
+    if (!BOND_TYPE_META[pb] || isHostileBond(pb)) continue
+    if (bondTierOf(pb) > bondTierOf(resolvedTarget) && rel.affinity >= completionAffinityGate(pb, false)) {
+      resolvedTarget = pb
+    }
+  }
+  if (bond.type !== resolvedTarget) pushPastBond(bond.pastBonds, bond.type)
+  bond.pastBonds = bond.pastBonds.filter((b) => b !== resolvedTarget)
+  bond.type = resolvedTarget
   bond.transition = null
   bond.solidity = clampSolidity(Math.max(20, Math.min(48, Math.round(Math.max(0, rel.affinity) * 0.75 + 18))))
   bond.lastDeepenedDay = Math.max(bond.lastDeepenedDay, state.time.day)
@@ -1610,8 +1630,8 @@ export function reconcileHostileBond(
   const relatedMemories = (state.memories ?? []).filter((m) => m.participants.includes(npcId))
   bond.causeTag = causeTag?.trim()
     ? clampCauseTag(causeTag.trim())
-    : deriveCauseTag(state, rel, safeTarget, relatedMemories)
-  bond.innerView = deriveInnerView(safeTarget, bond.solidity, null)
+    : deriveCauseTag(state, rel, resolvedTarget, relatedMemories)
+  bond.innerView = deriveInnerView(resolvedTarget, bond.solidity, null)
   return bond
 }
 
@@ -1658,6 +1678,10 @@ export function confirmRomanceBond(
 
   const target: BondType = toSpouse ? 'spouse' : 'lover'
   const from = prevType ?? bond.type
+  // 嚴格 5 級單調階梯保護：絕不將結髮眷侶(spouse)降回戀人(lover)，也不可覆寫至親家人(kin)
+  if (from !== target && !canTransitionBond(from, target)) {
+    return
+  }
   const catalystIds = new Set([...existingCatalysts, ...(bond.transition?.catalystMemoryIds ?? [])])
 
   if (from !== target) {

@@ -12,6 +12,7 @@ import { computeCombatSummary } from '@/engine/combatStats'
 import { luckyThreshold } from '@/engine/character'
 import { currentStamina, maxStamina, staminaCheckBonus } from '@/engine/stamina'
 import { abilities, abilityDef, className, classPassiveDef, combatRules, damageTypeName, lewdRules, describeStatus, monsterTraits, statusDef, type AbilityDef } from '@/engine/data'
+import { formatClassWithSubclass, subclassName, unlockedSubclassMilestones } from '@/engine/subclasses'
 import { upcastText } from '@/engine/upcast'
 import { describeCombatLine, type CombatLogDamageGroup } from '@/narrator/describe'
 import { banner, climaxBreath, fxOn, type BannerKind, flash, floatText, lustHit, screenFlash, screenShake, shake, shatter } from '@/fx/fx'
@@ -1256,6 +1257,23 @@ const infoFighter = computed(() => {
   const i = info.value
   return i?.kind === 'fighter' ? combat.value?.combatants.find((c) => c.id === i.id) ?? null : null
 })
+function combatantClassId(c: Combatant): string {
+  return c.classId ?? game.state?.party.find((m) => m.id === c.id)?.class ?? ''
+}
+function combatantSubclassId(c: Combatant): string | undefined {
+  const fromFighter = (c as Combatant & { subclass?: string }).subclass
+  return fromFighter || game.state?.party.find((m) => m.id === c.id)?.subclass
+}
+function combatantClassTitle(c: Combatant): string {
+  const cid = combatantClassId(c)
+  return cid ? formatClassWithSubclass({ class: cid, subclass: combatantSubclassId(c) }) : ''
+}
+function combatantSubclassMilestones(c: Combatant) {
+  const cid = combatantClassId(c)
+  const sid = combatantSubclassId(c)
+  if (!cid || !sid) return []
+  return unlockedSubclassMilestones({ class: cid, level: c.level, subclass: sid })
+}
 const infoAbility = computed(() => (info.value?.kind === 'ability' ? combatAbilityDef(actor.value, info.value.id) : null))
 const infoItem = computed(() => {
   const i = info.value
@@ -1643,6 +1661,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
               <div class="l1">
                 <NameTag :id="c.id" class="fname" />
                 <span v-if="c.autoAlly" class="ally-tag">友軍</span>
+                <span v-if="combatantSubclassId(c)" class="tag sub-crest" :title="combatantClassTitle(c)">{{ subclassName(combatantSubclassId(c)) }}</span>
                 <span class="small muted">Lv.{{ c.level }}・幸{{ luckyThreshold(c.attrs) }}+</span>
                 <span v-if="downText(c)" class="tag bad state" :class="{ 'dying-tag': shownDying(c) }">{{ downText(c) }}</span>
               </div>
@@ -2002,6 +2021,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
             >
               <div class="l1">
                 <NameTag :id="c.id" class="fname" />
+                <span v-if="combatantSubclassId(c)" class="tag sub-crest" :title="combatantClassTitle(c)">{{ subclassName(combatantSubclassId(c)) }}</span>
                 <span class="small muted">Lv.{{ c.level }}</span>
                 <span v-if="downText(c)" class="tag bad state" :class="{ 'dying-tag': shownDying(c) }">{{ downText(c) }}</span>
               </div>
@@ -2238,6 +2258,7 @@ onBeforeUnmount(() => clearAutoTurnTimer())
             >
               <div class="l1">
                 <NameTag :id="c.id" class="fname" />
+                <span v-if="combatantSubclassId(c)" class="tag sub-crest" :title="combatantClassTitle(c)">{{ subclassName(combatantSubclassId(c)) }}</span>
                 <span class="small muted">Lv.{{ c.level }}</span>
                 <span v-if="downText(c)" class="tag bad state" :class="{ 'dying-tag': shownDying(c) }">{{ downText(c) }}</span>
               </div>
@@ -2287,17 +2308,21 @@ onBeforeUnmount(() => clearAutoTurnTimer())
         <dt>生命</dt><dd>{{ shownHp(infoFighter) }} / {{ infoFighter.maxHp }}<template v-if="infoFighter.tempHp">（臨時 {{ infoFighter.tempHp }}）</template><template v-if="downText(infoFighter)">・{{ downText(infoFighter) }}</template></dd>
         <template v-if="infoFighter.lustMax"><dt>慾望</dt><dd><LustBar :combatant="infoFighter" /></dd></template>
         <template v-if="infoFighter.side === 'party'">
+          <template v-if="combatantClassId(infoFighter)"><dt>職業</dt><dd>{{ combatantClassTitle(infoFighter) }}・Lv.{{ infoFighter.level }}</dd></template>
           <template v-if="staminaOf(infoFighter)"><dt>體力</dt><dd>{{ staminaOf(infoFighter)!.cur }} / {{ staminaOf(infoFighter)!.max }}（檢定 {{ staminaOf(infoFighter)!.mod >= 0 ? '+' : '' }}{{ staminaOf(infoFighter)!.mod }}）</dd></template>
           <dt>行動點</dt><dd>{{ infoFighter.ap }} / {{ infoFighter.apMax }}（每回合 +{{ infoFighter.apRegen }}）</dd>
           <template v-if="infoFighter.slotMax.length"><dt>法術環</dt><dd>{{ slotsText(infoFighter) }}</dd></template>
           <dt>幸運一擊</dt><dd>自然骰 {{ luckyThreshold(infoFighter.attrs) }} 以上</dd>
           <template v-if="isActive(infoFighter)"><dt>仇恨</dt><dd>{{ Math.round((shares[infoFighter.id] ?? 0) * 100) }}%（累積倍率 ×{{ threatMultOf(infoFighter).toFixed(2) }}）。敵人依仇恨加權選目標，不是絕對的。</dd></template>
           <template v-if="infoFighter.concentration"><dt>專注</dt><dd>{{ abilityDef(infoFighter.concentration).name }}</dd></template>
-          <template v-if="activeCombatPassives(infoFighter).length">
+          <template v-if="activeCombatPassives(infoFighter).length || combatantSubclassMilestones(infoFighter).length">
             <dt>核心被動</dt>
             <dd>
               <div v-for="cid in activeCombatPassives(infoFighter)" :key="cid">
                 <b>{{ className(cid) }}・【{{ classPassiveDef(cid)?.name }}】</b>：{{ classPassiveDef(cid)?.short }}
+              </div>
+              <div v-for="ms in combatantSubclassMilestones(infoFighter)" :key="ms.id" class="sub-ms-info">
+                <b>[Lv.{{ ms.level }}] 【{{ ms.name }}】</b>：{{ ms.short }}
               </div>
             </dd>
           </template>
@@ -3262,6 +3287,12 @@ button.end-turn-btn.end-turn-ready,
 .tag.passive { border-color: var(--accent); color: var(--accent); }
 .tag.passive.p-ready { background: rgba(240, 208, 131, 0.16); color: var(--gold-hi, var(--accent)); font-weight: 700; }
 .tag.passive.p-charge { background: rgba(125, 196, 255, 0.12); border-color: #7dc4ff; color: #b7dfff; }
+.tag.passive.p-subclass { background: rgba(217, 165, 74, 0.22); border-color: #d9a54a; color: #f6dc96; font-weight: 700; }
+.tag.sub-crest {
+  max-width: 6.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: rgba(217, 165, 74, 0.18); border-color: #d9a54a; color: #f6dc96; font-weight: 700;
+}
+.sub-ms-info { margin-top: 3px; color: #f2d58b; }
 
 /* 手機端 3D 戰典與平面雙模式容器 */
 .m-combat-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }

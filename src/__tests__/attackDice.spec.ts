@@ -165,6 +165,10 @@ describe('Two-phase physical 3D attack dice', () => {
     foe.facing = 'W' // 敵人面朝西正面對著 pc，不觸發側背襲
     combat.grid!.tiles[3 * combat.grid!.width + 2] = 'ground'
     combat.grid!.tiles[3 * combat.grid!.width + 3] = 'ground'
+    if (combat.grid!.elevations) {
+      combat.grid!.elevations[3 * combat.grid!.width + 2] = 0
+      combat.grid!.elevations[3 * combat.grid!.width + 3] = 0
+    }
     combat.order = [pc.id, foe.id]
     combat.turn = 0
     pc.ap = 6

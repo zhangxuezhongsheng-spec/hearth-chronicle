@@ -17,7 +17,9 @@ function retarget(opened?: HTMLElement) {
   }
   const cur = target.value
   if (cur instanceof HTMLElement && cur.isConnected && cur.hasAttribute('open')) return
-  const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.isConnected)
+  const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')]
+    .filter((d) => d.isConnected)
+    .sort((a, b) => Number(a.dataset.dialogZ || a.style.zIndex || 0) - Number(b.dataset.dialogZ || b.style.zIndex || 0))
   target.value = open.at(-1) ?? 'body'
 }
 onMounted(() => {
@@ -91,7 +93,7 @@ async function copy(text: string) {
 
 <style scoped>
 .toasts {
-  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 10px); right: calc(env(safe-area-inset-right, 0px) + 10px);
+  position: fixed; top: calc(env(safe-area-inset-top, 0px) + 64px); right: calc(env(safe-area-inset-right, 0px) + 10px);
   margin: 0; padding: 0; width: min(380px, calc(100vw - 20px)); display: grid; gap: 8px; z-index: 1000; pointer-events: none;
 }
 .toasts:empty { display: none; }

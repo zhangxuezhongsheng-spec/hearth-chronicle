@@ -112,7 +112,7 @@ export function carveDungeonRoomsAndCorridors(layer: number, rng: Rng): CarvedDu
   const sanctumX = Math.max(2, Math.min(W - 7, cx - 2 + rng.int(-1, 1)))
   const sanctum = { x: sanctumX, y: 1, w: 5, h: 5 }
   carveRect(sanctum.x, sanctum.y, 5, 5)
-  const farIdx = (sanctum.y + 1) * W + (sanctum.x + 2)
+  const farIdx = sanctum.y * W + (sanctum.x + 2)
   const hallCount = idx >= 2 ? 2 : 2
   const usableTop = sanctum.y + sanctum.h + 2
   const usableBot = foyer.y - 2
@@ -268,7 +268,7 @@ export function planRoomFurnishingSlots(room: DungeonRoom, area: Area, theme: Du
   const midX = (minX + maxX) * 0.5, midZ = (minZ + maxZ) * 0.5
   const forbidden: Box2[] = []
 
-  for (const d of room.doorways) {
+  for (const d of room.doorways ?? []) {
     const { wx, wz } = toW(d.gx, d.gy)
     if (d.dir === 'N') forbidden.push({ minX: wx - 1.55, maxX: wx + 1.55, minZ: wz - HT, maxZ: wz - HT + 4.2 })
     if (d.dir === 'S') forbidden.push({ minX: wx - 1.55, maxX: wx + 1.55, minZ: wz + HT - 4.2, maxZ: wz + HT })
@@ -291,7 +291,7 @@ export function planRoomFurnishingSlots(room: DungeonRoom, area: Area, theme: Du
     forbidden.push(mkBox(cx, cz, 0.6, 0.6))
   }
 
-  const load = theme.roleProps[room.role]
+  const load = theme.roleProps[room.role] ?? theme.roleProps.hall
   const cands: PlannedRoomProp[] = []
   const WALL_PAD = 0.42
   for (let gx = room.x; gx < room.x + room.w; gx++) {

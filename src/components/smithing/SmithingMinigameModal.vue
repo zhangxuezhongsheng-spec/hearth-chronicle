@@ -64,6 +64,10 @@ const props = defineProps<{
   preset?: SmithingLaunchPreset | null
 }>()
 const emit = defineEmits<{ close: [] }>()
+let isUnmounted = false
+onBeforeUnmount(() => {
+  isUnmounted = true
+})
 
 const game = useGame()
 const state = computed(() => game.state)
@@ -491,6 +495,7 @@ async function handleClose() {
     await forge3D.closeShutters()
   }
   dispose3D()
+  if (isUnmounted) return
   emit('close')
 }
 

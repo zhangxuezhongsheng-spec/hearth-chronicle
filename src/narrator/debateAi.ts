@@ -25,6 +25,7 @@ import {
 } from '@/engine/debateGoals'
 import type { DebateAttackStyle } from '@/engine/debateCards'
 import { pcOf } from '@/engine/party'
+import { reputationOf } from '@/engine/security'
 import * as social from '@/engine/social'
 import type { GameState, NpcRecord } from '@/engine/types'
 import type { Prompt } from './prompt'
@@ -68,16 +69,17 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 export function buildDebateOpeningPrompt(
   state: GameState,
   npc: NpcRecord,
-  playerGoal: string,
+  playerGoal: string | { goalText?: string },
 ): Prompt {
   const pc = pcOf(state)
   const loc = locationById(state.location)
   const tier = inferDebateSocialTier(npc)
   const archetype = inferDebateArchetype(npc)
-  const rep = loc.faction ? (state.reputation[loc.faction] ?? 0) : 0
+  const rep = loc.faction ? reputationOf(state, loc.faction) : 0
   const aff = state.relationships?.[npc.id]?.affinity ?? 0
   const mem = social.formatContext(state, social.selectContext(state, { participants: ['pc', npc.id], location: state.location }), false).trim().slice(0, 320)
   const worldNewsSummary = formatWorldNewsPromptContext(state, { locationId: state.location, maxChars: 90 })
+  const goalStr = typeof playerGoal === 'string' ? playerGoal : (playerGoal?.goalText ?? '')
 
   const system = [
     '你是奇幻 RPG《埃隆迪亞》的「舌戰裁判」。請根據玩家與 NPC 的交涉背景，快速判斷這場爭論的核心辯題、雙方核心論點、本場推薦打牌流派，以及開局優劣勢。',
@@ -105,7 +107,7 @@ export function buildDebateOpeningPrompt(
     },
     過往記憶: mem || '初見或無特殊過節',
     ...(worldNewsSummary ? { 本月時局: worldNewsSummary } : {}),
-    玩家本次目的: playerGoal.trim().slice(0, 100),
+    玩家本次目的: goalStr.trim().slice(0, 100),
   })
 
   return { system, user }
@@ -116,9 +118,10 @@ export function parseDebateOpeningResponse(
   raw: string,
   state: GameState,
   npc: NpcRecord,
-  playerGoal: string,
+  playerGoal: string | { goalText?: string },
 ): DebateOpeningAnalysis {
-  const fallback = buildRuleDebateOpening(state, npc, playerGoal)
+  const goalStr = typeof playerGoal === 'string' ? playerGoal : (playerGoal?.goalText ?? '')
+  const fallback = buildRuleDebateOpening(state, npc, goalStr)
   const obj = extractJsonObject(raw)
   if (!obj) return fallback
 

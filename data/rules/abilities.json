@@ -23012,6 +23012,3024 @@
         }
       ],
       "desc": "喚起古龍莉薇婭久駐宮殿的原初鱗光籠罩 3×3 區域：信仰豁免，造成重度心靈與慾望傷害並吸取生命，失敗同時陷入舞動、媚毒與敏感。"
+    },
+    {
+      "id": "sc_bm_commanders_strike",
+      "name": "統帥指令",
+      "type": "skill",
+      "classes": [
+        "fighter"
+      ],
+      "subclasses": [
+        "fighter_battle_master"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "ally",
+      "resolve": "auto",
+      "uses": {
+        "per_turn": 1
+      },
+      "ap_give": 2,
+      "apply": [
+        {
+          "status": "precise",
+          "turns": 2,
+          "to": "target"
+        },
+        {
+          "status": "inspire",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "指揮 4 格內隊友即時突擊：賦予目標 +2 行動點與 2 回合「精準」，並令自身獲得 2 回合「鼓舞」。",
+      "range": 4
+    },
+    {
+      "id": "sc_bm_lunging_feint",
+      "name": "突刺破勢",
+      "type": "skill",
+      "classes": [
+        "fighter"
+      ],
+      "subclasses": [
+        "fighter_battle_master"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "str",
+      "hit": 2,
+      "uses": {
+        "per_turn": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d8"
+        }
+      ],
+      "apply": [
+        {
+          "status": "exposed",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "move": {
+        "kind": "knockback",
+        "dist": 1
+      },
+      "desc": "長距離突刺（射程 2 格、命中 +2），造成武器傷害 + 1d8，命中附加 2 回合「破綻」並擊退 1 格。",
+      "range": 2
+    },
+    {
+      "id": "sc_bm_grand_tactician",
+      "name": "破陣軍略",
+      "type": "skill",
+      "classes": [
+        "fighter"
+      ],
+      "subclasses": [
+        "fighter_battle_master"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_enemies",
+      "resolve": "attack",
+      "attr": "str",
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "self_area",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d8"
+        }
+      ],
+      "apply": [
+        {
+          "status": "prone",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        },
+        {
+          "status": "disarmed",
+          "turns": 2,
+          "on": "hit",
+          "save": "str"
+        },
+        {
+          "status": "inspire",
+          "turns": 2,
+          "to": "allies",
+          "on": "always"
+        }
+      ],
+      "desc": "橫掃周圍 2 格全體敵人，造成武器傷害 + 2d8，命中者力量豁免失敗則倒地 1 回合並繳械 2 回合，全隊獲 2 回合「鼓舞」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_champ_mighty_cleave",
+      "name": "霸王猛劈",
+      "type": "skill",
+      "classes": [
+        "fighter"
+      ],
+      "subclasses": [
+        "fighter_champion"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "str",
+      "crit": 2,
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d8"
+        }
+      ],
+      "apply": [
+        {
+          "status": "bleeding",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "desc": "雙手沉重猛劈（暴擊閾值 -2），造成武器傷害 + 1d8，命中附加 2 回合「流血」。",
+      "range": 1
+    },
+    {
+      "id": "sc_champ_heroic_charge",
+      "name": "無畏衝陣",
+      "type": "skill",
+      "classes": [
+        "fighter"
+      ],
+      "subclasses": [
+        "fighter_champion"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "str",
+      "adv": true,
+      "uses": {
+        "per_turn": 1
+      },
+      "move": {
+        "kind": "charge",
+        "dist": 4
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d10"
+        }
+      ],
+      "apply": [
+        {
+          "status": "protected",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "直線衝鋒至多 4 格優勢撞擊目標，造成武器傷害 + 1d10，並為自身附加 2 回合「守護」。",
+      "range": 4
+    },
+    {
+      "id": "sc_champ_unstoppable_flurry",
+      "name": "冠軍連斬",
+      "type": "skill",
+      "classes": [
+        "fighter"
+      ],
+      "subclasses": [
+        "fighter_champion"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 4,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "str",
+      "hits": 3,
+      "mult": 0.85,
+      "crit": 2,
+      "uses": {
+        "per_combat": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        }
+      ],
+      "desc": "傾力連續猛斬 3 次（每次傷害 ×0.85、暴擊閾值 -2），極易觸發連環暴擊與護盾。每場戰鬥一次。",
+      "range": 1
+    },
+    {
+      "id": "sc_berserk_frenzied_chop",
+      "name": "狂亂裂斬",
+      "type": "skill",
+      "classes": [
+        "barbarian"
+      ],
+      "subclasses": [
+        "barbarian_berserker"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "str",
+      "adv": true,
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d8"
+        }
+      ],
+      "apply": [
+        {
+          "status": "exposed",
+          "turns": 1,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "捨身狂亂重劈（攻擊優勢），造成武器傷害 + 1d8，施放後自身 1 回合「破綻」。",
+      "range": 1
+    },
+    {
+      "id": "sc_berserk_blood_roar",
+      "name": "鮮血狂嚎",
+      "type": "skill",
+      "classes": [
+        "barbarian"
+      ],
+      "subclasses": [
+        "barbarian_berserker"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 1
+      },
+      "ap_gain": 2,
+      "threat": 15,
+      "apply": [
+        {
+          "status": "raging",
+          "turns": 3,
+          "to": "self"
+        }
+      ],
+      "desc": "發出嗜血戰嚎：立即獲得 +2 行動點、3 回合「狂暴」並大幅吸引仇恨。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_berserk_execution_rampage",
+      "name": "血海屠戮",
+      "type": "skill",
+      "classes": [
+        "barbarian"
+      ],
+      "subclasses": [
+        "barbarian_berserker"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 4,
+      "target": "all_enemies",
+      "resolve": "attack",
+      "attr": "str",
+      "hits": 2,
+      "mult": 0.75,
+      "lifesteal": 0.25,
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "self_area",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6"
+        }
+      ],
+      "desc": "對周圍 1 格全體敵人發動 2 段瘋狂旋劈（傷害 ×0.75，額外 +1d6），附帶 25% 生命吸取。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_totem_bear_slam",
+      "name": "巨熊震踏",
+      "type": "skill",
+      "classes": [
+        "barbarian"
+      ],
+      "subclasses": [
+        "barbarian_totem"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "str",
+      "save": "str",
+      "on_save": "half",
+      "threat": 18,
+      "aoe": {
+        "shape": "self_area",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d8",
+          "type": "bludgeoning"
+        }
+      ],
+      "apply": [
+        {
+          "status": "taunted",
+          "turns": 1,
+          "on": "fail"
+        },
+        {
+          "status": "protected",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "猛踏震懾周圍 1 格敵人，造成武器傷害 + 1d8 鈍擊傷害，豁免失敗嘲諷 1 回合，自身獲 2 回合「守護」。",
+      "range": 0
+    },
+    {
+      "id": "sc_totem_wolf_howl",
+      "name": "蒼狼集獵號",
+      "type": "skill",
+      "classes": [
+        "barbarian"
+      ],
+      "subclasses": [
+        "barbarian_totem"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "all_allies",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 1
+      },
+      "apply": [
+        {
+          "status": "totem_wolf_aura",
+          "turns": 2,
+          "to": "allies"
+        },
+        {
+          "status": "aided",
+          "turns": 2,
+          "to": "allies"
+        },
+        {
+          "status": "steadfast",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "群狼戰嚎激勵全隊：賦予全體友軍 2 回合「狼靈獵群」與「援助」，自身獲 2 回合「堅守」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_totem_primal_avatar",
+      "name": "三靈降臨",
+      "type": "skill",
+      "classes": [
+        "barbarian"
+      ],
+      "subclasses": [
+        "barbarian_totem"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "self",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 1
+      },
+      "shield": {
+        "flat": 14,
+        "level": 2
+      },
+      "threat": 25,
+      "apply": [
+        {
+          "status": "raging",
+          "turns": 3,
+          "to": "self"
+        },
+        {
+          "status": "diamond",
+          "turns": 2,
+          "to": "self"
+        },
+        {
+          "status": "taunted",
+          "turns": 1,
+          "to": "enemies"
+        }
+      ],
+      "desc": "熊狼鷹三靈同降：獲 14 + 等級×2 臨時護盾、3 回合「狂暴」、2 回合「金剛」並嘲諷全場敵人 1 回合。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_devo_sacred_bastion",
+      "name": "聖光壁壘",
+      "type": "skill",
+      "classes": [
+        "paladin"
+      ],
+      "subclasses": [
+        "paladin_devotion"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "all_allies",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 2
+      },
+      "shield": {
+        "flat": 6,
+        "level": 1
+      },
+      "threat": 15,
+      "apply": [
+        {
+          "status": "protected",
+          "turns": 2,
+          "to": "allies"
+        }
+      ],
+      "desc": "展開晨曦聖盾：全體友軍獲得 6 + 等級臨時護盾與 2 回合「守護」，並吸引敵方仇恨。每場戰鬥兩次。",
+      "range": 0
+    },
+    {
+      "id": "sc_devo_turn_unholy",
+      "name": "驅邪耀光",
+      "type": "skill",
+      "classes": [
+        "paladin"
+      ],
+      "subclasses": [
+        "paladin_devotion"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "fai",
+      "save": "fai",
+      "on_save": "half",
+      "uses": {
+        "per_turn": 1
+      },
+      "aoe": {
+        "shape": "self_area",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "3d8",
+          "type": "radiant",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "blinded",
+          "turns": 1,
+          "on": "fail"
+        },
+        {
+          "status": "regen",
+          "turns": 2,
+          "to": "allies",
+          "on": "always"
+        }
+      ],
+      "desc": "釋放聖光灼燒周圍 2 格敵人，造成 3d8 + 信仰神聖傷害，豁免失敗致盲 1 回合，並為全隊掛 2 回合「再生」。",
+      "range": 0
+    },
+    {
+      "id": "sc_devo_holy_nimbus",
+      "name": "聖潔日輪",
+      "type": "skill",
+      "classes": [
+        "paladin"
+      ],
+      "subclasses": [
+        "paladin_devotion"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "self",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 1
+      },
+      "heal": {
+        "dice": "2d8",
+        "mod": true,
+        "level": true
+      },
+      "cleanse": true,
+      "apply": [
+        {
+          "status": "sun_shield",
+          "turns": 3,
+          "to": "self"
+        },
+        {
+          "status": "sacred_weapon",
+          "turns": 3,
+          "to": "self"
+        }
+      ],
+      "desc": "淨化自身負面、回復 2d8 + 信仰 + 等級 HP，並獲得 3 回合「日盾」與「神聖武器」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_veng_oath_verdict",
+      "name": "復仇宣言",
+      "type": "skill",
+      "classes": [
+        "paladin"
+      ],
+      "subclasses": [
+        "paladin_vengeance"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 1,
+      "target": "enemy",
+      "resolve": "auto",
+      "uses": {
+        "per_turn": 1
+      },
+      "apply": [
+        {
+          "status": "vow_nemesis",
+          "turns": 3,
+          "to": "target"
+        },
+        {
+          "status": "sacred_weapon",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "鎖定 5 格內敵人必中施加 3 回合「誓敵標記」（受擊優勢、迴避 -1），自身獲 2 回合「神聖武器」。",
+      "range": 5
+    },
+    {
+      "id": "sc_veng_hunters_leap",
+      "name": "裁決突襲",
+      "type": "skill",
+      "classes": [
+        "paladin"
+      ],
+      "subclasses": [
+        "paladin_vengeance"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "str",
+      "crit": 1,
+      "uses": {
+        "per_combat": 2
+      },
+      "move": {
+        "kind": "leap",
+        "dist": 4
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "radiant"
+        }
+      ],
+      "desc": "聖焰躍擊至多 4 格劈斬目標（暴擊閾值 -1），造成武器傷害 + 1d6 神聖傷害。每場戰鬥兩次。",
+      "range": 4
+    },
+    {
+      "id": "sc_veng_inquisitor_smite",
+      "name": "熾焰天罰斬",
+      "type": "skill",
+      "classes": [
+        "paladin"
+      ],
+      "subclasses": [
+        "paladin_vengeance"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "str",
+      "adv": true,
+      "crit": 2,
+      "uses": {
+        "per_combat": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "4d8",
+          "type": "radiant"
+        }
+      ],
+      "apply": [
+        {
+          "status": "stunned",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "desc": "匯聚復仇聖焰的優勢處刑斬（暴擊閾值 -2），造成武器傷害 + 4d8 神聖傷害，命中力量豁免失敗暈眩 1 回合。每場戰鬥一次。",
+      "range": 1
+    },
+    {
+      "id": "sc_hunter_horde_breaker",
+      "name": "破群雙矢",
+      "type": "skill",
+      "classes": [
+        "ranger"
+      ],
+      "subclasses": [
+        "ranger_hunter"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "random_enemies",
+      "resolve": "attack",
+      "attr": "dex",
+      "count": 2,
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d4",
+          "type": "piercing"
+        }
+      ],
+      "apply": [
+        {
+          "status": "hunter_mark",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "desc": "速射 2 支穿刺箭（每支造成武器傷害 + 1d4 穿刺），命中附加 2 回合「獵人標記」。",
+      "range": 6
+    },
+    {
+      "id": "sc_hunter_pinning_net",
+      "name": "獵手蒺藜箭",
+      "type": "skill",
+      "classes": [
+        "ranger"
+      ],
+      "subclasses": [
+        "ranger_hunter"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "dex",
+      "save": "dex",
+      "on_save": "half",
+      "uses": {
+        "per_turn": 1
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "2d8",
+          "type": "piercing",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "restrained",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "向 3×3 區域射出爆裂蒺藜，造成 2d8 + 靈巧穿刺傷害，靈巧豁免失敗者束縛 2 回合。",
+      "range": 5
+    },
+    {
+      "id": "sc_hunter_colossus_barrage",
+      "name": "屠巨連珠箭",
+      "type": "skill",
+      "classes": [
+        "ranger"
+      ],
+      "subclasses": [
+        "ranger_hunter"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hits": 3,
+      "mult": 0.9,
+      "uses": {
+        "per_combat": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "piercing"
+        }
+      ],
+      "desc": "鎖定單一強敵傾瀉 3 連穿甲重箭（每次傷害 ×0.9，額外 +1d6 穿刺）。每場戰鬥一次。",
+      "range": 6
+    },
+    {
+      "id": "sc_gloom_umbral_shot",
+      "name": "幽影狙殺",
+      "type": "skill",
+      "classes": [
+        "ranger"
+      ],
+      "subclasses": [
+        "ranger_gloom_stalker"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "crit": 1,
+      "move": {
+        "kind": "knockback",
+        "dist": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d6",
+          "type": "necrotic"
+        }
+      ],
+      "apply": [
+        {
+          "status": "blinded",
+          "turns": 1,
+          "on": "hit",
+          "save": "dex"
+        }
+      ],
+      "desc": "自陰影射出冷箭（暴擊閾值 -1），造成武器傷害 + 2d6 暗影傷害並擊退 1 格，命中靈巧豁免失敗致盲 1 回合。",
+      "range": 6
+    },
+    {
+      "id": "sc_gloom_shadow_veil",
+      "name": "暗幕遁步",
+      "type": "skill",
+      "classes": [
+        "ranger"
+      ],
+      "subclasses": [
+        "ranger_gloom_stalker"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 2
+      },
+      "move": {
+        "kind": "teleport",
+        "dist": 3
+      },
+      "threat": -12,
+      "apply": [
+        {
+          "status": "hidden",
+          "turns": 2,
+          "to": "self"
+        },
+        {
+          "status": "precise",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "化影瞬移至多 3 格並降低仇恨，獲得 2 回合「隱匿」與「精準」。每場戰鬥兩次。",
+      "range": 3
+    },
+    {
+      "id": "sc_gloom_nightmare_volley",
+      "name": "永夜裂影箭",
+      "type": "skill",
+      "classes": [
+        "ranger"
+      ],
+      "subclasses": [
+        "ranger_gloom_stalker"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_enemies",
+      "resolve": "attack",
+      "attr": "dex",
+      "adv": true,
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "3d8",
+          "type": "necrotic"
+        }
+      ],
+      "apply": [
+        {
+          "status": "frightened",
+          "turns": 2,
+          "on": "hit",
+          "save": "fai"
+        },
+        {
+          "status": "hunter_mark",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "desc": "覆蓋 3×3 區域的優勢暗影魔箭，造成武器傷害 + 3d8 暗影傷害，命中掛「獵人標記」並恐懼（信仰豁免）。每場戰鬥一次。",
+      "range": 6
+    },
+    {
+      "id": "sc_assn_throat_slit",
+      "name": "喉刃襲殺",
+      "type": "skill",
+      "classes": [
+        "rogue"
+      ],
+      "subclasses": [
+        "rogue_assassin"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "crit": 2,
+      "uses": {
+        "per_turn": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "piercing"
+        }
+      ],
+      "apply": [
+        {
+          "status": "silenced",
+          "turns": 2,
+          "on": "hit",
+          "save": "str"
+        },
+        {
+          "status": "bleeding",
+          "turns": 2,
+          "on": "hit"
+        }
+      ],
+      "desc": "精準割喉突襲（暴擊閾值 -2），造成武器傷害 + 1d6 穿刺傷害，命中掛「流血」並沉默 2 回合（力量豁免）。每回合限一次。",
+      "range": 1
+    },
+    {
+      "id": "sc_assn_venom_flask",
+      "name": "腐骨毒霧",
+      "type": "skill",
+      "classes": [
+        "rogue"
+      ],
+      "subclasses": [
+        "rogue_assassin"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "dex",
+      "save": "str",
+      "on_save": "half",
+      "uses": {
+        "per_combat": 2
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "2d8",
+          "type": "poison",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "poisoned",
+          "turns": 3,
+          "on": "fail"
+        },
+        {
+          "status": "exposed",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "投擲劇毒瓶覆蓋 3×3 區域，造成 2d8 + 靈巧毒素傷害，豁免失敗中毒 3 回合並破綻 2 回合。每場戰鬥兩次。",
+      "range": 4
+    },
+    {
+      "id": "sc_assn_phantom_garrote",
+      "name": "無聲絕命絞",
+      "type": "skill",
+      "classes": [
+        "rogue"
+      ],
+      "subclasses": [
+        "rogue_assassin"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "adv": true,
+      "crit": 3,
+      "uses": {
+        "per_combat": 1
+      },
+      "move": {
+        "kind": "teleport",
+        "dist": 3
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "4d6",
+          "type": "piercing"
+        },
+        {
+          "dice": "2d6",
+          "type": "poison"
+        }
+      ],
+      "desc": "瞬移至 3 格內目標身旁發動優勢絕命刺殺（暴擊閾值 -3），造成武器傷害 + 4d6 穿刺 + 2d6 毒素傷害。每場戰鬥一次。",
+      "range": 3
+    },
+    {
+      "id": "sc_swash_riposte_lunge",
+      "name": "華步疾刺",
+      "type": "skill",
+      "classes": [
+        "rogue"
+      ],
+      "subclasses": [
+        "rogue_swashbuckler"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hit": 2,
+      "move": {
+        "kind": "retreat",
+        "dist": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "piercing"
+        }
+      ],
+      "apply": [
+        {
+          "status": "protected",
+          "turns": 1,
+          "to": "self",
+          "on": "hit"
+        }
+      ],
+      "desc": "迅捷花劍突刺（命中 +2），造成武器傷害 + 1d6 穿刺傷害，施放後靈巧後撤 1 格且命中獲 1 回合「守護」。",
+      "range": 1
+    },
+    {
+      "id": "sc_swash_daring_taunt",
+      "name": "決鬥邀戰",
+      "type": "skill",
+      "classes": [
+        "rogue"
+      ],
+      "subclasses": [
+        "rogue_swashbuckler"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "enemy",
+      "resolve": "save",
+      "attr": "cha",
+      "save": "fai",
+      "on_save": "none",
+      "uses": {
+        "per_turn": 1
+      },
+      "apply": [
+        {
+          "status": "taunted",
+          "turns": 2,
+          "on": "fail"
+        },
+        {
+          "status": "exposed",
+          "turns": 2,
+          "on": "fail"
+        },
+        {
+          "status": "blade_flourish",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "優雅劍禮挑釁敵人：信仰豁免失敗則 2 回合「嘲諷」與「破綻」，自身必獲 2 回合「劍舞華步」。",
+      "range": 4
+    },
+    {
+      "id": "sc_swash_crimson_waltz",
+      "name": "緋紅華爾滋",
+      "type": "skill",
+      "classes": [
+        "rogue"
+      ],
+      "subclasses": [
+        "rogue_swashbuckler"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hits": 3,
+      "mult": 1.0,
+      "crit": 1,
+      "uses": {
+        "per_combat": 1
+      },
+      "move": {
+        "kind": "retreat",
+        "dist": 2
+      },
+      "damage": [
+        {
+          "weapon": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "bleeding",
+          "turns": 2,
+          "on": "hit"
+        },
+        {
+          "status": "uncanny",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "高速連刺 3 劍（傷害 ×1.0、暴擊閾值 -1、命中掛流血），結束後獲「閃避本能」並後撤 2 格。每場戰鬥一次。",
+      "range": 2
+    },
+    {
+      "id": "sc_oh_palm_push",
+      "name": "推碑化勁掌",
+      "type": "skill",
+      "classes": [
+        "monk"
+      ],
+      "subclasses": [
+        "monk_open_hand"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hits": 2,
+      "mult": 0.75,
+      "move": {
+        "kind": "knockback",
+        "dist": 2
+      },
+      "damage": [
+        {
+          "weapon": true
+        }
+      ],
+      "desc": "雙掌連推（2 段 ×0.75，快速疊流勢），命中將敵人擊退 2 格（撞牆觸發額外鈍擊）。",
+      "range": 1
+    },
+    {
+      "id": "sc_oh_wholeness_breath",
+      "name": "歸元調息",
+      "type": "skill",
+      "classes": [
+        "monk"
+      ],
+      "subclasses": [
+        "monk_open_hand"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 1
+      },
+      "heal": {
+        "dice": "2d8",
+        "mod": true
+      },
+      "ap_gain": 1,
+      "cleanse": true,
+      "apply": [
+        {
+          "status": "protected",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "凝神調息淨化自身所有負面、回復 2d8 + 信仰 HP 與 +1 行動點，並獲 2 回合「守護」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_oh_shatter_meridian",
+      "name": "碎空震魂連掌",
+      "type": "skill",
+      "classes": [
+        "monk"
+      ],
+      "subclasses": [
+        "monk_open_hand"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hits": 4,
+      "mult": 0.65,
+      "uses": {
+        "per_combat": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d4",
+          "type": "force"
+        }
+      ],
+      "apply": [
+        {
+          "status": "stunned",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "desc": "極速連出 4 掌（每次 ×0.65，附 1d4 奧術暗勁，必滿流勢），命中力量豁免失敗則暈眩 1 回合。每場戰鬥一次。",
+      "range": 1
+    },
+    {
+      "id": "sc_shad_shadow_step",
+      "name": "影步瞬閃",
+      "type": "skill",
+      "classes": [
+        "monk"
+      ],
+      "subclasses": [
+        "monk_shadow"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "uses": {
+        "per_turn": 1
+      },
+      "move": {
+        "kind": "teleport",
+        "dist": 4
+      },
+      "apply": [
+        {
+          "status": "precise",
+          "turns": 1,
+          "to": "self"
+        },
+        {
+          "status": "hidden",
+          "turns": 1,
+          "to": "self"
+        }
+      ],
+      "desc": "穿行陰影瞬移至最遠 4 格處（無視地形與借機），獲得 1 回合「精準」與「隱匿」。",
+      "range": 4
+    },
+    {
+      "id": "sc_shad_silence_palm",
+      "name": "封喉暗掌",
+      "type": "skill",
+      "classes": [
+        "monk"
+      ],
+      "subclasses": [
+        "monk_shadow"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hits": 2,
+      "mult": 0.8,
+      "uses": {
+        "per_turn": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "necrotic"
+        }
+      ],
+      "apply": [
+        {
+          "status": "silenced",
+          "turns": 2,
+          "on": "hit",
+          "save": "fai"
+        },
+        {
+          "status": "blinded",
+          "turns": 1,
+          "on": "hit",
+          "save": "dex"
+        }
+      ],
+      "desc": "暗勁連點敵方咽喉雙目（2 段 ×0.8，附 1d6 暗影傷），命中施加「沉默」2 回合（信仰豁免）與「致盲」1 回合（靈巧豁免）。",
+      "range": 1
+    },
+    {
+      "id": "sc_shad_eclipse_assault",
+      "name": "幽影九重殺",
+      "type": "skill",
+      "classes": [
+        "monk"
+      ],
+      "subclasses": [
+        "monk_shadow"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "random_enemies",
+      "resolve": "attack",
+      "attr": "dex",
+      "count": 3,
+      "adv": true,
+      "uses": {
+        "per_combat": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d6",
+          "type": "necrotic"
+        }
+      ],
+      "apply": [
+        {
+          "status": "invisible",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "化為三道影分身對 4 格內敵人優勢突襲 3 次（每次武器傷 + 2d6 暗影傷），結束後自身 2 回合「隱形」。每場戰鬥一次。",
+      "range": 4
+    },
+    {
+      "id": "sc_lore_biting_satire",
+      "name": "毒舌諷刺",
+      "type": "skill",
+      "classes": [
+        "bard"
+      ],
+      "subclasses": [
+        "bard_lore"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 1,
+      "target": "enemy",
+      "resolve": "save",
+      "attr": "cha",
+      "save": "fai",
+      "on_save": "half",
+      "uses": {
+        "per_turn": 1
+      },
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "psychic",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "cutting",
+          "turns": 2,
+          "on": "fail"
+        },
+        {
+          "status": "bane",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "尖酸逸聞擾亂敵人心神，造成 2d6 + 魅力心靈傷害，豁免失敗陷入 2 回合「削語」與「災禍」。",
+      "range": 6
+    },
+    {
+      "id": "sc_lore_stolen_fireball",
+      "name": "秘典借法・熾星爆",
+      "type": "spell",
+      "classes": [
+        "bard"
+      ],
+      "subclasses": [
+        "bard_lore"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "circle": 3,
+      "ap": 3,
+      "attr": "casting",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "dex",
+      "on_save": "half",
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "6d6",
+          "type": "fire"
+        },
+        {
+          "dice": "2d6",
+          "type": "psychic"
+        }
+      ],
+      "upcast": {
+        "dice": "1d6"
+      },
+      "apply": [
+        {
+          "status": "burning",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "跨學派借法喚出零誤傷熾星火球，對 3×3 敵人造成 6d6 火焰 + 2d6 心靈傷害，豁免失敗燃燒 2 回合。升環：每環 +1d6 火焰。",
+      "range": 6
+    },
+    {
+      "id": "sc_lore_chronicle_rewriting",
+      "name": "改寫史詩",
+      "type": "skill",
+      "classes": [
+        "bard"
+      ],
+      "subclasses": [
+        "bard_lore"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 2,
+      "target": "all_allies",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 1
+      },
+      "cleanse": true,
+      "apply": [
+        {
+          "status": "inspired_greater",
+          "turns": 2,
+          "to": "allies"
+        }
+      ],
+      "desc": "高聲改寫戰場命運：淨化全隊所有負面狀態，並賦予全體友軍 2 回合「高等激勵（+1d10 幸運骰）」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_swords_defensive_flourish",
+      "name": "守禦劍花",
+      "type": "skill",
+      "classes": [
+        "bard"
+      ],
+      "subclasses": [
+        "bard_swords"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d6",
+          "type": "psychic"
+        }
+      ],
+      "apply": [
+        {
+          "status": "blade_flourish",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "挽出護身劍花斬擊目標，造成武器傷害 + 2d6 心靈傷害，並為自身賦予 2 回合「劍舞華步」。",
+      "range": 1
+    },
+    {
+      "id": "sc_swords_slashing_flourish",
+      "name": "裂空迴旋舞",
+      "type": "skill",
+      "classes": [
+        "bard"
+      ],
+      "subclasses": [
+        "bard_swords"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "all_enemies",
+      "resolve": "attack",
+      "attr": "dex",
+      "uses": {
+        "per_turn": 1
+      },
+      "aoe": {
+        "shape": "self_area",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d6",
+          "type": "psychic"
+        }
+      ],
+      "desc": "華麗旋身斬擊周圍 1 格全部敵人，造成武器傷害 + 2d6 心靈劍氣傷害。",
+      "range": 0
+    },
+    {
+      "id": "sc_swords_blade_crescendo",
+      "name": "劍鳴終曲",
+      "type": "skill",
+      "classes": [
+        "bard"
+      ],
+      "subclasses": [
+        "bard_swords"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hits": 3,
+      "mult": 0.85,
+      "uses": {
+        "per_combat": 1
+      },
+      "move": {
+        "kind": "charge",
+        "dist": 3
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d8",
+          "type": "psychic"
+        }
+      ],
+      "apply": [
+        {
+          "status": "dancing",
+          "turns": 1,
+          "on": "hit",
+          "save": "fai"
+        }
+      ],
+      "desc": "踏樂衝鋒至多 3 格並施展 3 連魔劍斬（每次 ×0.85，附 2d8 心靈傷），命中信仰豁免失敗舞動 1 回合。每場戰鬥一次。",
+      "range": 3
+    },
+    {
+      "id": "sc_life_beacon_blessing",
+      "name": "希望燈塔",
+      "type": "skill",
+      "classes": [
+        "cleric"
+      ],
+      "subclasses": [
+        "cleric_life"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "all_allies",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 2
+      },
+      "heal": {
+        "dice": "1d8",
+        "mod": true
+      },
+      "apply": [
+        {
+          "status": "regen",
+          "turns": 2,
+          "to": "allies"
+        },
+        {
+          "status": "blessed",
+          "turns": 2,
+          "to": "allies"
+        }
+      ],
+      "desc": "聖光籠罩全隊：回復全體友軍 1d8 + 信仰 HP，並附加 2 回合「再生」與「祝福」。每場戰鬥兩次。",
+      "range": 0
+    },
+    {
+      "id": "sc_life_martyr_ward",
+      "name": "聖血庇護",
+      "type": "skill",
+      "classes": [
+        "cleric"
+      ],
+      "subclasses": [
+        "cleric_life"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "ally_or_downed",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 2
+      },
+      "heal": {
+        "dice": "2d8",
+        "mod": true
+      },
+      "cleanse": true,
+      "apply": [
+        {
+          "status": "undying",
+          "turns": 2,
+          "to": "target"
+        }
+      ],
+      "desc": "1 AP 緊急急救單體友軍（可拉起瀕死）：回復 2d8 + 信仰 HP、淨化負面並賦予「不倒」。每場戰鬥兩次。",
+      "range": 6
+    },
+    {
+      "id": "sc_life_miracle_sanctuary",
+      "name": "生命奇蹟聖域",
+      "type": "skill",
+      "classes": [
+        "cleric"
+      ],
+      "subclasses": [
+        "cleric_life"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_allies",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 1
+      },
+      "heal": {
+        "dice": "4d8",
+        "mod": true,
+        "level": true
+      },
+      "shield": {
+        "flat": 10,
+        "level": 1
+      },
+      "cleanse": true,
+      "desc": "降下生命奇蹟：全體友軍回復 4d8 + 信仰 + 等級 HP、淨化負面並獲 10 + 等級臨時護盾。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_light_dawn_radiance",
+      "name": "拂曉聖輝",
+      "type": "skill",
+      "classes": [
+        "cleric"
+      ],
+      "subclasses": [
+        "cleric_light"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "fai",
+      "save": "fai",
+      "on_save": "half",
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "self_area",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "radiant",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "solar_flare",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "灼燒周圍 2 格所有敵人，造成 2d6 + 信仰神聖傷害，豁免失敗陷入 2 回合「耀目灼傷」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_light_solar_lance",
+      "name": "熾陽神槍",
+      "type": "spell",
+      "classes": [
+        "cleric"
+      ],
+      "subclasses": [
+        "cleric_light"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "circle": 3,
+      "ap": 3,
+      "attr": "casting",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "dex",
+      "on_save": "half",
+      "aoe": {
+        "shape": "line",
+        "radius": 6,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "4d8",
+          "type": "radiant"
+        },
+        {
+          "dice": "3d6",
+          "type": "fire"
+        }
+      ],
+      "upcast": {
+        "dice": "1d8"
+      },
+      "apply": [
+        {
+          "status": "burning",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "擲出貫穿 6 格直線的烈日神槍，造成 4d8 神聖 + 3d6 火焰傷害，豁免失敗燃燒 2 回合。升環：每環 +1d8 神聖。",
+      "range": 6
+    },
+    {
+      "id": "sc_light_corona_of_light",
+      "name": "真陽日冕審判",
+      "type": "skill",
+      "classes": [
+        "cleric"
+      ],
+      "subclasses": [
+        "cleric_light"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 4,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "fai",
+      "save": "fai",
+      "on_save": "half",
+      "ignore_los": true,
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "3d8",
+          "type": "radiant",
+          "mod": true
+        },
+        {
+          "dice": "1d8",
+          "type": "fire"
+        }
+      ],
+      "apply": [
+        {
+          "status": "blinded",
+          "turns": 1,
+          "on": "fail"
+        },
+        {
+          "status": "solar_flare",
+          "turns": 2,
+          "on": "fail"
+        },
+        {
+          "status": "regen",
+          "turns": 2,
+          "to": "allies",
+          "on": "always"
+        }
+      ],
+      "desc": "3×3 區域降下烈陽日冕，造成 3d8 + 信仰神聖 + 1d8 火焰傷，豁免失敗致盲 1 回合與耀目灼傷 2 回合，全隊獲「再生」。每場戰鬥一次。",
+      "range": 6
+    },
+    {
+      "id": "sc_moon_primal_pounce",
+      "name": "銀月撲殺",
+      "type": "skill",
+      "classes": [
+        "druid"
+      ],
+      "subclasses": [
+        "druid_moon"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "fai",
+      "hits": 2,
+      "mult": 0.75,
+      "move": {
+        "kind": "leap",
+        "dist": 3
+      },
+      "damage": [
+        {
+          "dice": "1d8",
+          "type": "slashing",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "prone",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        },
+        {
+          "status": "bleeding",
+          "turns": 2,
+          "on": "hit"
+        },
+        {
+          "status": "beast_form",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "化獸猛撲至多 3 格並雙爪撕咬 2 次（每次 1d8 + 信仰斬擊 ×0.75），命中倒地並流血，自身進入 2 回合「野獸形態」。",
+      "range": 3
+    },
+    {
+      "id": "sc_moon_feral_mending",
+      "name": "野性癒合",
+      "type": "skill",
+      "classes": [
+        "druid"
+      ],
+      "subclasses": [
+        "druid_moon"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 2
+      },
+      "heal": {
+        "dice": "2d8",
+        "mod": true
+      },
+      "shield": {
+        "flat": 8,
+        "level": 1
+      },
+      "apply": [
+        {
+          "status": "beast_form",
+          "turns": 3,
+          "to": "self"
+        }
+      ],
+      "desc": "變身中運轉生命力：回復 2d8 + 信仰 HP、獲 8 + 等級臨時護盾並延續 3 回合「野獸形態」。每場戰鬥兩次。",
+      "range": 0
+    },
+    {
+      "id": "sc_moon_elemental_rampage",
+      "name": "元素巨獸狂潮",
+      "type": "skill",
+      "classes": [
+        "druid"
+      ],
+      "subclasses": [
+        "druid_moon"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "fai",
+      "save": "str",
+      "on_save": "half",
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "self_area",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "4d8",
+          "type": "bludgeoning",
+          "mod": true
+        },
+        {
+          "dice": "2d8",
+          "type": "lightning"
+        }
+      ],
+      "apply": [
+        {
+          "status": "prone",
+          "turns": 1,
+          "on": "fail"
+        },
+        {
+          "status": "chilled",
+          "turns": 2,
+          "on": "fail"
+        },
+        {
+          "status": "beast_form",
+          "turns": 3,
+          "to": "self",
+          "on": "always"
+        },
+        {
+          "status": "barkskin",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "化身雷霆巨獸撼動周圍 2 格，造成 4d8 + 信仰鈍擊 + 2d8 閃電傷，豁免失敗倒地與寒霜，自身獲野獸形態與樹皮。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_spores_symbiotic_bloom",
+      "name": "共生菌幕",
+      "type": "skill",
+      "classes": [
+        "druid"
+      ],
+      "subclasses": [
+        "druid_spores"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "self",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 2
+      },
+      "shield": {
+        "flat": 6,
+        "level": 1
+      },
+      "apply": [
+        {
+          "status": "regen",
+          "turns": 3,
+          "to": "self"
+        },
+        {
+          "status": "poisoned",
+          "turns": 2,
+          "to": "enemies"
+        },
+        {
+          "status": "spore_rot",
+          "turns": 2,
+          "to": "enemies"
+        }
+      ],
+      "desc": "喚醒共生孢子獲 6 + 等級護盾與 3 回合「再生」，同時對敵方散播 2 回合「中毒」與「腐孢侵蝕」。每場戰鬥兩次。",
+      "range": 0
+    },
+    {
+      "id": "sc_spores_blight_detonation",
+      "name": "腐孢爆綻",
+      "type": "skill",
+      "classes": [
+        "druid"
+      ],
+      "subclasses": [
+        "druid_spores"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "save",
+      "attr": "fai",
+      "save": "str",
+      "on_save": "half",
+      "uses": {
+        "per_turn": 1
+      },
+      "damage": [
+        {
+          "dice": "3d6",
+          "type": "necrotic",
+          "mod": true
+        },
+        {
+          "dice": "2d6",
+          "type": "poison"
+        }
+      ],
+      "apply": [
+        {
+          "status": "spore_rot",
+          "turns": 2,
+          "on": "always"
+        }
+      ],
+      "desc": "催熟目標體內菌絲，造成 3d6 + 信仰暗影 + 2d6 毒素傷害，並必定掛上 2 回合「腐孢侵蝕」連動自然蔓延。",
+      "range": 5
+    },
+    {
+      "id": "sc_spores_fungal_apocalypse",
+      "name": "朽界菌潮",
+      "type": "skill",
+      "classes": [
+        "druid"
+      ],
+      "subclasses": [
+        "druid_spores"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "fai",
+      "save": "str",
+      "on_save": "half",
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "4d8",
+          "type": "necrotic",
+          "mod": true
+        }
+      ],
+      "apply": [
+        {
+          "status": "poisoned",
+          "turns": 3,
+          "on": "fail"
+        },
+        {
+          "status": "spore_rot",
+          "turns": 3,
+          "on": "fail"
+        },
+        {
+          "status": "exposed",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "5×5 區域掀起劇毒菌潮，造成 4d8 + 信仰暗影傷害，豁免失敗同時陷入「中毒」「腐孢侵蝕」「破綻」引爆連鎖。每場戰鬥一次。",
+      "range": 5
+    },
+    {
+      "id": "sc_evoc_sculpted_nova",
+      "name": "塑能星環",
+      "type": "spell",
+      "classes": [
+        "wizard"
+      ],
+      "subclasses": [
+        "wizard_evocation"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "circle": 2,
+      "ap": 3,
+      "attr": "casting",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "dex",
+      "on_save": "half",
+      "aoe": {
+        "shape": "self_area",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "move": {
+        "kind": "knockback",
+        "dist": 1
+      },
+      "damage": [
+        {
+          "dice": "2d8",
+          "type": "force",
+          "mod": true
+        }
+      ],
+      "upcast": {
+        "dice": "1d8"
+      },
+      "desc": "以自身為中心零誤傷震爆周圍 2 格敵人，造成 2d8 + 智力奧術傷害並擊退 1 格。升環：每環 +1d8 奧術。",
+      "range": 0
+    },
+    {
+      "id": "sc_evoc_elemental_convergence",
+      "name": "三元聚能束",
+      "type": "spell",
+      "classes": [
+        "wizard"
+      ],
+      "subclasses": [
+        "wizard_evocation"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "circle": 3,
+      "ap": 3,
+      "attr": "casting",
+      "target": "all_enemies",
+      "resolve": "save",
+      "save": "dex",
+      "on_save": "half",
+      "aoe": {
+        "shape": "line",
+        "radius": 6,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "3d6",
+          "type": "fire"
+        },
+        {
+          "dice": "3d6",
+          "type": "cold"
+        },
+        {
+          "dice": "3d6",
+          "type": "lightning"
+        }
+      ],
+      "upcast": {
+        "dice": "1d6"
+      },
+      "desc": "匯聚火、冰、雷三元貫穿 6 格直線，各造成 3d6 火焰、寒冰與閃電傷害。升環：每環 +1d6 火焰。",
+      "range": 6
+    },
+    {
+      "id": "sc_evoc_overchannel_cataclysm",
+      "name": "過載奧術天墜",
+      "type": "skill",
+      "classes": [
+        "wizard"
+      ],
+      "subclasses": [
+        "wizard_evocation"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 4,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "int",
+      "save": "dex",
+      "on_save": "half",
+      "ignore_los": true,
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "4d6",
+          "type": "force",
+          "mod": true
+        },
+        {
+          "dice": "1d6",
+          "type": "fire"
+        }
+      ],
+      "desc": "不耗環位的塑能終極星殞：對 3×3 區域敵人造成 4d6 + 智力奧術 + 1d6 火焰傷害（無視遮蔽）。每場戰鬥一次。",
+      "range": 6
+    },
+    {
+      "id": "sc_abj_aegis_projection",
+      "name": "奧術壁壘投射",
+      "type": "skill",
+      "classes": [
+        "wizard"
+      ],
+      "subclasses": [
+        "wizard_abjuration"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 1,
+      "target": "ally",
+      "resolve": "auto",
+      "attr": "int",
+      "uses": {
+        "per_turn": 1
+      },
+      "shield": {
+        "flat": 6,
+        "level": 1
+      },
+      "apply": [
+        {
+          "status": "faith_shield",
+          "turns": 2,
+          "to": "target"
+        }
+      ],
+      "desc": "1 AP 為 6 格內友軍張開 6 + 等級奧術護盾，並賦予 2 回合「信仰護盾（迴避 +2）」。",
+      "range": 6
+    },
+    {
+      "id": "sc_abj_spell_breaker",
+      "name": "破魔反制鎖",
+      "type": "spell",
+      "classes": [
+        "wizard"
+      ],
+      "subclasses": [
+        "wizard_abjuration"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "circle": 3,
+      "ap": 3,
+      "attr": "casting",
+      "target": "enemy",
+      "resolve": "save",
+      "save": "int",
+      "on_save": "half",
+      "damage": [
+        {
+          "dice": "3d8",
+          "type": "force"
+        }
+      ],
+      "upcast": {
+        "dice": "1d8"
+      },
+      "apply": [
+        {
+          "status": "silenced",
+          "turns": 2,
+          "on": "fail"
+        },
+        {
+          "status": "shocked",
+          "turns": 1,
+          "on": "fail"
+        }
+      ],
+      "desc": "防護符文絞碎目標魔力，造成 3d8 奧術傷害，智力豁免失敗陷入 2 回合「沉默」與 1 回合「電擊」。升環：每環 +1d8。",
+      "range": 6
+    },
+    {
+      "id": "sc_abj_sanctum_dome",
+      "name": "絕對防護穹頂",
+      "type": "skill",
+      "classes": [
+        "wizard"
+      ],
+      "subclasses": [
+        "wizard_abjuration"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_allies",
+      "resolve": "auto",
+      "attr": "int",
+      "uses": {
+        "per_combat": 1
+      },
+      "shield": {
+        "flat": 12,
+        "level": 2
+      },
+      "cleanse": true,
+      "apply": [
+        {
+          "status": "holy_aura",
+          "turns": 2,
+          "to": "allies"
+        }
+      ],
+      "desc": "展開絕魔穹頂：全隊獲得 12 + 等級×2 臨時護盾、淨化負面並獲 2 回合「神聖光環」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_badao_iron_stance",
+      "name": "橫練霸體訣",
+      "type": "skill",
+      "classes": [
+        "wufu"
+      ],
+      "subclasses": [
+        "wufu_badao"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 2
+      },
+      "shield": {
+        "flat": 6,
+        "level": 1
+      },
+      "threat": 18,
+      "apply": [
+        {
+          "status": "iron_unyielding",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "運起硬氣功蓄勢破勢：獲得 6 + 等級護盾與 2 回合「橫練霸體（DR +3、豁免 +2、物理減傷 25%）」。每場戰鬥兩次。",
+      "range": 0
+    },
+    {
+      "id": "sc_badao_cleave_mountain",
+      "name": "霸刀斷嶽",
+      "type": "skill",
+      "classes": [
+        "wufu"
+      ],
+      "subclasses": [
+        "wufu_badao"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 3,
+      "target": "all_enemies",
+      "resolve": "attack",
+      "attr": "str",
+      "uses": {
+        "per_turn": 1
+      },
+      "aoe": {
+        "shape": "cone",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "move": {
+        "kind": "knockback",
+        "dist": 1
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d8",
+          "type": "slashing"
+        }
+      ],
+      "apply": [
+        {
+          "status": "prone",
+          "turns": 1,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "desc": "向前方 2 格扇形劈出霸道刀罡，造成武器傷害 + 2d8 斬擊傷，命中擊退 1 格且力量豁免失敗倒地 1 回合。",
+      "range": 2
+    },
+    {
+      "id": "sc_badao_overlord_eight_slashes",
+      "name": "霸王八荒斬",
+      "type": "skill",
+      "classes": [
+        "wufu"
+      ],
+      "subclasses": [
+        "wufu_badao"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 4,
+      "target": "all_enemies",
+      "resolve": "attack",
+      "attr": "str",
+      "crit": 2,
+      "lifesteal": 0.15,
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "self_area",
+        "radius": 2,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "3d8",
+          "type": "slashing"
+        }
+      ],
+      "apply": [
+        {
+          "status": "iron_unyielding",
+          "turns": 2,
+          "to": "self",
+          "on": "always"
+        }
+      ],
+      "desc": "橫掃周圍 2 格絕學刀陣（暴擊閾值 -2、15% 吸血），造成武器傷害 + 3d8 斬擊傷，自身獲 2 回合「橫練霸體」。每場戰鬥一次。",
+      "range": 0
+    },
+    {
+      "id": "sc_qimai_acupoint_finger",
+      "name": "一指點脈",
+      "type": "skill",
+      "classes": [
+        "wufu"
+      ],
+      "subclasses": [
+        "wufu_qimai"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hit": 2,
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "1d6",
+          "type": "force"
+        }
+      ],
+      "apply": [
+        {
+          "status": "meridian_seal",
+          "turns": 2,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "desc": "疾指點穴（命中 +2），造成武器傷害 + 1d6 奧術內勁傷，命中力量豁免失敗陷入 2 回合「封脈滯氣」。",
+      "range": 1
+    },
+    {
+      "id": "sc_qimai_taiji_redirect",
+      "name": "四兩撥千斤",
+      "type": "skill",
+      "classes": [
+        "wufu"
+      ],
+      "subclasses": [
+        "wufu_qimai"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "uses": {
+        "per_turn": 1
+      },
+      "apply": [
+        {
+          "status": "uncanny",
+          "turns": 2,
+          "to": "self"
+        },
+        {
+          "status": "inner_force",
+          "turns": 2,
+          "to": "self"
+        }
+      ],
+      "desc": "圓融化勁架勢（蓄好破勢）：為自身賦予「閃避本能（下次傷害減半）」與 2 回合「內勁（命中 +1、傷害 +3）」。",
+      "range": 0
+    },
+    {
+      "id": "sc_qimai_nine_meridians_palm",
+      "name": "九脈歸宗震空掌",
+      "type": "skill",
+      "classes": [
+        "wufu"
+      ],
+      "subclasses": [
+        "wufu_qimai"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "enemy",
+      "resolve": "attack",
+      "attr": "dex",
+      "hits": 3,
+      "mult": 0.85,
+      "uses": {
+        "per_combat": 1
+      },
+      "move": {
+        "kind": "knockback",
+        "dist": 2
+      },
+      "damage": [
+        {
+          "weapon": true
+        },
+        {
+          "dice": "2d6",
+          "type": "force"
+        }
+      ],
+      "apply": [
+        {
+          "status": "meridian_seal",
+          "turns": 2,
+          "on": "hit",
+          "save": "str"
+        }
+      ],
+      "desc": "隔空透體連發 3 道內勁掌力（每次武器傷害 + 2d6 奧術傷，×0.85），擊退 2 格並附加「封脈滯氣」（力量豁免）。每場戰鬥一次。",
+      "range": 2
+    },
+    {
+      "id": "sc_jian_twin_flying_swords",
+      "name": "雙儀飛劍訣",
+      "type": "spell",
+      "classes": [
+        "xianshi"
+      ],
+      "subclasses": [
+        "xianshi_jianxiu"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "circle": 2,
+      "ap": 2,
+      "attr": "casting",
+      "target": "enemy",
+      "resolve": "attack",
+      "hits": 2,
+      "crit": 1,
+      "uses": {
+        "per_turn": 1
+      },
+      "damage": [
+        {
+          "dice": "1d8",
+          "type": "force",
+          "mod": true
+        }
+      ],
+      "upcast": {
+        "hits": 1
+      },
+      "desc": "御使雙劍遠距交錯絞殺 2 次（暴擊閾值 -1），每劍造成 1d8 + 施法屬性奧術傷害。升環：每高一環多 1 劍。每回合限一次。",
+      "range": 6
+    },
+    {
+      "id": "sc_jian_sword_step_array",
+      "name": "御劍凌虛陣",
+      "type": "skill",
+      "classes": [
+        "xianshi"
+      ],
+      "subclasses": [
+        "xianshi_jianxiu"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 1,
+      "target": "self",
+      "resolve": "auto",
+      "uses": {
+        "per_combat": 2
+      },
+      "move": {
+        "kind": "teleport",
+        "dist": 4
+      },
+      "apply": [
+        {
+          "status": "sword_array",
+          "turns": 3,
+          "to": "self"
+        }
+      ],
+      "desc": "踏劍凌空瞬移至多 4 格，啟動 3 回合「飛劍（每回合自動脈衝 2d8 + 屬性奧術傷）」。每場戰鬥兩次。",
+      "range": 4
+    },
+    {
+      "id": "sc_jian_myriad_sword_execution",
+      "name": "太虛誅仙劍指",
+      "type": "skill",
+      "classes": [
+        "xianshi"
+      ],
+      "subclasses": [
+        "xianshi_jianxiu"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_enemies",
+      "resolve": "attack",
+      "attr": "int",
+      "adv": true,
+      "crit": 2,
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "line",
+        "radius": 6,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "4d8",
+          "type": "force",
+          "mod": true
+        },
+        {
+          "dice": "2d8",
+          "type": "slashing"
+        }
+      ],
+      "desc": "匯聚劍意斬出貫穿 6 格直線的優勢劍光（暴擊閾值 -2），造成 4d8 + 智力奧術 + 2d8 斬擊傷害。每場戰鬥一次。",
+      "range": 6
+    },
+    {
+      "id": "sc_fulu_elemental_seal",
+      "name": "五行鎮煞符",
+      "type": "skill",
+      "classes": [
+        "xianshi"
+      ],
+      "subclasses": [
+        "xianshi_fulu"
+      ],
+      "source": "subclass",
+      "quality": "rare",
+      "unlock": 3,
+      "ap": 2,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "int",
+      "save": "fai",
+      "on_save": "half",
+      "uses": {
+        "per_combat": 2
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "1d6",
+          "type": "fire"
+        },
+        {
+          "dice": "1d6",
+          "type": "lightning"
+        }
+      ],
+      "apply": [
+        {
+          "status": "talisman_hex",
+          "turns": 2,
+          "on": "fail"
+        }
+      ],
+      "desc": "擲出五行靈符覆蓋 3×3 區域，造成 1d6 火 + 1d6 雷元素傷，豁免失敗 2 回合「五行鎮煞」。每場戰鬥兩次。",
+      "range": 5
+    },
+    {
+      "id": "sc_fulu_golden_ward_talisman",
+      "name": "太乙護身靈符",
+      "type": "skill",
+      "classes": [
+        "xianshi"
+      ],
+      "subclasses": [
+        "xianshi_fulu"
+      ],
+      "source": "subclass",
+      "quality": "epic",
+      "unlock": 7,
+      "ap": 2,
+      "target": "all_allies",
+      "resolve": "auto",
+      "attr": "fai",
+      "uses": {
+        "per_combat": 2
+      },
+      "shield": {
+        "flat": 8,
+        "level": 1
+      },
+      "cleanse": true,
+      "apply": [
+        {
+          "status": "golden_light",
+          "turns": 2,
+          "to": "allies"
+        }
+      ],
+      "desc": "祭出護壇金符：淨化全隊負面、賦予 8 + 等級臨時護盾與 2 回合「金光（迴避 +2、豁免 +2）」。每場戰鬥兩次。",
+      "range": 0
+    },
+    {
+      "id": "sc_fulu_bagua_formation",
+      "name": "八卦乾坤大陣",
+      "type": "skill",
+      "classes": [
+        "xianshi"
+      ],
+      "subclasses": [
+        "xianshi_fulu"
+      ],
+      "source": "subclass",
+      "quality": "legendary",
+      "unlock": 11,
+      "ap": 3,
+      "target": "all_enemies",
+      "resolve": "save",
+      "attr": "int",
+      "save": "int",
+      "on_save": "half",
+      "uses": {
+        "per_combat": 1
+      },
+      "aoe": {
+        "shape": "square",
+        "radius": 1,
+        "friendly_fire": false
+      },
+      "damage": [
+        {
+          "dice": "2d6",
+          "type": "lightning"
+        },
+        {
+          "dice": "2d6",
+          "type": "fire"
+        },
+        {
+          "dice": "1d6",
+          "type": "cold"
+        }
+      ],
+      "apply": [
+        {
+          "status": "talisman_hex",
+          "turns": 2,
+          "on": "fail"
+        },
+        {
+          "status": "restrained",
+          "turns": 1,
+          "on": "fail"
+        },
+        {
+          "status": "golden_light",
+          "turns": 2,
+          "to": "allies",
+          "on": "always"
+        },
+        {
+          "status": "regen",
+          "turns": 2,
+          "to": "allies",
+          "on": "always"
+        }
+      ],
+      "desc": "3×3 戰場展開八卦大陣，造成 2d6 雷 + 2d6 火 + 1d6 冰傷，豁免失敗掛「五行鎮煞」與束縛，全隊獲「金光」與「再生」。每場戰鬥一次。",
+      "range": 6
     }
   ]
 }

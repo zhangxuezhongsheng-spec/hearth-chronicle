@@ -1,0 +1,2892 @@
+{
+  "$comment": "D&D 5E 衍生子職業體系：12 主職業 × 2 衍生分支 = 24 子職業，Lv.3 免費覺醒，Lv.3/7/11/15 四階里程碑與專屬技能。",
+  "version": 1,
+  "rules": {
+    "unlock_level": 3,
+    "milestone_levels": [
+      3,
+      7,
+      11,
+      15
+    ],
+    "retrain_cost_per_level_cc": 30,
+    "retrain_cost_min_cc": 100,
+    "retrain_cost_max_cc": 600,
+    "retrain_hours": 2
+  },
+  "subclasses": {
+    "fighter_battle_master": {
+      "id": "fighter_battle_master",
+      "parentClass": "fighter",
+      "name": "戰鬥大師",
+      "englishName": "Battle Master",
+      "title": "戰術統帥",
+      "emoji": "🎯",
+      "tagline": "勝負在揮劍之前便已算盡——每一記招架與反擊都是致命陷阱。",
+      "role": "戰術控場・破防位移・隊友策應",
+      "desc": "以「戰術骰」駕馭戰場節奏的軍略劍客。擅長製造破綻、強制擊退與指揮隊友集火，在團隊協作與精準控場中發揮倍數戰力。",
+      "recommendedAttrs": [
+        "str",
+        "dex"
+      ],
+      "requirementHint": "推薦力量或靈巧 ≥ 11；適合偏好控場、隊友連動與地形位移的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "bm_superiority_dice",
+          "name": "戰術優勢骰",
+          "short": "開戰獲 4 枚 1d8 戰術骰，命中自動耗 1 枚追傷並掛 1 回合破綻",
+          "desc": "開戰獲得 4 枚「戰術骰（1d8）」（Lv.11 升至 1d10、上限 5 枚）。武器或戰技命中敵人時，若仍有戰術骰則自動消耗 1 枚追加 1d8 武器傷害並附加 1 回合「破綻」（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCombatStart",
+            "onHit",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_bm_commanders_strike"
+          ],
+          "params": {
+            "startDice": 4,
+            "maxDice": 4,
+            "die": "1d8",
+            "applyStatus": "exposed",
+            "applyTurns": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "bm_tactical_eye",
+          "name": "洞悉陣型",
+          "short": "打帶負面或夾擊目標命中 +2；耗戰術骰時令鄰近友軍獲「援助」",
+          "desc": "攻擊帶有負面狀態或被我方夾擊的敵人時命中 +2；觸發【戰術優勢骰】時，令目標鄰近 1 名友軍獲得 1 層「援助（下次攻擊優勢）」（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeAttack",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_bm_lunging_feint"
+          ],
+          "params": {
+            "debuffedOrFlankedHitBonus": 2,
+            "allyGrantStatus": "aided",
+            "allyGrantTurns": 2,
+            "allyRadius": 2,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "bm_relentless_maneuver",
+          "name": "精算連環",
+          "short": "戰術骰升 1d10（上限 5 枚）；觸發乘勝或擊殺回復 1 骰與 +1 AP",
+          "desc": "戰術骰升級為 1d10 且開戰與上限提升至 5 枚；消耗【戰意】乘勝或擊殺敵人時，回復 1 枚戰術骰並獲得 +1 AP（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCombatStart",
+            "onKill",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_bm_grand_tactician"
+          ],
+          "params": {
+            "upgradeDice": 5,
+            "upgradeDie": "1d10",
+            "recoverDiceOnKill": 1,
+            "apGainOnKill": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "bm_supreme_commander",
+          "name": "絕境統帥",
+          "short": "每回合開始若無戰術骰自動補 1 枚；耗骰攻擊無視物理 DR",
+          "desc": "自身回合開始時若戰術骰為 0 則自動補回 1 枚；消耗戰術骰的攻擊同時無視目標 100% 物理減傷（DR）。",
+          "kind": "trigger",
+          "hooks": [
+            "onTurnStart",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "minDiceOnTurnStart": 1,
+            "ignorePhysicalDrOnDice": true
+          }
+        }
+      ]
+    },
+    "fighter_champion": {
+      "id": "fighter_champion",
+      "parentClass": "fighter",
+      "name": "勇士",
+      "englishName": "Champion",
+      "title": "不敗角鬥士",
+      "emoji": "🏆",
+      "tagline": "無需花哨把戲——把每一次揮砍鍛鍊到極致，便是戰場上最無解的暴力。",
+      "role": "擴展暴擊・暴傷連斬・鋼鐵再生",
+      "desc": "將肉體與基礎武藝錘鍊至巔峰的純粹強者。擁有寬幅幸運一擊區間、暴擊觸發乘勝護盾與殘血自動再生，在正面持久戰中越戰越勇。",
+      "recommendedAttrs": [
+        "str",
+        "fai"
+      ],
+      "requirementHint": "推薦力量 ≥ 11（可兼信仰撐血量）；適合喜愛直爽高暴擊與穩健單兵作戰的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "champ_improved_crit",
+          "name": "精通重擊",
+          "short": "幸運一擊閾值永久 -1，暴擊額外造成 +1d6 武器傷害",
+          "desc": "幸運一擊（暴擊）閾值永久降低 1 點（受全局暴擊下限約束）；觸發暴擊時額外追加 1d6 同屬性武器傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCrit"
+          ],
+          "staticMods": {
+            "crit": 1
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_champ_mighty_cleave"
+          ],
+          "params": {
+            "critReduction": 1,
+            "critBonusDice": "1d6",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "champ_remarkable_athlete",
+          "name": "超凡體魄",
+          "short": "常駐先攻 +2、全豁免 +1、移動 +1 格；暴擊直接獲 1 層乘勝",
+          "desc": "常駐移動力 +1 格、全屬性豁免 +1、先攻 +2；每次觸發暴擊自動獲得 1 層【戰意】乘勝（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCrit"
+          ],
+          "staticMods": {
+            "save": 1,
+            "initiative": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_champ_heroic_charge"
+          ],
+          "params": {
+            "moveBonus": 1,
+            "critGrantsTriumph": true,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "champ_heroic_surge",
+          "name": "冠軍氣魄",
+          "short": "暴擊回復 +1 AP 並獲得 4 + ceil(等級×0.5) 臨時護盾（每回合 1 次）",
+          "desc": "觸發幸運一擊時回復 +1 AP，並為自身賦予 4 + ceil(等級 × 0.5) 點臨時生命護盾（上限為最大生命 35%，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCrit",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_champ_unstoppable_flurry"
+          ],
+          "params": {
+            "critApGain": 1,
+            "critShieldFlat": 4,
+            "critShieldPerLevel": 0.5,
+            "shieldCapRatio": 0.35,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "champ_superior_survivor",
+          "name": "浴血倖存者",
+          "short": "暴擊閾值再 -1（累計 -2）；半血以下每回合自動回復 4 + 熟練 HP",
+          "desc": "幸運一擊閾值再額外降低 1 點（累計 -2）；自身回合開始時若 0 < HP < 50% 最大生命，自動回復 4 + 熟練加值點生命值。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onTurnStart"
+          ],
+          "staticMods": {
+            "crit": 1
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "critReduction": 1,
+            "regenBelowRatio": 0.5,
+            "regenFlat": 4,
+            "regenAddProf": true
+          }
+        }
+      ]
+    },
+    "barbarian_berserker": {
+      "id": "barbarian_berserker",
+      "parentClass": "barbarian",
+      "name": "狂戰士道途",
+      "englishName": "Path of the Berserker",
+      "title": "嗜血狂徒",
+      "emoji": "🔥",
+      "tagline": "痛覺是最好的戰鼓——讓理智燃盡，直到場上只剩最後一個站著的瘋子。",
+      "role": "免疫心控・暴怒連攻・以血還血",
+      "desc": "將狂暴化為純粹毀滅衝動的荒野狂戰士。處於狂暴時免疫心智控制、血怒加劇下減免首次攻勢 AP 消耗，並能以近戰反擊重創膽敢近身者。",
+      "recommendedAttrs": [
+        "str",
+        "fai"
+      ],
+      "requirementHint": "推薦力量 ≥ 11；適合愛好主動壓血觸發血怒與狂暴爆發的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "berserk_frenzy",
+          "name": "狂亂嗜戰",
+          "short": "狂暴時首擊命中 +1、追傷 +1d6；血怒 ≥ 2 層時首攻 AP 減 1",
+          "desc": "處於「狂暴」時，每回合首次近戰攻擊命中 +1 且額外造成 1d6 物理傷害；若血怒 ≥ 2 層，本回合首次普攻或近戰戰技 AP 消耗減 1（每回合限 1 次，且全被動回 AP 合計受上限保護）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeAttack",
+            "onHit",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_berserk_frenzied_chop"
+          ],
+          "params": {
+            "whileRaging": true,
+            "hitBonus": 1,
+            "bonusDice": "1d6",
+            "apRefundAtBloodRage": 2,
+            "apRefund": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "berserk_mindless_rage",
+          "name": "無心狂怒",
+          "short": "狂暴時免疫恐懼／困惑／嘲諷，且全豁免 +2、攻擊倍率 +10%",
+          "desc": "處於「狂暴」時免疫「恐懼」「困惑」「嘲諷」，並獲得全屬性豁免 +2 與物理攻擊倍率 +10%（加算入 offenseMult）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onApplyStatus",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_berserk_blood_roar"
+          ],
+          "params": {
+            "whileRaging": true,
+            "immuneStatuses": [
+              "frightened",
+              "confused",
+              "taunted"
+            ],
+            "ragingSaveBonus": 2,
+            "ragingPhysicalOffense": 0.1
+          }
+        },
+        {
+          "level": 11,
+          "id": "berserk_intimidating_presence",
+          "name": "震懾咆哮",
+          "short": "暴擊或擊殺時震懾目標周圍 2 格敵人（信仰豁免失敗恐懼 1 回合）",
+          "desc": "觸發暴擊或擊殺敵人時，迫使目標周圍 2 格內敵人進行信仰豁免（DC = 8 + 熟練 + 力量修正），失敗者陷入 1 回合「恐懼」（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCrit",
+            "onKill"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_berserk_execution_rampage"
+          ],
+          "params": {
+            "radius": 2,
+            "saveAttr": "fai",
+            "dcAttr": "str",
+            "applyStatus": "frightened",
+            "applyTurns": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "berserk_retaliation",
+          "name": "以血還血",
+          "short": "狂暴或血怒 ≥ 2 層時，受近戰傷害自動反劈 1d10 + 力量修正",
+          "desc": "處於「狂暴」或血怒 ≥ 2 層且未倒地時，受到 1 格內敵人近戰攻擊傷害後自動免費反擊一劈，造成 1d10 + 力量修正武器屬性傷害（每回合限 1 次，不觸發連鎖）。",
+          "kind": "trigger",
+          "hooks": [
+            "onDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "minBloodRage": 2,
+            "orRaging": true,
+            "maxRange": 1,
+            "counterDice": "1d10",
+            "counterAttr": "str",
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "barbarian_totem": {
+      "id": "barbarian_totem",
+      "parentClass": "barbarian",
+      "name": "圖騰武士道途",
+      "englishName": "Path of the Totem Warrior",
+      "title": "先靈壁壘",
+      "emoji": "🐻",
+      "tagline": "巨熊扛山、蒼狼圍獵、雄鷹俯瞰——荒野先靈就是我最堅固的戰甲。",
+      "role": "熊靈全抗・狼靈光環・戰線主坦",
+      "desc": "與荒野巨熊、蒼狼、雄鷹先靈締結血誓的守護戰士。狂暴時大幅減免非心靈全屬性傷害，並以狼靈光環與代承護衛撐起全隊防線。",
+      "recommendedAttrs": [
+        "str",
+        "fai"
+      ],
+      "requirementHint": "推薦力量 ≥ 11、信仰 ≥ 10；適合擔任隊伍主坦克與抗魔法首領核心的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "totem_bear_spirit",
+          "name": "巨熊圖騰",
+          "short": "狂暴時對非心靈／非魅惑魔法傷害額外減傷 35%，仇恨 +25%",
+          "desc": "處於「狂暴」時，除心靈與魅惑外的所有元素、神聖、暗影與奧術傷害獲得 -35% 抗性（受全局減傷下限 0.25 保護），常駐仇恨倍率 +25%。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onIncomingDamage"
+          ],
+          "staticMods": {
+            "threat": 0.25
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_totem_bear_slam"
+          ],
+          "params": {
+            "whileRaging": true,
+            "resistNonPsychic": -0.35,
+            "excludeTypes": [
+              "psychic",
+              "lust"
+            ]
+          }
+        },
+        {
+          "level": 7,
+          "id": "totem_eagle_sight",
+          "name": "雄鷹視野",
+          "short": "常駐減傷 DR +1、移動 +1 格；開戰獲得 8 + 等級臨時護盾",
+          "desc": "常駐全屬性減傷 DR +1、移動力 +1 格；開戰自動獲得 8 + 等級點先靈臨時護盾（不超過最大生命 35%）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCombatStart"
+          ],
+          "staticMods": {
+            "dr": 1
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_totem_wolf_howl"
+          ],
+          "params": {
+            "moveBonus": 1,
+            "startShieldFlat": 8,
+            "startShieldPerLevel": 1,
+            "shieldCapRatio": 0.35
+          }
+        },
+        {
+          "level": 11,
+          "id": "totem_wolf_pack",
+          "name": "蒼狼獵群",
+          "short": "狂暴回合開始時，為周圍 2 格友軍施加 1 回合「狼靈獵群」",
+          "desc": "自身回合開始時若處於「狂暴」，為周圍 2 格內所有我方隊友施加 1 回合「狼靈獵群（命中 +2、暴擊閾值 -1）」。",
+          "kind": "hybrid",
+          "hooks": [
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_totem_primal_avatar"
+          ],
+          "params": {
+            "whileRaging": true,
+            "auraRadius": 2,
+            "auraStatus": "totem_wolf_aura",
+            "auraTurns": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "totem_primal_guardian",
+          "name": "荒野不屈巨靈",
+          "short": "周圍 2 格友軍受單體傷害時，代擔 30% 傷害並賦予守護（每回合 1 次）",
+          "desc": "當周圍 2 格內友軍承受敵人單體攻擊傷害時，圖騰武士代為分擔 30% 傷害並為該友軍掛上 1 回合「守護」（自身血量 > 20% 時觸發，每回合限 1 次）。",
+          "kind": "trigger",
+          "hooks": [
+            "onAllyDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "radius": 2,
+            "shareRatio": 0.3,
+            "minSelfHpRatio": 0.2,
+            "allyGrantStatus": "protected",
+            "allyGrantTurns": 1,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "paladin_devotion": {
+      "id": "paladin_devotion",
+      "parentClass": "paladin",
+      "name": "奉獻之誓",
+      "englishName": "Oath of Devotion",
+      "title": "晨曦盾衛",
+      "emoji": "✨",
+      "tagline": "只要我的聖盾尚未碎裂，就沒有人能越過這道晨曦之線。",
+      "role": "群體護盾・聖潔淨化・免死守護",
+      "desc": "恪守仁慈與守護信條的聖殿騎士。強化治療轉護盾比例、張開全隊豁免光環，並在隊友瀕臨倒地時挺身代承致命一擊。",
+      "recommendedAttrs": [
+        "fai",
+        "str"
+      ],
+      "requirementHint": "推薦信仰 ≥ 11、力量 ≥ 10；適合打造高容錯團隊護盾與驅邪前排的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "devo_radiant_aegis",
+          "name": "聖盾溢光",
+          "short": "聖誓護盾轉化升至 45%；開戰為自身與最低上限友軍加護盾",
+          "desc": "【聖誓懲戒】治療轉化臨時護盾的比例由 35% 提升至 45%（受最大生命 35% 護盾上限約束）；開戰為自身與 1 名血量上限最低友軍賦予 6 + 等級點臨時護盾。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCombatStart",
+            "onHeal"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_devo_sacred_bastion"
+          ],
+          "params": {
+            "healShieldRatio": 0.45,
+            "startShieldFlat": 6,
+            "startShieldPerLevel": 1,
+            "shieldCapRatio": 0.35
+          }
+        },
+        {
+          "level": 7,
+          "id": "devo_aura_of_devotion",
+          "name": "奉獻光環",
+          "short": "自身與周圍 2 格友軍豁免 +2 並抗恐懼困惑；持盾時 DR +1",
+          "desc": "常駐全屬性豁免 +2 並免疫「恐懼」「困惑」，同時每回合為周圍 2 格友軍提供豁免保護；自身持有臨時護盾時額外獲得減傷 DR +1。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onTurnStart"
+          ],
+          "staticMods": {
+            "save": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_devo_turn_unholy"
+          ],
+          "params": {
+            "auraRadius": 2,
+            "auraSaveBonus": 2,
+            "immuneStatuses": [
+              "frightened",
+              "confused"
+            ],
+            "shieldedDrBonus": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "devo_purity_light",
+          "name": "純潔聖輝",
+          "short": "持盾神聖追傷升為 1d8（不死／惡魔再 +1d4）；治療時順手淨化 1 負面",
+          "desc": "【聖誓懲戒】持盾命中附帶的神聖傷害由 1d6 升級為 1d8（對不死與惡魔再額外 +1d4）；每次對友方施放治療或護盾時，淨化目標 1 個可淨化負面（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit",
+            "onHeal"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {
+            "radiant": 0.1
+          },
+          "grantAbilities": [
+            "sc_devo_holy_nimbus"
+          ],
+          "params": {
+            "shieldHitDice": "1d8",
+            "vsUnholyBonusDice": "1d4",
+            "cleanseOnHeal": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "devo_holy_martyrdom",
+          "name": "聖光殉道",
+          "short": "每戰 2 次：周圍 3 格友軍遭致命傷時，代承 50% 並賦予緊急聖盾",
+          "desc": "每場戰鬥至多 2 次（每回合限 1 次），周圍 3 格內任一友軍即將陷入瀕死時，奉獻聖騎代為承受本次傷害 50% 並立即為該友軍賦予 10 + 等級點臨時護盾保命。",
+          "kind": "trigger",
+          "hooks": [
+            "onAllyDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "radius": 3,
+            "lethalOnly": true,
+            "shareRatio": 0.5,
+            "emergencyShieldFlat": 10,
+            "emergencyShieldPerLevel": 1,
+            "perCombat": 2,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "paladin_vengeance": {
+      "id": "paladin_vengeance",
+      "parentClass": "paladin",
+      "name": "復仇之誓",
+      "englishName": "Oath of Vengeance",
+      "title": "聖焰裁決者",
+      "emoji": "⚖️",
+      "tagline": "寬恕是神明的事——我的職責，是把罪人一路追殺到審判庭前。",
+      "role": "誓敵追獵・單體斬首・反擊懲戒",
+      "desc": "以不死不休的誓言鎖定高威脅首領的審判武士。對誓敵享有命中、暴擊與神聖追傷優勢，並在擊殺後無縫轉移誓言繼續追殺。",
+      "recommendedAttrs": [
+        "str",
+        "cha"
+      ],
+      "requirementHint": "推薦力量 ≥ 11、魅力或信仰 ≥ 10；適合熱衷單體斬首 Boss 與爆發至聖斬的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "veng_sworn_enmity",
+          "name": "不共戴天",
+          "short": "打誓敵或標記目標命中 +2、暴擊閾值 -1，無護盾亦觸發 1d6 神聖追傷",
+          "desc": "攻擊帶有「誓敵標記」或「獵人標記／印記」的目標時命中 +2、暴擊閾值 -1，且【聖誓懲戒】的 1d6 神聖追傷無須護盾即對誓敵觸發（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeAttack",
+            "onModifyCritThreshold",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_veng_oath_verdict"
+          ],
+          "params": {
+            "targetStatuses": [
+              "vow_nemesis",
+              "hunter_mark",
+              "marked"
+            ],
+            "hitBonus": 2,
+            "critBonus": 1,
+            "smiteWithoutShield": true,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "veng_relentless_avenger",
+          "name": "無情追擊",
+          "short": "命中誓敵本回合移動 +2 格；擊殺誓敵回 +1 AP 並自動轉移誓敵標記",
+          "desc": "對「誓敵標記」目標造成傷害時本回合移動力 +2 格；親手擊殺誓敵時回復 +1 AP，並將「誓敵標記」免費轉移至剩餘最高血量敵人（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit",
+            "onKill"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_veng_hunters_leap"
+          ],
+          "params": {
+            "moveBonusOnHit": 2,
+            "apGainOnNemesisKill": 1,
+            "transferNemesisOnKill": true,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "veng_judgment_smite",
+          "name": "審判至聖斬",
+          "short": "神聖傷害 +15%（加算）；暴擊時回復 1 個 1 環法術位（每戰限 2 次）",
+          "desc": "常駐神聖傷害倍率 +15%（加算入 offenseMult）；觸發幸運一擊時自動回復 1 個 1 環法術位（每場戰鬥限 2 次，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCrit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {
+            "radiant": 0.15
+          },
+          "grantAbilities": [
+            "sc_veng_inquisitor_smite"
+          ],
+          "params": {
+            "recoverCircle1OnCrit": true,
+            "perCombat": 2,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "veng_soul_of_vengeance",
+          "name": "復仇靈魂",
+          "short": "2 格內誓敵發動攻擊後，自動反斬 1d8 + 力量修正物理 + 1d8 神聖傷",
+          "desc": "每當帶有「誓敵標記」的敵人在自身 2 格內發動攻擊後，復仇聖騎自動免費反斬，造成 1d8 + 力量修正武器傷與 1d8 神聖傷（每回合限 1 次，不觸發連鎖）。",
+          "kind": "trigger",
+          "hooks": [
+            "onDamaged",
+            "onAllyDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "requireNemesis": true,
+            "maxRange": 2,
+            "weaponDice": "1d8",
+            "radiantDice": "1d8",
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "ranger_hunter": {
+      "id": "ranger_hunter",
+      "parentClass": "ranger",
+      "name": "獵人",
+      "englishName": "Hunter",
+      "title": "荒野神射手",
+      "emoji": "🏹",
+      "tagline": "受了傷的巨獸跑不出我的射程，成群的雜兵只會變成串成一線的靶子。",
+      "role": "殘血追傷・彈射箭雨・持久點殺",
+      "desc": "專精持續火力與多目標狩獵的老練遊俠。擅長對已受傷敵人追加巨人殺手重擊，並透過副箭彈射與標記延長主導中長線戰鬥。",
+      "recommendedAttrs": [
+        "dex",
+        "fai"
+      ],
+      "requirementHint": "推薦靈巧 ≥ 11；適合追求全回合穩定遠程火力與群怪箭雨的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "hunter_colossus_slayer",
+          "name": "巨人殺手",
+          "short": "每回合首擊已受傷敵人額外 +1d6 穿刺傷（Lv.11 升 1d8）且必掛獵人標記",
+          "desc": "每回合首次命中生命低於上限（已受傷）的敵人時，額外造成 1d6 穿刺傷害（Lv.11 升為 1d8）；若目標帶有負面，【獵物弱點】觸發機率提升至 100%（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_hunter_horde_breaker"
+          ],
+          "params": {
+            "injuredBonusDice": "1d6",
+            "lv11Dice": "1d8",
+            "damageType": "piercing",
+            "guaranteedMarkOnDebuffed": true,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "hunter_multiattack_defense",
+          "name": "多目標防禦",
+          "short": "遠程無視敵方半掩體；受同一敵人同回合再次攻擊時迴避 +4、DR +2",
+          "desc": "所有遠程攻擊無視目標半掩體防禦加值；同回合內受到同一敵人第 2 次以上攻擊時，本次防禦臨時獲得迴避 +4 與全減傷 +2。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeAttack",
+            "onDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_hunter_pinning_net"
+          ],
+          "params": {
+            "ignoreHalfCover": true,
+            "repeatAttackerEvadeBonus": 4,
+            "repeatAttackerDrBonus": 2
+          }
+        },
+        {
+          "level": 11,
+          "id": "hunter_ricochet_arrow",
+          "name": "箭矢彈射",
+          "short": "單體遠程命中時，自動向目標 2 格內另一敵人彈射 1d8 + 靈巧穿刺副箭",
+          "desc": "單體遠程武器或遠程戰技命中時，自動向目標周圍 2 格內另一隨機敵人彈射 1 支副箭，造成 1d8 + 靈巧修正穿刺傷害（每回合限 1 次，不觸發連鎖）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_hunter_colossus_barrage"
+          ],
+          "params": {
+            "ricochetRadius": 2,
+            "ricochetDice": "1d8",
+            "ricochetAttr": "dex",
+            "damageType": "piercing",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "hunter_perfect_hunt",
+          "name": "完美狩獵",
+          "short": "穿刺與元素攻擊倍率 +15%；對標記目標暴擊刷新標記並回 +1 AP",
+          "desc": "常駐穿刺傷害倍率 +15%（加算）；對帶有「獵人標記」或「印記」的目標觸發暴擊時，立即刷新標記至 2 回合並回復 +1 AP（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCrit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {
+            "piercing": 0.15
+          },
+          "grantAbilities": [],
+          "params": {
+            "refreshMarkOnCrit": true,
+            "critApGain": 1,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "ranger_gloom_stalker": {
+      "id": "ranger_gloom_stalker",
+      "parentClass": "ranger",
+      "name": "幽域追蹤者",
+      "englishName": "Gloom Stalker",
+      "title": "暗夜伏擊手",
+      "emoji": "🌑",
+      "tagline": "在火把照不到的陰影裡，第一箭射出時戰鬥就已經結束了。",
+      "role": "極速先攻・首輪奇襲・失手補射",
+      "desc": "潛行於幽暗地城與夜幕之下的致命獵手。擁有壓倒性的先攻速度與第 1 回合爆發追傷，並具備回合末隱匿與失手免費補射絕技。",
+      "recommendedAttrs": [
+        "dex",
+        "fai"
+      ],
+      "requirementHint": "推薦靈巧 ≥ 11、信仰 ≥ 10；適合追求第 1 回合點殺敵方脆皮與高機動的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "gloom_dread_ambusher",
+          "name": "幽域伏擊者",
+          "short": "先攻 +3；第 1 回合移動 +2 格、獲 +1 AP，首擊命中追加 1d8 暗影傷",
+          "desc": "常駐先攻 +3；戰鬥第 1 回合移動力 +2 格並獲得 +1 開戰 AP（受每回合額外 AP 上限約束），第 1 回合首次命中追加 1d8 暗影傷害並掛 2 回合「獵人標記」（每戰限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCombatStart",
+            "onHit"
+          ],
+          "staticMods": {
+            "initiative": 3
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_gloom_umbral_shot"
+          ],
+          "params": {
+            "round1MoveBonus": 2,
+            "round1ApGain": 1,
+            "round1BonusDice": "1d8",
+            "round1DamageType": "necrotic",
+            "applyMarkTurns": 2,
+            "perCombat": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "gloom_iron_mind",
+          "name": "鋼鐵心智",
+          "short": "全豁免 +2；回合結束時周圍 1 格無敵則自動進入 1 回合隱匿（每戰 3 次）",
+          "desc": "常駐全屬性豁免 +2；自身回合結束時若周圍 1 格內無相鄰敵人，自動獲得 1 回合「隱匿」（每場戰鬥最多觸發 3 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onTurnEnd"
+          ],
+          "staticMods": {
+            "save": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_gloom_shadow_veil"
+          ],
+          "params": {
+            "noAdjacentRadius": 1,
+            "grantStatus": "hidden",
+            "grantTurns": 1,
+            "perCombat": 3
+          }
+        },
+        {
+          "level": 11,
+          "id": "gloom_stalkers_flurry",
+          "name": "潛行者追擊",
+          "short": "每回合首次攻擊未命中時，自動免費補射一次（0.85× 傷害）",
+          "desc": "每回合首次武器或戰技攻擊未命中（Miss）時，立即自動免費補射 1 次跟進攻擊（0 AP、傷害 ×0.85、不觸發連鎖，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onMiss",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_gloom_nightmare_volley"
+          ],
+          "params": {
+            "followUpMult": 0.85,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "gloom_shadowy_dodge",
+          "name": "幽影閃避",
+          "short": "每回合首次受擊傷害減免 25% 並自動後撤 1 格（不觸發借機）",
+          "desc": "每回合首次受到敵人攻擊傷害時，傷害減免 25%（不低於全局抗性下限），並自動向遠離攻擊者方向靈巧後撤 1 格（每回合限 1 次）。",
+          "kind": "trigger",
+          "hooks": [
+            "onIncomingDamage",
+            "onDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "damageReduceRatio": 0.25,
+            "retreatDist": 1,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "rogue_assassin": {
+      "id": "rogue_assassin",
+      "parentClass": "rogue",
+      "name": "刺客",
+      "englishName": "Assassin",
+      "title": "無影死神",
+      "emoji": "☠️",
+      "tagline": "沒有預警、沒有對決——他甚至還沒來得及拔出武器，就已經是個死人了。",
+      "role": "首輪必暴・劇毒破甲・擊殺再隱",
+      "desc": "專注一擊斃命的冷血暗殺者。憑藉超高先攻在第 1 回合搶先對未行動目標打出必定暴擊，並以流血劇毒雙重疊傷與擊殺再隱收割戰場。",
+      "recommendedAttrs": [
+        "dex",
+        "int"
+      ],
+      "requirementHint": "推薦靈巧 ≥ 11；適合偏好首輪斬殺高威脅目標與劇毒流血聯動的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "assn_assassinate",
+          "name": "先手暗殺",
+          "short": "先攻 +2；第 1 回合首次命中本輪未行動敵人必定暴擊（每戰 1 次）",
+          "desc": "常駐先攻 +2；攻擊本輪尚未行動或自身隱匿／隱形時享攻擊優勢；戰鬥第 1 回合首次命中本輪未行動目標時必定觸發幸運一擊（每場戰鬥限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onBeforeAttack",
+            "onCombatStart"
+          ],
+          "staticMods": {
+            "initiative": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_assn_throat_slit"
+          ],
+          "params": {
+            "advVsUnactedOrHidden": true,
+            "round1ForceCritVsUnacted": true,
+            "perCombat": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "assn_deadly_venom",
+          "name": "致命淬毒",
+          "short": "命中已帶流血或中毒的目標時，追加 1d8 毒素傷害（每回合 1 次）",
+          "desc": "攻擊命中已處於「流血」或「中毒」狀態的敵人時，額外觸發 1d8 毒素傷害並無視物理減傷（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_assn_venom_flask"
+          ],
+          "params": {
+            "requireStatuses": [
+              "bleeding",
+              "poisoned"
+            ],
+            "bonusDice": "1d8",
+            "damageType": "poison",
+            "ignorePhysicalDr": true,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "assn_vanish_in_blood",
+          "name": "影逝無痕",
+          "short": "擊殺敵人時立即獲 1 回合隱匿、移動 +2 格並回 +1 AP（每回合 1 次）",
+          "desc": "親手擊殺敵人時，立即自動獲得 1 回合「隱匿」、本回合移動力 +2 格並回復 +1 AP（計入被動回 AP 上限，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onKill"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_assn_phantom_garrote"
+          ],
+          "params": {
+            "grantStatus": "hidden",
+            "grantTurns": 1,
+            "moveBonus": 2,
+            "apGain": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "assn_death_strike",
+          "name": "死亡一擊",
+          "short": "每戰 1 次：對高血量或未行動目標暴擊時，額外追加 2d8 穿刺與 +15% 傷害",
+          "desc": "每場戰鬥至多 1 次，對生命比例 ≥ 80% 或本輪未行動目標觸發幸運一擊時，目標力量豁免失敗則本次額外追加 2d8 穿刺傷害與 +15% 攻擊加成（加算）。",
+          "kind": "trigger",
+          "hooks": [
+            "onCrit",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "minTargetHpRatio": 0.8,
+            "orUnacted": true,
+            "saveAttr": "str",
+            "bonusDice": "2d8",
+            "damageType": "piercing",
+            "offenseBonus": 0.15,
+            "perCombat": 1
+          }
+        }
+      ]
+    },
+    "rogue_swashbuckler": {
+      "id": "rogue_swashbuckler",
+      "parentClass": "rogue",
+      "name": "瀟灑劍客",
+      "englishName": "Swashbuckler",
+      "title": "孤傲決鬥家",
+      "emoji": "🪶",
+      "tagline": "躲在陰影裡多沒風度？請看好了——三步之內，我連衣角都不會讓你碰到。",
+      "role": "魅力先攻・1v1 孤鬥・閃避反挑",
+      "desc": "以華麗劍步與迷人風度縱橫戰場的決鬥大師。無須隊友夾擊即可在 1v1 單挑中觸發破綻暴擊，打完從容退步免借機，並以閃避反刺回敬對手。",
+      "recommendedAttrs": [
+        "dex",
+        "cha"
+      ],
+      "requirementHint": "推薦靈巧 ≥ 11、魅力 ≥ 10；適合喜愛高機動單挑、高迴避游擊與反擊的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "swash_fancy_footwork",
+          "name": "輕快步法與無畏風度",
+          "short": "先攻 +max(1, 魅力修正)；孤立 1v1 視同夾擊追傷 1d6，近戰後免費 +1 移免借機",
+          "desc": "先攻獲得 +max(1, 魅力修正)（常駐至少 +2）；發動近戰攻擊後本回合免疫借機並獲得 +1 格移動力；攻擊周圍 1 格無其他敵人的孤立目標時視同夾擊並追加 1d6 穿刺傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onHit",
+            "onModifyCritThreshold"
+          ],
+          "staticMods": {
+            "initiative": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_swash_riposte_lunge"
+          ],
+          "params": {
+            "initAddChaMod": true,
+            "disengageOnMelee": true,
+            "meleeMoveBonus": 1,
+            "soloDuelBonusDice": "1d6",
+            "soloDuelCountsAsFlank": true,
+            "perTurn": 1,
+            "soloBonusDice": "1d6"
+          }
+        },
+        {
+          "level": 7,
+          "id": "swash_panache",
+          "name": "決鬥迷魅",
+          "short": "1v1 近戰交鋒時常駐迴避 +2；暴擊附加 1 回合「妨礙」",
+          "desc": "當自身周圍 1 格內恰好僅有 1 名敵人時，獲得迴避 +2；每次觸發暴擊時對目標附加 1 回合「妨礙（下次攻擊劣勢）」（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCrit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_swash_daring_taunt"
+          ],
+          "params": {
+            "duelEvadeBonus": 2,
+            "critApplyStatus": "hindered",
+            "critApplyTurns": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "swash_elegant_riposte",
+          "name": "優雅反擊",
+          "short": "敵人近戰未命中免費反挑 1d8+靈巧；孤立 1v1 決鬥追傷升至 2d6（每回合 1 次）",
+          "desc": "當敵人對自身發動的近戰攻擊未命中（Miss）時，瀟灑劍客立刻回敬一記免 AP 刺劍反擊，造成 1d8 + 靈巧修正穿刺傷害（不觸發連鎖，每回合限 1 次）；同時【輕快步法】的 1v1 孤立決鬥追傷升級為 2d6（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onMiss",
+            "onDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_swash_crimson_waltz"
+          ],
+          "params": {
+            "counterOnEnemyMiss": true,
+            "maxRange": 1,
+            "counterDice": "1d8",
+            "counterAttr": "dex",
+            "damageType": "piercing",
+            "perTurn": 1,
+            "soloBonusDiceLv11": "2d6"
+          }
+        },
+        {
+          "level": 15,
+          "id": "swash_master_duelist",
+          "name": "絕世決鬥者",
+          "short": "每戰 2 次：主動近戰攻擊未命中（非大失敗）時自動優勢重骰",
+          "desc": "每場戰鬥至多 2 次（每回合限 1 次），自身主動發動的近戰攻擊若未命中且非自然骰 1，立刻自動以優勢重骰一次命中。",
+          "kind": "trigger",
+          "hooks": [
+            "onRollFailed"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "meleeOnly": true,
+            "rerollWithAdv": true,
+            "perCombat": 2,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "monk_open_hand": {
+      "id": "monk_open_hand",
+      "parentClass": "monk",
+      "name": "散打宗",
+      "englishName": "Way of the Open Hand",
+      "title": "開碑武宗",
+      "emoji": "✋",
+      "tagline": "拳掌之間藏著開碑裂石的暗勁——三掌之後，你的重心已經歸我管了。",
+      "role": "擊退倒地・破甲連打・內息回春",
+      "desc": "將徒手格鬥與內勁吐納修至化境的前排宗師。強化【行雲流水】流勢追擊附帶擊退倒地，並在高流勢下無視物理護甲且擁有半血回春自癒。",
+      "recommendedAttrs": [
+        "dex",
+        "fai"
+      ],
+      "requirementHint": "推薦靈巧 ≥ 11、信仰 ≥ 10；適合喜愛正面連打、擊退撞牆控場與高續航的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "oh_open_hand_technique",
+          "name": "散打勁道",
+          "short": "觸發勁氣追擊時追加 +1d4 鈍擊傷，且力量豁免失敗則倒地或擊退 1 格",
+          "desc": "觸發【行雲流水】勁氣追擊時，額外造成 +1d4 鈍擊傷害，並迫使目標進行力量豁免（DC = 8 + 熟練 + 信仰修正），失敗則「倒地」1 回合或擊退 1 格（每回合限 1 次，受首領軟控鎖約束）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_oh_palm_push"
+          ],
+          "params": {
+            "bonusDice": "1d4",
+            "damageType": "bludgeoning",
+            "saveAttr": "str",
+            "dcAttr": "fai",
+            "applyStatus": "prone",
+            "applyTurns": 1,
+            "knockbackDist": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "oh_wholeness_of_body",
+          "name": "身軀合一",
+          "short": "常駐全減傷 DR +1；每戰首次血量低於 50% 時自動回血 2d8 + 等級並淨化 1 負面",
+          "desc": "常駐全屬性減傷 DR +1；每場戰鬥中生命首次跌破 50% 時自動運氣回春，回復 2d8 + 等級點生命並淨化 1 個可淨化負面狀態（每場戰鬥限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onDamaged"
+          ],
+          "staticMods": {
+            "dr": 1
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_oh_wholeness_breath"
+          ],
+          "params": {
+            "triggerBelowRatio": 0.5,
+            "healDice": "2d8",
+            "healAddLevel": true,
+            "cleanseCount": 1,
+            "perCombat": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "oh_tranquil_penetration",
+          "name": "寧靜破甲",
+          "short": "流勢達 4 層起後續拳腳無視物理 DR；勁氣追擊升為 2d6 + 屬性修正",
+          "desc": "同回合【行雲流水】流勢達 4 層及以上時，本回合後續近戰攻擊無視目標 100% 物理減傷（DR），且勁氣追擊傷害骰由 1d6 升級為 2d6。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_oh_shatter_meridian"
+          ],
+          "params": {
+            "ignoreDrAtFlow": 4,
+            "upgradedChaseDice": "2d6"
+          }
+        },
+        {
+          "level": 15,
+          "id": "oh_quivering_palm",
+          "name": "震脈絕掌",
+          "short": "3 層以上流勢觸發暴擊時，掛 1 回合震盪與破綻並回復 +1 AP（每回合 1 次）",
+          "desc": "持有 ≥ 3 層流勢並觸發幸運一擊時，立即對目標施加 1 回合「震盪」與「破綻」，同時回復 +1 AP（計入被動回 AP 上限，每回合限 1 次）。",
+          "kind": "trigger",
+          "hooks": [
+            "onCrit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "minFlow": 3,
+            "applyStatuses": [
+              "concussed",
+              "exposed"
+            ],
+            "applyTurns": 1,
+            "apGain": 1,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "monk_shadow": {
+      "id": "monk_shadow",
+      "parentClass": "monk",
+      "name": "暗影宗",
+      "englishName": "Way of Shadow",
+      "title": "幽影忍僧",
+      "emoji": "🌒",
+      "tagline": "燈火搖曳的那一剎那，你的法杖與咽喉便已在陰影掌中。",
+      "role": "暗影瞬移・沉默反法・切後刺殺",
+      "desc": "專精潛行、瞬移與反施法刺殺的暗影武僧。以 1 AP 影步跨越陣線直取敵方施法者，透過沉默、致盲與朦朧脫身瓦解後排防線。",
+      "recommendedAttrs": [
+        "dex",
+        "fai"
+      ],
+      "requirementHint": "推薦靈巧 ≥ 11、信仰 ≥ 10；適合愛好高機動切後排與反制法師首領的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "shad_shadow_arts",
+          "name": "暗影秘藝",
+          "short": "移動 +1 格、先攻 +2；隱匿／朦朧／隱形下首擊優勢並追傷 1d6 暗影傷",
+          "desc": "常駐移動力 +1 格、先攻 +2；處於「隱匿」「朦朧」或「隱形」下發動攻擊時享有優勢，且首擊命中額外附帶 1d6 暗影傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onBeforeAttack",
+            "onHit"
+          ],
+          "staticMods": {
+            "initiative": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_shad_shadow_step"
+          ],
+          "params": {
+            "moveBonus": 1,
+            "stealthStatuses": [
+              "hidden",
+              "blur",
+              "invisible"
+            ],
+            "advWhenStealth": true,
+            "bonusDice": "1d6",
+            "damageType": "necrotic",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "shad_shadow_ambush",
+          "name": "影步切背",
+          "short": "使用位移或瞬移技能後，本回合下次近戰暴擊閾值 -2 且至少視同側襲",
+          "desc": "施放任何位移／瞬移技能後，本回合內下一次近戰攻擊暴擊閾值降低 2 點（受全局下限約束），且命中時至少視同「側襲（+30%）」判定（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onActionComplete",
+            "onModifyCritThreshold",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_shad_silence_palm"
+          ],
+          "params": {
+            "critBonusAfterMove": 2,
+            "minFlankAfterMove": "side",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "shad_cloak_of_shadows",
+          "name": "幽影斗篷",
+          "short": "擊殺或成功施加沉默／致盲時，獲 1 回合「朦朧」並降低仇恨 10 點",
+          "desc": "擊殺敵人或對敵人成功施加「沉默」「致盲」時，立即為自身賦予 1 回合「朦朧（被攻擊時對方劣勢）」並降低仇恨 10 點（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onKill",
+            "onApplyStatus"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_shad_eclipse_assault"
+          ],
+          "params": {
+            "triggerStatuses": [
+              "silenced",
+              "blinded"
+            ],
+            "grantStatus": "blur",
+            "grantTurns": 1,
+            "threatDelta": -10,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "shad_opportunist",
+          "name": "暗影投機手",
+          "short": "周圍 2 格敵人施法或攻擊隊友時，免費瞬閃補擊 1d8 + 靈巧暗影傷",
+          "desc": "每當周圍 2 格內敵人施放法術或攻擊我方隊友時，暗影武僧立刻瞬閃補出一記暗影拳，造成 1d8 + 靈巧修正暗影傷害（不觸發連鎖，每回合限 1 次）。",
+          "kind": "trigger",
+          "hooks": [
+            "onAllyDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "maxRange": 2,
+            "counterDice": "1d8",
+            "counterAttr": "dex",
+            "damageType": "necrotic",
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "bard_lore": {
+      "id": "bard_lore",
+      "parentClass": "bard",
+      "name": "逸聞學院",
+      "englishName": "College of Lore",
+      "title": "秘典歌詠者",
+      "emoji": "📜",
+      "tagline": "歷史記載了一千種英雄的死法——正好，我現在就唸給敵人聽。",
+      "role": "削語減傷・跨職借法・音符核心",
+      "desc": "博聞強記的傳奇說書人與骰運導演。能消耗命運音符即時削弱敵人對隊友的傷害、跨學派借用熾星爆法術，並讓全隊在關鍵檢定中逆轉天命。",
+      "recommendedAttrs": [
+        "cha",
+        "int"
+      ],
+      "requirementHint": "推薦魅力 ≥ 11、智力 ≥ 10；適合熱衷全場控場、團隊救場與輔助施法的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "lore_cutting_words",
+          "name": "犀利削語",
+          "short": "開戰多獲 1 枚音符（上限 4）；隊友受單體傷害時耗 1 音符減傷 1d8 + 魅力",
+          "desc": "開戰額外獲得 1 枚「命運音符」（上限升至 4 枚）；我方隊友承受敵人單體攻擊傷害時，若持有音符可自動消耗 1 枚減去 1d8 + 魅力修正傷害（Lv.11 升 1d10，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCombatStart",
+            "onAllyDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_lore_biting_satire"
+          ],
+          "params": {
+            "extraStartNotes": 1,
+            "maxNotes": 4,
+            "reduceDice": "1d8",
+            "lv11Dice": "1d10",
+            "reduceAttr": "cha",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "lore_erudite_casting",
+          "name": "博學施法",
+          "short": "法術豁免 DC +1；施放耗環法術生效時 50% 機率回復 1 枚命運音符",
+          "desc": "常駐法術豁免 DC +1；施放 1 環以上法術命中或迫使目標豁免失敗時，有 50% 機率回復 1 枚命運音符（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCastSpell"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_lore_stolen_fireball"
+          ],
+          "params": {
+            "spellDcBonus": 1,
+            "noteRecoverChance": 0.5,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "lore_magical_secrets",
+          "name": "額外魔法奧秘",
+          "short": "心靈與元素法術傷害 +12%；命運協奏翻盤時被救隊友同步回 +1 AP",
+          "desc": "常駐心靈與元素傷害倍率 +12%（加算）；觸發【命運協奏】幫隊友翻盤成功時，除詩人外被救隊友也同步回復 +1 AP（受單回合回 AP 上限約束，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onRollFailed"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {
+            "psychic": 0.12,
+            "elemental": 0.12
+          },
+          "grantAbilities": [
+            "sc_lore_chronicle_rewriting"
+          ],
+          "params": {
+            "allyApGainOnRescue": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "lore_peerless_skill",
+          "name": "無雙技藝",
+          "short": "每回合開始若無音符自動譜 1 枚；自身檢定失敗時免費補 +1d8（每戰 2 次）",
+          "desc": "自身回合開始時若命運音符為 0 自動獲得 1 枚；自身主動發動的攻擊或豁免失敗（非自然骰 1）時，免耗音符追加 +1d8 補正（每場戰鬥限 2 次）。",
+          "kind": "trigger",
+          "hooks": [
+            "onTurnStart",
+            "onRollFailed"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "minNotesOnTurnStart": 1,
+            "selfRescueDice": "1d8",
+            "perCombat": 2
+          }
+        }
+      ]
+    },
+    "bard_swords": {
+      "id": "bard_swords",
+      "parentClass": "bard",
+      "name": "劍舞學院",
+      "englishName": "College of Swords",
+      "title": "華彩劍舞者",
+      "emoji": "🤺",
+      "tagline": "我的武器就是樂器——每一次劍鋒劃過空氣，都是獻給觀眾的死亡華彩。",
+      "role": "魔武雙修・華步高閃・音符劍氣",
+      "desc": "將詩歌節拍融入致命劍技的前線魔劍士。能以魅力與靈巧較高者揮劍，在法術與劍技交替間堆疊高閃避劍舞華步與心靈劍氣連擊。",
+      "recommendedAttrs": [
+        "cha",
+        "dex"
+      ],
+      "requirementHint": "推薦魅力 ≥ 11、靈巧 ≥ 10；適合喜愛高閃避近戰魔劍士與魔武交替節奏的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "swords_blade_flourish",
+          "name": "決鬥劍舞",
+          "short": "近戰取 max(靈巧,魅力)、武器傷 +2 且物理傷 +10%；每回合首擊 +1 移並獲劍舞華步",
+          "desc": "近戰武器攻擊改用 max(靈巧, 魅力) 計算命中與傷害，常駐武器傷害 +2 與物理攻擊倍率 +10%；每回合首次近戰命中時獲得 +1 格移動力並賦予自身 1 回合「劍舞華步（迴避 +3、減傷 +2）」（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onHit"
+          ],
+          "staticMods": {
+            "damage": 2
+          },
+          "staticResist": {},
+          "staticOffense": {
+            "physical": 0.1
+          },
+          "grantAbilities": [
+            "sc_swords_defensive_flourish"
+          ],
+          "params": {
+            "useMaxDexChaForMelee": true,
+            "moveBonusOnMeleeHit": 1,
+            "grantStatus": "blade_flourish",
+            "grantTurns": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "swords_tempo_weave",
+          "name": "節拍連擊",
+          "short": "同回合施法與近戰交替時，第二擊傷害 +15% 並回復 1 枚命運音符",
+          "desc": "同回合內先施法／戲法再近戰（或先近戰再施法）時，第二次行動獲得 +15% 傷害加成（加算）並回復 1 枚命運音符（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit",
+            "onCastSpell",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_swords_slashing_flourish"
+          ],
+          "params": {
+            "weaveOffenseBonus": 0.15,
+            "weaveNoteGain": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "swords_note_blade",
+          "name": "華彩耗音",
+          "short": "近戰命中自動耗 1 音符追加 1d8 心靈傷；近戰暴擊回 +1 AP（每回合 1 次）",
+          "desc": "近戰武器或近戰戰技命中時，若持有命運音符則自動消耗 1 枚追加 1d8 心靈劍氣傷害（每回合限 1 次）；近戰觸發暴擊時回復 +1 AP（計入被動回 AP 上限，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit",
+            "onCrit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_swords_blade_crescendo"
+          ],
+          "params": {
+            "spendNoteDice": "1d8",
+            "damageType": "psychic",
+            "critApGain": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "swords_master_flourish",
+          "name": "大師劍舞",
+          "short": "常駐迴避 +2；華彩劍氣免耗音符亦可觸發 1d6 心靈傷（耗音符升 1d10）",
+          "desc": "常駐迴避 +2；【華彩耗音】即使無命運音符也可每回合免費觸發 1d6 心靈劍氣，消耗音符時則升級為 1d10 心靈傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onHit"
+          ],
+          "staticMods": {
+            "evade": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "freeFlourishDice": "1d6",
+            "noteFlourishDice": "1d10",
+            "damageType": "psychic",
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "cleric_life": {
+      "id": "cleric_life",
+      "parentClass": "cleric",
+      "name": "生命領域",
+      "englishName": "Life Domain",
+      "title": "聖癒大祭司",
+      "emoji": "💚",
+      "tagline": "死神要帶走我的同伴？先問過我手中的生命聖徽答不答應。",
+      "role": "高額治療・溢出轉盾・不滅續航",
+      "desc": "受生命神祇恩澤的至高治療師。大幅提升所有治療量並將溢出治療轉化為保護護盾，讓團隊在高壓首領戰中擁有無可匹敵的容錯率。",
+      "recommendedAttrs": [
+        "fai",
+        "str"
+      ],
+      "requirementHint": "推薦信仰 ≥ 11；適合擔任全隊生命線、穩定攻克深層地牢與世界首領的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "life_disciple",
+          "name": "生命門徒",
+          "short": "治療額外 +2 + 環數（或等級/3）；神恩傳導連鎖治療升至 40%",
+          "desc": "施放任何治療法術或治療技能時，對每個目標額外增加 2 + 法術環數（技能則為 floor(等級 / 3)）點治療量；【神恩傳導】的連鎖治療比例由 30% 升至 40%。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHealModify",
+            "onHeal"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_life_beacon_blessing"
+          ],
+          "params": {
+            "flatBonus": 2,
+            "addCircleOrLevelDiv3": true,
+            "chainHealRatio": 0.4
+          }
+        },
+        {
+          "level": 7,
+          "id": "life_blessed_healer",
+          "name": "受祝醫者",
+          "short": "常駐 DR +1、神聖傷 +10%，首擊附 +信仰修正神聖傷；治療隊友時自回 2+信仰 HP",
+          "desc": "常駐全屬性減傷 DR +1 與神聖傷害 +10%，每回合首次進攻打擊／戲法額外附加 +信仰修正點神聖傷害（保障單刷不刮痧）；對其他友軍施放治療時，牧師自身同步回復 2 + 信仰修正點生命（每回合限 2 次，不遞迴觸發）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onHeal",
+            "onHit"
+          ],
+          "staticMods": {
+            "dr": 1
+          },
+          "staticResist": {},
+          "staticOffense": {
+            "radiant": 0.1
+          },
+          "grantAbilities": [
+            "sc_life_martyr_ward"
+          ],
+          "params": {
+            "selfHealFlat": 2,
+            "selfHealAddFaiMod": true,
+            "perTurn": 2,
+            "radiantBonusAttr": "fai"
+          }
+        },
+        {
+          "level": 11,
+          "id": "life_overflow_shield",
+          "name": "聖恩溢盾",
+          "short": "溢出治療量的 40% 自動轉化為目標臨時護盾（封頂 35% 最大生命）",
+          "desc": "對自己或友軍造成的溢出治療量以 40% 比例轉化為臨時生命護盾（單體護盾封頂目標最大生命的 35%）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHeal"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_life_miracle_sanctuary"
+          ],
+          "params": {
+            "overflowShieldRatio": 0.4,
+            "shieldCapRatio": 0.35
+          }
+        },
+        {
+          "level": 15,
+          "id": "life_supreme_healing",
+          "name": "至高療癒",
+          "short": "每回合首次施放治療時，所有治療骰子直接取上限滿值",
+          "desc": "每回合首次施放治療法術或治療技能時，所有治療擲骰直接取最大面值（每回合限 1 次），徹底告別低骰急救失誤。",
+          "kind": "trigger",
+          "hooks": [
+            "onHealModify",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "maximizeHealDice": true,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "cleric_light": {
+      "id": "cleric_light",
+      "parentClass": "cleric",
+      "name": "光明領域",
+      "englishName": "Light Domain",
+      "title": "烈陽審判官",
+      "emoji": "☀️",
+      "tagline": "黎明從不妥協——對黑暗最好的仁慈，就是把它們燒成聖潔的灰燼。",
+      "role": "耀光反制・聖焰轟炸・灼燒引爆",
+      "desc": "以烈陽聖火焚盡邪惡的進攻型神職者。能以防護閃光致盲反制敵人攻勢，並透過神聖與火焰雙系範圍法術打出媲美法師的清場爆發。",
+      "recommendedAttrs": [
+        "fai",
+        "int"
+      ],
+      "requirementHint": "推薦信仰 ≥ 11；適合偏好遠程範圍轟炸、克制不死暗影敵人與快速清場的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "light_warding_flare",
+          "name": "防護閃光",
+          "short": "受敵人攻擊傷害時，反制掛上 1 回合「耀目灼傷」（每回合 1 次、每戰 4 次）",
+          "desc": "當自身（Lv.7 起擴展至周圍 3 格友軍）受到敵人攻擊傷害時，爆發耀光對攻擊者施加 1 回合「耀目灼傷（攻擊劣勢、神聖易傷 +25%）」（每回合限 1 次，每戰最多 4 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onDamaged",
+            "onAllyDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_light_dawn_radiance"
+          ],
+          "params": {
+            "applyStatus": "solar_flare",
+            "applyTurns": 1,
+            "allyProtectAtLv": 7,
+            "allyRadius": 3,
+            "perTurn": 1,
+            "perCombat": 4
+          }
+        },
+        {
+          "level": 7,
+          "id": "light_potent_spellcasting",
+          "name": "強效聖焰",
+          "short": "神聖／火焰法術與戲法追加 +min(5, 信仰修正) 固定傷，對不死／暗影 +15%",
+          "desc": "施放造成神聖或火焰傷害的法術、技能與戲法時，額外加上 min(5, max(1, 信仰修正)) 點固定傷害；對不死與暗影系敵人傷害額外 +15%（加算）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_light_solar_lance"
+          ],
+          "params": {
+            "flatBonusAttr": "fai",
+            "flatBonusCap": 5,
+            "damageTypes": [
+              "radiant",
+              "fire"
+            ],
+            "vsUndeadOffenseBonus": 0.15
+          }
+        },
+        {
+          "level": 11,
+          "id": "light_solar_detonation",
+          "name": "晨曦連灼",
+          "short": "火焰傷掛 1 回合燃燒；神聖傷命中燃燒／灼傷目標追爆 2d6 神聖傷",
+          "desc": "造成火焰傷害時對目標附加 1 回合「燃燒」；以神聖傷害命中處於「燃燒」或「耀目灼傷」的目標時，額外引爆 2d6 神聖傷害（不觸發連鎖，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_light_corona_of_light"
+          ],
+          "params": {
+            "fireAppliesBurnTurns": 1,
+            "radiantTriggerStatuses": [
+              "burning",
+              "solar_flare"
+            ],
+            "bonusDice": "2d6",
+            "bonusType": "radiant",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "light_corona_of_light",
+          "name": "烈陽冕座",
+          "short": "常駐火焰／神聖抗性 -25%、法術 DC +1；場上有灼傷或燃燒敵人每回合回 +1 AP",
+          "desc": "常駐火焰與神聖抗性 -25%、全法術豁免 DC +1；自身回合開始時若場上有敵人處於「耀目灼傷」或「燃燒」，回復 +1 AP（計入被動回 AP 上限，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {
+            "fire": -0.25,
+            "radiant": -0.25
+          },
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "spellDcBonus": 1,
+            "checkEnemyStatuses": [
+              "solar_flare",
+              "burning"
+            ],
+            "apGain": 1,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "druid_moon": {
+      "id": "druid_moon",
+      "parentClass": "druid",
+      "name": "月亮結社",
+      "englishName": "Circle of the Moon",
+      "title": "銀月巨獸",
+      "emoji": "🐺",
+      "tagline": "何必躲在隊友身後吟唱？銀月升起時，我本身就是最兇猛的荒野巨獸。",
+      "role": "巨獸變身・前排撕咬・野性護盾",
+      "desc": "精通戰鬥野性變身的荒野德魯伊。化為重甲巨獸衝入前線，憑藉變身護盾、流血爪擊自癒與元素巨獸形態硬撼強敵。",
+      "recommendedAttrs": [
+        "fai",
+        "str"
+      ],
+      "requirementHint": "推薦信仰 ≥ 11（可兼力量或靈巧）；適合想玩前排變身戰士兼自然法術的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "moon_combat_wild_shape",
+          "name": "戰鬥荒野形態",
+          "short": "進入野獸形態獲高額巨獸護盾（上限 35% HP）、DR +1、以 max(力,信) 揮爪",
+          "desc": "進入「野獸形態」時獲得 10 + 等級 × 2 點巨獸臨時護盾（封頂最大生命 35%，每戰限 2 次刷新）；變身期間獲得減傷 DR +1、近戰取 max(力量, 信仰) 計算且仇恨 +25%。",
+          "kind": "hybrid",
+          "hooks": [
+            "onApplyStatus",
+            "onStaticMods"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_moon_primal_pounce"
+          ],
+          "params": {
+            "wildShapeShieldFlat": 10,
+            "wildShapeShieldPerLevel": 2,
+            "shieldCapRatio": 0.35,
+            "shieldRefreshPerCombat": 2,
+            "beastDr": 1,
+            "useMaxStrFai": true,
+            "beastThreat": 0.25
+          }
+        },
+        {
+          "level": 7,
+          "id": "moon_primal_strike",
+          "name": "原初爪擊",
+          "short": "野獸形態近戰無視 50% 物理 DR 並掛流血；每回合首擊回復 1d6 + 信仰 HP",
+          "desc": "處於「野獸形態」期間，近戰攻擊無視目標 50% 物理減傷並自動附加 2 回合「流血」；每回合首次近戰命中回復 1d6 + 信仰修正點生命（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_moon_feral_mending"
+          ],
+          "params": {
+            "whileBeastForm": true,
+            "ignoreDrRatio": 0.5,
+            "applyStatus": "bleeding",
+            "applyTurns": 2,
+            "healOnHitDice": "1d6",
+            "healAttr": "fai",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "moon_elemental_wild_shape",
+          "name": "元素巨獸",
+          "short": "野獸形態獲元素抗性 -25%、移動 +1 格，首擊追加 1d8 寒冰／閃電傷",
+          "desc": "處於「野獸形態」時獲得元素抗性 -25%、移動力 +1 格與減傷再 +1（累計 +2），且每回合首次近戰命中追加 1d8 閃電或寒冰傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_moon_elemental_rampage"
+          ],
+          "params": {
+            "whileBeastForm": true,
+            "beastElementalResist": -0.25,
+            "beastMoveBonus": 1,
+            "beastExtraDr": 1,
+            "bonusDice": "1d8",
+            "bonusType": "lightning",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "moon_thousand_forms",
+          "name": "千面月獸",
+          "short": "開戰自動獲 3 回合野獸形態與護盾；低血變身時每回合再補護盾",
+          "desc": "開戰自動進入 3 回合「野獸形態」並獲得 10 + 等級點臨時護盾；變身期間生命低於 40% 時，每回合開始自動補充 6 + 信仰修正點護盾（封頂 35% 最大生命）。",
+          "kind": "trigger",
+          "hooks": [
+            "onCombatStart",
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "startBeastTurns": 3,
+            "startShieldFlat": 10,
+            "startShieldPerLevel": 1,
+            "lowHpRatio": 0.4,
+            "turnShieldFlat": 6,
+            "turnShieldAttr": "fai",
+            "shieldCapRatio": 0.35
+          }
+        }
+      ]
+    },
+    "druid_spores": {
+      "id": "druid_spores",
+      "parentClass": "druid",
+      "name": "孢子結社",
+      "englishName": "Circle of Spores",
+      "title": "朽界菌師",
+      "emoji": "🍄",
+      "tagline": "枯萎與新生本就是同一枚硬幣——讓劇毒孢子把這片戰場變成我的溫室。",
+      "role": "毒孢光環・高頻引爆・菌絲傳染",
+      "desc": "操縱生死菌絲與腐化孢子的暗影德魯伊。每回合自動擴散腐孢光環鋪滿負面，極致放大【自然蔓延】持續傷害引爆並在敵人陣亡時連鎖傳染。",
+      "recommendedAttrs": [
+        "fai",
+        "int"
+      ],
+      "requirementHint": "推薦信仰 ≥ 11、智力 ≥ 10；適合熱衷 DoT 疊層引爆與持久耗血的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "spores_halo",
+          "name": "孢子光環",
+          "short": "回合開始對周圍 2 格敵人造成 1d4 暗影傷並 60% 掛「腐孢侵蝕」",
+          "desc": "自身回合開始時對周圍 2 格內所有敵人擴散孢子，造成 1d4 + floor(等級 / 4) 暗影傷害並有 60% 機率附加 2 回合「腐孢侵蝕」（不觸發連鎖，天然鋪墊【自然蔓延】）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onTurnStart"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_spores_symbiotic_bloom"
+          ],
+          "params": {
+            "auraRadius": 2,
+            "damageDice": "1d4",
+            "damageLevelDiv": 4,
+            "damageType": "necrotic",
+            "applyStatus": "spore_rot",
+            "applyTurns": 2,
+            "applyChance": 0.6
+          }
+        },
+        {
+          "level": 7,
+          "id": "spores_symbiotic_entity",
+          "name": "共生實體",
+          "short": "開戰獲共生護盾；持護盾期間光環翻倍且法術技能命中追傷 1d6 毒素",
+          "desc": "開戰獲得 8 + 等級點共生臨時護盾（封頂 35% 最大生命）；持有護盾期間【孢子光環】傷害升為 2d4，且法術或技能命中敵人額外附加 1d6 毒素傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCombatStart",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_spores_blight_detonation"
+          ],
+          "params": {
+            "startShieldFlat": 8,
+            "startShieldPerLevel": 1,
+            "shieldCapRatio": 0.35,
+            "shieldedAuraDice": "2d4",
+            "shieldedBonusDice": "1d6",
+            "bonusType": "poison",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "spores_spreading_blight",
+          "name": "蔓延連鎖",
+          "short": "自然蔓延引爆傷害 +15%；每引爆 1 名敵人補充 5 + 信仰修正護盾",
+          "desc": "【自然蔓延】提前引爆持續傷害時傷害額外 +15%（加算）；每成功引爆 1 名目標，為自身補充 5 + 信仰修正點臨時護盾（封頂 35% 最大生命，每回合限 2 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onApplyStatus",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_spores_fungal_apocalypse"
+          ],
+          "params": {
+            "detonateOffenseBonus": 0.15,
+            "detonateShieldFlat": 5,
+            "detonateShieldAttr": "fai",
+            "shieldCapRatio": 0.35,
+            "perTurn": 2
+          }
+        },
+        {
+          "level": 15,
+          "id": "spores_fungal_body",
+          "name": "菌絲不朽體",
+          "short": "免疫中毒／致盲／恐懼，毒暗抗性 -25%；帶孢敵亡時向 2 格敵傳染並引爆",
+          "desc": "常駐免疫「中毒」「致盲」「恐懼」並獲毒素與暗影抗性 -25%；帶有「腐孢侵蝕」或「中毒」的敵人死亡時，將其負面傳染至周圍 2 格內 1 名存活敵人 2 回合（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onKill"
+          ],
+          "staticMods": {},
+          "staticResist": {
+            "poison": -0.25,
+            "necrotic": -0.25
+          },
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "immuneStatuses": [
+              "poisoned",
+              "blinded",
+              "frightened"
+            ],
+            "spreadRadius": 2,
+            "spreadStatuses": [
+              "spore_rot",
+              "poisoned"
+            ],
+            "spreadTurns": 2,
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "wizard_evocation": {
+      "id": "wizard_evocation",
+      "parentClass": "wizard",
+      "name": "塑能學派",
+      "englishName": "School of Evocation",
+      "title": "元素殲滅者",
+      "emoji": "💥",
+      "tagline": "不用躲開我的火球——我早已把你們的位置從爆炸半徑裡精準挖空了。",
+      "role": "免傷塑形・元素炮台・過載滿骰",
+      "desc": "專精毀滅性元素奧能的戰場法師。核心【法術塑形】徹底免除範圍法術對隊友的誤傷，搭配戲法強化、智力增傷與每戰一次過載滿骰核爆。",
+      "recommendedAttrs": [
+        "int",
+        "dex"
+      ],
+      "requirementHint": "推薦智力 ≥ 11；適合愛好無顧忌轟炸大範圍火球、閃電與星殞的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "evoc_sculpt_spells",
+          "name": "法術塑形",
+          "short": "施放範圍法術與戲法時，所有我方隊友完全免疫友軍誤傷與負面",
+          "desc": "施放任何帶有友軍誤傷判定的範圍法術與戲法時，自動為我方隊友挖空安全區，令隊友完全免疫傷害與附帶負面狀態。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_evoc_sculpted_nova"
+          ],
+          "params": {
+            "preventFriendlyFire": true
+          }
+        },
+        {
+          "level": 7,
+          "id": "evoc_potent_cantrip",
+          "name": "強效戲法",
+          "short": "戲法被目標豁免時仍造成一半傷害，且 50% 機率疊 +1 層奧術充能",
+          "desc": "法師施放的戲法即便目標豁免成功仍承受半額傷害；戲法造成傷害時有 50% 機率為【奧術回響】額外累積 +1 層奧術充能（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage",
+            "onCastSpell"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_evoc_elemental_convergence"
+          ],
+          "params": {
+            "cantripHalfOnSave": true,
+            "cantripChargeChance": 0.5,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "evoc_empowered_evocation",
+          "name": "強效塑能",
+          "short": "元素與奧術法術附加 +min(5, 智力修正) 固定傷；回響飛彈每發 +2 傷",
+          "desc": "所有造成元素或奧術傷害的法術額外加上 min(5, max(1, 智力修正)) 點固定傷害（不乘算膨脹）；【奧術回響】免費奧術飛彈每發額外 +2 傷害。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_evoc_overchannel_cataclysm"
+          ],
+          "params": {
+            "flatBonusAttr": "int",
+            "flatBonusCap": 5,
+            "damageGroups": [
+              "elemental",
+              "arcane"
+            ],
+            "echoMissileFlatBonus": 2
+          }
+        },
+        {
+          "level": 15,
+          "id": "evoc_overchannel",
+          "name": "法術過載",
+          "short": "每戰 1 次：1–5 環範圍傷害法術的所有傷害骰直接取上限滿值",
+          "desc": "每場戰鬥至多 1 次，主動施放 1–5 環範圍傷害法術時，該次法術的全部傷害骰直接取最大值（不與必暴疊加翻倍爆表，穩定打出毀滅級清場爆發）。",
+          "kind": "trigger",
+          "hooks": [
+            "onCastSpell",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "maxCircle": 5,
+            "aoeOnly": true,
+            "maximizeDamageDice": true,
+            "perCombat": 1
+          }
+        }
+      ]
+    },
+    "wizard_abjuration": {
+      "id": "wizard_abjuration",
+      "parentClass": "wizard",
+      "name": "防護學派",
+      "englishName": "School of Abjuration",
+      "title": "結界大魔導",
+      "emoji": "🛡️",
+      "tagline": "你的禁忌魔法很壯觀——可惜連我這層奧術結界的表面都刮不花。",
+      "role": "奧術結界・投射護盾・法術反制",
+      "desc": "以層層奧術結界改寫脆皮法師命運的防護大師。施法即能持續充能奧術結界，並能遠程投射替隊友擋刀、反制敵方高階施法者。",
+      "recommendedAttrs": [
+        "int",
+        "fai"
+      ],
+      "requirementHint": "推薦智力 ≥ 11、信仰 ≥ 10；適合想玩硬派法坦、團隊護盾與反魔控制的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "abj_arcane_ward",
+          "name": "奧術結界",
+          "short": "開戰展開結界護盾（上限 min(35% HP, 等級×2+智修)）；施法充能 2×環數",
+          "desc": "開戰自動張開「奧術結界」臨時生命護盾，上限為 min(floor(最大生命 × 0.35), 等級 × 2 + max(1, 智力修正))；每次施放耗環法術自動補充 2 × 法術環數點結界護盾，並於結界承傷時反震 1d4 奧術傷（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCombatStart",
+            "onCastSpell",
+            "onDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_abj_aegis_projection"
+          ],
+          "params": {
+            "wardPerLevel": 2,
+            "wardAddIntMod": true,
+            "wardCapRatio": 0.35,
+            "rechargePerCircle": 2,
+            "retaliateDice": "1d4",
+            "retaliateType": "force",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "abj_projected_ward",
+          "name": "投射結界",
+          "short": "周圍 4 格友軍受傷時，以自身結界護盾代吸至多 50% 傷害（每回合 1 次）",
+          "desc": "當周圍 4 格內任一友軍受到傷害時，若防護法師持有臨時護盾，自動投射結界代該友軍吸收最多 50% 本次傷害（從法師護盾扣除，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onAllyDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_abj_spell_breaker"
+          ],
+          "params": {
+            "radius": 4,
+            "absorbRatio": 0.5,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "abj_improved_abjuration",
+          "name": "強化反制",
+          "short": "施放防護／反制技 AP 減 1（每回合 1 次）；成功沉默敵人額外抽其 1 AP",
+          "desc": "施放防護類法術或本分支專屬技能時 AP 消耗減 1（最低 1 AP，每回合限 1 次）；對敵方成功施加「沉默」時額外扣除目標 1 AP。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCastSpell",
+            "onApplyStatus"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_abj_sanctum_dome"
+          ],
+          "params": {
+            "abjurationApDiscount": 1,
+            "minAp": 1,
+            "drainApOnSilence": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "abj_spell_resistance",
+          "name": "法術抗性",
+          "short": "常駐元素／神聖／暗影／奧術抗性 -20%，全屬性豁免 +2",
+          "desc": "常駐元素、神聖／暗影與奧術／心靈傷害全部減免 20%，且全屬性豁免永久 +2（受全局抗性下限保護）。",
+          "kind": "stat",
+          "hooks": [
+            "onStaticMods"
+          ],
+          "staticMods": {
+            "save": 2
+          },
+          "staticResist": {
+            "elemental": -0.2,
+            "divine": -0.2,
+            "arcane": -0.2
+          },
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {}
+        }
+      ]
+    },
+    "wufu_badao": {
+      "id": "wufu_badao",
+      "parentClass": "wufu",
+      "name": "霸刀橫練宗",
+      "englishName": "Overlord Blade & Iron Body",
+      "title": "金鐘霸刀",
+      "emoji": "⚔️",
+      "tagline": "十載橫練金鐘體，一刀劈開萬重甲——外功極致，以力破巧。",
+      "role": "橫練霸體・重刀破甲・扇形斬殺",
+      "desc": "炎華外功橫練與重刀絕學集大成者。以金鐘鐵骨硬扛正面攻勢，並將【剛柔破勢】推向極致——破甲同時附加破綻與霸道刀罡反傷。",
+      "recommendedAttrs": [
+        "str",
+        "fai"
+      ],
+      "requirementHint": "推薦力量 ≥ 11、信仰 ≥ 10；適合愛好正面重刀硬剛、橫練減傷與大範圍劈斬的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "badao_iron_bones",
+          "name": "橫練鐵骨",
+          "short": "常駐 DR +1、豁免 +1、仇恨 +25%；施放防禦／姿態技獲 6 + 等級護盾",
+          "desc": "常駐全屬性減傷 DR +1、豁免 +1、仇恨倍率 +25%；施放防禦或姿態類非攻擊技能時，額外獲得 6 + 等級點硬氣功臨時護盾（封頂 35% 最大生命，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onActionComplete"
+          ],
+          "staticMods": {
+            "dr": 1,
+            "save": 1,
+            "threat": 0.25
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_badao_iron_stance"
+          ],
+          "params": {
+            "nonAttackShieldFlat": 6,
+            "nonAttackShieldPerLevel": 1,
+            "shieldCapRatio": 0.35,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "badao_armor_sunder",
+          "name": "霸刀裂甲",
+          "short": "觸發剛柔破勢時額外 +15% 傷害，並附加 2 回合「破綻」",
+          "desc": "觸發【剛柔破勢】的攻擊額外獲得 +15% 傷害加成（加算），並對目標附加 2 回合「破綻（迴避 -3）」（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_badao_cleave_mountain"
+          ],
+          "params": {
+            "poiseOffenseBonus": 0.15,
+            "poiseApplyStatus": "exposed",
+            "poiseApplyTurns": 2,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "badao_unbroken_blade",
+          "name": "刀勢不絕",
+          "short": "常駐 DR 再 +1（累計 +2）；戰技暴擊或擊殺時重置本回合破勢並回 +1 AP",
+          "desc": "常駐減傷 DR 再 +1（累計 +2）；每次戰技觸發暴擊或擊殺敵人時，重置本回合【剛柔破勢】冷卻並回復 +1 AP（計入被動回 AP 上限，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCrit",
+            "onKill"
+          ],
+          "staticMods": {
+            "dr": 1
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_badao_overlord_eight_slashes"
+          ],
+          "params": {
+            "resetPoiseOnCritOrKill": true,
+            "apGain": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "badao_diamond_body",
+          "name": "金剛不動霸體",
+          "short": "免疫倒地與擊退；霸體／鐵布衫下受近戰傷害反震 1d8 + 力量鈍擊傷",
+          "desc": "常駐免疫「倒地」與強制擊退；處於「鐵布衫」「堅守」或「橫練霸體」下受到近戰傷害時，反震 1d8 + 力量修正鈍擊傷害（不觸發連鎖，每回合限 2 次）。",
+          "kind": "trigger",
+          "hooks": [
+            "onStaticMods",
+            "onDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "immuneStatuses": [
+              "prone"
+            ],
+            "immuneKnockback": true,
+            "stanceStatuses": [
+              "iron_shirt",
+              "steadfast",
+              "iron_unyielding"
+            ],
+            "counterDice": "1d8",
+            "counterAttr": "str",
+            "damageType": "bludgeoning",
+            "perTurn": 2
+          }
+        }
+      ]
+    },
+    "wufu_qimai": {
+      "id": "wufu_qimai",
+      "parentClass": "wufu",
+      "name": "宗師氣脈宗",
+      "englishName": "Grandmaster Meridian Qi",
+      "title": "點穴內功師",
+      "emoji": "💨",
+      "tagline": "內息周天自轉不竭——封你三處大穴，再借你七分力道送你歸西。",
+      "role": "點穴封脈・借力打力・內勁流轉",
+      "desc": "專研周天氣脈與點穴卸勁的炎華內家宗師。交替出招即可觸發內息回 AP 與純奧術透勁，並以封脈滯氣與借力反震玩弄強敵於股掌之間。",
+      "recommendedAttrs": [
+        "dex",
+        "fai"
+      ],
+      "requirementHint": "推薦靈巧 ≥ 11、信仰 ≥ 10；適合喜愛點穴控場、借力反震與連招流暢感的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "qimai_qi_circulation",
+          "name": "周天氣脈",
+          "short": "常駐迴避 +1、先攻 +2；觸發剛柔破勢時回 +1 AP 並追傷 1d6 奧術內勁",
+          "desc": "常駐迴避 +1、先攻 +2；每回合首次觸發【剛柔破勢】時內息流轉回復 +1 AP（計入被動回 AP 上限）並附加 1d6 奧術（內勁）傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onHit"
+          ],
+          "staticMods": {
+            "evade": 1,
+            "initiative": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_qimai_acupoint_finger"
+          ],
+          "params": {
+            "poiseApGain": 1,
+            "poiseBonusDice": "1d6",
+            "damageType": "force",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "qimai_meridian_strike",
+          "name": "點穴截脈",
+          "short": "剛柔破勢附帶的震盪升級為 1 回合「封脈滯氣」（命中 -2、AP -1、沉默）",
+          "desc": "觸發【剛柔破勢】時，原本的「震盪」升級為 1 回合「封脈滯氣（命中 -2、行動點回復 -1、沉默）」（受首領控制保護約束，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_qimai_taiji_redirect"
+          ],
+          "params": {
+            "upgradePoiseStatus": "meridian_seal",
+            "statusTurns": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "qimai_redirect_force",
+          "name": "借力化勁",
+          "short": "每回合首次受近戰攻擊減免 30% 傷害，並反震等量（至少 1d8 + 靈巧）內勁",
+          "desc": "每回合首次承受敵人近戰攻擊時，內家卸勁減免 30% 傷害，並將減免量（至少 1d8 + 靈巧修正）化為奧術內勁反震給攻擊者（不觸發連鎖，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onIncomingDamage",
+            "onDamaged"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_qimai_nine_meridians_palm"
+          ],
+          "params": {
+            "meleeOnly": true,
+            "reduceRatio": 0.3,
+            "minReflectDice": "1d8",
+            "reflectAttr": "dex",
+            "damageType": "force",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "qimai_heaven_earth_qi",
+          "name": "天人合一氣海",
+          "short": "常駐命中 +2；回合開始若剩餘 AP ≥ 2 自動獲「偏轉」且戰技取 max(力,敏)",
+          "desc": "常駐命中 +2；所有近戰與內家戰技自由取 max(力量, 靈巧) 計算；回合開始時若上輪留氣（剩餘 AP ≥ 2）自動獲得 1 層「偏轉」。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onTurnStart"
+          ],
+          "staticMods": {
+            "hit": 2
+          },
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "useMaxStrDex": true,
+            "reserveApThreshold": 2,
+            "grantStatus": "deflecting",
+            "grantTurns": 1
+          }
+        }
+      ]
+    },
+    "xianshi_jianxiu": {
+      "id": "xianshi_jianxiu",
+      "parentClass": "xianshi",
+      "name": "御劍劍修",
+      "englishName": "Flying Sword Cultivator",
+      "title": "太虛劍仙",
+      "emoji": "🗡️",
+      "tagline": "符陣太慢，丹藥太繁——修劍之人，唯求萬里之外一劍斬盡因果。",
+      "role": "飛劍連射・劍意破甲・單體斬首",
+      "desc": "以劍入道的炎華劍仙。突破御劍劍意上限至 4 道，奧術與斬擊即可直接凝劍，配合高暴擊與飛劍追傷於萬里外一劍穿心。",
+      "recommendedAttrs": [
+        "int",
+        "dex"
+      ],
+      "requirementHint": "推薦智力 ≥ 11、靈巧 ≥ 10；適合喜愛純劍修連射、高暴擊飛劍追傷的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "jian_sword_gourd",
+          "name": "養劍葫",
+          "short": "開戰即凝 2 道劍意，上限升至 4 道；奧術／斬擊命中亦凝劍意",
+          "desc": "開戰自動凝聚 2 道「御劍劍意」，劍意上限由 3 道提升至 4 道；即使未切換屬性，造成奧術或斬擊傷害命中時亦可凝聚 1 道劍意（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCombatStart",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_jian_twin_flying_swords"
+          ],
+          "params": {
+            "startSwordIntent": 2,
+            "maxSwordIntent": 4,
+            "grantOnDamageTypes": [
+              "force",
+              "slashing"
+            ],
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "jian_sword_heart",
+          "name": "劍心通明",
+          "short": "每持 2 道劍意暴擊閾值 -1（滿 4 道 -2）；每道劍意飛劍追傷升為 1d6",
+          "desc": "每持有 2 道御劍劍意，攻擊與法術暴擊閾值降低 1 點（受全局暴擊下限約束）；【五行相生】每道劍意的飛劍追傷由 1d4 升級為 1d6 奧術傷害（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onModifyCritThreshold",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_jian_sword_step_array"
+          ],
+          "params": {
+            "critPer2Intent": 1,
+            "maxCritFromIntent": 2,
+            "intentDice": "1d6",
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "jian_twin_resonance",
+          "name": "劍氣凌霄",
+          "short": "常駐奧術／斬擊傷 +10%；飛劍無視護甲半掩體，暴擊額外凝 +1 劍意",
+          "desc": "常駐奧術與斬擊傷害倍率 +10%（加算）；飛劍追擊必定無視護甲與半掩體，且每次觸發幸運一擊時額外凝聚 1 道劍意（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onStaticMods",
+            "onCrit",
+            "onBeforeDamage"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {
+            "force": 0.1,
+            "slashing": 0.1
+          },
+          "grantAbilities": [
+            "sc_jian_myriad_sword_execution"
+          ],
+          "params": {
+            "intentIgnoreDrAndCover": true,
+            "critGrantIntent": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "jian_one_sword_breaks_all",
+          "name": "一劍破萬法",
+          "short": "滿 4 道劍意時單體／直線技傷 +15%；擊殺時對最低血敵人免費斬 2d6 劍氣",
+          "desc": "持有滿層 4 道劍意時，單體或直線法術／劍技獲得 +15% 傷害加成（加算）；擊殺敵人時自動對剩餘最低血量敵人免費斬出 2d6 奧術劍氣（不觸發連鎖，每回合限 1 次）。",
+          "kind": "trigger",
+          "hooks": [
+            "onBeforeDamage",
+            "onKill"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "maxIntentThreshold": 4,
+            "maxIntentOffenseBonus": 0.15,
+            "killSlashDice": "2d6",
+            "damageType": "force",
+            "perTurn": 1
+          }
+        }
+      ]
+    },
+    "xianshi_fulu": {
+      "id": "xianshi_fulu",
+      "parentClass": "xianshi",
+      "name": "五行符籙宗",
+      "englishName": "Five-Element Talisman Master",
+      "title": "太乙符陣師",
+      "emoji": "📿",
+      "tagline": "金木水火土相生相剋——一張鎮煞靈符落地，便是天地大陣。",
+      "role": "五行輪轉・鎮煞減抗・省環輔控",
+      "desc": "精研陰陽五行生剋與鎮煞靈符的炎華道統宗師。切換元素屬性即可觸發高額相生增傷並掛上五行鎮煞減抗，兼具護壇金盾與省環續航。",
+      "recommendedAttrs": [
+        "int",
+        "fai"
+      ],
+      "requirementHint": "推薦智力 ≥ 11、信仰 ≥ 10；適合喜愛多元素輪轉策略、破抗輔控與長線續航的玩家。",
+      "npcWeight": 1,
+      "milestones": [
+        {
+          "level": 3,
+          "id": "fulu_elemental_harmony",
+          "name": "相生符法",
+          "short": "五行相生切換增傷升為 +25%（加算），並對主目標掛 1 回合「五行鎮煞」",
+          "desc": "【五行相生】切換傷害屬性時的增傷提升至 +25%（加算入 offenseMult，不疊乘膨脹）；每次觸發五行相生時對主目標附加 1 回合「五行鎮煞（全元素易傷 +25%、豁免 -2）」（每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onBeforeDamage",
+            "onHit"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_fulu_elemental_seal"
+          ],
+          "params": {
+            "fiveElementBonus": 0.25,
+            "applyStatus": "talisman_hex",
+            "applyTurns": 1,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 7,
+          "id": "fulu_golden_ward",
+          "name": "金光護壇",
+          "short": "施放防禦／治療／護盾類符法時，為自身與受術者額外加 6 + 信仰護盾",
+          "desc": "施放防禦、治療或護盾類符法時，同步為受術目標與施法者自身附加 6 + 信仰修正點金光臨時護盾（封頂 35% 最大生命，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onCastSpell",
+            "onApplyStatus"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_fulu_golden_ward_talisman"
+          ],
+          "params": {
+            "wardShieldFlat": 6,
+            "wardShieldAttr": "fai",
+            "shieldCapRatio": 0.35,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 11,
+          "id": "fulu_talisman_economy",
+          "name": "靈符節流",
+          "short": "每累計觸發 2 次五行相生，下次施放 1–4 環法術返還環位並回 +1 AP（每戰 2 次）",
+          "desc": "跨回合累計觸發 2 次【五行相生】後，下次施放 1–4 環法術時自動返還該法術環位並回復 +1 AP（每場戰鬥限 2 次，每回合限 1 次）。",
+          "kind": "hybrid",
+          "hooks": [
+            "onHit",
+            "onCastSpell"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [
+            "sc_fulu_bagua_formation"
+          ],
+          "params": {
+            "requiredTriggers": 2,
+            "maxRefundCircle": 4,
+            "apGain": 1,
+            "perCombat": 2,
+            "perTurn": 1
+          }
+        },
+        {
+          "level": 15,
+          "id": "fulu_grand_five_elements",
+          "name": "五行圓融大陣",
+          "short": "對帶五行鎮煞或 ≥2 元素異常敵人：元素 DC +2、無視 50% 非免疫元素抗性",
+          "desc": "攻擊或施法命中帶有「五行鎮煞」或 ≥ 2 種元素負面（燃燒／寒霜／電擊／中毒）的敵人時，法術豁免 DC +2 且無視其 50% 元素抗性（對完全免疫無效）。",
+          "kind": "trigger",
+          "hooks": [
+            "onBeforeDamage",
+            "onCastSpell"
+          ],
+          "staticMods": {},
+          "staticResist": {},
+          "staticOffense": {},
+          "grantAbilities": [],
+          "params": {
+            "checkStatus": "talisman_hex",
+            "minElementalDebuffs": 2,
+            "dcBonus": 2,
+            "ignoreResistRatio": 0.5
+          }
+        }
+      ]
+    }
+  }
+}

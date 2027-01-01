@@ -112,7 +112,7 @@ describe('W5-W11: runtime behaviour', () => {
     const before = [...pc.abilities]
     notes = applyEffects(state, blankReport(state), [{ type: 'ability', ability: 'fireball' }])
     expect(pc.abilities).toEqual(before)
-    expect(notes.join()).toContain('不是這個職業的能力')
+    expect(notes.join()).toContain('不屬於主職業')
     expect(pc.pendingAbilityChoices).toHaveLength(1)
   })
 

@@ -756,11 +756,20 @@ function updateJoy(cx: number, cy: number) {
   sceneCtrl?.setTouchMove(nx, -ny)
 }
 
-// 小地圖迷霧網格資料與自適應格尺
-const minimapGapPx = computed(() => (touchUi.value ? 1 : 2))
+// 小地圖迷霧網格資料與自適應格尺（行動端最大寬度嚴格封頂 <= 128px，48×48 大迷宮亦絕不膨脹擋屏）
+const minimapGapPx = computed(() => {
+  if (!touchUi.value) return 2
+  const span = Math.max(1, area.value.width, area.value.height)
+  return span > 28 ? 0 : 1
+})
 const minimapTilePx = computed(() => {
   const span = Math.max(1, area.value.width, area.value.height)
-  if (touchUi.value) return Math.max(3, Math.min(5, Math.floor(108 / span)))
+  if (touchUi.value) {
+    const gap = minimapGapPx.value
+    const maxGridPx = 112
+    const raw = (maxGridPx - (span - 1) * gap) / span
+    return Math.max(2, Math.min(5, Math.floor(raw)))
+  }
   return Math.max(6, Math.min(10, Math.floor(220 / span)))
 })
 const minimapCells = computed(() => {
@@ -1230,8 +1239,8 @@ onBeforeUnmount(() => {
 /* 左上角：1:1 還原概念圖無底框極簡高雅排版 */
 .d3d-hud-tl {
   position: absolute;
-  top: 26px;
-  left: 36px;
+  top: calc(env(safe-area-inset-top, 0px) + 26px);
+  left: calc(env(safe-area-inset-left, 0px) + 36px);
   z-index: 5;
   pointer-events: none;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 1px 3px rgba(0, 0, 0, 0.95);
@@ -1263,8 +1272,8 @@ onBeforeUnmount(() => {
 /* 右上角：淺層 01 / 04 + 半透明懸浮快捷條 */
 .d3d-hud-tr {
   position: absolute;
-  top: 28px;
-  right: 36px;
+  top: calc(env(safe-area-inset-top, 0px) + 28px);
+  right: calc(env(safe-area-inset-right, 0px) + 36px);
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -1470,7 +1479,7 @@ onBeforeUnmount(() => {
 .d3d-interact-bar {
   position: absolute;
   left: 50%;
-  bottom: 30px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 30px);
   transform: translateX(-50%);
   z-index: 7;
 }
@@ -1898,8 +1907,8 @@ onBeforeUnmount(() => {
 /* 觸控虛擬搖桿 */
 .d3d-joystick {
   position: absolute;
-  left: 24px;
-  bottom: 28px;
+  left: calc(env(safe-area-inset-left, 0px) + 24px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
   width: 116px;
   height: 116px;
   z-index: 9;
@@ -1926,8 +1935,8 @@ onBeforeUnmount(() => {
 
 .d3d-touch-btns {
   position: absolute;
-  right: 22px;
-  bottom: 36px;
+  right: calc(env(safe-area-inset-right, 0px) + 22px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 36px);
   z-index: 9;
   display: flex;
   flex-direction: column;
@@ -1954,38 +1963,77 @@ onBeforeUnmount(() => {
   transform: translate(-50%, -8px);
 }
 
-@media (max-width: 720px) {
-  .d3d-hud-tl {
-    top: 14px;
-    left: 16px;
+/* 行動端與平板（覆蓋 MOBILE_MEDIA_QUERY <= 768px 及橫屏觸控裝置）統一自適應佈局 */
+.d3d-root.mobile .d3d-hud-tl {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  max-width: calc(100vw - 140px);
+}
+.d3d-root.mobile .d3d-title {
+  font-size: 20px;
+  line-height: 1.15;
+}
+.d3d-root.mobile .d3d-subtitle {
+  margin-top: 3px;
+  font-size: 11.5px;
+  gap: 6px;
+}
+.d3d-root.mobile .d3d-hud-tr {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  right: calc(env(safe-area-inset-right, 0px) + 10px);
+  max-width: calc(100vw - 20px);
+  gap: 6px;
+}
+.d3d-root.mobile .d3d-quick-strip {
+  gap: 4px;
+}
+.d3d-root.mobile .pill-btn,
+.d3d-root.mobile .torch-pill {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.d3d-root.mobile .d3d-minimap {
+  padding: 6px;
+  border-radius: 8px;
+  max-width: 128px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.d3d-root.mobile .minimap-grid .tile {
+  border-radius: 1px;
+}
+.d3d-root.mobile .minimap-foot {
+  margin-top: 4px;
+  gap: 4px;
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.d3d-root.mobile .d3d-layer-counter {
+  font-size: 14px;
+  gap: 8px;
+}
+.d3d-root.mobile .gate-cards {
+  grid-template-columns: 1fr;
+}
+.d3d-root.mobile .d3d-gate-dialog {
+  padding: 20px 18px;
+}
+
+/* 窄屏手機（375x667 / 390x844）：快捷功能條錯開至左上標題下方，徹底杜絕頂部碰撞重疊 */
+@media (max-width: 560px) {
+  .d3d-root.mobile .d3d-hud-tl {
+    max-width: calc(100vw - 118px);
   }
-  .d3d-title {
-    font-size: 22px;
+  .d3d-root.mobile .d3d-hud-tr {
+    gap: 8px;
   }
-  .d3d-subtitle {
-    font-size: 12.5px;
+  .d3d-root.mobile .d3d-quick-strip {
+    margin-top: 22px;
+    max-width: calc(100vw - 20px);
   }
-  .d3d-hud-tr {
-    top: 10px;
-    right: 10px;
-    max-width: calc(100vw - 24px);
-  }
-  .d3d-root.mobile .d3d-minimap {
-    padding: 6px;
-    border-radius: 8px;
-  }
-  .d3d-root.mobile .minimap-grid .tile {
-    border-radius: 1px;
-  }
-  .d3d-root.mobile .minimap-foot {
-    margin-top: 4px;
-    gap: 6px;
-    font-size: 9.5px;
-  }
-  .d3d-layer-counter {
-    font-size: 15px;
-    gap: 10px;
-  }
+}
+
+@media (max-width: 768px) {
   .gate-cards {
     grid-template-columns: 1fr;
   }

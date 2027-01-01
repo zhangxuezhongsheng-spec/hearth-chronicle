@@ -751,14 +751,12 @@ onBeforeUnmount(() => {
         <div class="stage-vignette" />
       </div>
 
-      <!-- 劇情 CG 模式（綁架後自動揭曉，並已同步寫入冒險日誌） -->
+      <!-- 劇情 CG 模式（綁架後自動揭曉，並已同步寫入冒險日誌）或全屏 Galgame 立繪舞台 -->
       <Transition name="stage-fade" mode="out-in">
         <div v-if="showCg" key="cg" class="cg-showcase" :style="{ '--cg-url': `url(${LEIA_CAPTIVE_CG_URL})` }">
           <img :src="LEIA_CAPTIVE_CG_URL" alt="女百夫長蕾婭被俘捆綁 CG" class="cg-img" />
           <div class="cg-caption">✨ 劇情 CG「地牢受縛的百夫長」已收錄至冒險日誌</div>
         </div>
-
-        <!-- 全屏 Galgame 立繪舞台（底緣貼齊視口底部，隨情緒重疊交叉漸入漸出） -->
         <div v-else key="sprite" class="sprite-stage">
           <Transition name="leia-pose">
             <img

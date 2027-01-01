@@ -10,19 +10,32 @@ const emit = defineEmits<{ close: [] }>()
 const full = ref(false)
 
 let dropLayer: (() => void) | null = null
+let cleanupGripDrag: (() => void) | null = null
 watch(() => props.open, (on) => {
   if (on && !dropLayer) dropLayer = pushLayer(() => emit('close'))
-  else if (!on && dropLayer) {
-    dropLayer()
-    dropLayer = null
+  else if (!on) {
+    cleanupGripDrag?.()
+    if (dropLayer) {
+      dropLayer()
+      dropLayer = null
+    }
     full.value = false
   }
 }, { immediate: true })
-onBeforeUnmount(() => dropLayer?.())
+onBeforeUnmount(() => {
+  cleanupGripDrag?.()
+  dropLayer?.()
+  dropLayer = null
+})
 
 function onGripDown(e: PointerEvent) {
+  cleanupGripDrag?.()
   const y0 = e.clientY
-  window.addEventListener('pointerup', (u) => {
+  const pointerId = e.pointerId
+  const onPointerUp = (u: PointerEvent) => {
+    if (u.pointerId !== pointerId) return
+    cleanupGripDrag?.()
+    if (!props.open) return
     const dy = u.clientY - y0
     if (Math.abs(dy) < 8) full.value = !full.value
     else if (dy < -30) full.value = true
@@ -30,7 +43,18 @@ function onGripDown(e: PointerEvent) {
       if (full.value) full.value = false
       else emit('close')
     }
-  }, { once: true })
+  }
+  const onPointerCancel = (u: PointerEvent) => {
+    if (u.pointerId !== pointerId) return
+    cleanupGripDrag?.()
+  }
+  cleanupGripDrag = () => {
+    window.removeEventListener('pointerup', onPointerUp)
+    window.removeEventListener('pointercancel', onPointerCancel)
+    cleanupGripDrag = null
+  }
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerCancel)
 }
 </script>
 

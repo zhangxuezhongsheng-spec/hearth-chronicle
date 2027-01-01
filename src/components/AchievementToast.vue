@@ -7,37 +7,35 @@ const ach = useAchievements()
 
 <template>
   <Teleport to="body">
-    <div v-if="ach.toasts.length" class="ach-toast-stack" aria-live="polite">
-      <transition-group name="ach-pop">
-        <div v-for="item in ach.toasts" :key="item.id" class="ach-toast">
-          <div class="toast-icon">{{ item.achievement.icon }}</div>
-          <div class="toast-body">
-            <div class="toast-kicker">🏆 成就解鎖</div>
-            <div class="toast-title">{{ item.achievement.title }}</div>
-            <div v-if="item.rewardSkinName && item.achievement.rewardDiceSkin" class="toast-reward">
-              <i
-                class="toast-gem"
-                :style="{
-                  background: DICE_SKIN_MAP[item.achievement.rewardDiceSkin].swatchBg,
-                  borderColor: DICE_SKIN_MAP[item.achievement.rewardDiceSkin].swatchBorder,
-                }"
-              />
-              <span>獲得限定 3D 骰子：<strong>{{ item.rewardSkinName }}</strong></span>
-            </div>
-          </div>
-          <div class="toast-actions">
-            <button
-              v-if="item.achievement.rewardDiceSkin"
-              type="button"
-              class="toast-equip-btn"
-              @click="ach.dismissToast(item.id); ach.openDialog('dice', item.achievement.rewardDiceSkin)"
-            >
-              立即更換
-            </button>
-            <button type="button" class="toast-close" aria-label="關閉" @click="ach.dismissToast(item.id)">×</button>
+    <div class="ach-toast-stack" aria-live="polite">
+      <div v-for="item in ach.toasts" :key="item.id" class="ach-toast">
+        <div class="toast-icon">{{ item.achievement.icon }}</div>
+        <div class="toast-body">
+          <div class="toast-kicker">🏆 成就解鎖</div>
+          <div class="toast-title">{{ item.achievement.title }}</div>
+          <div v-if="item.rewardSkinName && item.achievement.rewardDiceSkin" class="toast-reward">
+            <i
+              class="toast-gem"
+              :style="{
+                background: DICE_SKIN_MAP[item.achievement.rewardDiceSkin].swatchBg,
+                borderColor: DICE_SKIN_MAP[item.achievement.rewardDiceSkin].swatchBorder,
+              }"
+            />
+            <span>獲得限定 3D 骰子：<strong>{{ item.rewardSkinName }}</strong></span>
           </div>
         </div>
-      </transition-group>
+        <div class="toast-actions">
+          <button
+            v-if="item.achievement.rewardDiceSkin"
+            type="button"
+            class="toast-equip-btn"
+            @click="ach.dismissToast(item.id); ach.openDialog('dice', item.achievement.rewardDiceSkin)"
+          >
+            立即更換
+          </button>
+          <button type="button" class="toast-close" aria-label="關閉" @click="ach.dismissToast(item.id)">×</button>
+        </div>
+      </div>
     </div>
   </Teleport>
 </template>
@@ -55,6 +53,9 @@ const ach = useAchievements()
   pointer-events: none;
   max-width: min(92vw, 480px);
 }
+.ach-toast-stack:empty {
+  display: none;
+}
 .ach-toast {
   pointer-events: auto;
   display: flex;
@@ -68,6 +69,7 @@ const ach = useAchievements()
     0 10px 28px rgba(0, 0, 0, 0.65),
     0 0 18px rgba(242, 196, 98, 0.25);
   color: #fff2d4;
+  animation: ach-toast-in 0.28s cubic-bezier(0.2, 1.35, 0.4, 1);
 }
 .toast-icon {
   flex: none;
@@ -145,14 +147,20 @@ const ach = useAchievements()
   color: #fff2cc;
 }
 
-.ach-pop-enter-active,
-.ach-pop-leave-active {
-  transition: all 0.28s cubic-bezier(0.2, 1.35, 0.4, 1);
+@keyframes ach-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
-.ach-pop-enter-from,
-.ach-pop-leave-to {
-  opacity: 0;
-  transform: translateY(-14px) scale(0.94);
+@media (prefers-reduced-motion: reduce) {
+  .ach-toast {
+    animation: none;
+  }
 }
 @media (max-width: 640px) {
   .ach-toast-stack {

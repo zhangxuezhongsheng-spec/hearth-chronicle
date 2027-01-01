@@ -19,6 +19,7 @@ import { addLewd } from './lewd'
 import { currentArea, currentCell, DUNGEON_LAYERS, effectiveKind } from './grid'
 import { expireAllSkirmishes } from './population'
 import { comfortOf, comfortTier, completeSets, hasBed, homeOfArea } from './homes'
+import { getOwnedManor, hasOwnedManor, isManorAreaKey, parseManorAreaKey } from './manor'
 import { serveBreakfast } from './staff'
 import { studyCondition } from './rooms'
 import { cohabitRest } from './cohabit'
@@ -162,10 +163,16 @@ export function isDungeonCampfire(state: GameState): boolean {
   return false
 }
 
+function ownedManorOfArea(state: GameState, area: { key: string }) {
+  const parsed = parseManorAreaKey(area.key)
+  return parsed && hasOwnedManor(state, parsed.cityId) ? getOwnedManor(state, parsed.cityId) : undefined
+}
+
 /** 判斷角色目前是否身處旅店（站在旅店格／客房床鋪上，或身處任何旅店室內大廳／客房） */
 export function isAtInn(state: GameState): boolean {
   const area = currentArea(state)
   if (area.key === 'sm/sm_deprived_barracks') return false
+  if (area.kind === 'home' || isManorAreaKey(area.key)) return false
   const cell = currentCell(state)
   if (effectiveKind(cell) === 'inn' || cell.kind === 'bed') return true
   if (area.indoor && area.kind === 'settlement' && area.cells.some((c) => c.kind === 'inn' || c.kind === 'bed')) {
@@ -191,10 +198,12 @@ export function longRestBlocked(state: GameState, place: RestPlace, opts?: { fro
     if (!partyCamps(state)) return '隊伍裡要有人懂得在野外紮營（特質【星夜露宿】）'
   }
   if (place === 'home') {
-    const home = homeOfArea(state, currentArea(state))
-    if (!home) return '要在自己的房子裡'
-    // 主人的家：睡在下人房，不用自己的床
-    if (!home.master && !hasBed(home)) return '家裡還沒有床'
+    const area = currentArea(state)
+    const home = homeOfArea(state, area)
+    const manor = ownedManorOfArea(state, area)
+    if (!home && !manor) return '要在自己的房子裡'
+    // 主人的家或已購置的貴族莊園：內建床鋪，無需額外擺放家具床
+    if (home && !home.master && !hasBed(home)) return '家裡還沒有床'
   }
   if (place === 'barracks' && (!isBarracksBed(state) || !hasFlag(state, 'deprived_tutorial_camp_started') || hasFlag(state, 'deprived_tutorial_sleep_done'))) return '要在奴隸營房的床邊休息'
   if ((place === 'inn' || place === 'slave_room') && !opts?.fromInnNpc && !isAtInn(state)) return '要在旅店或客房的床鋪才能長休'
@@ -388,9 +397,14 @@ export function longRest(state: GameState, place: RestPlace, opts?: { fromCampSe
     hours = 24 - state.time.hour + 8 - (state.time.minute ?? 0) / 60
     scene = '灰石堡奴隸營房'
   } else if (place === 'home') {
-    const home = homeOfArea(state, area) ?? state.homes?.find((h) => h.location === state.location)
+    const home = homeOfArea(state, area) ?? Object.values(state.homes ?? {}).find((h) => h.location === state.location)
+    const manor = ownedManorOfArea(state, area)
     hours = Math.max(hours, (24 - state.time.hour + 8) % 24 || 24)
-    scene = home ? (home.master ? `主人的家「${home.name}」` : `自己的房子「${home.name}」`) : `${locationById(state.location).name}的居所`
+    scene = manor
+      ? `自己的莊園「${manor.name}」`
+      : home
+        ? (home.master ? `主人的家「${home.name}」` : `自己的房子「${home.name}」`)
+        : `${locationById(state.location).name}的居所`
   } else {
     // 安全房與野外紮營：每人 1 份乾糧
     const need = state.party.length

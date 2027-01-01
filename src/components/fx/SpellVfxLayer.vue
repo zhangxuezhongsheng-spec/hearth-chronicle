@@ -7,6 +7,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { SpellSigilKind } from '@/fx/spellVfxCatalog'
 import type { CombatVfxEvent } from '@/fx/martialVfxCatalog'
 import { initMartialVfx, isMartialPreset, renderMartialVfx } from '@/fx/martialVfxRenderer'
+import { initSubclassVfx, isSubclassVfxPreset, renderSubclassVfx } from '@/fx/subclassVfxRenderer'
 
 const emit = defineEmits<{
   shake: [intensity: number]
@@ -472,8 +473,20 @@ function spawnSpell(ev: CombatVfxEvent) {
   const preset = ev.spec.preset
   const { primary, secondary, core } = ev.spec
 
-  // 預先初始化各類法術或非魔法武技專屬結構（隕石群、追蹤飛彈、閃電鏈、箭雨等）
-  if (isMartialPreset(preset)) {
+  // 預先初始化各類法術、非魔法武技或 5E 子職業專屬結構（隕石群、追蹤飛彈、閃電鏈、箭雨、飛劍陣等）
+  if (isSubclassVfxPreset(preset)) {
+    initSubclassVfx(sp, W, H, {
+      rand,
+      clamp,
+      easeOutCubic,
+      easeInQuad,
+      drawShockRing,
+      drawGlowOrb,
+      burstParticles: (bx, by, count, nowT, opts) => burstParticles(sp, bx, by, count, nowT, opts),
+      triggerShakeOnce: () => {},
+      emitShake: () => {},
+    })
+  } else if (isMartialPreset(preset)) {
     initMartialVfx(sp, W, H, fx, fy, tgts, unitR, rand)
   } else if (preset === 'meteor_swarm') {
     const count = Math.max(4, Math.min(6, tgts.length + 2))
@@ -753,7 +766,24 @@ function renderSpell(ctx: CanvasRenderingContext2D, sp: ActiveSpell, W: number, 
     }
   }
 
-  // 0) 非魔法近戰／弓箭／位移／戰嚎／防禦特效（不繪製法師魔法陣，純高張力武技表現）
+  // 0a) 5E 衍生子職業 72 技能專屬多段式特效（18 套獨立原型，不混用法師通用法陣）
+  if (isSubclassVfxPreset(preset)) {
+    renderSubclassVfx(ctx, sp, W, H, fx, fy, tgts, unitR, t, {
+      rand,
+      clamp,
+      easeOutCubic,
+      easeInQuad,
+      drawShockRing,
+      drawGlowOrb,
+      burstParticles: (bx, by, count, nowT, opts) => burstParticles(sp, bx, by, count, nowT, opts),
+      triggerShakeOnce,
+      emitShake: (pxVal) => emit('shake', pxVal * critBoost),
+    })
+    updateAndDrawParticles(ctx, sp, t, dtSec)
+    return
+  }
+
+  // 0b) 非魔法近戰／弓箭／位移／戰嚎／防禦特效（不繪製法師魔法陣，純高張力武技表現）
   if (isMartialPreset(preset)) {
     renderMartialVfx(ctx, sp, W, H, fx, fy, tgts, cx, cy, unitR, t, {
       rand,

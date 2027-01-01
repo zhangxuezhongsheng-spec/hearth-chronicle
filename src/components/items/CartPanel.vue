@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { DEGREE_NAME } from '@/engine/checks'
 import { shopRules, type Degree, type ShopType } from '@/engine/data'
 import { formatMoney } from '@/engine/money'
@@ -13,6 +13,10 @@ import Hint from '../ui/Hint.vue'
 const props = defineProps<{ type: ShopType; cart: { buy: Record<string, number>; sell: Record<string, number> }; collapsible?: boolean }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ done: [summary: string] }>()
+let isUnmounted = false
+onBeforeUnmount(() => {
+  isUnmounted = true
+})
 const game = useGame()
 const s = computed(() => game.state!)
 const busy = computed(() => game.judging)
@@ -60,6 +64,7 @@ const bargained = computed(() => {
 async function bargain() {
   const before = s.value.reports.length
   await game.bargainCart(props.type, asCart(), how.value, offer.value)
+  if (isUnmounted) return
   haggling.value = false
   const r = s.value.reports.length > before ? s.value.reports[s.value.reports.length - 1] : undefined
   if (r?.outcome.summary) emit('done', r.outcome.summary)

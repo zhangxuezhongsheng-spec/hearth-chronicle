@@ -74,6 +74,7 @@ function onHeaderPointerDown(e: PointerEvent) {
   startOffY = dragOffset.value.y
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
 }
 
 function onPointerMove(e: PointerEvent) {
@@ -88,6 +89,7 @@ function onPointerUp() {
   dragging = false
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerUp)
 }
 
 onBeforeUnmount(() => {

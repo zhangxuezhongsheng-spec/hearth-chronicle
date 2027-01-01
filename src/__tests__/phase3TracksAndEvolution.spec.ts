@@ -15,7 +15,7 @@ import {
   learnFromMentor, mentorCatalogFor, mentorLearnBlocked, rollChestCantripTome, rollCombatCantripTome,
 } from '@/engine/skillTracks'
 import { addItem, migrate, newGame, SAVE_SCHEMA } from '@/engine/state'
-import { unlockSubClass } from '@/engine/subclasses'
+import { chooseSubclass } from '@/engine/subclasses'
 import { buyDeal, shopState } from '@/engine/trade'
 
 describe('Phase 3：技能三軌分流（基礎池 / 導師高階表 / 秘籍戲法池）', () => {
@@ -33,16 +33,18 @@ describe('Phase 3：技能三軌分流（基礎池 / 導師高階表 / 秘籍戲
     }
   })
 
-  it('軌 2：導師高階傳授表支援主／副職求學、扣費耗時，並嚴守副職傳說／神話品質紅線', () => {
+  it('軌 2：導師高階傳授表支援本職與 5E 衍生子職業（via: subclass）求學、扣費耗時，並嚴禁跨職或兄弟子職業偷學', () => {
     const state = newGame({ name: '艾倫', race: 'human', classId: 'fighter', seed: 11 })
     const pc = pcOf(state)
     pc.level = 15
     state.money_cc = 10000
-    unlockSubClass(state, pc.id, 'wizard', { free: true })
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
 
     const catalog = mentorCatalogFor(state, pc)
     expect(catalog.length).toBeGreaterThan(5)
     expect(catalog.every((o) => isMentorTrackAbility(o.ability))).toBe(true)
+    // 當前衍生子職業的高階專屬能力以 via: 'subclass' 列入導師目錄
+    expect(catalog.some((o) => o.via === 'subclass' && o.ability.subclasses?.includes('fighter_battle_master'))).toBe(true)
 
     // 找一個主職可學高階戰技，正式向導師求學
     const mainOffer = catalog.find((o) => o.via === 'main' && !o.blocked && !o.learned)!
@@ -54,11 +56,16 @@ describe('Phase 3：技能三軌分流（基礎池 / 導師高階表 / 秘籍戲
     expect(state.money_cc).toBe(moneyBefore - mainOffer.cost)
     expect((state.time.hour - hourBefore + 24) % 24).toBe(skillTrackRules.tracks.mentor_hours)
 
-    // 副職傳說技能必須被導師系統攔截（品質紅線）
-    const subLegendary = catalog.find((o) => o.via === 'sub' && o.quality === 'legendary')
-    expect(subLegendary).toBeDefined()
-    expect(mentorLearnBlocked(state, pc, subLegendary!.ability)).toContain('史詩')
-    expect(() => learnFromMentor(state, pc.id, subLegendary!.ability.id)).toThrow('史詩')
+    // 他主職法術（如法師傳說法術）與兄弟子職業專屬技皆不可出現在清單內，且被導師系統嚴格攔截
+    const wizardLegendary = abilities.meteor_swarm!
+    expect(catalog.some((o) => o.ability.id === wizardLegendary.id)).toBe(false)
+    expect(mentorLearnBlocked(state, pc, wizardLegendary)).toContain('不屬於主職業')
+    expect(() => learnFromMentor(state, pc.id, wizardLegendary.id)).toThrow('不屬於主職業')
+
+    const siblingExclusive = abilities.sc_champ_heroic_charge!
+    expect(catalog.some((o) => o.ability.id === siblingExclusive.id)).toBe(false)
+    expect(mentorLearnBlocked(state, pc, siblingExclusive)).toContain('其他子職業')
+    expect(() => learnFromMentor(state, pc.id, siblingExclusive.id)).toThrow('其他子職業')
   })
 
   it('軌 3：全部 18 種戲法秘籍動態掛載至 itemDef，支援商店進貨、寶箱／怪物掉落與跨職研讀習得', () => {

@@ -25,6 +25,10 @@ import { createCookingPan3D, type CookingPan3DController } from './cookingPan3D'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
+let isUnmounted = false
+onBeforeUnmount(() => {
+  isUnmounted = true
+})
 
 const game = useGame()
 const settings = useSettings()
@@ -402,6 +406,7 @@ async function handleClose() {
   } catch {
     // ignore
   }
+  if (isUnmounted) return
   emit('close')
 }
 </script>

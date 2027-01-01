@@ -6,8 +6,8 @@ import {
 } from '@/engine/character'
 import { currentStamina, maxStamina, staminaCheckBonus, staminaXpMultiplier } from '@/engine/stamina'
 import { fieldCombatBonuses, lustMaxFor } from '@/engine/combat'
-import { abilityDef, armorDef, attributeRules, attrName, classDef, className, classPassiveDef, damageTypeName, genderName, locationById, progression, slaveryRules, statusDef, subClassRules, tagDef } from '@/engine/data'
-import { subClassMasteryLabel } from '@/engine/subclasses'
+import { abilityDef, armorDef, attributeRules, attrName, classDef, className, classPassiveDef, damageTypeName, genderName, locationById, progression, slaveryRules, statusDef, subclassRules, tagDef } from '@/engine/data'
+import { formatClassWithSubclass, needsSubclassChoice, subclassDef, unlockedSubclassMilestones } from '@/engine/subclasses'
 import { evolutionStatusOf, pendingEvolutionsOf, resolvedAbilityOf } from '@/engine/skillEvolution'
 import SkillEvolutionDialog from '../SkillEvolutionDialog.vue'
 import { XP_SINKS, xpSinkBlocked, xpSinkCost, xpSinkName } from '@/engine/xpSinks'
@@ -273,6 +273,18 @@ function saveTags() {
   game.setPcTags(tagDraft.value)
   editingTags.value = false
 }
+const activeSubDef = computed(() => {
+  const def = subclassDef(m.value.subclass)
+  return def && def.parentClass === m.value.class ? def : undefined
+})
+const activeSubMilestones = computed(() => unlockedSubclassMilestones(m.value))
+const nextSubMilestone = computed(() => {
+  if (!activeSubDef.value) return undefined
+  return activeSubDef.value.milestones
+    .filter((ms) => ms.level > m.value.level)
+    .sort((a, b) => a.level - b.level)[0]
+})
+const canAwakenSub = computed(() => needsSubclassChoice(m.value))
 const showAllPerkMastery = ref(false)
 const permUsage = computed(() => permElixirUsage(m.value))
 const tempElixirs = computed(() => activeTempElixirs(m.value))
@@ -289,26 +301,55 @@ const perkMasteryShown = computed(() => {
   <AppDialog :open="open" title="角色詳情" icon="user" width="1120px" fixed @close="emit('close')">
     <div class="who">
       <button v-for="x in s.party" :key="x.id" :class="{ on: x.id === m.id }" @click="emit('update:member', x.id)">
-        <Avatar :id="x.id" :size="26" />{{ x.name }}
+        <Avatar :id="x.id" :size="26" />{{ x.name }}<span v-if="needsSubclassChoice(x)" class="who-star" title="可覺醒子職業">✨</span>
       </button>
       <CharOutfitPicker :id="m.id" compact />
     </div>
     <nav v-if="!isMobile" class="tabs">
       <button v-for="t in tabs" :key="t.id" :class="{ on: t.id === tab }" @click="emit('update:tab', t.id)">
         <GameIcon :name="t.icon" :size="15" />{{ t.label }}
-        <span v-if="(t.id === 'abilities' && m.pendingAbilityChoices?.length) || (t.id === 'stats' && m.attrPoints > 0)" class="dot" />
+        <span v-if="(t.id === 'abilities' && (m.pendingAbilityChoices?.length || canAwakenSub)) || (t.id === 'stats' && (m.attrPoints > 0 || canAwakenSub))" class="dot" />
       </button>
     </nav>
     <!-- 手機版：分頁可以左右滑（SwipeTabs 自己畫分頁列）；電腦版只畫目前的分頁 -->
     <SwipeTabs :tabs="tabs" :model-value="tab" :swipe="isMobile" :bar="isMobile" @update:model-value="emit('update:tab', $event as CharTab)">
       <template #tab="{ tab: t }">
         <GameIcon :name="(t as CharTabDef).icon" :size="14" />{{ t.label }}
-        <span v-if="(t.id === 'abilities' && m.pendingAbilityChoices?.length) || (t.id === 'stats' && m.attrPoints > 0)" class="dot" />
+        <span v-if="(t.id === 'abilities' && (m.pendingAbilityChoices?.length || canAwakenSub)) || (t.id === 'stats' && (m.attrPoints > 0 || canAwakenSub))" class="dot" />
       </template>
       <template #default="{ id }">
         <!-- 屬性與戰鬥 -->
         <section v-if="id === 'stats'" class="pane two">
           <div>
+            <div v-if="!isNoncombatant(m)" class="class-banner small">
+              <span class="cls-pill" :class="{ awakened: !!activeSubDef }">
+                {{ activeSubDef ? activeSubDef.emoji : classDef(m.class).emoji }} {{ formatClassWithSubclass(m) }}
+              </span>
+              <button
+                v-if="canAwakenSub"
+                type="button"
+                class="small awaken-cta-sm fx-loop"
+                @click="game.openSubclassDialog(m.id)"
+              >
+                ✨ 可覺醒子職業
+              </button>
+              <button
+                v-else-if="activeSubDef"
+                type="button"
+                class="small ghost"
+                @click="game.openSubclassDialog(m.id)"
+              >
+                查看分支 / 重修
+              </button>
+              <button
+                v-else
+                type="button"
+                class="small ghost"
+                @click="game.openSubclassDialog(m.id)"
+              >
+                🔒 Lv.{{ subclassRules.unlock_level }} 預覽分支
+              </button>
+            </div>
             <div v-if="!isNoncombatant(m)" class="level">
               <b>Lv.{{ m.level }}</b>
               <div class="bar xp"><span :style="{ width: `${m.level >= progression.level.max ? 100 : Math.min(100, (m.xp / xpToNext(m.level)) * 100)}%` }" /></div>
@@ -525,32 +566,32 @@ const perkMasteryShown = computed(() => {
               <p class="small muted pdesc">{{ classPassiveDef(m.class)!.desc }}</p>
             </div>
             <div class="passive-row sub-row">
-              <span class="tag sub-cls">副職槽位</span>
-              <template v-if="m.activeSubClass && classPassiveDef(m.activeSubClass)">
-                <b>{{ classDef(m.activeSubClass).emoji }} {{ className(m.activeSubClass) }}・【{{ classPassiveDef(m.activeSubClass)!.name }}】</b>
-                <span class="small muted">（{{ subClassMasteryLabel(m.subClassMastery?.[m.activeSubClass] ?? 0) }} {{ m.subClassMastery?.[m.activeSubClass] ?? 0 }}/{{ subClassRules.mastery_max }}）</span>
-                <p class="small muted pdesc">{{ classPassiveDef(m.activeSubClass)!.desc }}</p>
-              </template>
-              <span v-else class="small muted">尚未裝備生效副職（可於城鎮冒險者公會拜師解鎖副職業）</span>
-              <div v-if="m.unlockedSubClasses?.length" class="sub-switches small">
-                <button
-                  v-for="subId in m.unlockedSubClasses"
-                  :key="subId"
-                  class="small"
-                  :class="m.activeSubClass === subId ? 'primary' : 'sec'"
-                  :disabled="inCombat || m.activeSubClass === subId"
-                  :title="inCombat ? '戰鬥中無法切換副職業' : classPassiveDef(subId)?.desc"
-                  @click="game.equipSubClass(m.id, subId)"
-                >
-                  {{ classDef(subId).emoji }} {{ className(subId) }}（{{ m.subClassMastery?.[subId] ?? 0 }}）
+              <span class="tag sub-cls">5E 子職業</span>
+              <template v-if="canAwakenSub">
+                <b class="sub-awaken-txt">✨ 已達 Lv.{{ m.level }}！尚未覺醒【{{ className(m.class) }}】子職業分支</b>
+                <button type="button" class="small awaken-cta-sm fx-loop" @click="game.openSubclassDialog(m.id)">
+                  ✨ 立即覺醒子職業
                 </button>
-                <button
-                  v-if="m.activeSubClass"
-                  class="small ghost"
-                  :disabled="inCombat"
-                  @click="game.equipSubClass(m.id, null)"
-                >卸下副職</button>
-              </div>
+              </template>
+              <template v-else-if="activeSubDef">
+                <b>{{ activeSubDef.emoji }} {{ formatClassWithSubclass(m) }}</b>
+                <span class="small muted">（已啟用 {{ activeSubMilestones.length }} / {{ activeSubDef.milestones.length }} 里程碑）</span>
+                <button type="button" class="small ghost sub-open-btn" @click="game.openSubclassDialog(m.id)">分支詳情 / 重修</button>
+                <div class="sub-milestones small">
+                  <div v-for="ms in activeSubMilestones" :key="ms.id" class="sub-ms-line">
+                    <span class="ms-chip">✓ Lv.{{ ms.level }}</span>
+                    <b>【{{ ms.name }}】</b>
+                    <span class="muted">{{ ms.short }}</span>
+                  </div>
+                  <div v-if="nextSubMilestone" class="sub-ms-next muted">
+                    🔒 下一里程碑 Lv.{{ nextSubMilestone.level }}【{{ nextSubMilestone.name }}】
+                  </div>
+                </div>
+              </template>
+              <template v-else>
+                <span class="small muted">達 Lv.{{ subclassRules.unlock_level }} 後可免費從兩條【{{ className(m.class) }}】衍生子職業中擇一覺醒</span>
+                <button type="button" class="small ghost sub-open-btn" @click="game.openSubclassDialog(m.id)">預覽路線圖</button>
+              </template>
             </div>
           </div>
           <div v-if="pendingEvos.length" class="evo-banner small">
@@ -747,9 +788,19 @@ const perkMasteryShown = computed(() => {
 .passive-box { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; background: rgba(255, 255, 255, 0.02); }
 .passive-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .passive-row .pdesc { flex: 1 0 100%; margin: 2px 0 0; line-height: 1.45; }
-.passive-row .main-cls { border-color: var(--accent); color: var(--accent); }
-.passive-row .sub-cls { border-color: var(--accent-2, var(--accent)); color: var(--accent-2, var(--accent)); }
-.sub-switches { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.passive-row .main-cls { border-color: #b8893b; color: #6e3c0e; background: rgba(255, 243, 207, 0.7); font-weight: 700; }
+.passive-row .sub-cls { border-color: #2e5a4a; color: #1f4738; background: rgba(46, 90, 74, 0.12); font-weight: 700; }
+.who-star { margin-left: 2px; font-size: 0.85em; }
+.class-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cls-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255, 248, 228, 0.65); font-weight: 700; }
+.cls-pill.awakened { background: linear-gradient(135deg, #fff3cf, #edd399); border-color: #b8893b; color: #6e3c0e; }
+.awaken-cta-sm { padding: 2px 10px; border-radius: 999px; font-weight: 800; background: linear-gradient(180deg, #c66a22, #8e3816); border: 1px solid #f0c46b; color: #fff6df; }
+.sub-awaken-txt { color: #8e3816; }
+.sub-open-btn { margin-left: auto; }
+.sub-milestones { flex: 1 0 100%; display: grid; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed rgba(184, 149, 90, 0.55); }
+.sub-ms-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; line-height: 1.45; }
+.ms-chip { font-size: 0.74rem; font-weight: 800; padding: 0 5px; border-radius: 4px; background: rgba(47, 122, 30, 0.14); border: 1px solid #2f7a1e; color: #1f5c13; }
+.sub-ms-next { padding-left: 2px; font-size: 0.82rem; }
 .evo-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; margin-bottom: 10px; border: 1px solid var(--accent); border-radius: var(--radius); background: rgba(240, 208, 131, 0.1); }
 .evo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; padding-top: 4px; border-top: 1px dashed var(--border); }
 .evo-tier { border-color: var(--accent); color: var(--accent); }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import ItemIcon from '../items/ItemIcon.vue'
 import type { DrawSource } from '../items/itemIcon'
 import Hint from '../ui/Hint.vue'
@@ -8,6 +8,10 @@ import { fileToIcon } from './iconUpload'
 // 圖示欄位：上傳一張圖覆蓋內建的圖示，移除後換回內建的（fallback）
 const props = defineProps<{ modelValue?: string; fallback: DrawSource; hint?: string; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string | undefined] }>()
+let isUnmounted = false
+onBeforeUnmount(() => {
+  isUnmounted = true
+})
 
 const input = ref<HTMLInputElement>()
 const error = ref('')
@@ -19,9 +23,11 @@ async function pick(e: Event) {
   if (!file) return
   error.value = ''
   try {
-    emit('update:modelValue', await fileToIcon(file))
+    const icon = await fileToIcon(file)
+    if (isUnmounted) return
+    emit('update:modelValue', icon)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : String(err)
+    if (!isUnmounted) error.value = err instanceof Error ? err.message : String(err)
   }
 }
 </script>

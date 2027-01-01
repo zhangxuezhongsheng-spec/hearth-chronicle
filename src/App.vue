@@ -35,6 +35,7 @@ import { edgePulse, floatText, placeCard, tween } from '@/fx/fx'
 import { stateKey } from '@/fx/seen'
 import type { IconName } from '@/components/ui/iconPaths'
 import { eventDialogOpen, openEvents } from '@/components/events/eventQueue'
+import { needsSubclassChoice } from '@/engine/subclasses'
 import { confirmDiscard, unsavedEdits } from '@/components/content/unsaved'
 import { tavernAudio } from '@/engine/tavernAudio'
 
@@ -99,6 +100,7 @@ const OwnedSlavesDialog = asyncModal(() => import('@/components/OwnedSlavesDialo
 const SaveDialog = asyncModal(() => import('@/components/SaveDialog.vue'), '存檔與讀檔')
 const SettingsView = asyncModal(() => import('@/components/SettingsView.vue'), '設定')
 const CharacterDialog = asyncModal(() => import('@/components/party/CharacterDialog.vue'), '角色詳情')
+const SubClassPanel = asyncModal(() => import('@/components/SubClassPanel.vue'), '職業分支・子職業覺醒')
 const CaptiveCompanionDialog = asyncModal(() => import('@/components/party/CaptiveCompanionDialog.vue'), '同行詳情')
 const MakeRoomDialog = asyncModal(() => import('@/components/party/MakeRoomDialog.vue'), '隊伍調整')
 const DiceAchievementDialog = asyncModal(() => import('@/components/DiceAchievementDialog.vue'), '骰子工坊與成就')
@@ -156,7 +158,7 @@ watch(
   { immediate: true },
 )
 const inCombat = computed(() => !!game.state?.combat)
-const pendingSkills = computed(() => game.state?.party.some((m) => m.pendingAbilityChoices?.length || m.attrPoints > 0) ?? false)
+const pendingSkills = computed(() => game.state?.party.some((m) => m.pendingAbilityChoices?.length || m.attrPoints > 0 || needsSubclassChoice(m)) ?? false)
 const suggestionCount = computed(() => game.state?.suggestions?.length ?? 0)
 // 需要回應的事件（事件視窗關著時在上方提醒）
 const eventCount = computed(() => game.pendingEventsList.length)
@@ -237,12 +239,24 @@ watch(() => !!game.state, (inGame) => {
 // 開場大門黑屏轉場後淡出露出「故事與模式選擇」的柔順黑幕
 const openingReveal = ref<'none' | 'solid' | 'fading'>('none')
 let revealTimer = 0
-function enterCreateFromOpening() {
+let revealRaf1 = 0
+let revealRaf2 = 0
+function cancelRevealAnim() {
   window.clearTimeout(revealTimer)
+  revealTimer = 0
+  window.cancelAnimationFrame(revealRaf1)
+  revealRaf1 = 0
+  window.cancelAnimationFrame(revealRaf2)
+  revealRaf2 = 0
+}
+function enterCreateFromOpening() {
+  cancelRevealAnim()
   openingReveal.value = 'solid'
   screen.value = 'origin'
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
+  revealRaf1 = window.requestAnimationFrame(() => {
+    revealRaf1 = 0
+    revealRaf2 = window.requestAnimationFrame(() => {
+      revealRaf2 = 0
       openingReveal.value = 'fading'
       revealTimer = window.setTimeout(() => { openingReveal.value = 'none' }, 780)
     })
@@ -252,7 +266,6 @@ function chooseOrigin(id: StoryOriginId) {
   selectedOrigin.value = id
   screen.value = 'new'
 }
-onBeforeUnmount(() => window.clearTimeout(revealTimer))
 
 async function goHome() {
   if (!(await confirmDiscard())) return
@@ -262,6 +275,7 @@ async function goHome() {
 function closeDialogs() {
   charOpen.value = showParty.value = showInventory.value = showRelations.value = showNotebook.value = showCraft.value = showContract.value = showSlaves.value = showSaves.value = showSettings.value = false
   game.closeNobilityPanel()
+  game.closeSubclassDialog()
   game.closeNewspaper()
 }
 
@@ -277,8 +291,6 @@ function openSettings(page: string) {
 }
 // 冒險頁面的「AI」泡泡視窗按「完整設定」：打開設定的那一頁
 const onOpenSettings = (e: Event) => openSettings(String((e as CustomEvent).detail ?? 'narration'))
-window.addEventListener('elondia:open-settings', onOpenSettings)
-onBeforeUnmount(() => window.removeEventListener('elondia:open-settings', onOpenSettings))
 const showParty = ref(false)
 const showInventory = ref(false)
 const showRelations = ref(false)
@@ -296,8 +308,6 @@ function openSlaves(id = '') {
   showSlaves.value = true
 }
 const onOpenSlaves = (e: Event) => openSlaves(String((e as CustomEvent).detail ?? ''))
-window.addEventListener('elondia:open-slaves', onOpenSlaves)
-onBeforeUnmount(() => window.removeEventListener('elondia:open-slaves', onOpenSlaves))
 /** 現在可以請求主人讓你出門、出城或延長許可（按鈕上提示一下） */
 const canAskMaster = computed(() => {
   const s = game.state
@@ -327,6 +337,7 @@ const anyAppModalOpen = computed(
     || showSettings.value
     || charOpen.value
     || !!captiveDialogMember.value
+    || !!game.subclassDialogMemberId
     || !!game.makeRoom
     || achievements.dialogOpen
     || game.nobilityPanelOpen
@@ -360,6 +371,7 @@ const clock = computed(() => (game.state ? formatTime(game.state.time).split(' '
 // 960～1180 寬：只放得下兩欄，右欄（這裡的人、地點）改成左欄的第二個分頁
 const NARROW = '(min-width: 961px) and (max-width: 1180px)'
 const narrow = ref(window.matchMedia(NARROW).matches)
+let narrowMql: MediaQueryList | null = null
 const sideTab = ref<'map' | 'here'>('map')
 const showLeft = computed(() => !narrow.value || inCombat.value || sideTab.value === 'map')
 const showRight = computed(() => !inCombat.value && (!narrow.value || sideTab.value === 'here'))
@@ -470,7 +482,11 @@ function onAppFirstGesture() {
 }
 
 onMounted(() => {
-  window.matchMedia(NARROW).addEventListener('change', onNarrow)
+  narrowMql = window.matchMedia(NARROW)
+  narrow.value = narrowMql.matches
+  narrowMql.addEventListener('change', onNarrow)
+  window.addEventListener('elondia:open-settings', onOpenSettings)
+  window.addEventListener('elondia:open-slaves', onOpenSlaves)
   window.addEventListener('keydown', onKey)
   window.addEventListener('beforeunload', onLeave)
   window.addEventListener('pointerdown', onAppFirstGesture, { once: true, passive: true })
@@ -479,7 +495,12 @@ onMounted(() => {
   void game.purgeDemoSaves()
 })
 onBeforeUnmount(() => {
-  window.matchMedia(NARROW).removeEventListener('change', onNarrow)
+  cancelRevealAnim()
+  stopMoney?.()
+  narrowMql?.removeEventListener('change', onNarrow)
+  narrowMql = null
+  window.removeEventListener('elondia:open-settings', onOpenSettings)
+  window.removeEventListener('elondia:open-slaves', onOpenSlaves)
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('beforeunload', onLeave)
   window.removeEventListener('pointerdown', onAppFirstGesture)
@@ -659,6 +680,15 @@ onBeforeUnmount(() => {
     <PartyCards v-else @detail="openCharacter" />
   </AppDialog>
   <CharacterDialog v-if="game.state" v-model:member="charMember" v-model:tab="charTab" :open="charOpen" @close="charOpen = false" />
+  <AppDialog
+    :open="!!game.subclassDialogMemberId"
+    title="🌟 職業分支 · 子職業覺醒"
+    icon="sparkles"
+    width="920px"
+    @close="game.closeSubclassDialog()"
+  >
+    <SubClassPanel :initial-member-id="game.subclassDialogMemberId ?? undefined" @close="game.closeSubclassDialog()" />
+  </AppDialog>
   <CaptiveCompanionDialog :member-id="captiveDialogMember" @close="captiveDialogMember = null" />
   <AppDialog :open="showInventory" title="行囊" icon="backpack" width="1000px" @close="showInventory = false">
     <InventoryView />
@@ -687,7 +717,6 @@ onBeforeUnmount(() => {
   </AppDialog>
 
   <MakeRoomDialog />
-  <ImagePromptConfirmDialog />
   <UnsavedDialog />
   <DiceAchievementDialog />
   <LifeSkillsDialog v-if="game.lifeSkillsDialogOpen" />
@@ -697,6 +726,7 @@ onBeforeUnmount(() => {
   <NewspaperModal v-if="game.state && game.newspaperModalOpen" />
   <NewspaperToast v-if="game.state" />
   <EventCenter v-if="game.state" @open-party="onOpenParty" @open-relations="tab = 'adventure'; showRelations = true" />
+  <ImagePromptConfirmDialog />
   <div v-if="openingReveal !== 'none'" class="opening-fade-in-veil" :class="openingReveal" aria-hidden="true" />
 </template>
 

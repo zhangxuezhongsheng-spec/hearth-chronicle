@@ -20,7 +20,25 @@ const canvasEl = ref<HTMLCanvasElement | null>(null)
 const progress = ref(0)
 const tipIndex = ref(0)
 const showCancelBtn = ref(false)
-let cancelRevealTimer: number | undefined
+const activeTimers = new Set<number>()
+let isUnmounted = false
+
+function trackTimeout(fn: () => void, ms: number): number {
+  const id = window.setTimeout(() => {
+    activeTimers.delete(id)
+    if (isUnmounted) return
+    fn()
+  }, ms)
+  activeTimers.add(id)
+  return id
+}
+
+function clearTimers(): void {
+  for (const id of activeTimers) {
+    window.clearTimeout(id)
+  }
+  activeTimers.clear()
+}
 
 const ARCHETYPE_LABEL: Record<DebateEnemyArchetype, string> = {
   merchant: '精明商賈',
@@ -227,21 +245,18 @@ watch(
     if (on && !wasOn) {
       tipIndex.value = Math.floor(Math.random() * TACTICAL_TIPS.length)
       showCancelBtn.value = false
-      if (cancelRevealTimer) window.clearTimeout(cancelRevealTimer)
-      cancelRevealTimer = window.setTimeout(() => {
+      clearTimers()
+      trackTimeout(() => {
         if (meta.value && meta.value.stage === 'analyzing') {
           showCancelBtn.value = true
         }
       }, 3500)
       playDebateIntroStart()
       startProgressAnim()
-      window.setTimeout(() => startParticles(), 16)
+      trackTimeout(() => startParticles(), 16)
     } else if (!on) {
       showCancelBtn.value = false
-      if (cancelRevealTimer) {
-        window.clearTimeout(cancelRevealTimer)
-        cancelRevealTimer = undefined
-      }
+      clearTimers()
       stopProgressAnim()
       stopParticles()
     }
@@ -260,10 +275,8 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  if (cancelRevealTimer) {
-    window.clearTimeout(cancelRevealTimer)
-    cancelRevealTimer = undefined
-  }
+  isUnmounted = true
+  clearTimers()
   stopProgressAnim()
   stopParticles()
 })

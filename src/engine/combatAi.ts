@@ -28,14 +28,15 @@ export interface CombatAiHost {
   isThreatened: (combat: CombatState, actor: Combatant) => boolean
   isInRange: (combat: CombatState, actor: Combatant, target: Combatant, range: number, ignoreLos?: boolean) => boolean
   weaponRangeOf: (c: Combatant) => number
-  abilityApCost: (a: AbilityDef) => number
+  weaponAttackApCost?: (actor?: Combatant, consumeDiscount?: boolean) => number
+  abilityApCost: (a: AbilityDef, actor?: Combatant) => number
   abilityRangeOf: (actor: Combatant, a: AbilityDef) => number
   combatAbilityDef: (actor: Combatant, id: string) => AbilityDef
   usableAbilities: (combat: CombatState, actorId: string) => AbilityDef[]
   validTargets: (combat: CombatState, actorId: string, a?: AbilityDef) => Combatant[]
   validCastTiles: (combat: CombatState, actor: Combatant, a: AbilityDef) => BattlePos[]
   previewAoeCells: (combat: CombatState, actor: Combatant, a: AbilityDef, center: BattlePos) => { cells: BattlePos[]; targets: Combatant[] }
-  isFriendlyFireAoe: (a: AbilityDef) => boolean
+  isFriendlyFireAoe: (a: AbilityDef, actor?: Combatant) => boolean
   defenseMult: (c: Combatant, type: string) => number
   effectiveLustMax: (c: Combatant) => number
   availableSummonSlots: (combat: CombatState, caster: Combatant, spec: SummonDef) => number
@@ -116,6 +117,7 @@ function freshStatuses(a: AbilityDef, who: Combatant, to: ApplyDef['to'][]): boo
 }
 
 function isHardControlStatus(statusId: string): boolean {
+  if (!statusId) return false
   const c = statusDef(statusId).control
   return c === 'stun' || c === 'confuse' || c === 'silence' || c === 'no_cast' || statusId === 'restrained' || statusId === 'blinded' || statusId === 'prone'
 }
@@ -125,6 +127,7 @@ export function inferCombatRole(actor: Combatant, host: CombatAiHost): TacticalR
   const isParty = actor.side === 'party'
   const wRange = host.weaponRangeOf(actor)
   const cls = actor.classId ?? ''
+  const sub = actor.subclass ?? ''
   const defs = actor.abilities.map((id) => {
     try { return host.combatAbilityDef(actor, id) } catch { return null }
   }).filter((a): a is AbilityDef => !!a)
@@ -139,14 +142,19 @@ export function inferCombatRole(actor: Combatant, host: CombatAiHost): TacticalR
 
   const isBacklineHunter = actor.aiStyle === 'backline_hunter' || !!actor.ai?.ignore_threat
   const isTank = actor.aiStyle === 'juggernaut' || cls === 'fighter' || cls === 'paladin' || cls === 'barbarian'
-  const isHealer = cls === 'cleric' || cls === 'bard' || cls === 'druid' || (hasHealOrRevive && !isTank)
-  const isCaster = cls === 'wizard' || cls === 'xianshi' || (hasSpells && rangedSpellMax >= 4 && !isTank)
-  const isRanged = !isBacklineHunter && (actor.aiStyle === 'kiter' || wRange >= 3 || cls === 'ranger' || (isCaster && wRange >= 3) || (cls === 'wizard'))
+    || sub === 'druid_moon' || sub === 'wufu_badao'
+  const isHealer = (cls === 'cleric' && sub !== 'cleric_light') || (cls === 'bard' && sub !== 'bard_swords')
+    || (cls === 'druid' && sub !== 'druid_moon') || (hasHealOrRevive && !isTank && sub !== 'cleric_light' && sub !== 'bard_swords')
+  const isCaster = cls === 'wizard' || cls === 'xianshi' || sub === 'cleric_light' || (hasSpells && rangedSpellMax >= 4 && !isTank && sub !== 'bard_swords')
+  const isRanged = !isBacklineHunter && sub !== 'druid_moon' && sub !== 'bard_swords' && (
+    actor.aiStyle === 'kiter' || wRange >= 3 || cls === 'ranger' || (isCaster && wRange >= 3) || cls === 'wizard'
+  )
   const isFlanker =
     isBacklineHunter
     || actor.aiStyle === 'flanker'
     || cls === 'rogue'
     || cls === 'monk'
+    || sub === 'bard_swords'
     || (!isRanged && actor.attrs.dex >= 16)
     || (!isRanged && hasGapCloser && actor.attrs.dex >= 14)
   const isSummoner = actor.aiStyle === 'summoner' || hasSummon
@@ -299,7 +307,7 @@ function tryMoveToHealAlly(combat: CombatState, actor: Combatant, rng: Rng, host
     .filter((id) => {
       try {
         const a = host.combatAbilityDef(actor, id)
-        return (!!a.heal || !!a.revive) && (a.target === 'ally' || a.target === 'ally_or_downed') && host.abilityApCost(a) <= actor.ap
+        return (!!a.heal || !!a.revive) && (a.target === 'ally' || a.target === 'ally_or_downed') && host.abilityApCost(a, actor) <= actor.ap
       } catch {
         return false
       }
@@ -365,12 +373,34 @@ function tryMoveToHealAlly(combat: CombatState, actor: Combatant, rng: Rng, host
   return false
 }
 
-/** 檢查角色是否擁有可立即使用的位移突進技能（衝鋒／飛躍／攻擊型瞬移），若有則評估是否需要走位對齊 */
-function hasReadyGapCloser(combat: CombatState, actor: Combatant, host: CombatAiHost): AbilityDef | null {
+/** 檢查角色是否擁有可立即命中選定目標的位移突進技能（衝鋒／飛躍／攻擊型瞬移），若無法觸及目標則回傳 null 以便先用免費移動拉近距離 */
+function hasReadyGapCloser(combat: CombatState, actor: Combatant, target: Combatant, host: CombatAiHost): AbilityDef | null {
+  const grid = combat.grid
   for (const a of host.usableAbilities(combat, actor.id)) {
-    if (a.move?.kind === 'charge' && host.validTargets(combat, actor.id, a).length > 0) return a
+    if (a.move?.kind === 'charge') {
+      if (host.validTargets(combat, actor.id, a).some((t) => t.id === target.id)) return a
+      continue
+    }
     if ((a.move?.kind === 'leap' || a.move?.kind === 'teleport') && (a.damage?.length || a.target === 'enemy')) {
-      return a
+      if (!grid || !actor.pos || !target.pos) return a
+      const tiles = host.validCastTiles(combat, actor, a)
+      if (tiles.length === 0) continue
+      if (a.aoe) {
+        if (tiles.some((p) => host.previewAoeCells(combat, actor, a, p).targets.some((t) => t.id === target.id))) {
+          return a
+        }
+        continue
+      }
+      if (a.target === 'enemy') {
+        const atkRange = Math.max(1, host.abilityRangeOf(actor, a))
+        const canReachTarget = tiles.some((p) => {
+          if (unitGridDist(p, actor.footprint, target.pos!, target.footprint) > atkRange) return false
+          if (atkRange <= 2 && !canMeleeAcrossElevation(grid, p, target.pos!, actor.footprint, target.footprint, atkRange)) return false
+          if (!a.ignore_los && atkRange >= 3 && !hasLineOfSight(grid, p, target.pos!)) return false
+          return true
+        })
+        if (canReachTarget) return a
+      }
     }
   }
   return null
@@ -383,7 +413,7 @@ function tryAlignForCharge(combat: CombatState, actor: Combatant, target: Combat
   if ((actor.footprint?.w ?? 1) > 1 || (actor.footprint?.h ?? 1) > 1) return false
   const chargeSkill = actor.abilities
     .map((id) => { try { return host.combatAbilityDef(actor, id) } catch { return null } })
-    .find((a): a is AbilityDef => !!a && a.move?.kind === 'charge' && host.abilityApCost(a) <= actor.ap)
+    .find((a): a is AbilityDef => !!a && a.move?.kind === 'charge' && host.abilityApCost(a, actor) <= actor.ap)
   if (!chargeSkill || !chargeSkill.move) return false
   const { all, allies } = host.occupiedSets(combat, actor)
   // 若已經能直接衝鋒就不必多走
@@ -450,11 +480,11 @@ export function moveTactically(
     return true
   }
 
-  // 2) 若已能施放強勢突進位移技（衝鋒／飛躍／瞬移背刺）且目標不在普攻射程（或身為切後排獵手想直接飛切目標），保留 AP 與位置讓技能直接飛過去！
+  // 2) 若已能施放強勢突進位移技（衝鋒／飛躍／瞬移背刺）且能直接觸及選定目標，保留 AP 與位置讓技能直接飛過去！
   const wRange = host.weaponRangeOf(actor)
   const inWeaponNow = host.isInRange(combat, actor, target, wRange)
   if ((!inWeaponNow || role.isBacklineHunter) && !role.isRanged) {
-    const gapCloser = hasReadyGapCloser(combat, actor, host)
+    const gapCloser = hasReadyGapCloser(combat, actor, target, host)
     if (gapCloser) {
       // 切後排獵手如果已經能直接瞬移／飛躍切到後排目標背後，就不先步行撞前排借機！
       if (!inWeaponNow || gapCloser.move?.kind === 'teleport' || gapCloser.move?.kind === 'leap') return false
@@ -640,7 +670,7 @@ function pickBestAoeTile(
     : host.validCastTiles(combat, actor, a)
   if (!candidates.length) return null
 
-  const ff = host.isFriendlyFireAoe(a)
+  const ff = host.isFriendlyFireAoe(a, actor)
   let best: { tile: BattlePos; foeCount: number; allyCount: number; value: number } | null = null
 
   for (const p of candidates) {
@@ -764,7 +794,8 @@ function pickBestPureTeleport(
   }
 
   // B) 近戰／刺客遠距離無法步行到位時，若瞬移後還剩足夠 AP 發動攻擊，直接閃現至敵人背後背刺！
-  if (!role.isRanged && target.pos && actor.ap - host.abilityApCost(a) >= combatRules.action_costs.weapon_attack) {
+  const atkAp = host.weaponAttackApCost ? host.weaponAttackApCost(actor) : combatRules.action_costs.weapon_attack
+  if (!role.isRanged && target.pos && actor.ap - host.abilityApCost(a, actor) >= atkAp) {
     const curDist = unitGridDist(actor.pos, actor.footprint, target.pos, target.footprint)
     const wRange = host.weaponRangeOf(actor)
     if (curDist > wRange + (actor.moveLeft ?? 0)) {
@@ -806,8 +837,10 @@ export function chooseTacticalAction(
 
   for (const a of host.usableAbilities(combat, actor.id)) {
     const isLimited = a.uses?.per_combat !== undefined || a.uses?.per_rest !== undefined
+    const isSubclassSkill = a.id.startsWith('sc_')
+    const isSubclassUlt = isSubclassSkill && a.uses?.per_combat === 1
     const isBossSig = a.id.startsWith('wb_sk_') || a.id.startsWith('db_sk_') || /^(solar_eclipse|abyssal_maelstrom|chronos_fracture|crimson_blood_feast|astral_supernova|mythic_dominion)/.test(a.id)
-    const sigBonus = a.id.startsWith('db_sk_') ? 1.6 : isBossSig ? 1.8 : 0
+    const sigBonus = a.id.startsWith('db_sk_') ? 1.6 : isBossSig ? 1.8 : isSubclassSkill ? 1.0 : 0
 
     // 1) 慾望消退
     if (a.lust_relief && !a.damage?.length) {
@@ -847,16 +880,26 @@ export function chooseTacticalAction(
       }
     }
 
-    // 4) 治療（搶救瀕死隊友 > 穩定血線 > 群體抬血）
+    // 4) 治療（搶救瀕死隊友 > 穩定血線 > 群體抬血；兼顧招牌治療、治療量、附盾與淨化價值）
     if (a.heal && !a.damage?.length && a.move?.kind !== 'teleport') {
       const pool = a.target === 'self'
         ? [actor]
         : a.target === 'all_allies'
           ? host.healableAlliesOf(combat, actor)
           : host.validTargets(combat, actor.id, a)
+      const healAttrKey = a.attr === 'casting' ? actor.castingAttr : (a.attr ?? 'fai')
+      const healAttrMod = Math.max(0, Math.floor(((actor.attrs[healAttrKey] ?? 10) - 10) / 2))
+      const calcAvgHeal = (refTarget: Combatant) => a.heal!.full
+        ? refTarget.maxHp
+        : (a.heal!.flat ?? 0) + avgDice(a.heal!.dice) + (a.heal!.mod ? healAttrMod : 0) + (a.heal!.level ? actor.level : 0)
       const dyingAlly = pool.find((x) => host.isDying(x))
       if (dyingAlly) {
-        options.push({ ability: a, target: a.target === 'ally' || a.target === 'ally_or_downed' ? dyingAlly.id : undefined, score: 16.5 })
+        const sizeBonus = Math.min(3, calcAvgHeal(dyingAlly) / 18)
+        options.push({
+          ability: a,
+          target: a.target === 'ally' || a.target === 'ally_or_downed' ? dyingAlly.id : undefined,
+          score: 16.5 + sigBonus + sizeBonus * 0.5,
+        })
         continue
       }
       const threshold = role.isHealer ? 0.72 : 0.58
@@ -864,10 +907,15 @@ export function chooseTacticalAction(
       if (!hurt.length) continue
       const multiBonus = a.target === 'all_allies' && hurt.length >= 2 ? hurt.length * 1.6 : 0
       const worst = hurt[0]!
+      const avgHeal = calcAvgHeal(worst)
+      const sizeBonus = Math.min(3, avgHeal / 18)
+      const shieldBonus = a.shield ? 1.5 : 0
+      const hasAnyDebuff = pool.some((x) => x.statuses.some((s) => statusDef(s.id).kind === 'debuff'))
+      const cleanseBonus = a.cleanse && hasAnyDebuff ? 1.2 : 0
       options.push({
         ability: a,
         target: a.target === 'ally' || a.target === 'ally_or_downed' ? worst.id : undefined,
-        score: 6.2 + (1 - hpRatio(worst)) * 8.5 + multiBonus,
+        score: 6.2 + (1 - hpRatio(worst)) * 8.5 + multiBonus + sigBonus + sizeBonus + shieldBonus + cleanseBonus,
       })
       continue
     }
@@ -892,36 +940,93 @@ export function chooseTacticalAction(
       continue
     }
 
-    // 7) 增益／護盾／回環（不重複疊加相同狀態；開場與護盾空缺時積極使用）
+    // 7) 增益／護盾／回環／友軍支援（不重複疊加相同狀態；開場與護盾空缺時積極使用；不浪費 per_combat:1 大招給收尾雜兵）
     const harmful = !!a.damage?.length || a.target === 'enemy' || a.target === 'all_enemies' || a.target === 'random_enemies'
     if (!harmful) {
       if (a.recover_slot) {
         options.push({ ability: a, score: 7.2 })
         continue
       }
+      // 收尾防呆：若場上只剩 1 隻極低血非首領小怪，避免浪費 per_combat:1 增益大招
+      const trivialCleanup = isSubclassUlt
+        && foes.length === 1
+        && !foes[0]!.boss
+        && !foes[0]!.headliner
+        && foes[0]!.hp <= Math.max(12, estimateWeaponDamage(actor, foes[0]!, host) * 1.2)
+      if (trivialCleanup) continue
+
+      if (a.target === 'ally') {
+        const validAllies = host.validTargets(combat, actor.id, a)
+        if (!validAllies.length) continue
+        if (a.ap_give) {
+          const candidates = validAllies
+            .filter((u) => u.id !== actor.id && host.isActive(u) && u.ap < u.apMax)
+            .sort((x, y) => (y.apMax - y.ap) - (x.apMax - x.ap) || y.level - x.level)
+          const bestAlly = candidates[0]
+          if (bestAlly) {
+            options.push({ ability: a, target: bestAlly.id, score: 6.4 + sigBonus })
+          }
+          continue
+        }
+        if (a.shield) {
+          const needy = validAllies
+            .filter((u) => host.isActive(u) && u.tempHp < Math.round(u.maxHp * 0.25))
+            .sort((x, y) => hpRatio(x) - hpRatio(y))
+          if (needy.length) {
+            const pick = needy[0]!
+            options.push({ ability: a, target: pick.id, score: 5.5 + (1 - hpRatio(pick)) * 5.0 + sigBonus })
+          }
+          continue
+        }
+        const buffTarget = validAllies.find((u) => freshStatuses(a, u, ['target']))
+        if (buffTarget) {
+          options.push({ ability: a, target: buffTarget.id, score: 5.2 + sigBonus })
+        }
+        continue
+      }
+
       const who = a.target === 'self' ? [actor] : a.target === 'all_allies' ? allies : [actor]
       const hasFresh = who.some((w) => freshStatuses(a, w, ['self', 'allies', 'target']))
-      const needsShield = !!a.shield && actor.tempHp < 25
+      const needsShield = !!a.shield && who.some((w) => w.tempHp < Math.round(w.maxHp * 0.25))
       if (!hasFresh && !needsShield && !a.ap_gain) continue
-      if (a.target === 'self' && taunted && !needsShield) continue
+      if (a.target === 'self' && taunted && !needsShield && !a.ap_gain) continue
+      const isBossFight = foes.some((f) => f.boss || f.headliner)
+      const selfCost = host.abilityApCost(a, actor)
+      // 高費自體防禦／變身 Buff（如圖騰野蠻人 sc_totem_primal_avatar 或 >=3 AP 純自增益）：
+      // 僅在血線 <80%、首領戰或面對 >=3 名敵人時施放，讓前排第 1–2 回合積極輸出不陷疊 Buff 迴圈
+      if (
+        actor.side === 'party'
+        && a.target === 'self'
+        && !a.ap_gain
+        && (a.id === 'sc_totem_primal_avatar' || selfCost >= 3)
+        && hpRatio(actor) >= 0.8
+        && !isBossFight
+        && foes.length < 3
+      ) {
+        continue
+      }
       const earlyBonus = combat.round <= 2 ? 2.2 : 0.4
-      const shieldBonus = needsShield && hpRatio(actor) < 0.78 ? 2.6 : needsShield ? 1.4 : 0
-      const apBonus = a.ap_gain ? 1.8 : 0
+      const shieldBonus = needsShield && who.some((w) => hpRatio(w) < 0.78) ? 2.8 : needsShield ? 1.6 : 0
+      const apBonus = a.ap_gain ? 2.2 : 0
       options.push({
         ability: a,
-        target: a.target === 'ally' ? actor.id : undefined,
+        target: undefined,
         score: 4.5 + earlyBonus + shieldBonus + apBonus + sigBonus - (isLimited ? 0.4 : 0),
       })
       continue
     }
 
-    const lustBonus = actor.ai?.lust && (a.damage?.some((d) => d.type === 'lust') || a.lust_gain || a.apply?.some((x) => statusDef(x.status).dot?.type === 'lust')) ? actor.ai.lust : 1
+    const lustBonus = actor.ai?.lust && (a.damage?.some((d) => d.type === 'lust') || a.lust_gain || a.apply?.some((x) => !!x?.status && statusDef(x.status).dot?.type === 'lust')) ? actor.ai.lust : 1
 
     // 8) 瞬移／跳躍 + 單體打擊（例如暗影瞬殺、猩紅血步華爾茲、流沙潛行毒襲）
     if ((a.move?.kind === 'teleport' || a.move?.kind === 'leap') && a.target === 'enemy') {
       const strike = pickBestBlinkStrike(combat, actor, a, role, taunted, target, host)
       if (strike) {
-        options.push({ ability: a, target: strike.target.id, tile: strike.tile, score: (strike.score + sigBonus) * lustBonus })
+        const wasteUlt = isSubclassUlt && !strike.target.boss && !strike.target.headliner
+          && strike.target.hp <= Math.max(12, estimateWeaponDamage(actor, strike.target, host) * 1.15)
+        if (!wasteUlt) {
+          options.push({ ability: a, target: strike.target.id, tile: strike.tile, score: (strike.score + sigBonus) * lustBonus })
+        }
       }
       continue
     }
@@ -930,7 +1035,14 @@ export function chooseTacticalAction(
     if (combat.grid && a.aoe) {
       const aoePick = pickBestAoeTile(combat, actor, a, role, host)
       if (!aoePick) continue
-      let score = aoePick.value + sigBonus
+      // 禁止將 per_combat:1 子職業大招浪費在單隻極低血小怪上
+      if (isSubclassUlt && aoePick.foeCount === 1) {
+        const hitFoe = host.previewAoeCells(combat, actor, a, aoePick.tile).targets.find((u) => u.side !== actor.side)
+        if (hitFoe && !hitFoe.boss && !hitFoe.headliner && hitFoe.hp <= Math.max(14, estimateWeaponDamage(actor, hitFoe, host) * 1.25)) {
+          continue
+        }
+      }
+      let score = aoePick.value + sigBonus + (isSubclassUlt && aoePick.foeCount >= 2 ? 1.6 : 0)
       if (a.move?.kind === 'leap' && !inWeapon) score += 3.0 // 跳躍兼顧突進縮距
       if (a.move?.kind === 'knockback' && threatened) score += 2.2
       if (a.move?.kind === 'pull') score += 1.6
@@ -951,6 +1063,10 @@ export function chooseTacticalAction(
       for (const cand of candidates) {
         if (!a.damage?.length && !freshStatuses(a, cand, ['target'])) continue
         if (!a.damage?.length && a.apply?.every((x) => x.if_weaker) && cand.level >= actor.level) continue
+        // 不浪費 per_combat:1 單體大招在殘血一刀可收的非首領雜兵身上
+        if (isSubclassUlt && !cand.boss && !cand.headliner && cand.hp <= Math.max(12, estimateWeaponDamage(actor, cand, host) * 1.15)) {
+          continue
+        }
 
         const flank = combat.grid && actor.pos && cand.pos && cand.facing
           ? flankRelation(actor.pos, cand.pos, cand.facing)
@@ -960,6 +1076,8 @@ export function chooseTacticalAction(
         const shieldBonus = cand.bossState && cand.bossState.phaseShield > 0 && est > 0 ? 2.4 : 0
         const prioBonus = cand.id === target.id ? 1.5 : 0
         const ccBonus = (a.apply ?? []).some((ap) => isHardControlStatus(ap.status) && !cand.statuses.some((s) => s.id === ap.status)) ? 2.6 : 0
+        const markBonus = (a.apply ?? []).some((ap) => (ap.status === 'vow_nemesis' || ap.status === 'talisman_hex') && !cand.statuses.some((s) => s.id === ap.status)) ? 2.8 : 0
+        const ultBossBonus = isSubclassUlt && (cand.boss || cand.headliner || hpRatio(cand) >= 0.45) ? 1.8 : 0
 
         let moveBonus = 0
         if (a.move?.kind === 'charge') {
@@ -968,7 +1086,7 @@ export function chooseTacticalAction(
         } else if (a.move?.kind === 'retreat' && threatened) {
           moveBonus = 4.5
         } else if (a.move?.kind === 'knockback' && combat.grid && actor.pos && cand.pos) {
-          const push = pushDestination(combat.grid, actor.pos, cand.pos, a.move.dist, host.occupiedSets(combat, cand).all)
+          const push = pushDestination(combat.grid, actor.pos, cand.pos, a.move.dist, host.occupiedSets(combat, cand).all, cand.footprint)
           if (threatened) moveBonus += 2.6
           if (push.collided) moveBonus += 2.4
         } else if (a.move?.kind === 'pull' && combat.grid && actor.pos && cand.pos) {
@@ -978,7 +1096,7 @@ export function chooseTacticalAction(
 
         const lifestealBonus = a.lifesteal && hpRatio(actor) < 0.75 ? 2.2 : 0
         const baseScore = a.damage?.length ? 3.4 + Math.min(5.5, est / 22) : 3.2
-        const s = (baseScore + killBonus + shieldBonus + prioBonus + ccBonus + moveBonus + lifestealBonus + sigBonus) * lustBonus
+        const s = (baseScore + killBonus + shieldBonus + prioBonus + ccBonus + markBonus + ultBossBonus + moveBonus + lifestealBonus + sigBonus) * lustBonus
         if (!bestSub || s > bestSub.score) {
           bestSub = { unit: cand, score: s }
         }
@@ -1004,7 +1122,8 @@ export function chooseTacticalAction(
   }
 
   // 計算基本武器攻擊的基準分數
-  const canWeapon = actor.ap >= combatRules.action_costs.weapon_attack && inWeapon
+  const weaponApCost = host.weaponAttackApCost ? host.weaponAttackApCost(actor) : combatRules.action_costs.weapon_attack
+  const canWeapon = actor.ap >= weaponApCost && inWeapon
   let weaponScore = 0
   if (canWeapon) {
     const flank = combat.grid && actor.pos && target.pos && target.facing
@@ -1074,8 +1193,9 @@ export function runTacticalTurn(combat: CombatState, actor: Combatant, rng: Rng,
     }
 
     const wRange = host.weaponRangeOf(actor)
-    if (actor.ap >= combatRules.action_costs.weapon_attack && (!combat.grid || host.isInRange(combat, actor, target, wRange))) {
-      actor.ap -= combatRules.action_costs.weapon_attack
+    const atkApCost = host.weaponAttackApCost ? host.weaponAttackApCost(actor) : combatRules.action_costs.weapon_attack
+    if (actor.ap >= atkApCost && (!combat.grid || host.isInRange(combat, actor, target, wRange))) {
+      actor.ap -= host.weaponAttackApCost ? host.weaponAttackApCost(actor, true) : combatRules.action_costs.weapon_attack
       host.weaponAttack(combat, rng, actor, target, '攻擊')
       host.flushReleases(combat, rng)
       host.checkEnd(combat)
@@ -1088,8 +1208,8 @@ export function runTacticalTurn(combat: CombatState, actor: Combatant, rng: Rng,
         .filter((f) => host.isInRange(combat, actor, f, wRange))
         .sort((a, b) => hpRatio(a) - hpRatio(b))[0]
       : undefined
-    if (inReachFoe && actor.ap >= combatRules.action_costs.weapon_attack) {
-      actor.ap -= combatRules.action_costs.weapon_attack
+    if (inReachFoe && actor.ap >= atkApCost) {
+      actor.ap -= host.weaponAttackApCost ? host.weaponAttackApCost(actor, true) : combatRules.action_costs.weapon_attack
       host.weaponAttack(combat, rng, actor, inReachFoe, '攻擊')
       host.flushReleases(combat, rng)
       host.checkEnd(combat)

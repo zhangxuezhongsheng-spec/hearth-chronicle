@@ -1,3 +1,5 @@
+import {bossRelief} from './bossRelief.js'
+import {bossArena} from './bossArena.js'
 import {wildSite} from './wildSites.js'
 import {wildLandmark} from './wildLandmarks.js'
 import {wildRuins} from './wildRuins.js'
@@ -39,8 +41,14 @@ export function relief(area){
 }
 
 export function landscape(ctx){
- const floor=relief(ctx.area)
+ const floor=ctx.boss?bossRelief(ctx.area):relief(ctx.area)
  const ground=wildGround(ctx,floor)
+ if(ctx.boss){
+  const site={x:ctx.boss.at.x-16,z:ctx.boss.at.y-10}
+  const life=wildEcology({...ctx,site},floor)
+  const arena=bossArena(ctx,floor,life)
+  return {...life,site,floor,update(t){arena.update(t);ground.update?.(t);life.update?.(t)},dispose(){arena.dispose();ground.dispose?.();life.dispose?.()}}
+ }
  const site=wildSite(ctx.area)
  const life=wildEcology({...ctx,site},floor)
  wildLandmark(ctx,floor,life,site)

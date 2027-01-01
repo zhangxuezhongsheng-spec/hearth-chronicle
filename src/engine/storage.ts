@@ -12,9 +12,18 @@ import { formatMoney } from './money'
 import { addItem, removeItem } from './state'
 import type { GameState, Home, InventoryItem } from './types'
 import { ownHomeOfArea } from './homes'
+import { hasOwnedManor, parseManorAreaKey } from './manor'
 
-/** 這一格的家具是儲物箱 */
+function isOwnedManorArea(state: GameState, area: Pick<Area, 'key'>): boolean {
+  const parsed = parseManorAreaKey(area.key)
+  return Boolean(parsed && hasOwnedManor(state, parsed.cityId))
+}
+
+/** 這一格的家具是儲物箱（含貴族莊園主宅內建儲物箱） */
 export function storageSpec(cell: Cell | undefined): FurnitureSpec | undefined {
+  if (cell?.kind === 'crate' && cell.name === '莊園儲物箱') {
+    return { function: 'storage', places: ['indoor'], slots: 40, money: true }
+  }
   const spec = cell?.furniture ? itemDef(cell.furniture)?.furniture : undefined
   return spec?.function === 'storage' ? spec : undefined
 }
@@ -40,7 +49,7 @@ export function storageSlots(cell: Cell | undefined): number {
 
 /** 這一格是箱子（或曾經是箱子、裡面還有東西） */
 function chestAt(state: GameState, area: Area, x: number, y: number): Cell {
-  if (!ownHomeOfArea(state, area)) throw new Error('只能用自己房子裡的箱子')
+  if (!ownHomeOfArea(state, area) && !isOwnedManorArea(state, area)) throw new Error('只能用自己房子裡的箱子')
   const cell = area.cells[y * area.width + x]
   if (!cell || (!storageSpec(cell) && !storageInUse(cell))) throw new Error('這一格不是儲物箱')
   return cell

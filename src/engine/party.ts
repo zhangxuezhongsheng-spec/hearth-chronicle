@@ -276,9 +276,9 @@ export function gainCondition(c: Character, id: string, report?: Report, seen = 
 
 // ---- 主角成為奴隸、獲釋、逃亡 ----
 
-/** 無法戰鬥的隊員（普通人或被綁走隨行的俘虜）：同行但不參與戰鬥、不分經驗 */
-export function isNoncombatant(c: Pick<Character, 'class'> & { nonCombatant?: boolean; bond?: Bond }): boolean {
-  return !!classes[c.class]?.noncombat || !!c.nonCombatant || c.bond === 'captive'
+/** 無法戰鬥的隊員（普通人、營地專屬後勤夥伴或被綁走隨行的俘虜）：同行但不參與戰鬥、不分經驗 */
+export function isNoncombatant(c: Pick<Character, 'class'> & { nonCombatant?: boolean; campOnly?: boolean; bond?: Bond }): boolean {
+  return !!classes[c.class]?.noncombat || !!c.nonCombatant || !!c.campOnly || c.bond === 'captive'
 }
 
 /**

@@ -2,14 +2,14 @@
 
 import { refundSpareAttrPoints } from './xpSinks'
 import { fitCreationPerks, sanitizePerk } from './perks'
-import { baseAttrs, createPlayer, gainXp, guildRankFor, recalc, totalLevelUpAttrPoints, xpToNext } from './character'
+import { attrsOf, baseAttrs, createPlayer, gainXp, guildRankFor, recalc, slotMaxFor, totalLevelUpAttrPoints, xpToNext } from './character'
 import { sanitizeEvolvedSkills } from './skillEvolution'
 import { ensureElixirAttrProvider, sanitizeElixirs } from './elixirs'
 import { checkFactionReputationPerks, grantGuildPromotionPerks, sanitizePerkMastery } from './perkMastery'
 import { pruneSpecialMaps } from './specialMaps'
 import { pruneParasites, refreshParasiteMarks } from './parasites'
 import { pruneLocations } from './pruneLocations'
-import { abilities, ATTR_IDS, attributeRules, canonicalReputationFaction, classDef, classes, contractDef, companionRules, findLocation, isChoosablePerk, itemDef, locationById, namedNpcById, perkDef, setSaveItems, specialMapOfKey, statuses, type Attrs, type PerkDef } from './data'
+import { abilities, ATTR_IDS, attributeRules, canonicalReputationFaction, classDef, classes, contractDef, companionRules, findLocation, isChoosablePerk, itemDef, locationById, namedNpcById, perkDef, setSaveItems, specialMapOfKey, statuses, subclassDef, subclassRules, type Attrs, type PerkDef } from './data'
 import { noteLoot } from './expedition'
 import { creationGear, gearRules, setExtraSlotCount, syncGear, wearDefaultUnderwear, type CreationGear } from './gear'
 import { addMerit, applyRankUp } from './guild'
@@ -29,7 +29,8 @@ import { familyTick } from './pregnancy'
 import { pcTagStartItems, sanitizePcTags } from './pcTags'
 import { startCrafts } from './crafting'
 import { createLifeSkillsState, ensurePartyLifeSkills } from './lifeSkills'
-import { occupationFor } from './npcs'
+import { hashString, occupationFor } from './npcs'
+import { assignNpcSubclass, needsSubclassChoice, unlockedSubclassMilestones } from './subclasses'
 import { syncWorldAges } from './age'
 import { addWorldFame, applyCappedReputationDelta, normalizeHumanAllianceState } from './nobility'
 import { ensureCurrentNewspaperIssue } from './newspaper'
@@ -233,8 +234,9 @@ function migrateJewelry(gear: Record<string, EquippedGear | undefined> | undefin
  * 15：成長與構築底層架構升級（1-30 級、檔位 B 硬核屬性、每 2 級 1 點屬性、取消升級特質、動態技能攜帶上限）：
  *     舊檔角色屬性對齊檔位 B 合法點數預算（避免神殿洗點退回舊版高額差值）、清掉舊預設 skillLoadout=12 與殘留升級特質視窗、平滑 20 級囤積經驗
  * 19：底層血量與純粹桌遊數值重平衡（取消隱藏全局倍率，重算全員 maxHp 並按比例保持目前血線）
+ * 20：5E 衍生子職業體系重構（徹底清除舊版跨職副職欄位 unlockedSubClasses / activeSubClass / subClassMastery / subClasses 與戰中 Combatant.subClass，校驗 subclass、截斷越界法術環並為 Lv.3+ 世界 NPC 自動配發 5E 子職業）
  */
-export const SAVE_SCHEMA = 19
+export const SAVE_SCHEMA = 20
 
 const SCHEMA_STEPS: [number, (state: GameState) => void][] = [
   [2, (s) => {
@@ -310,8 +312,8 @@ const SCHEMA_STEPS: [number, (state: GameState) => void][] = [
   [15, (s) => {
     migratePhase1Arch(s)
   }],
-  [16, (s) => {
-    migratePhase2SubClasses(s)
+  [16, () => {
+    /* superseded by schema 20 (5E derived subclasses) */
   }],
   [17, (s) => {
     for (const c of [...s.party, ...Object.values(s.npcs ?? {}).map((r) => r.character).filter((x): x is Character => !!x)]) {
@@ -335,25 +337,68 @@ const SCHEMA_STEPS: [number, (state: GameState) => void][] = [
       c.hp = ratio >= 1 ? c.maxHp : Math.max(c.hp > 0 ? 1 : 0, Math.round(c.maxHp * ratio))
     }
   }],
+  [20, (s) => {
+    migrate5eSubclasses(s)
+  }],
 ]
 
-function migratePhase2SubClasses(state: GameState) {
-  const chars = [...state.party, ...Object.values(state.npcs ?? {}).map((r) => r.character).filter((x): x is Character => !!x)]
-  for (const c of chars) {
-    if (c.unlockedSubClasses) {
-      c.unlockedSubClasses = [...new Set(c.unlockedSubClasses.filter((id) => id && id !== c.class && !!classes[id] && !classes[id]!.noncombat))]
-      if (!c.unlockedSubClasses.length) delete c.unlockedSubClasses
-    }
-    if (c.activeSubClass && (!c.unlockedSubClasses?.includes(c.activeSubClass) || c.activeSubClass === c.class)) {
-      delete c.activeSubClass
-    }
-    if (c.subClassMastery) {
-      const next: Record<string, number> = {}
-      for (const [k, v] of Object.entries(c.subClassMastery)) {
-        if (c.unlockedSubClasses?.includes(k)) next[k] = Math.max(0, Math.min(100, Math.floor(Number(v) || 0)))
+interface LegacySubClassFields {
+  unlockedSubClasses?: unknown
+  activeSubClass?: unknown
+  subClassMastery?: unknown
+  subClasses?: unknown
+}
+
+function migrate5eSubclasses(state: GameState) {
+  const cleanChar = (c: Character | undefined, autoAssignNpc: boolean) => {
+    if (!c) return
+    const legacy = c as Character & LegacySubClassFields
+    delete legacy.unlockedSubClasses
+    delete legacy.activeSubClass
+    delete legacy.subClassMastery
+    delete legacy.subClasses
+
+    // 校驗已存在的 5E subclass 是否合法且嚴格屬於本命主職業
+    if (c.subclass) {
+      const def = subclassDef(c.subclass)
+      if (!def || def.parentClass !== c.class || classes[c.class]?.noncombat) {
+        delete c.subclass
+        delete c.subclassChosenAt
+        delete c.subclassGrantedAbilities
       }
-      if (Object.keys(next).length) c.subClassMastery = next
-      else delete c.subClassMastery
+    }
+
+    // 非隊伍世界 NPC 若已達 Lv.3 且具戰鬥職業，依確定性種子自動配發 5E 子職業
+    if (
+      autoAssignNpc
+      && !c.subclass
+      && c.level >= subclassRules.unlock_level
+      && !classes[c.class]?.noncombat
+      && !c.nonCombatant
+      && !c.campOnly
+    ) {
+      assignNpcSubclass(c, new Rng(hashString(c.id)))
+    }
+
+    // 截斷可能殘留的舊跨職輔助法術環 slotsUsed，避免移除舊跨職法術位後陣列越界
+    const maxSlots = slotMaxFor(c.class, c.level, attrsOf(c), c.subclass).length
+    if (Array.isArray(c.slotsUsed) && c.slotsUsed.length > maxSlots) {
+      c.slotsUsed = c.slotsUsed.slice(0, maxSlots)
+    }
+
+    recalc(c)
+  }
+
+  for (const m of state.party ?? []) cleanChar(m, false)
+  for (const m of state.campReserve ?? []) cleanChar(m, false)
+  for (const rec of Object.values(state.npcs ?? {})) cleanChar(rec.character, true)
+
+  // 戰中存檔自癒：清除舊版 Combatant.subClass，同步對應角色的合法 5E subclass
+  if (state.combat?.combatants) {
+    for (const u of state.combat.combatants) {
+      delete (u as { subClass?: unknown }).subClass
+      const owner = state.party.find((m) => m.id === u.id)
+      if (owner?.subclass) (u as { subclass?: string }).subclass = owner.subclass
     }
   }
 }
@@ -1127,6 +1172,18 @@ export function commitReport(state: GameState, report: Report): Report {
         const from = member.level
         if (gainXp(member, x.amount, rng, true) > 0) {
           ;(c.level_up ??= []).push({ actor: member.id, from, to: member.level })
+          const subNotes: string[] = []
+          if (from < subclassRules.unlock_level && member.level >= subclassRules.unlock_level && needsSubclassChoice(member)) {
+            subNotes.push(`${member.name}已達 Lv.${subclassRules.unlock_level}，可在角色詳情或公會免費覺醒進階子職業！`)
+          } else if (member.subclass) {
+            const newlyUnlocked = unlockedSubclassMilestones(member).filter((m) => m.level > from && m.level <= member.level)
+            if (newlyUnlocked.length) {
+              subNotes.push(`${member.name}解鎖子職業里程碑：${newlyUnlocked.map((m) => `【${m.name}】`).join('、')}！`)
+            }
+          }
+          if (subNotes.length) {
+            report.outcome.summary = [report.outcome.summary, ...subNotes].filter(Boolean).join(' ')
+          }
         }
       }
     })

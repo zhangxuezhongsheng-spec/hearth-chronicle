@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { className, skillTrackRules } from '@/engine/data'
+import { skillTrackRules } from '@/engine/data'
 import { formatMoney } from '@/engine/money'
 import { isNoncombatant } from '@/engine/party'
 import { mentorCatalogFor, mentorsAtSpot } from '@/engine/skillTracks'
+import { formatClassWithSubclass } from '@/engine/subclasses'
 import { useGame } from '@/stores/game'
 
 const props = withDefaults(defineProps<{ spot?: string }>(), { spot: 'guild' })
@@ -37,8 +38,7 @@ function learn(abilityId: string, schoolName: string) {
 <template>
   <div v-if="member" class="mentor-panel">
     <p class="muted small intro">
-      10 級之後升級不再贈送技能，中高階戰技與高環法術需向城鎮導師潛心求學（每次耗時 {{ skillTrackRules.tracks.mentor_hours }} 小時）。
-      副職業亦可向導師修習最高至<b>史詩（epic）</b>品質的能力；傳說與神話能力為主職業專屬。
+      10 級之後升級不再贈送技能，中高階戰技、高環法術與子職業進階技能需向城鎮導師潛心求學（每次耗時 {{ skillTrackRules.tracks.mentor_hours }} 小時）。
     </p>
 
     <div v-if="members.length > 1" class="tabs">
@@ -49,7 +49,7 @@ function learn(abilityId: string, schoolName: string) {
         :class="{ primary: m.id === member.id }"
         @click="selectedMemberId = m.id"
       >
-        {{ m.name }}（{{ className(m.class) }}<template v-if="m.activeSubClass"> / {{ className(m.activeSubClass) }}</template>・Lv.{{ m.level }}）
+        {{ m.name }}（{{ formatClassWithSubclass(m) }}・Lv.{{ m.level }}）
       </button>
     </div>
 
@@ -68,7 +68,7 @@ function learn(abilityId: string, schoolName: string) {
     </div>
 
     <div v-if="!offers.length" class="muted small empty">
-      此處導師暫無適合 {{ member.name }} 目前主／副職業的高階傳授課程。
+      此處導師暫無適合 {{ member.name }} 目前主職與子職業的高階傳授課程。
     </div>
 
     <div v-else class="list">
@@ -77,7 +77,7 @@ function learn(abilityId: string, schoolName: string) {
           <div class="title">
             <b>{{ o.ability.name }}</b>
             <span class="tag">{{ QUALITY_NAME[o.quality] ?? o.quality }}</span>
-            <span class="tag" :class="o.via === 'main' ? 'main' : 'sub'">{{ o.via === 'main' ? '主職' : '副職' }}</span>
+            <span class="tag" :class="o.via === 'main' ? 'main' : 'sub'">{{ o.via === 'main' ? '主職' : '子職專屬' }}</span>
             <span class="small muted">
               {{ o.ability.type === 'spell' ? `${o.ability.circle} 環法術` : `Lv.${o.ability.unlock ?? 1} 戰技` }}・{{ o.school.name }}
             </span>
@@ -115,7 +115,7 @@ function learn(abilityId: string, schoolName: string) {
 .row-card.learned { opacity: 0.65; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tag.main { border-color: var(--accent); color: var(--accent); }
-.tag.sub { border-color: #7dc4ff; color: #b7dfff; }
+.tag.main { border-color: #b8893b; color: #6e3c0e; background: rgba(255, 243, 207, 0.7); font-weight: 700; }
+.tag.sub { border-color: #2e5a4a; color: #1f4738; background: rgba(46, 90, 74, 0.14); font-weight: 700; }
 .desc { margin: 0; line-height: 1.45; }
 </style>

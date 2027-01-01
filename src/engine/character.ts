@@ -5,10 +5,11 @@ import { pcTagSummary } from './pcTags'
 import { parasiteSummary, parasitesOf } from './parasites'
 import { npcPerksOf, perkCombat, perksOf } from './perks'
 import {
-  abilities as abilityTable, ATTR_IDS, armorDef, attributeRules, classAbilities, classDef, classes, combatRules, companionRules, genderPrompt, progression, weaponDef,
+  abilities as abilityTable, ATTR_IDS, armorDef, attributeRules, classAbilities, classDef, classes, combatRules, companionRules, genderPrompt, progression, subclassDef, subclassRules, weaponDef,
   type AbilityDef, type AffinityMap, type AttrId, type Attrs, type Mods, type NpcDef, type WeaponDef,
   mulResist,
 } from './data'
+import { assignNpcSubclass, canLearnAbilityByClass, formatClassWithSubclass, grantSubclassMilestoneAbilities, subclassStaticBonuses } from './subclasses'
 import { bonusesOff, gearBonuses, gearName, onlyNegative, gearRules, generateLoadout, startingGear, syncGear, wearDefaultUnderwear } from './gear'
 import { bodyOf } from './traits'
 import { dressNpc } from './outfits'
@@ -166,20 +167,16 @@ export function apRegenFor(level: number): number {
 }
 
 /** 法術環上限（索引 0 = 1 環）。依職業的施法者類型查表，再加上智力與信仰帶來的額外法術環。
- * 若主職業非施法者但生效副職為施法者，提供 1–3 環副職輔助環位，讓跨職法師／牧師／仙術師副職得以施放基礎法術。 */
-export function slotMaxFor(classId: string, level: number, attrs: Attrs, subClassId?: string): number[] {
+ * 若主職業非施法者但 5E 衍生子職業附帶 1/3 施法進度（如奧法騎士、詭術師），依 ceil(level / 3) 計算最高 4 環。 */
+export function slotMaxFor(classId: string, level: number, attrs: Attrs, subclassId?: string): number[] {
   const cls = classDef(classId)
   if (cls.caster === 'none') {
-    if (subClassId && subClassId !== classId) {
-      const sub = classDef(subClassId)
-      if (sub.caster !== 'none') {
-        const aux: number[] = [2]
-        if (level >= 5) aux.push(1)
-        if (level >= 11) aux.push(1)
-        return aux
-      }
-    }
-    return []
+    const sub = subclassDef(subclassId)
+    const subCast = sub && sub.parentClass === classId ? sub.spellcasting : undefined
+    if (!subCast || level < subclassRules.unlock_level) return []
+    const table = combatRules.spell_slots
+    const casterLevel = Math.ceil(level / 3)
+    return [...(table.full[String(Math.max(1, Math.min(progression.level.max, casterLevel)))] ?? [])].slice(0, 4)
   }
   const table = combatRules.spell_slots
   const casterLevel = cls.caster === 'full' ? level : Math.ceil(level / 2)
@@ -193,11 +190,11 @@ export function slotMaxFor(classId: string, level: number, attrs: Attrs, subClas
 }
 
 export function maxCircle(c: Character): number {
-  return slotMaxFor(c.class, c.level, attrsOf(c), c.activeSubClass).length
+  return slotMaxFor(c.class, c.level, attrsOf(c), c.subclass).length
 }
 
 export function slotsLeft(c: Character): number[] {
-  return slotMaxFor(c.class, c.level, attrsOf(c), c.activeSubClass).map((n, i) => Math.max(0, n - (c.slotsUsed[i] ?? 0)))
+  return slotMaxFor(c.class, c.level, attrsOf(c), c.subclass).map((n, i) => Math.max(0, n - (c.slotsUsed[i] ?? 0)))
 }
 
 export function maxCantrips(level: number): number {
@@ -207,20 +204,21 @@ export function maxCantrips(level: number): number {
 
 // ---- 戰鬥屬性 ----
 
-export function castingAttr(classId: string, subClassId?: string): AttrId {
+export function castingAttr(classId: string, subclassId?: string): AttrId {
   const cls = classDef(classId)
   if (cls.casting) return cls.casting
-  if (subClassId && subClassId !== classId) {
-    const sub = classDef(subClassId)
-    if (sub.casting) return sub.casting
+  const sub = subclassDef(subclassId)
+  if (sub && sub.parentClass === classId && sub.spellcasting?.casting) {
+    return sub.spellcasting.casting
   }
   return cls.priority[0]!
 }
 
-/** 幸運一擊閾值（自然骰 ≥ 此值）。屬性造成的下限為 attr_floor；crit 修正另外扣除，最低到 floor。 */
+/** 幸運一擊閾值（自然骰 ≥ 此值）。屬性造成的區間夾在 [attr_floor, 20]，避免負屬性修正溢出至 21；crit 修正另外扣除，最低到 floor。 */
 export function luckyThreshold(attrs: Attrs, critBonus = 0): number {
   const r = combatRules.lucky
-  const fromAttrs = Math.max(r.attr_floor, r.base - Math.floor((mod(attrs.dex) + mod(attrs.cha)) / 3))
+  const rawFromAttrs = r.base - Math.floor((mod(attrs.dex) + mod(attrs.cha)) / 3)
+  const fromAttrs = Math.min(20, Math.max(r.attr_floor, rawFromAttrs))
   return Math.max(r.floor, fromAttrs - critBonus)
 }
 
@@ -241,11 +239,17 @@ export function combatBonuses(c: Character): Record<BonusKey, { total: number; p
   const weapon = weaponFor(c)
   const gear = gearBonuses(c).mods
   const perks = perkCombat(c).mods
+  const subMods = subclassStaticBonuses(c).mods
   const cond: Mods = {}
   for (const s of c.status ?? []) {
     for (const [k, v] of Object.entries(companionRules.conditions[s]?.combat_mods ?? {})) cond[k as keyof Mods] = (cond[k as keyof Mods] ?? 0) + (v ?? 0)
   }
-  const shared = (k: keyof Mods): BonusPart[] => [{ src: '裝備', v: gear[k] ?? 0 }, { src: '特質', v: perks[k] ?? 0 }, { src: '狀態', v: cond[k] ?? 0 }]
+  const shared = (k: keyof Mods): BonusPart[] => [
+    { src: '裝備', v: gear[k] ?? 0 },
+    { src: '特質', v: perks[k] ?? 0 },
+    { src: '子職業', v: subMods[k] ?? 0 },
+    { src: '狀態', v: cond[k] ?? 0 },
+  ]
   const out = (parts: BonusPart[]) => {
     const kept = parts.filter((p) => p.v)
     return { total: kept.reduce((s, p) => s + p.v, 0), parts: kept }
@@ -292,21 +296,26 @@ export function weaponFor(c: Pick<Character, 'weapon' | 'level'>): WeaponDef {
   return { ...w, dice }
 }
 
-/** 防具類型 + 身上所有裝備（材料、附魔）+ 特質（包括種族特質）+ 職業（武僧的卸力）帶來的傷害倍率加減與戰鬥修正 */
-export function gearAffinities(c: Pick<Character, 'race' | 'class' | 'armor' | 'gear' | 'perks' | 'customPerks'>): { resist: AffinityMap; offense: AffinityMap; mods: Mods } {
+/** 防具類型 + 身上所有裝備（材料、附魔）+ 特質（包括種族特質）+ 職業（武僧的卸力）+ 5E 衍生子職業常駐里程碑帶來的傷害倍率加減與戰鬥修正 */
+export function gearAffinities(
+  c: Pick<Character, 'race' | 'class' | 'armor' | 'gear' | 'perks' | 'customPerks'> & Partial<Pick<Character, 'level' | 'subclass'>>,
+): { resist: AffinityMap; offense: AffinityMap; mods: Mods } {
   const armor = armorDef(c.armor)
   const gear = gearBonuses(c)
   // 特質（包括依種族自動擁有的種族特質）：一直生效的戰鬥修正、抗性與增傷
   const perks = perkCombat(c)
+  const sub = c.subclass && c.level !== undefined
+    ? subclassStaticBonuses({ class: c.class, level: c.level, subclass: c.subclass })
+    : undefined
   const resist: AffinityMap = {}
   const offense: AffinityMap = {}
-  for (const src of [armor.resist, gear.resist, perks.resist, classes[c.class]?.resist]) mulResist(resist, src)
-  for (const src of [armor.offense, gear.offense, perks.offense]) {
+  for (const src of [armor.resist, gear.resist, perks.resist, classes[c.class]?.resist, sub?.resist]) mulResist(resist, src)
+  for (const src of [armor.offense, gear.offense, perks.offense, sub?.offense]) {
     for (const [k, v] of Object.entries(src ?? {})) offense[k] = (offense[k] ?? 0) + (v ?? 0)
   }
   const mods: Mods = {}
-  for (const src of [gear.mods, perks.mods]) {
-    for (const [k, v] of Object.entries(src)) mods[k as keyof Mods] = (mods[k as keyof Mods] ?? 0) + (v ?? 0)
+  for (const src of [gear.mods, perks.mods, sub?.mods]) {
+    for (const [k, v] of Object.entries(src ?? {})) mods[k as keyof Mods] = (mods[k as keyof Mods] ?? 0) + (v ?? 0)
   }
   return { resist, offense, mods }
 }
@@ -380,6 +389,9 @@ export function createNpc(def: NpcDef, rng: Rng): Character {
       const targetAttr = priOrder.find((a) => c.attrs[a] < attributeRules.score.max) ?? priOrder[0]!
       c.attrs[targetAttr] = Math.min(attributeRules.score.max, c.attrs[targetAttr] + gain)
     }
+    if (c.level === subclassRules.unlock_level) {
+      assignNpcSubclass(c, rng, def.subclass)
+    }
     if (c.level <= progression.base_skill_max_level || c.level % 2 === 1) {
       const choice = npcAbilityPick(c, rng)
       if (choice) c.abilities.push(choice)
@@ -393,6 +405,11 @@ export function createNpc(def: NpcDef, rng: Rng): Character {
     if (v) c.attrs[a] = v
   }
   if (def.abilities?.length) c.abilities = [...new Set(def.abilities.filter((id) => !!abilityTable[id]))]
+  // Lv.3+ 戰鬥 NPC 重建最終攜帶槽並確保已配置 5E 衍生子職業與全部已解鎖里程碑能力（優先裝備 sc_* 專屬技）
+  if (c.level >= subclassRules.unlock_level) {
+    delete c.loadout
+    assignNpcSubclass(c, rng, def.subclass)
+  }
   if (def.gear) {
     c.gear = {}
     for (const [slot, spec] of Object.entries(def.gear)) {
@@ -425,13 +442,14 @@ export function abilityQuality(a: AbilityDef): SkillQuality {
   return combatRules.quality_by_level.find((q) => lvl >= q.levels[0] && lvl <= q.levels[1])?.quality ?? 'legendary'
 }
 
-/** 目前可以學的能力：技能看解鎖等級、法術看是否擁有該環、戲法看可學數量；品質不超過生命層級上限。 */
+/** 目前可以學的能力：技能看解鎖等級、法術看是否擁有該環、戲法看可學數量；品質不超過生命層級上限，且尊重 5E 子職業專屬權限。 */
 export function learnable(c: Character): AbilityDef[] {
   const cap = QUALITY_ORDER.indexOf(maxSkillQuality(c.level))
   const circles = maxCircle(c)
   const cantripsKnown = c.abilities.filter((id) => classAbilities(c.class).find((a) => a.id === id)?.type === 'cantrip').length
   return classAbilities(c.class).filter((a) => {
     if (c.abilities.includes(a.id)) return false
+    if (!canLearnAbilityByClass(c, a).ok) return false
     if (QUALITY_ORDER.indexOf(abilityQuality(a)) > cap) return false
     if (a.type === 'skill') return (a.unlock ?? 1) <= c.level
     if (a.type === 'spell') return (a.circle ?? 1) <= circles
@@ -459,9 +477,10 @@ function npcAbilityPick(c: Character, rng: Rng): string | undefined {
 export function baseLearnable(c: Character): AbilityDef[] {
   const capLv = Math.min(c.level, progression.base_skill_max_level)
   const cap = QUALITY_ORDER.indexOf(maxSkillQuality(capLv))
-  const circles = slotMaxFor(c.class, capLv, attrsOf(c)).length
+  const circles = slotMaxFor(c.class, capLv, attrsOf(c), c.subclass).length
   return classAbilities(c.class).filter((a) => {
     if (c.abilities.includes(a.id)) return false
+    if (!canLearnAbilityByClass(c, a).ok) return false
     // 軌 3 分流：非起始戲法統一由秘籍戲法池取得，不進 2–10 級升級選項
     if (a.type === 'cantrip') return false
     if (QUALITY_ORDER.indexOf(abilityQuality(a)) > cap) return false
@@ -508,13 +527,21 @@ export function rerollAbilityChoices(c: Character, rng: Rng, max = progression.a
   return picked
 }
 
-/** 學會一項能力（事件、任務的技能報酬、技能書、戲法秘籍）。必須是本職業能力、色情技能，或來自秘籍的非怪物戲法。 */
+function isNoncombatantChar(c: Pick<Character, 'class' | 'nonCombatant' | 'campOnly' | 'bond'>): boolean {
+  return !!classes[c.class]?.noncombat || !!c.nonCombatant || !!c.campOnly || c.bond === 'captive'
+}
+
+/** 學會一項能力（事件、任務的技能報酬、技能書、戲法秘籍）。必須符合本職／子職業權限、色情技能，或來自秘籍的非怪物戲法（非戰鬥人員不可學戰鬥技與戲法）。 */
 export function learnAbility(c: Character, id: string): AbilityDef {
   const raw = abilityTable[id]
-  const a = classAbilities(c.class).find((x) => x.id === id)
+  const noncombat = isNoncombatantChar(c)
+  if (noncombat && raw && !raw.classes.includes('lewd')) {
+    throw new Error('非戰鬥人員無法學習戰鬥能力或戲法')
+  }
+  const a = (!noncombat && raw && canLearnAbilityByClass(c, raw).ok ? raw : undefined)
     ?? (raw?.classes.includes('lewd') ? raw : undefined)
-    ?? (raw?.type === 'cantrip' && !raw.classes.includes('monster') ? raw : undefined)
-  if (!a) throw new Error('這個職業學不了這項能力')
+    ?? (!noncombat && raw?.type === 'cantrip' && !raw.classes.includes('monster') ? raw : undefined)
+  if (!a) throw new Error('這個職業或子職業學不了這項能力')
   if (c.abilities.includes(id)) throw new Error('已經學會了')
   c.abilities.push(id)
   return a
@@ -522,8 +549,13 @@ export function learnAbility(c: Character, id: string): AbilityDef {
 
 /** 技能書／戲法秘籍下一個能學的能力：還沒學、學得了的第一個；等級不夠時回傳原因 */
 export function nextBookAbility(c: Character, list: string[]): { ability?: AbilityDef; reason?: string } {
-  const open = list.map((id) => abilityTable[id]).filter((a): a is AbilityDef => !!a && !c.abilities.includes(a.id)
-    && (a.classes.includes('lewd') || (a.type === 'cantrip' && !a.classes.includes('monster')) || classAbilities(c.class).some((x) => x.id === a.id)))
+  const noncombat = isNoncombatantChar(c)
+  const entries = list.map((id) => abilityTable[id]).filter((a): a is AbilityDef => !!a)
+  if (noncombat && entries.length > 0 && entries.every((a) => !a.classes.includes('lewd'))) {
+    return { reason: `${c.name}是非戰鬥人員，無法研讀戰鬥技能書或戲法秘籍` }
+  }
+  const open = entries.filter((a) => !c.abilities.includes(a.id)
+    && (a.classes.includes('lewd') || (!noncombat && a.type === 'cantrip' && !a.classes.includes('monster')) || (!noncombat && canLearnAbilityByClass(c, a).ok)))
   if (!open.length) return { reason: `${c.name}已經學會書裡能學的能力了` }
   const ready = open.find((a) => (a.unlock ?? 1) <= c.level)
   if (ready) return { ability: ready }
@@ -694,7 +726,15 @@ export function settleSinkPending(c: Character) {
   else c.xpSinkPending = { ...(now.ability ? { ability: now.ability } : {}), ...(now.attr ? { attr: now.attr } : {}) }
 }
 
-export function gainXp(c: Character, amount: number, rng: Rng, staminaAdjusted = false): number {
+export function gainXp(
+  c: Character,
+  amount: number,
+  rng: Rng,
+  staminaAdjustedOrState: boolean | Pick<GameState, 'options'> | null = false,
+  state?: Pick<GameState, 'options'> | null,
+): number {
+  const staminaAdjusted = typeof staminaAdjustedOrState === 'boolean' ? staminaAdjustedOrState : false
+  const resolvedState = typeof staminaAdjustedOrState === 'object' ? staminaAdjustedOrState : state
   const actual = amount > 0 && !staminaAdjusted ? Math.max(1, Math.round(amount * staminaXpMultiplier(c))) : amount
   c.xp += actual
   let gained = 0
@@ -706,6 +746,7 @@ export function gainXp(c: Character, amount: number, rng: Rng, staminaAdjusted =
     c.level += 1
     gained += 1
     c.attrPoints += levelUpAttrGain(c.level)
+    if (c.subclass) grantSubclassMilestoneAbilities(c, resolvedState)
     recalc(c)
     // 升級僅在前 10 級發放基礎入門技能（10 級後改由導師、秘籍與熟練度進化取得），且升級不再送特質
     if (c.level <= progression.base_skill_max_level) {
@@ -741,6 +782,7 @@ export function snapshot(c: Character, before?: Character, player?: Character): 
     name: c.name,
     race: c.race,
     class: c.class,
+    ...(c.subclass ? { subclass: c.subclass } : {}),
     level: c.level,
     rank: guildRankFor(c.level),
     hp: [b.hp, c.hp, c.maxHp],
@@ -761,7 +803,7 @@ export function snapshot(c: Character, before?: Character, player?: Character): 
 /** 主角的設定（性別、出身、外貌、背景），交給 AI 參考。 */
 export function protagonistText(c: Character, birthplaceName?: string): string {
   const lines = [
-    `${c.name}｜${c.gender ? `${genderPrompt(c.gender)}｜` : ''}${c.age ? `${c.age}歲｜` : ''}${attributeRules.races[c.race]?.name ?? c.race}・${classDef(c.class).name} Lv.${c.level}${birthplaceName ? `｜出身：${birthplaceName}` : ''}`,
+    `${c.name}｜${c.gender ? `${genderPrompt(c.gender)}｜` : ''}${c.age ? `${c.age}歲｜` : ''}${attributeRules.races[c.race]?.name ?? c.race}・${formatClassWithSubclass(c)} Lv.${c.level}${birthplaceName ? `｜出身：${birthplaceName}` : ''}`,
     c.tags?.length ? `身分：${pcTagSummary(c)}` : '',
     c.appearance ? `外貌：${c.appearance}` : '',
     c.background ? `背景：${c.background}` : '',

@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { apMaxFor, attrOf, combatBonuses, xpToNext } from '@/engine/character'
 import { evaluateNpcAge, evaluatePlayerAge, npcAgeTooltip } from '@/engine/age'
-import { className, companionRules, conditionName, conditionTone, progression, raceName, statusDef } from '@/engine/data'
+import { companionRules, conditionName, conditionTone, progression, raceName, statusDef } from '@/engine/data'
+import { formatClassWithSubclass, needsSubclassChoice } from '@/engine/subclasses'
 import { formatMoney } from '@/engine/money'
 import { isNoncombatant } from '@/engine/party'
 import { currentStamina, maxStamina, staminaCheckBonus, staminaXpMultiplier } from '@/engine/stamina'
@@ -59,6 +60,7 @@ const drValue = computed(() => {
 })
 
 const canLevelUp = computed(() => !!(member.value.pendingAbilityChoices?.length || member.value.attrPoints > 0))
+const canAwaken = computed(() => needsSubclassChoice(member.value))
 const guildRank = computed(() => (member.value.isPlayer ? (s.value?.guild?.rank ?? 'F') : ''))
 const rankBadgeText = computed(() => (guildRank.value ? `${guildRank.value}` : `L${member.value.level}`))
 const rankClass = computed(() => (guildRank.value ? `rank-${guildRank.value.toLowerCase()}` : 'rank-lv'))
@@ -260,13 +262,22 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
               {{ heroNobilityBadge.icon }} {{ heroNobilityBadge.label }}
             </span>
           </div>
-          <span class="hero-sub" :title="memberAgeTitle">
-            {{ raceName(member.race) }}・{{ className(member.class) }}<template v-if="memberAgeEval">・{{ memberAgeEval.age }}歲</template>
+          <span class="hero-sub" :title="`${raceName(member.race)}・${formatClassWithSubclass(member)}${memberAgeTitle ? `\n${memberAgeTitle}` : ''}`">
+            {{ raceName(member.race) }}・{{ formatClassWithSubclass(member) }}<template v-if="memberAgeEval">・{{ memberAgeEval.age }}歲</template>
           </span>
         </div>
       </button>
 
       <div class="hero-right">
+        <button
+          v-if="canAwaken"
+          type="button"
+          class="awaken-pill fx-loop"
+          title="達 Lv.3 可免費覺醒 5E 子職業分支"
+          @click="game.openSubclassDialog(member.id)"
+        >
+          ✨ 覺醒
+        </button>
         <button
           v-if="canLevelUp"
           type="button"
@@ -427,7 +438,8 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(204, 158, 82, 0.22);
 }
@@ -441,6 +453,7 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   background: none;
   color: inherit;
   cursor: pointer;
+  flex: 1 1 156px;
   min-width: 0;
   text-align: left;
 }
@@ -512,6 +525,8 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   line-height: 1.1;
   color: #fbf0d8;
   letter-spacing: 0.04em;
+  flex: 0 1 auto;
+  min-width: min(3.2em, 100%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -536,7 +551,25 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: none;
+  margin-left: auto;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.awaken-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #ffe394;
+  background: linear-gradient(180deg, #f5cb62, #c48720);
+  color: #241304;
+  font-size: 0.64rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(245, 203, 98, 0.55);
+  animation: awakenGlow 1.8s ease-in-out infinite;
+}
+@keyframes awakenGlow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.18); }
 }
 .lv-up-pill {
   padding: 2px 7px;
@@ -551,6 +584,8 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
 }
 .party-dots {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 3px;
 }
 .dot-btn {
@@ -899,6 +934,10 @@ onBeforeUnmount(() => window.clearTimeout(statusPopTimer))
   color: var(--nob-c, #f3d284);
   background: rgba(212, 166, 86, 0.14);
   border: 1px solid rgba(212, 166, 86, 0.42);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;

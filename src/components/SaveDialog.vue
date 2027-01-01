@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { formatTime } from '@/engine/state'
 import { locationById } from '@/engine/data'
 import { slotTitle, type SlotMeta } from '@/stores/saves'
@@ -12,6 +12,10 @@ import GameIcon from './ui/GameIcon.vue'
 import Hint from './ui/Hint.vue'
 
 const emit = defineEmits<{ loaded: [] }>()
+let isUnmounted = false
+onBeforeUnmount(() => {
+  isUnmounted = true
+})
 const game = useGame()
 const settings = useSettings()
 const newName = ref('')
@@ -55,6 +59,7 @@ async function load(m: SlotMeta) {
   const cur = game.resumeMeta
   if (!game.state && cur && !confirm(`讀取「${m.name}」會蓋掉進行中的遊戲（${slotTitle(cur)}）。\n${settings.backupBeforeSwitch ? '它會先備份到自動存檔欄位，之後可以再讀回來。' : '設定裡關掉了備份，蓋掉之後就找不回來。'}確定讀取？`)) return
   await game.loadSlot(m.id)
+  if (isUnmounted) return
   if (game.state) emit('loaded')
 }
 

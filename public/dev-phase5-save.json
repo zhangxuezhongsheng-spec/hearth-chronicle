@@ -34,9 +34,9 @@
           "power_strike",
           "second_wind",
           "battle_rhythm",
-          "lay_on_hands",
-          "divine_smite",
-          "bless",
+          "sc_bm_commanders_strike",
+          "sc_bm_lunging_feint",
+          "sc_bm_grand_tactician",
           "mythic_blade_dominion"
         ],
         "weapon": "greatsword",
@@ -208,13 +208,16 @@
             "xp": 0
           }
         },
-        "unlockedSubClasses": [
-          "paladin"
-        ],
-        "subClassMastery": {
-          "paladin": 0
+        "subclass": "fighter_battle_master",
+        "subclassChosenAt": {
+          "level": 3,
+          "day": 1
         },
-        "activeSubClass": "paladin"
+        "subclassGrantedAbilities": [
+          "sc_bm_commanders_strike",
+          "sc_bm_lunging_feint",
+          "sc_bm_grand_tactician"
+        ]
       },
       {
         "id": "c_rogue",
@@ -254,7 +257,10 @@
           "master_duelist",
           "soul_harvest",
           "mythic_phantom_execution",
-          "psychic_veil"
+          "psychic_veil",
+          "sc_assn_throat_slit",
+          "sc_assn_venom_flask",
+          "sc_assn_phantom_garrote"
         ],
         "weapon": "rapier",
         "armor": "cloth",
@@ -408,14 +414,16 @@
           "endurance": 30,
           "submission": 28
         },
-        "subClasses": [
-          {
-            "classId": "ranger",
-            "xp": 8000,
-            "unlocked": true
-          }
-        ],
-        "activeSubClass": "ranger"
+        "subclass": "rogue_assassin",
+        "subclassChosenAt": {
+          "level": 3,
+          "day": 1
+        },
+        "subclassGrantedAbilities": [
+          "sc_assn_throat_slit",
+          "sc_assn_venom_flask",
+          "sc_assn_phantom_garrote"
+        ]
       },
       {
         "id": "c_wizard",
@@ -458,7 +466,10 @@
           "feeblemind",
           "meteor_swarm",
           "mythic_astral_cataclysm",
-          "time_stop"
+          "time_stop",
+          "sc_evoc_sculpted_nova",
+          "sc_evoc_elemental_convergence",
+          "sc_evoc_overchannel_cataclysm"
         ],
         "weapon": "quarterstaff",
         "armor": "cloth",
@@ -598,14 +609,16 @@
           "endurance": 25,
           "submission": 9
         },
-        "subClasses": [
-          {
-            "classId": "xianshi",
-            "xp": 8000,
-            "unlocked": true
-          }
-        ],
-        "activeSubClass": "xianshi"
+        "subclass": "wizard_evocation",
+        "subclassChosenAt": {
+          "level": 3,
+          "day": 1
+        },
+        "subclassGrantedAbilities": [
+          "sc_evoc_sculpted_nova",
+          "sc_evoc_elemental_convergence",
+          "sc_evoc_overchannel_cataclysm"
+        ]
       },
       {
         "id": "c_cleric",
@@ -647,7 +660,10 @@
           "sunburst",
           "mass_heal",
           "mythic_heavenly_resurrection",
-          "heal"
+          "heal",
+          "sc_life_beacon_blessing",
+          "sc_life_martyr_ward",
+          "sc_life_miracle_sanctuary"
         ],
         "weapon": "mace",
         "armor": "cloth",
@@ -801,14 +817,16 @@
           "endurance": 7,
           "submission": 11
         },
-        "subClasses": [
-          {
-            "classId": "bard",
-            "xp": 8000,
-            "unlocked": true
-          }
-        ],
-        "activeSubClass": "bard"
+        "subclass": "cleric_life",
+        "subclassChosenAt": {
+          "level": 3,
+          "day": 1
+        },
+        "subclassGrantedAbilities": [
+          "sc_life_beacon_blessing",
+          "sc_life_martyr_ward",
+          "sc_life_miracle_sanctuary"
+        ]
       }
     ],
     "inventory": [
@@ -929,27 +947,27 @@
         ],
         "outcome": {
           "result": "success",
-          "summary": "亞瑟・神域試煉者在導師指導下解鎖副職業【聖騎士】，開啟核心機制被動【聖誓懲戒】，並習得基礎能力：【聖療術】、【至聖斬】、【祝福術】，已設為當前生效副職。"
+          "summary": "亞瑟・神域試煉者以【戰士】本命之道覺醒進階子職業【戰鬥大師】（戰術統帥），習得專屬能力：【統帥指令】、【突進佯攻】、【大戰術師號令】。"
         },
         "changes": {
           "skills_gained": [
             {
               "actor": "pc",
-              "skill": "聖療術",
-              "quality": "common",
-              "source": "study"
+              "skill": "統帥指令",
+              "quality": "uncommon",
+              "source": "level_up"
             },
             {
               "actor": "pc",
-              "skill": "至聖斬",
-              "quality": "common",
-              "source": "study"
+              "skill": "突進佯攻",
+              "quality": "rare",
+              "source": "level_up"
             },
             {
               "actor": "pc",
-              "skill": "祝福術",
-              "quality": "common",
-              "source": "study"
+              "skill": "大戰術師號令",
+              "quality": "epic",
+              "source": "level_up"
             }
           ]
         },
@@ -966,7 +984,7 @@
     "relationships": {},
     "memories": [],
     "memoryRules": 2,
-    "schema": 18,
+    "schema": 20,
     "guild": {
       "rank": "F",
       "merit": 0

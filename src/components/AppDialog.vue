@@ -1,6 +1,8 @@
 <script lang="ts">
 // 最近一次操作是滑鼠還是鍵盤（所有對話框共用）
 let lastInputWasPointer = false
+// 單調遞增的對話框層級計數器：確保後開啟的子對話框永遠渲染在父對話框之上
+let dialogZCounter = 2000
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => { lastInputWasPointer = true }, true)
   window.addEventListener('keydown', () => { lastInputWasPointer = false }, true)
@@ -23,6 +25,13 @@ const props = withDefaults(defineProps<{ open: boolean; title: string; icon?: st
 const emit = defineEmits<{ close: [] }>()
 const el = ref<HTMLDialogElement | null>(null)
 const fallbackMode = ref(false)
+const myZ = ref(2000)
+let suppressCloseEmit = false
+
+function bumpDialogZ() {
+  dialogZCounter += 2
+  myZ.value = dialogZCounter
+}
 
 const isIconName = (s: string | undefined): s is IconName => !!s && s in ICON_PATHS
 
@@ -46,8 +55,19 @@ function sync() {
     }
     return
   }
-  if (props.open && !d.open) {
+  if (props.open) {
     if (!d.isConnected) return
+    if (d.open) {
+      // 若曾以非模態或舊層級開啟，先靜默關閉再重新 showModal 以置頂於 Top Layer 最前層
+      suppressCloseEmit = true
+      try {
+        d.close()
+      } catch {
+        d.removeAttribute('open')
+      } finally {
+        suppressCloseEmit = false
+      }
+    }
     opener = lastInputWasPointer && document.activeElement instanceof HTMLElement ? document.activeElement : null
     try {
       d.showModal()
@@ -61,7 +81,7 @@ function sync() {
     // 瀏覽器會聚焦對話框裡第一個能聚焦的東西：是「?」說明時拿掉焦點，不要一打開就跳出說明蓋住內容
     const f = document.activeElement
     if (f instanceof HTMLElement && f.classList.contains('hint') && d.contains(f)) f.blur()
-  } else if (!props.open && d.open) {
+  } else if (d.open) {
     try {
       d.close()
     } catch {
@@ -70,13 +90,21 @@ function sync() {
   }
 }
 function onClose() {
+  if (suppressCloseEmit) return
   emit('close')
   const o = opener
   opener = null
   if (o) setTimeout(() => { if (document.activeElement === o) o.blur() })
 }
 
-watch(() => props.open, () => nextTick(sync))
+watch(
+  () => props.open,
+  (isOpen) => {
+    if (isOpen) bumpDialogZ()
+    void nextTick(sync)
+  },
+  { immediate: true },
+)
 onMounted(sync)
 
 // 手機版：全螢幕頁面，左上角「←返回」；手機的返回鍵也關這一頁（mobile/mobile.ts）
@@ -118,8 +146,16 @@ function onClick(e: MouseEvent) {
 
 <template>
   <Teleport to="body">
-    <div v-if="fallbackMode && open" class="dialog-fallback-backdrop" @click="emit('close')" />
-    <dialog ref="el" class="app-dialog parchment paper" :class="[{ fixed, mobile: isMobile, 'dialog-fallback': fallbackMode }, variant ? `variant-${variant}` : '']" :style="{ '--dialog-width': width }" @close="onClose" @click="onClick">
+    <div v-if="fallbackMode && open" class="dialog-fallback-backdrop" :style="{ zIndex: myZ }" @click="emit('close')" />
+    <dialog
+      ref="el"
+      class="app-dialog parchment paper"
+      :class="[{ fixed, mobile: isMobile, 'dialog-fallback': fallbackMode }, variant ? `variant-${variant}` : '']"
+      :style="{ '--dialog-width': width, zIndex: myZ + 1 }"
+      :data-dialog-z="myZ + 1"
+      @close="onClose"
+      @click="onClick"
+    >
       <slot v-if="open" name="frame" />
       <div class="dialog-inner">
         <header class="dialog-head">

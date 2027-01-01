@@ -7,6 +7,7 @@ import { classifyNpcSprite, type NpcSpriteInfo } from '../ui/npcSprites'
 import { extractPartyVisualMembers } from '../worldmap/partyCartoonModels'
 import { MAX_LOCAL_FOLLOWERS } from '../partyFollowTrain'
 import { street } from './villageScene.js'
+import { worldBossByMap } from '@/engine/worldBoss'
 import { sceneSpots } from '@/engine/landmarks'
 import { enemies, landmarkDef, townQuestTemplates } from '@/engine/data'
 import { questSpot } from '@/engine/town'
@@ -78,6 +79,7 @@ const lightButtonLabel = computed(() => {
 
 const area = game.area
 const key = area.key
+const bossGround = key.startsWith('sm/') ? worldBossByMap(key.slice(3)) : undefined
 const camp = isCampAreaKey(key)
 const manor = isManorAreaKey(key)
 const backstage = key === 'sm/sm_idol_backstage'
@@ -85,17 +87,18 @@ import {worldCity} from './worldCities.js'
 const capital = worldCity(key) || key.startsWith('rhineburg/') || key.startsWith('soriel/') || key.startsWith('dawnlight/')
 const river = key.startsWith('rivervale/')
 const city = river || capital
-const enabled = () =>
-  !props.suspended && !props.blocked && !game.guildDialog && game.canFreeMove() && !game.dialogueNpcId && !game.activeDebate && game.area.key === key && !!root.value?.offsetWidth
-const canDismissDialogue = () =>
+const canInteract = () =>
   !props.suspended
   && !props.blocked
   && !game.guildDialog
-  && game.canFreeMove()
+  && game.freeMoveAllowed
   && !game.activeDebate
-  && !!game.dialogueNpcId
   && game.area.key === key
   && !!root.value?.offsetWidth
+const enabled = () =>
+  canInteract() && !game.worldPaused && !game.dialogueNpcId
+const canDismissDialogue = () =>
+  canInteract() && !!game.dialogueNpcId
 
 // ── 小隊領隊與跟隨陣列（長休營地內所有隊友均作為獨立自主 NPC 散落各處互動，故關閉列隊跟隨）
 const partySprites = computed(() => {
@@ -280,8 +283,9 @@ const sites = computed(() => {
     const isSearchable = SEARCHABLE_PROPS.has(c.kind) && !c.done
     const isStory = c.kind === 'quest' && !!c.storyNode && !c.done
     const moonShop = key === "silvermoon/gate" && (c.kind === "smithy" || c.kind === "shop")
-    const wildSite = a.kind === 'wild' && (c.kind === 'exit' || (!c.done && (c.kind === 'resource' || c.kind === 'quest')))
-    const include = wildSite || moonShop ||
+    const isBoss = !!bossGround && c.kind === 'boss' && !c.done && !!c.group?.length
+    const wildSite = (bossGround || a.kind === 'wild') && (c.kind === 'exit' || (!c.done && (c.kind === 'resource' || c.kind === 'quest')))
+    const include = isBoss || (bossGround && c.kind === 'safe') || wildSite || moonShop ||
       (capital && (!!c.home || c.kind === 'lot')) ||
       (backstage && (c.kind === 'exit' || !!spot(i))) ||
       c.kind === 'link' ||
@@ -302,9 +306,12 @@ const sites = computed(() => {
           ? `返回${linkAreaShortName(s, c.link.area) || '室外'}`
           : '出門'
         : ''
-    const label = a.kind === 'wild' && c.kind === 'exit'
+    const label = isBoss ? '挑战 · ' + (c.name || bossGround?.name)
+      : bossGround && c.kind === 'exit' ? '离开此地'
+      : bossGround && c.kind === 'safe' ? '安全营地 · 休息'
+      : a.kind === 'wild' && c.kind === 'exit'
       ? '返回城镇'
-      : (a.kind === 'wild' || capital) && c.kind === 'link' && c.link && s && !a.indoor && !c.doorKind && !c.bldg
+      : (bossGround || a.kind === 'wild' || capital) && c.kind === 'link' && c.link && s && !a.indoor && !c.doorKind && !c.bldg
       ? '前往' + linkAreaShortName(s, c.link.area)
       : (river || moonShop) && !a.indoor && c.bldg?.part === 'door' && !c.link
       ? c.bldg.name
@@ -334,7 +341,8 @@ const sites = computed(() => {
         x: (i % a.width) - 16,
         z: Math.floor(i / a.width) - 10,
         kind: c.kind,
-        interactable: isChest || isSearchable || isStory,
+        enemyId: isBoss ? c.group?.[0]?.[0] : undefined,
+        interactable: isBoss || isChest || isSearchable || isStory,
         storyNode: c.storyNode,
         name: label,
       },
@@ -356,7 +364,10 @@ function step(x: number, y: number) {
 }
 
 function act(s: any) {
-  if (!enabled() || !s) return
+  if (!canInteract() || !s) return
+  if (game.dialogueNpcId) game.closeNpcDialogue(false)
+  if (game.worldPaused) game.setWorldPaused(false)
+  if (!enabled()) return
   if (s.campStation) {
     if (s.campStation === 'cook') {
       if (!game.openCookingMinigame()) game.openLifeSkillsDialog('cooking')
@@ -372,8 +383,6 @@ function act(s: any) {
     return
   }
   if (s.manorAction) {
-    const gx = Math.round(s.x) + 16
-    const gy = Math.round(s.z) + 10
     if (s.manorAction === 'exit_world') {
       emit('atlas')
       return
@@ -384,7 +393,20 @@ function act(s: any) {
       return
     }
     if (s.manorAction === 'enter_villa' || s.manorAction === 'exit_villa' || s.manorAction === 'stairs_up' || s.manorAction === 'stairs_down') {
-      game.crossLink({ x: gx, y: gy })
+      const parsed = parseManorAreaKey(key)
+      const targetZone =
+        s.manorAction === 'enter_villa' || s.manorAction === 'stairs_down'
+          ? 'hall_1f'
+          : s.manorAction === 'stairs_up'
+            ? 'hall_2f'
+            : 'grounds'
+      if (parsed) {
+        game.enterManor(parsed.cityId, targetZone)
+      } else {
+        const gx = Math.round(s.x) + 16
+        const gy = Math.round(s.z) + 10
+        game.crossLink({ x: gx, y: gy })
+      }
       return
     }
     if (s.manorAction === 'master_bed' || s.manorAction === 'guest_bed') {
@@ -426,6 +448,13 @@ function act(s: any) {
   const y = Math.round(s.z) + 10
   const a = game.area
   const cell = cellAt(a, x, y)
+  if (bossGround && cell?.kind === 'boss') {
+    if (!cell.done) {
+      game.cancelAutoRoute()
+      game.engageLiveMonster(x, y)
+    }
+    return
+  }
   if (cell?.kind === 'chest' && !cell.done) {
     game.openNearbyChest(x, y)
     return
@@ -443,8 +472,9 @@ function act(s: any) {
     && Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= GATE_TRIGGER_RADIUS
   if (!inGateRange && (p.x !== x || p.y !== y) && !step(x, y)) return
   if (a.kind === 'wild' && cell?.kind === 'exit') game.returnToTown()
-  else if (a.kind === 'wild' && cell?.kind === 'resource') return // stepFreeCell already gathers on entry.
-  else if (backstage && s.kind === 'exit') game.leaveSpecial()
+  else if ((bossGround || a.kind === 'wild') && cell?.kind === 'resource') return // stepFreeCell already gathers on entry.
+  else if (bossGround && s.kind === 'safe') emit('rest')
+  else if ((bossGround || backstage) && s.kind === 'exit') game.leaveSpecial()
   else if (s.kind === 'link') {
     const blocked = game.state ? linkEntryBlock(game.state) : null
     if (blocked) {
@@ -572,9 +602,10 @@ function onOverlayPositions(list: readonly StreetOverlayPos[]) {
 }
 
 function onOverlayClick(item: StreetOverlayItem) {
-  if (!enabled() && canDismissDialogue()) game.closeNpcDialogue(false)
-  if (!enabled() || !view) return
+  if (!canInteract() || !view) return
+  if (game.dialogueNpcId) game.closeNpcDialogue(false)
   if (game.worldPaused) game.setWorldPaused(false)
+  if (!enabled()) return
   const liveDist = latestOverlayPos.get(item.id)?.dist ?? item.dist
   if (item.kind === 'monster' && item.cellX !== undefined && item.cellY !== undefined) {
     if (liveDist <= 1.55) {

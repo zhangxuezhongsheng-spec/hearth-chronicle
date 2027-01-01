@@ -7,6 +7,7 @@ import { newGame } from '@/engine/state'
 import { parseSaveFile } from '@/stores/saves'
 import { sfxKindForElement } from '@/fx/combatSfx'
 import { resolveSpellVfx } from '@/fx/spellVfxCatalog'
+import { resolveSubclassVfx } from '@/fx/subclassVfxCatalog'
 
 const MAGE_VFX_ABILITIES = [
   // 火焰系
@@ -123,7 +124,7 @@ describe('Spell VFX Catalog & Mage Test Save', () => {
       const firstElem = a.damage?.find((d) => d.type)?.type
       const isTp = a.move?.kind === 'teleport'
       const hasDamage = !!a.damage?.length
-      const spec = resolveSpellVfx({
+      const spec = resolveSubclassVfx({ action: a.name, abilityId: a.id }) ?? resolveSpellVfx({
         action: a.name,
         sfxKind: sfxKindForElement(firstElem, a.name),
         element: firstElem,

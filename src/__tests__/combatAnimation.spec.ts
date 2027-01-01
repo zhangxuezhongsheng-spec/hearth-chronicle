@@ -71,6 +71,13 @@ describe('戰棋動畫回歸', () => {
     const game = useGame()
     game.state = createCombatShowcaseSave()
     const combat = game.state.combat!
+    combat.phase = 'active'
+    const pcIdx = combat.order.indexOf('pc')
+    if (pcIdx > 0) {
+      combat.order.splice(pcIdx, 1)
+      combat.order.unshift('pc')
+    }
+    combat.turn = 0
     wrapper = mount(CombatView)
     const base = wrapper.vm.$.setupState.played as number
     const child = wrapper.findComponent(CombatGrid)
@@ -101,6 +108,13 @@ describe('戰棋動畫回歸', () => {
     const game = useGame()
     game.state = createCombatShowcaseSave()
     const combat = game.state.combat!
+    combat.phase = 'active'
+    const pcIdx = combat.order.indexOf('pc')
+    if (pcIdx > 0) {
+      combat.order.splice(pcIdx, 1)
+      combat.order.unshift('pc')
+    }
+    combat.turn = 0
     wrapper = mount(CombatView)
     const hit = entry({ target: 'e1', effects: [{ type: 'damage', target: 'e1', amount: 1 }] })
     combat.timeline.push(hit)

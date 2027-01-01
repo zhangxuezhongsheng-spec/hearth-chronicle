@@ -737,14 +737,16 @@ export function aoeCells(grid: BattleGrid, origin: BattlePos, center: BattlePos,
   return out
 }
 
-/** 計算擊退後的最終落點（撞到障礙物/邊界/他人會提前停下並回傳 collided: true） */
+/** 計算擊退後的最終落點（撞到障礙物/邊界/他人會提前停下並回傳 collided: true；完整檢核多格占地） */
 export function pushDestination(
   grid: BattleGrid,
   from: BattlePos,
   target: BattlePos,
   dist: number,
   occupied: Set<string>,
+  footprint?: UnitFootprint,
 ): { pos: BattlePos; moved: number; collided: boolean } {
+  const fp = unitFootprint(footprint)
   const sx = Math.sign(target.x - from.x)
   const sy = Math.sign(target.y - from.y)
   if (sx === 0 && sy === 0) return { pos: { ...target }, moved: 0, collided: false }
@@ -755,10 +757,12 @@ export function pushDestination(
   for (let i = 0; i < dist; i++) {
     const nx = cx + sx
     const ny = cy + sy
-    const tile = tileAt(grid, nx, ny)
+    const nextPos = { x: nx, y: ny }
     // 撞到障礙／空缺邊界／他人或高於當前的高台崖壁都會撞停並觸發撞牆傷（往低處推下懸崖則允許！）
-    const climbingCliff = elevationAt(grid, nx, ny) > elevationAt(grid, cx, cy) + 0.55
-    if (!isPassableTile(tile) || climbingCliff || occupied.has(posKey(nx, ny))) {
+    const curElev = Math.max(...footprintCells({ x: cx, y: cy }, fp).map((c) => elevationAt(grid, c.x, c.y)))
+    const nextCells = footprintCells(nextPos, fp)
+    const climbingCliff = nextCells.some((c) => inGrid(grid, c.x, c.y) && elevationAt(grid, c.x, c.y) > curElev + 0.55)
+    if (climbingCliff || !canOccupyFootprint(grid, nextPos, fp, occupied)) {
       collided = true
       break
     }
@@ -769,25 +773,29 @@ export function pushDestination(
   return { pos: { x: cx, y: cy }, moved, collided }
 }
 
-/** 拉近落點：把目標往施法者拉近 dist 格 */
+/** 拉近落點：把目標往施法者拉近 dist 格（完整檢核多格占地與邊界） */
 export function pullDestination(
   grid: BattleGrid,
   from: BattlePos,
   target: BattlePos,
   dist: number,
   occupied: Set<string>,
+  footprint?: UnitFootprint,
 ): { pos: BattlePos; moved: number } {
+  const fp = unitFootprint(footprint)
   const sx = Math.sign(from.x - target.x)
   const sy = Math.sign(from.y - target.y)
+  if (sx === 0 && sy === 0) return { pos: { ...target }, moved: 0 }
   let cx = target.x
   let cy = target.y
   let moved = 0
   for (let i = 0; i < dist; i++) {
     const nx = cx + sx
     const ny = cy + sy
-    if (nx === from.x && ny === from.y) break
-    const tile = tileAt(grid, nx, ny)
-    if (!isPassableTile(tile) || occupied.has(posKey(nx, ny))) break
+    const nextPos = { x: nx, y: ny }
+    const nextCells = footprintCells(nextPos, fp)
+    if (nextCells.some((c) => c.x === from.x && c.y === from.y)) break
+    if (!canOccupyFootprint(grid, nextPos, fp, occupied)) break
     cx = nx
     cy = ny
     moved++
@@ -795,14 +803,16 @@ export function pullDestination(
   return { pos: { x: cx, y: cy }, moved }
 }
 
-/** 後躍/撤退落點：背離威脅方向退後最多 dist 格（允許越過困難地形但避開障礙與佔位格） */
+/** 後躍/撤退落點：背離威脅方向退後最多 dist 格（允許越過困難地形但避開障礙與佔位格；完整檢核多格占地） */
 export function retreatDestination(
   grid: BattleGrid,
   actorPos: BattlePos,
   threatPos: BattlePos,
   dist: number,
   occupied: Set<string>,
+  footprint?: UnitFootprint,
 ): BattlePos {
+  const fp = unitFootprint(footprint)
   const dx = Math.sign(actorPos.x - threatPos.x) || -1
   const dy = Math.sign(actorPos.y - threatPos.y)
   let best = { ...actorPos }
@@ -812,8 +822,7 @@ export function retreatDestination(
       const p = { x, y }
       const dFromActor = gridDist(actorPos, p)
       if (dFromActor < 1 || dFromActor > dist) continue
-      if (!isPassableTile(tileAt(grid, x, y))) continue
-      if (occupied.has(posKey(x, y))) continue
+      if (!canOccupyFootprint(grid, p, fp, occupied)) continue
       const away = gridDist(p, threatPos)
       const dirBonus = (x - actorPos.x) * dx + (y - actorPos.y) * dy
       const score = away * 10 + dirBonus * 2 + dFromActor
@@ -836,15 +845,19 @@ export function chargeLinePath(
   targetPos: BattlePos,
   maxDist: number,
   allOccupied: Set<string>,
+  footprint?: UnitFootprint,
+  targetFootprint?: UnitFootprint,
 ): BattlePos[] | null {
+  const fp = unitFootprint(footprint)
+  const multi = fp.w > 1 || fp.h > 1
   const dx = targetPos.x - actorPos.x
   const dy = targetPos.y - actorPos.y
   // 必須位於同一行或同一列的正交直線上
   if (dx !== 0 && dy !== 0) return null
   const dist = Math.abs(dx) + Math.abs(dy)
   if (dist < 1 || dist > maxDist) return null
-  if (dist === 1) {
-    return canMeleeAcrossElevation(grid, actorPos, targetPos) ? [{ ...actorPos }] : null
+  if (unitGridDist(actorPos, fp, targetPos, targetFootprint) <= 1) {
+    return canMeleeAcrossElevation(grid, actorPos, targetPos, fp, targetFootprint, 1) ? [{ ...actorPos }] : null
   }
 
   const sx = Math.sign(dx)
@@ -853,15 +866,23 @@ export function chargeLinePath(
   for (let step = 1; step < dist; step++) {
     const nx = actorPos.x + sx * step
     const ny = actorPos.y + sy * step
+    const nextPos = { x: nx, y: ny }
     const prevPos = path[path.length - 1]!
-    if (!inGrid(grid, nx, ny)) return null
-    if (!canStepBetween(grid, prevPos, { x: nx, y: ny })) return null
-    if (allOccupied.has(posKey(nx, ny))) return null
-    path.push({ x: nx, y: ny })
+    if (!multi) {
+      if (!inGrid(grid, nx, ny)) return null
+      if (!canStepBetween(grid, prevPos, nextPos)) return null
+      if (allOccupied.has(posKey(nx, ny))) return null
+    } else {
+      if (!canOccupyFootprint(grid, nextPos, fp, allOccupied)) return null
+      if (Math.abs(elevationAt(grid, nx, ny) - elevationAt(grid, prevPos.x, prevPos.y)) > 0.55) return null
+    }
+    path.push(nextPos)
+    if (unitGridDist(nextPos, fp, targetPos, targetFootprint) <= 1) break
   }
   // 最後一步衝撞屬於近戰命中，必須位於相同高度（禁止跨高度衝撞）
   const endPos = path[path.length - 1]!
-  if (!canMeleeAcrossElevation(grid, endPos, targetPos)) return null
+  if (unitGridDist(endPos, fp, targetPos, targetFootprint) > 1) return null
+  if (!canMeleeAcrossElevation(grid, endPos, targetPos, fp, targetFootprint, 1)) return null
   return path
 }
 
@@ -873,8 +894,10 @@ export function chargeDestination(
   maxDist: number,
   allOccupied: Set<string>,
   _allyOccupied?: Set<string>,
+  footprint?: UnitFootprint,
+  targetFootprint?: UnitFootprint,
 ): BattlePos | null {
-  const path = chargeLinePath(grid, actorPos, targetPos, maxDist, allOccupied)
+  const path = chargeLinePath(grid, actorPos, targetPos, maxDist, allOccupied, footprint, targetFootprint)
   return path ? path[path.length - 1]! : null
 }
 
@@ -1657,6 +1680,17 @@ function pickFreeSlot(
       }
     }
   }
+  // 極端擁擠兜底：尋找任意尚未被佔用的格子並轉為平地，杜絕重疊
+  for (let x = 0; x < grid.width; x++) {
+    for (const y of rows) {
+      const k = posKey(x, y)
+      if (!used.has(k)) {
+        grid.tiles[y * grid.width + x] = 'ground'
+        used.add(k)
+        return { x, y }
+      }
+    }
+  }
   return { x: 0, y: midY }
 }
 
@@ -1679,19 +1713,27 @@ export function assignInitialPositions(
     const prefY = Math.min(maxY, Math.max(0, Math.floor((grid.height - fp.h) / 2)))
     let anchor: BattlePos = { x: prefX, y: prefY }
 
-    const tryXs = f.side === 'party'
-      ? [prefX, Math.min(maxX, prefX + 1), 0]
-      : [prefX, Math.max(0, prefX - 1), maxX, Math.max(0, prefX - 2)]
-    const tryYs = [prefY, Math.max(0, prefY - 1), Math.min(maxY, prefY + 1), 0, maxY]
+    const allXs = Array.from({ length: maxX + 1 }, (_, i) => (f.side === 'party' ? i : maxX - i))
+    const allYs = Array.from({ length: maxY + 1 }, (_, i) => i).sort((a, b) => Math.abs(a - prefY) - Math.abs(b - prefY))
+    const tryXs = [...new Set([
+      ...(f.side === 'party'
+        ? [prefX, Math.min(maxX, prefX + 1), 0]
+        : [prefX, Math.max(0, prefX - 1), maxX, Math.max(0, prefX - 2)]),
+      ...allXs,
+    ])]
+    const tryYs = [...new Set([prefY, Math.max(0, prefY - 1), Math.min(maxY, prefY + 1), ...allYs])]
     let placed = false
-    for (const x of tryXs) {
-      for (const y of tryYs) {
-        const cells = footprintCells({ x, y }, fp)
-        if (cells.every((c) => inGrid(grid, c.x, c.y) && !used.has(posKey(c.x, c.y)) && isPassableTile(tileAt(grid, c.x, c.y)))) {
-          anchor = { x, y }
-          placed = true
-          break
+    for (const requirePassable of [true, false]) {
+      for (const x of tryXs) {
+        for (const y of tryYs) {
+          const cells = footprintCells({ x, y }, fp)
+          if (cells.every((c) => inGrid(grid, c.x, c.y) && !used.has(posKey(c.x, c.y)) && (!requirePassable || isPassableTile(tileAt(grid, c.x, c.y))))) {
+            anchor = { x, y }
+            placed = true
+            break
+          }
         }
+        if (placed) break
       }
       if (placed) break
     }

@@ -9,14 +9,18 @@ export function wildGround(ctx,floor){
  const pick=arr=>arr[Math.floor(rand()*arr.length)]
  const at=(i,j)=>i<0||i>=w||j<0||j>=h?'wall':cells[i+j*w].kind
  const wet=k=>['water','lava_pool','bog_mire','bridge'].includes(k)
- const road=k=>['trail','exit','bridge','floor','castle_floor'].includes(k)
+ // Boss, loot and encounter cells inherit the surrounding terrain.
+ const biome=ctx.boss?.biome
+ const masonry=biome==='castle'||biome==='dungeon'
+ const road=k=>!!biome&&['boss','encounter','elite','chest','trap','safe','resource','link'].includes(k)||['trail','exit','bridge','floor','castle_floor'].includes(k)
  const turf=climate?.turf??[0x879446,0x809442,0x94a24c]
  const sand=[0xc49359,0xd4a864,0xdbb978],ice=[0xd6e2eb,0xeaf1f9,0xcbdde6]
  const ash=[0x564b4b,0x695457,0x4c424a],marsh=[0x606638,0x625c38,0x697440]
- const ground=k=>k==='snow'||k==='snow_tree'?ice:k==='sand'?sand:k==='ash_ground'||k==='obsidian_rock'?ash:k==='swamp_ground'||k==='rot_stump'?marsh:k==='grave_ground'?[0x68634e,0x726a56]:turf
+ const base=({lava:ash,snow:ice,swamp:marsh,desert:sand,graveyard:[0x68634e,0x726a56,0x625d50],castle:[0x756c64,0x89817a,0x817973],dungeon:[0x484457,0x585160,0x605c68],water:[0x958462,0xa99976,0xac966e]})[biome]
+ const ground=k=>base||(k==='snow'||k==='snow_tree'?ice:k==='sand'?sand:k==='ash_ground'||k==='obsidian_rock'?ash:k==='swamp_ground'||k==='rot_stump'?marsh:k==='grave_ground'?[0x68634e,0x726a56]:turf)
  const stone=climate?.family==='arid'?[0xae7147,0xbb8654,0xb07149]:[0x766555,0x85725e,0x99826a,0x857365]
- const path=climate?.snow>.4?[0xb3a796,0xc8baa8,0xd4cabe]:[0xbf915e,0xd5ac77,0xd6af7a,0xc69d6b]
- wildSurface(scene,w,h,floor,at,road,ground,path,wet)
+ const path=({snow:[0xa5b0bf,0xc4ccda,0xd4d9e2],lava:[0x44353d,0x715751,0x805b50],castle:[0x827466,0xa79884,0xb6a68f],dungeon:[0x4e4556,0x766c7a,0x867985],graveyard:[0x5c584d,0x797665,0x87816f],swamp:[0x535234,0x878059,0x928860],water:[0xa58557,0xc8aa76,0xdaba88]})[biome]??(climate?.snow>.4?[0xb3a796,0xc8baa8,0xd4cabe]:[0xbf915e,0xd5ac77,0xd6af7a,0xc69d6b])
+ wildSurface(scene,w,h,floor,at,road,ground,path,wet,masonry)
  const ripples=[],waterTiles=[]
  const waterTime={value:0}
  // A single draw call: shore tint, travelling caustics and broken reflected sky.

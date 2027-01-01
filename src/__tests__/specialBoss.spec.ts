@@ -1,3 +1,4 @@
+import { isWorldBossEnemy } from '@/engine/worldBoss'
 import { afterEach, describe, expect, it } from 'vitest'
 import { enemies, specialMaps, type SpecialMapDef } from '@/engine/data'
 import { cellAt, currentArea, getArea, move, placeAt } from '@/engine/grid'
@@ -11,7 +12,7 @@ afterEach(() => {
   for (const id of extra.splice(0)) delete specialMaps[id]
 })
 
-const [weak, strong] = Object.values(enemies).sort((a, b) => a.level - b.level).filter((_, i, a) => i === 0 || i === a.length - 1)
+const [weak, strong] = Object.values(enemies).filter(e => !isWorldBossEnemy(e.id)).sort((a, b) => a.level - b.level).filter((_, i, a) => i === 0 || i === a.length - 1)
 
 const grid = ['#####', '#B.B#', '#...#', '##E##']
 

@@ -36,9 +36,9 @@ const seen = ref(new Set<string>())
 const levelUpLeft = new Map<string, number>()
 function isFresh(e: GameEvent): boolean {
   if (e.kind !== 'levelup') return !seen.value.has(e.id)
-  const [, member, level, choices, points] = e.id.split(':')
+  const [, member, level, choices, points, awaken] = e.id.split(':')
   const key = `${member}:${level}`
-  const left = Number(choices) + Number(points)
+  const left = Number(choices) + Number(points) + Number(awaken ?? 0)
   const before = levelUpLeft.get(key)
   levelUpLeft.set(key, left)
   return before === undefined || left > before
@@ -68,6 +68,10 @@ function later() {
 function openParty(member?: string) {
   eventDialogOpen.value = false
   emit('open-party', member)
+}
+function openSubclass(memberId: string) {
+  eventDialogOpen.value = false
+  game.openSubclassDialog(memberId)
 }
 </script>
 
@@ -104,7 +108,7 @@ function openParty(member?: string) {
       <QuestChainOfferPanel v-else-if="current.kind === 'chain_offer'" />
       <JoinPanel v-else-if="current.kind === 'join'" :id="current.ref!" />
       <SuggestionPanel v-else-if="current.kind === 'suggestion'" :id="current.ref!" />
-      <LevelUpPanel v-else-if="current.kind === 'levelup'" :id="current.ref!" @open-party="openParty" />
+      <LevelUpPanel v-else-if="current.kind === 'levelup'" :id="current.ref!" @open-party="openParty" @open-subclass="openSubclass" />
       <PerkOfferPanel v-else-if="current.kind === 'perk'" :refid="current.ref!" />
       <ClassRebalancePanel v-else-if="current.kind === 'classes'" />
 

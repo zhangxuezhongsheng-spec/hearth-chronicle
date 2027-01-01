@@ -4,6 +4,7 @@
 
 import type { SfxKind } from './combatSfx'
 import type { SpellSigilKind, SpellVfxPreset, SpellVfxSpec } from './spellVfxCatalog'
+import type { SubclassVfxPreset, SubclassVfxSpec } from './subclassVfx/types'
 
 export type MartialVfxPreset =
   // 一、位移與戰術機動（6 種）
@@ -28,7 +29,7 @@ export type MartialVfxPreset =
   | 'martial_guard'
   | 'martial_miss'
 
-export type CombatVfxPreset = SpellVfxPreset | MartialVfxPreset
+export type CombatVfxPreset = SpellVfxPreset | MartialVfxPreset | SubclassVfxPreset
 
 export type MartialVfxVariant =
   | 'default'
@@ -59,7 +60,7 @@ export interface MartialVfxSpec {
   count?: number
 }
 
-export type CombatVfxSpec = SpellVfxSpec | MartialVfxSpec
+export type CombatVfxSpec = SpellVfxSpec | MartialVfxSpec | SubclassVfxSpec
 
 export interface CombatVfxEvent {
   id: number

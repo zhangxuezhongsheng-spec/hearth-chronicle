@@ -338,7 +338,7 @@ const WALKABLE_BLOCKERS: CellKind[] = [
   'bush', 'rock', 'snow_tree', 'tombstone', 'dead_tree', 'battlement', 'obsidian_rock', 'rot_stump',
   'lava_pool', 'bog_mire',
 ]
-const WALKABLE_BLOCKER_SET = new Set<CellKind>(WALKABLE_BLOCKERS)
+export const WALKABLE_BLOCKER_SET = new Set<CellKind>(WALKABLE_BLOCKERS)
 export const DUNGEON_LAYERS = maps.generation.dungeon.layers
 
 // ---- 區域 ----
@@ -614,12 +614,12 @@ function placeGateNoticeBoard(cells: Cell[], width: number, height: number, lots
   }
 
   const baseReach = reachableFromGate(-1)
-  const candidates: { idx: number; x: number; y: number; dist: number; wallAdj: number; sideBias: number }[] = []
+  const candidates: { idx: number; x: number; y: number; dist: number; isFloor: number; wallAdj: number; sideBias: number }[] = []
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const idx = y * width + x
       const c = cells[idx]
-      if (reserved.has(idx) || !c || c.kind !== 'floor' || c.bldg || c.link || c.storyNode || c.name) continue
+      if (reserved.has(idx) || !c || (c.kind !== 'floor' && c.kind !== 'alley') || c.bldg || c.link || c.storyNode || c.name) continue
       let minDist = Infinity
       let nearestGate = gates[0]!
       for (const g of gates) {
@@ -640,10 +640,10 @@ function placeGateNoticeBoard(cells: Cell[], width: number, height: number, lots
         if (nx < 0 || nx >= width || ny < 0 || ny >= height || !walkable(cells[ny * width + nx])) wallAdj++
       }
       const sideBias = Math.abs(y - nearestGate.y)
-      candidates.push({ idx, x, y, dist: minDist, wallAdj, sideBias })
+      candidates.push({ idx, x, y, dist: minDist, isFloor: c.kind === 'floor' ? 1 : 0, wallAdj, sideBias })
     }
   }
-  candidates.sort((a, b) => a.dist - b.dist || b.wallAdj - a.wallAdj || a.sideBias - b.sideBias || a.y - b.y || a.x - b.x)
+  candidates.sort((a, b) => Number(a.dist > 4) - Number(b.dist > 4) || b.isFloor - a.isFloor || a.dist - b.dist || b.wallAdj - a.wallAdj || a.sideBias - b.sideBias || a.y - b.y || a.x - b.x)
 
   for (const cand of candidates) {
     const after = reachableFromGate(cand.idx)
@@ -691,6 +691,16 @@ export function getArea(state: GameState, key: string): Area {
     if (!area) throw new Error(`unknown area: ${key}`)
     storeArea(state, area)
     return area
+  }
+  // 緋夢樂園入口廣場通往各主題園區的虛擬連結鍵（dungeon/<parkId>）
+  const park = parkOfLink(key)
+  if (park) {
+    const loc = locationById(park)
+    const first = dungeonFirstLayer(loc.id)
+    const lk = layerKey(loc.id, first)
+    const existing = state.areas?.[lk]
+    if (existing) return existing
+    return withRng(state, (rng) => generateLayer(state, loc, first, rng))
   }
   const [locationId, blockId] = key.split('/') as [string, string]
   const loc = locationById(locationId)
@@ -3461,6 +3471,9 @@ export function canTravelHere(state: GameState): boolean {
   const area = currentArea(state)
   if (area.kind === 'settlement') {
     return !!findTriggerCellInRange(state, (c) => c.kind === 'gate', GATE_TRIGGER_RADIUS)
+  }
+  if (isManorAreaKey(area.key)) {
+    return !!findTriggerCellInRange(state, (c) => c.kind === 'exit', GATE_TRIGGER_RADIUS)
   }
   if (area.kind === 'dungeon' && !parkPlaza(area.location)) {
     return !!findTriggerCellInRange(state, (c) => c.kind === 'exit', GATE_TRIGGER_RADIUS)

@@ -6,9 +6,10 @@
 //    使其一經誕生就納入真實世界的持久日程、出入口行走與跨城遷徙體系，不會成為憑空出現又消失的工具人。
 
 import {
-  findLocation, geography, locationById, npcClassWeight, npcTags, population, tagsExclusive,
+  findLocation, geography, locationById, npcClassWeight, npcTags, population, subclassRules, tagsExclusive,
   type Haunt, type Location, type NpcKind,
 } from './data'
+import { pickWeightedSubclass } from './subclasses'
 import { zonesOf, type Zone } from './grid'
 import {
   createNpcGenBatch, generateNpc, occupationFor, pickNpcClass, weightedPick,
@@ -315,6 +316,12 @@ export function generateWorldNpc(state: GameState, rng: Rng, opts: WorldNpcGenOp
 
   if (!opts.brothelWorker && !opts.tags && !opts.class && !opts.occupation) {
     applyLineageJobs(rng, rec, loc)
+  }
+
+  // Lv.3+ 戰鬥冒險者 NPC 於生成期即穩定配發 5E 衍生子職業（實體化 createNpc 時亦會同步授予里程碑技能）
+  if (rec.kind === 'adventurer' && rec.class && rec.level >= subclassRules.unlock_level && !rec.subclass) {
+    const picked = pickWeightedSubclass(rec.class, rng, rec.id)
+    if (picked) rec.subclass = picked.id
   }
 
   if (opts.joinRoster !== false) {

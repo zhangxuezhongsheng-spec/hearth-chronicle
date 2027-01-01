@@ -63,6 +63,7 @@ import { activeWorldEvents } from '@/engine/worldModifiers'
 import { getTrackedNewspaperArticle } from '@/engine/newspaperActions'
 import { eventDialogOpen } from '@/components/events/eventQueue'
 import type { CharTab } from '@/components/party/memberInfo'
+import { worldBossByMap } from '@/engine/worldBoss'
 import { worldCity } from './worldCities.js'
 
 const VILLAGE_FLIGHT_LOCATIONS = new Set(['novice_village', 'rivervale', 'soriel', 'dawnlight', 'rhineburg'])
@@ -130,7 +131,7 @@ const streetKey = computed(() => {
     : game.area.key
   return `${base}${seasonSuffix}`
 })
-const villageArea = computed(()=>game.area.kind==='wild'||worldCity(game.area.key) || game.area.key.startsWith('camp/') || game.area.key.startsWith('manor/') || game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
+const villageArea = computed(()=>game.area.kind==='wild'||(game.area.key.startsWith('sm/') && !!worldBossByMap(game.area.key.slice(3)))||worldCity(game.area.key) || game.area.key.startsWith('camp/') || game.area.key.startsWith('manor/') || game.area.key==="sm/sm_idol_backstage" || (game.area.key.startsWith('dawnlight/') && (game.area.indoor || game.area.key==='dawnlight/gate' || game.area.key==='dawnlight/palace')) || /^rhineburg\/(gate|avenue|lower|noble|palace)(_|$)/.test(game.area.key) || /^soriel\/(pilgrim|market|sanctum|harbor)(_|$)/.test(game.area.key) || /^rivervale\/(bank|upper)(_|$)/.test(game.area.key) || game.area.key.startsWith('novice_village/') && (game.area.indoor || game.area.key==='novice_village/square'))
 const streetWrapRef = ref<HTMLElement | null>(null)
 let streetOpacityRaw = 1
 const flightStreetVisible = ref(true)
@@ -668,11 +669,13 @@ const showRestDialog = ref(false)
 const showWorldMap = ref(false)
 const showCampNotebook = ref(false)
 function openDrawer(tab: 'place' | 'people') {
+  if (game.dialogueNpcId) game.closeNpcDialogue(false)
   if (tab === 'place') game.focusedFacilityKind = null
   drawerTab.value = drawerTab.value === tab ? null : tab
 }
 
 function openFacilityFromNpc(kind: CellKind) {
+  if (game.dialogueNpcId) game.closeNpcDialogue(false)
   game.focusedFacilityKind = kind
   drawerTab.value = 'place'
 }
@@ -1859,7 +1862,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(16px * var(--hud-scale, 1));
   left: calc(18px * var(--hud-scale, 1));
-  z-index: 17;
+  z-index: 21;
   pointer-events: none;
   transform-origin: top left;
 }
@@ -1990,7 +1993,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: calc(16px * var(--hud-scale, 1));
   right: calc(16px * var(--hud-scale, 1));
-  z-index: 20;
+  z-index: 18;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2273,7 +2276,12 @@ onBeforeUnmount(() => {
   padding-right: calc(86px * var(--hud-scale, 1));
 }
 .table-center.has-dialogue {
-  z-index: 21;
+  z-index: 20;
+}
+/* 長休營地開啟 NPC 對話時讓出頂部營地操作列（top: 46px），確保對話面板與長休 HUD 絕不重疊 */
+.table-center.camp-centered.has-dialogue,
+.table-center.tome-open.camp-centered.has-dialogue {
+  padding-top: calc(96px * var(--hud-scale, 1));
 }
 
 .table-center.board-closed {
@@ -3154,7 +3162,7 @@ onBeforeUnmount(() => {
 .drawer-backdrop {
   position: absolute;
   inset: 0;
-  z-index: 25;
+  z-index: 28;
   background: rgba(6, 7, 12, 0.62);
   display: flex;
   align-items: center;

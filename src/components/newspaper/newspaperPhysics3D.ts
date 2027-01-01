@@ -2385,6 +2385,11 @@ export class Newspaper3DStage {
     } catch {
       // ignore
     }
+    try {
+      this.renderer.forceContextLoss()
+    } catch {
+      // ignore
+    }
   }
 
   // ── 場景建構與非同步紋理升級 ─────────────────────────────────────────────

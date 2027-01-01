@@ -1,6 +1,6 @@
 // Phase 3：技能三軌分流引擎
 // 1. 基礎入門池（1–10 級升級三選一）：非戲法、unlock <= 10 的戰技與 circle <= 5 的低環法術；
-// 2. 導師高階傳授表（城鎮導師體系）：中高階戰技（unlock >= 6）與中高環法術（circle >= 3），同時受主／副職權限與品質紅線保護；
+// 2. 導師高階傳授表（城鎮導師體系）：中高階戰技（unlock >= 6）與中高環法術（circle >= 3），同時受 5E 主職業與衍生子職業權限保護；
 // 3. 秘籍戲法池（《XX秘籍》）：全部 18 種戲法透過商店、寶箱與怪物掉落取得，任何戰鬥職業皆可研讀習得。
 
 import { abilityQuality, carryLearned, lifeTier, loadoutCapsOf, maxCircle } from './character'
@@ -12,7 +12,7 @@ import { formatMoney } from './money'
 import { isNoncombatant } from './party'
 import type { Rng } from './rng'
 import { commitReport } from './state'
-import { canLearnAbilityByClass } from './subclasses'
+import { canLearnAbilityByClass, subclassDef, subclassName } from './subclasses'
 import { baseReport } from './town'
 import type { Character, Deal, GameState, Report, SkillQuality } from './types'
 
@@ -57,7 +57,7 @@ export interface MentorOffer {
   ability: AbilityDef
   quality: SkillQuality
   cost: number
-  via: 'main' | 'sub'
+  via: 'main' | 'subclass'
   learned: boolean
   blocked: string | null
   school: MentorSchoolDef
@@ -68,6 +68,16 @@ export function mentorCostFor(a: AbilityDef): number {
   return skillTrackRules.tracks.mentor_cost_by_quality[abilityQuality(a)] ?? 260
 }
 
+/** 判斷是否為子職業 Lv.3/7/11 里程碑自動免費授予的專屬能力 */
+function isAutoGrantedSubclassSkill(c: Pick<Character, 'subclass'>, a: AbilityDef): boolean {
+  if ((a as AbilityDef & { source?: string }).source === 'subclass') return true
+  if (a.subclasses?.length && c.subclass) {
+    const def = subclassDef(c.subclass)
+    if (def?.milestones.some((m) => m.grantAbilities?.includes(a.id))) return true
+  }
+  return false
+}
+
 /** 檢查角色是否能向導師學習某項能力；回傳 null 表示可學 */
 export function mentorLearnBlocked(state: GameState, c: Character, a: AbilityDef): string | null {
   if (state.combat) return '戰鬥中無法向導師求學'
@@ -76,7 +86,10 @@ export function mentorLearnBlocked(state: GameState, c: Character, a: AbilityDef
   if (!isMentorTrackAbility(a)) return '此能力不在導師高階傳授名錄內'
 
   const clsCheck = canLearnAbilityByClass(c, a)
-  if (!clsCheck.ok) return clsCheck.reason ?? '不屬於主職業或已解鎖副職'
+  if (!clsCheck.ok) return clsCheck.reason ?? '不屬於本命職業或當前子職業'
+  if (isAutoGrantedSubclassSkill(c, a)) {
+    return '此能力將於子職業里程碑自動免費領悟，無需向導師付費學習'
+  }
 
   const quality = abilityQuality(a)
   const capQuality = progression.life_tiers[lifeTier(c.level) - 1]!.max_skill_quality
@@ -101,7 +114,7 @@ export function mentorCatalogFor(state: GameState, c: Character, schoolId?: stri
   const schools = schoolId
     ? skillTrackRules.tracks.mentors.filter((m) => m.id === schoolId)
     : skillTrackRules.tracks.mentors
-  const charClasses = new Set([c.class, ...(c.unlockedSubClasses ?? [])])
+  const charClasses = new Set([c.class])
   const out: MentorOffer[] = []
   const seen = new Set<string>()
 
@@ -111,9 +124,13 @@ export function mentorCatalogFor(state: GameState, c: Character, schoolId?: stri
     for (const a of Object.values(abilities)) {
       if (seen.has(a.id) || !isMentorTrackAbility(a)) continue
       if (!a.classes.some((cid) => relevant.includes(cid))) continue
+      const clsCheck = canLearnAbilityByClass(c, a)
+      if (!clsCheck.ok) continue
       seen.add(a.id)
-      const via: 'main' | 'sub' = a.classes.includes(c.class) ? 'main' : 'sub'
+      const via: 'main' | 'subclass' = clsCheck.via ?? 'main'
       const learned = c.abilities.includes(a.id)
+      // 子職業里程碑自動免費授予的專屬能力，未領悟前絕不以付費鎖定商品出現在導師目錄中
+      if (!learned && isAutoGrantedSubclassSkill(c, a)) continue
       out.push({
         ability: a,
         quality: abilityQuality(a),
@@ -149,7 +166,10 @@ export function learnFromMentor(state: GameState, memberId: string, abilityId: s
   const report = baseReport(state, 'action', skillTrackRules.tracks.mentor_hours)
   report.changes.money_cc = -cost
   report.changes.skills_gained = [{ actor: member.id, skill: a.name, quality: abilityQuality(a), source: 'study' }]
-  const viaText = a.classes.includes(member.class) ? `主職【${className(member.class)}】` : '副職'
+  const clsCheck = canLearnAbilityByClass(member, a)
+  const viaText = clsCheck.via === 'subclass' && member.subclass
+    ? `子職業【${subclassName(member.subclass) || member.subclass}】`
+    : `主職【${className(member.class)}】`
   report.outcome.summary = `${member.name}向${schoolName ?? '高階導師'}支付 ${formatMoney(cost)} 潛心受教，習得${viaText}高階能力【${a.name}】${carried ? '' : '（攜帶已滿，已收入技能庫）'}。`
   report.narration = { length: 'short' }
   return commitReport(state, report)

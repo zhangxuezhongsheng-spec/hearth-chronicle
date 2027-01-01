@@ -2,6 +2,7 @@
 // 在無音訊環境（如單元測試 jsdom）或特效關閉時安全靜音跳過。
 
 import { fxOn } from './fx'
+import { resolveSubclassVfx } from './subclassVfxCatalog'
 
 let audioCtx: AudioContext | null = null
 let masterBus: AudioNode | null = null
@@ -611,6 +612,10 @@ export function playCampSleepTransition() {
 
 /** 依傷害元素中文名稱或動作文字對應 SfxKind */
 export function sfxKindForElement(element?: string, actionName = ''): SfxKind {
+  if (actionName) {
+    const scSpec = resolveSubclassVfx({ action: actionName })
+    if (scSpec?.sfxHint) return scSpec.sfxHint
+  }
   if (/盾牆|石甲護盾|聖盾祝福|督戰號角|呼嘯|呼喚蟲群|巢母孵育|喚骨復甦/.test(actionName)) return 'buff'
   if (/治療|回氣|禱言|保存生命|癒合|淨化|聖癒/.test(actionName)) return 'heal'
   if (element === '火焰' || /火|焰|燃燒|流星|熔核|日蝕|赤鬃|烈陽|千爐|霹靂|核心過載|熔釉|日冕|赤爐|焚/.test(actionName)) return 'fire'

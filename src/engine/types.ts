@@ -28,6 +28,8 @@ export interface ActorState {
   name: string
   race?: string
   class?: string
+  /** 5E 衍生子職業 ID（敘事與戰報快照） */
+  subclass?: string
   level?: number
   rank?: string
   /** [事件前, 事件後, 上限] */
@@ -463,12 +465,12 @@ export interface Character {
   age?: number
   /** 開始隨遊戲天數長歲的起始日（一般角色與主角為 1，特殊角色於解鎖條件達標當日寫入） */
   ageStartDay?: number
-  /** 已解鎖的副職業 id 清單（骨架 A：可透過導師／任務解鎖多個副職，不可與主職業重複） */
-  unlockedSubClasses?: string[]
-  /** 當前裝備生效的唯一副職業 id（非戰鬥可隨時切換；激活該副職的核心機制被動） */
-  activeSubClass?: string
-  /** 各已解鎖副職業的獨立熟練度（0 ~ subClassRules.mastery_max） */
-  subClassMastery?: Record<string, number>
+  /** 5E 衍生子職業 ID（如 'fighter_battle_master'，嚴格鎖定於本命主職業 class，Lv.3 起擇一進階） */
+  subclass?: string
+  /** 選擇／轉修子職業時的紀錄（供角色履歷與日誌展示） */
+  subclassChosenAt?: { level: number; day: number }
+  /** 由當前子職業里程碑自動授予的能力 ID（轉修子職業時精準回收，不誤刪主職／秘籍／事件能力） */
+  subclassGrantedAbilities?: string[]
   level: number
   xp: number
   /** 五屬性：力量、靈巧、智力、信仰、魅力 */

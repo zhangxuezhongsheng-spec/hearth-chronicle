@@ -1,15 +1,6 @@
 {
-  "$comment": "Phase 2：12 職業核心機制被動（Trigger Hooks）與主/副職業骨架 A 規則。主職業天生啟動本命核心被動，裝備 1 個已解鎖副職業時同時啟動該副職業核心被動；副職業可學技能品質最高為 epic，禁止學習 legendary / mythic。",
+  "$comment": "12 職業核心機制被動（Trigger Hooks）。每個主職業天生啟動本命核心被動；Lv.3 衍生的 5E 子職業體系與里程碑規則見 subclasses.json。",
   "version": 1,
-  "subclass_rules": {
-    "min_level": 3,
-    "unlock_cost_cc": 300,
-    "max_skill_quality": "epic",
-    "forbidden_qualities": ["legendary", "mythic"],
-    "mastery_per_victory": 15,
-    "mastery_per_defeat": 5,
-    "mastery_max": 100
-  },
   "passives": {
     "fighter": {
       "id": "passive_fighter",

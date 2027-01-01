@@ -5,6 +5,7 @@
 
 import * as THREE from 'three'
 import { buildTableShutters, type TableShutterRig } from '@/components/tabletop/tableShutters'
+import { disposeObject3D, disposeRenderer } from '@/components/worldmap/threeDispose'
 import { getFarkleDieDef, type FarkleDieId, type FarkleDieVisual } from '@/engine/farkleDice'
 import { tavernAudio } from '@/engine/tavernAudio'
 import {
@@ -1275,8 +1276,9 @@ export function createFarkleBoard3D(
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
     clearDice()
     shutters.dispose()
+    disposeObject3D(scene)
     for (const d of disposables) d.dispose()
-    renderer.dispose()
+    disposeRenderer(renderer)
     if (renderer.domElement.parentNode === container) {
       container.removeChild(renderer.domElement)
     }

@@ -8,6 +8,7 @@ import { abilities, abilityDef, combatRules, enemies, statuses } from '@/engine/
 import { gearBonuses, generateLoadout, syncGear } from '@/engine/gear'
 import { Rng } from '@/engine/rng'
 import { newGame } from '@/engine/state'
+import { grantSubclassMilestoneAbilities, revokeSubclassAbilities } from '@/engine/subclasses'
 import { resolveSpellVfx } from '@/fx/spellVfxCatalog'
 import { resolveMartialVfx, resolveMoveVfx } from '@/fx/martialVfxCatalog'
 import { sfxKindForElement } from '@/fx/combatSfx'
@@ -25,7 +26,7 @@ function buildHero(
   name: string,
   classId: string,
   level: number,
-  subClassId?: string,
+  subclassId?: string,
   seed = 101,
 ): Character {
   const rng = new Rng(seed)
@@ -35,9 +36,10 @@ function buildHero(
   )
   c.isPlayer = id === 'pc'
   c.gear = generateLoadout(classId, level, rng, 'human')
-  if (subClassId) {
-    c.subClasses = [{ classId: subClassId, xp: 5000, unlocked: true }]
-    c.activeSubClass = subClassId
+  if (subclassId) {
+    revokeSubclassAbilities(c, subclassId)
+    c.subclass = subclassId
+    grantSubclassMilestoneAbilities(c)
   }
   if (level >= 22) {
     const mythic = Object.values(abilities).find((a) => a.quality === 'mythic' && a.classes.includes(classId))
@@ -144,7 +146,7 @@ describe('Base Monsters Overhaul (717 monsters, 64 m_sk_* skills, Ignore-Threat 
     const setupBattle = (seed: number) => {
       const st = newGame({ name: '鐵壁坦克', race: 'human', classId: 'fighter', seed })
       st.party = [
-        buildHero('pc', '鐵壁坦克', 'fighter', 12, 'paladin', seed + 1),
+        buildHero('pc', '鐵壁坦克', 'fighter', 12, 'fighter_battle_master', seed + 1),
         buildHero('m_pal', '副坦聖騎', 'paladin', 12, undefined, seed + 2),
         buildHero('m_wiz', '脆皮法師', 'wizard', 12, undefined, seed + 3),
         buildHero('m_clr', '後排牧師', 'cleric', 12, undefined, seed + 4),
@@ -244,7 +246,7 @@ describe('Base Monsters Overhaul (717 monsters, 64 m_sk_* skills, Ignore-Threat 
 
     // 4) 單回合額外回 AP 總額上限（max_bonus_ap_per_turn = 4）實戰檢核
     const st2 = newGame({ name: '節奏測試', race: 'human', classId: 'fighter', seed: 902 })
-    st2.party = [buildHero('pc', '武神', 'fighter', 20, 'monk', 902)]
+    st2.party = [buildHero('pc', '武神', 'fighter', 20, 'fighter_champion', 902)]
     const c2 = startCombat(st2, [['giant_skeleton', 1]], { skipDeploy: true, surprise: 'party' })
     flattenGrid(c2)
     const hero = combatant(c2, 'pc')
@@ -282,10 +284,10 @@ describe('Base Monsters Overhaul (717 monsters, 64 m_sk_* skills, Ignore-Threat 
       for (const seed of seeds) {
         const st = newGame({ name: '隊長', race: 'human', classId: 'fighter', seed })
         st.party = [
-          buildHero('pc', '戰士', 'fighter', partyLevel, withSub ? 'barbarian' : undefined, seed + 1),
-          buildHero('m2', '遊俠', 'ranger', partyLevel, withSub ? 'rogue' : undefined, seed + 2),
-          buildHero('m3', '法師', 'wizard', partyLevel, withSub ? 'xianshi' : undefined, seed + 3),
-          buildHero('m4', '牧師', 'cleric', partyLevel, withSub ? 'bard' : undefined, seed + 4),
+          buildHero('pc', '戰士', 'fighter', partyLevel, withSub ? 'fighter_battle_master' : undefined, seed + 1),
+          buildHero('m2', '遊俠', 'ranger', partyLevel, withSub ? 'ranger_hunter' : undefined, seed + 2),
+          buildHero('m3', '法師', 'wizard', partyLevel, withSub ? 'wizard_evocation' : undefined, seed + 3),
+          buildHero('m4', '牧師', 'cleric', partyLevel, withSub ? 'cleric_life' : undefined, seed + 4),
         ]
         const combat = startCombat(st, group, { skipDeploy: true })
         const enemyIds = new Set(combat.combatants.filter((c) => c.side === 'enemy').map((c) => c.id))

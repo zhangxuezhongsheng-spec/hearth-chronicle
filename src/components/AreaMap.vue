@@ -4910,10 +4910,10 @@ onBeforeUnmount(() => {
       >
         🧭 正在前往：{{ game.activeAutoRoute.label }} · 點擊取消
       </button>
-      <Transition name="bump-tip">
-        <span v-if="bumping" class="bump-tip small">{{ game.bumpText || '那邊走不過去' }}</span>
-        <button v-else-if="linkTo && !game.worldPaused" class="bump-tip go small" :title="`${linkVerb}${linkTo}（E）`" @click="game.crossLink()">{{ isMobile ? '點這裡' : '按 E 或點這裡' }}{{ linkVerb }}{{ linkTo }}</button>
-        <span v-else-if="dark" class="bump-tip small">一片漆黑：看不見遠處，但走過的路照樣記得——點過去就會邊走邊揭開腳下</span>
+      <Transition name="bump-tip" mode="out-in">
+        <span v-if="bumping" key="bumping" class="bump-tip small">{{ game.bumpText || '那邊走不過去' }}</span>
+        <button v-else-if="linkTo && !game.worldPaused" key="link" class="bump-tip go small" :title="`${linkVerb}${linkTo}（E）`" @click="game.crossLink()">{{ isMobile ? '點這裡' : '按 E 或點這裡' }}{{ linkVerb }}{{ linkTo }}</button>
+        <span v-else-if="dark" key="dark" class="bump-tip small">一片漆黑：看不見遠處，但走過的路照樣記得——點過去就會邊走邊揭開腳下</span>
       </Transition>
       <Teleport to="body">
         <Transition name="prologue-hint" mode="out-in">

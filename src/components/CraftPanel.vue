@@ -11,7 +11,7 @@ import {
   baseShown, baseSlotName, baseType, CRAFT_SLOT_ORDER, gearName, gearRules, gearSummary, gearSummaryParts, MATERIAL_KIND_NAME, rarityName, rarityPoints, sortBaseTypes, type BaseSlot,
 } from '@/engine/gear'
 import { formatMoney } from '@/engine/money'
-import { shopTypeForCell } from '@/engine/trade'
+import { availableKeeper, shopTypeForCell } from '@/engine/trade'
 import { currentCell, currentFacilityKind } from '@/engine/grid'
 import { parseUse, useGame } from '@/stores/game'
 import EffectLine from './items/EffectLine.vue'
@@ -36,8 +36,10 @@ const open = ref(false)
 const emit = defineEmits<{ started: [] }>()
 const game = useGame()
 const s = computed(() => game.state!)
-// 成人用品店的委託打造在自己的畫面（adult/OutfitAtelier.vue），這裡不列
-const here = computed(() => make.value || (canCraftHere(s.value) && currentFacilityKind(s.value) !== outfitCommission().shop))
+// 成人用品店的委託打造在自己的畫面（adult/OutfitAtelier.vue），這裡不列；店面無駐守店員時亦避免 computed 拋錯
+const shopTypeHere = computed(() => shopTypeForCell(currentFacilityKind(s.value)))
+const hasKeeperHere = computed(() => !shopTypeHere.value || !!availableKeeper(s.value, shopTypeHere.value))
+const here = computed(() => make.value || (canCraftHere(s.value) && hasKeeperHere.value && currentFacilityKind(s.value) !== outfitCommission().shop))
 
 // 站在店裡時先備好今天的商品清單（當場補買材料要看這裡賣什麼）
 onMounted(() => {

@@ -5,7 +5,7 @@
 // - 內容：refresh 的地圖離開這片特殊地圖後作廢，下次進來重新生成；其他的一直留在存檔裡。
 
 import { contentRevision, specialKey, specialMapLegend, specialMapOfKey, specialMaps, type SpecialConnection, type SpecialMapDef } from './data'
-import { enterLocation, findKind, generateSpecial, placeAt, position, reveal, sight, specialTable, specialVersion, storeArea, type Area, type Cell, type CellKind } from './grid'
+import { walkable, enterLocation, findKind, generateSpecial, placeAt, position, reveal, sight, specialTable, specialVersion, storeArea, type Area, type Cell, type CellKind } from './grid'
 import { ensureRandomAdventurerSquads, spawnWorldBossAdventurers } from './population'
 import { leaveSide } from './road'
 import { withRng } from './state'
@@ -41,7 +41,7 @@ export function specialArea(state: GameState, id: string): Area {
     const p = state.position
     if (p?.area === key) {
       const cell = area.cells[p.y * area.width + p.x]
-      if (p.x >= area.width || p.y >= area.height || !cell || cell.kind === 'wall' || cell.kind === 'water') {
+      if (p.x >= area.width || p.y >= area.height || !cell || (worldBossByMap(id) ? !walkable(cell) : cell.kind === 'wall' || cell.kind === 'water')) {
         const e = entryOf(area, def)
         state.position = { area: key, x: e.x, y: e.y }
       }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newGame } from '@/engine/state'
+import { grantSubclassMilestoneAbilities, revokeSubclassAbilities } from '@/engine/subclasses'
 import { abilityQuality, createNpc, recalc } from '@/engine/character'
 import {
   act, availableSummonSlots, combatant, currentActor, finishCombat, flankRelation, gridDist, startCombat,
@@ -22,7 +23,7 @@ function flattenGrid(combat: CombatState) {
   if (g.rampDirs) g.rampDirs.fill(null)
 }
 
-function buildHero(id: string, name: string, classId: string, level: number, subClassId?: string, seed = 101): Character {
+function buildHero(id: string, name: string, classId: string, level: number, subclassId?: string, seed = 101): Character {
   const rng = new Rng(seed)
   const c = createNpc(
     { id, name, race: 'human', class: classId, level, location: 'soriel', hire_cc: 0, personality: '沉穩' } as never,
@@ -30,9 +31,10 @@ function buildHero(id: string, name: string, classId: string, level: number, sub
   )
   c.isPlayer = id === 'pc'
   c.gear = generateLoadout(classId, level, rng, 'human')
-  if (subClassId) {
-    c.subClasses = [{ classId: subClassId, xp: 5000, unlocked: true }]
-    c.activeSubClass = subClassId
+  if (subclassId) {
+    revokeSubclassAbilities(c, subclassId)
+    c.subclass = subclassId
+    grantSubclassMilestoneAbilities(c)
   }
   syncGear(c, c.weapon)
   recalc(c)
@@ -149,7 +151,7 @@ describe('World Boss Signature Skills, VFX, High-Difficulty Rebalance & Smart Ta
 
   it('supports mid-combat boss summoning with max_active cap, timeline summon VFX metadata, and zero XP inflation', () => {
     const st = newGame({ name: '召喚測試者', race: 'human', classId: 'fighter', seed: 77 })
-    st.party = [buildHero('pc', '勇者', 'fighter', 18, 'barbarian', 77)]
+    st.party = [buildHero('pc', '勇者', 'fighter', 18, 'fighter_champion', 77)]
     const combat = startCombat(st, [['wb_dawnlight_forest_king', 1]], { skipDeploy: true, surprise: 'enemy' })
     flattenGrid(combat)
     const boss = combat.combatants.find((c) => c.defId === 'wb_dawnlight_forest_king')!
@@ -174,7 +176,7 @@ describe('World Boss Signature Skills, VFX, High-Difficulty Rebalance & Smart Ta
     const reportWithSummons = finishCombat(st)
 
     const stClean = newGame({ name: '召喚測試者', race: 'human', classId: 'fighter', seed: 77 })
-    stClean.party = [buildHero('pc', '勇者', 'fighter', 18, 'barbarian', 77)]
+    stClean.party = [buildHero('pc', '勇者', 'fighter', 18, 'fighter_champion', 77)]
     const cClean = startCombat(stClean, [['wb_dawnlight_forest_king', 1]], { skipDeploy: true, surprise: 'party' })
     for (const c of cClean.combatants) {
       if (c.side === 'enemy') c.hp = 0
@@ -238,7 +240,7 @@ describe('World Boss Signature Skills, VFX, High-Difficulty Rebalance & Smart Ta
     // 1) 驗證全員自動戰鬥絕不原地發呆：四職業隊伍遠距開局皆主動移動／施法／攻擊／防禦
     const st = newGame({ name: '隊長', race: 'human', classId: 'fighter', seed: 311 })
     st.party = [
-      buildHero('pc', '戰士隊長', 'fighter', 12, 'barbarian', 301),
+      buildHero('pc', '戰士隊長', 'fighter', 12, 'fighter_battle_master', 301),
       buildHero('m2', '影刃隊友', 'rogue', 12, undefined, 302),
       buildHero('m3', '秘法隊友', 'wizard', 12, undefined, 303),
       buildHero('m4', '聖職隊友', 'cleric', 12, undefined, 304),
@@ -343,17 +345,17 @@ describe('World Boss Signature Skills, VFX, High-Difficulty Rebalance & Smart Ta
     }
     expect(weakWins, 'Underleveled Lv.10 squad should not defeat high-difficulty World Boss').toBe(0)
 
-    // 2) 成體系 Lv.15 雙職四人隊挑戰「古森朽王・莫爾甘」：觸發多階段、召喚增援、破盾並能取勝！
+    // 2) 成體系 Lv.15 5E 進階子職業四人隊挑戰「古森朽王・莫爾甘」：觸發多階段、召喚增援、破盾並能取勝！
     let builtWins = 0
     let totalSummons = 0
     let totalFlanks = 0
     for (let i = 0; i < 3; i++) {
       const st = newGame({ name: '精銳團', race: 'human', classId: 'fighter', seed: 7000 + i })
       st.party = [
-        buildHero('pc', '隊長', 'fighter', 15, 'barbarian', 700 + i),
-        buildHero('m2', '聖騎', 'paladin', 15, 'cleric', 710 + i),
-        buildHero('m3', '法師', 'wizard', 15, 'xianshi', 720 + i),
-        buildHero('m4', '牧師', 'cleric', 15, 'bard', 730 + i),
+        buildHero('pc', '隊長', 'fighter', 15, 'fighter_battle_master', 700 + i),
+        buildHero('m2', '聖騎', 'paladin', 15, 'paladin_devotion', 710 + i),
+        buildHero('m3', '法師', 'wizard', 15, 'wizard_evocation', 720 + i),
+        buildHero('m4', '牧師', 'cleric', 15, 'cleric_life', 730 + i),
       ]
       const combat = startCombat(st, [['wb_dawnlight_forest_king', 1]], { skipDeploy: true })
       let guard = 0

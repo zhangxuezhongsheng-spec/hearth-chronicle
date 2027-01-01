@@ -25,6 +25,7 @@ import {
   type DungeonPostPipeline,
 } from './dungeonShaders'
 import { DungeonPhysicsWorld, createOtsCameraRig, type OtsCameraRigState } from './dungeonPhysics'
+import { disposeObject3D, disposeRenderer } from '../worldmap/threeDispose'
 
 export type SpriteDir = HeroDirection
 
@@ -1654,8 +1655,9 @@ export function mountDungeon3DScene(opts: MountDungeon3DOptions) {
     } catch {
       // 忽略已遺失的 pointer capture
     }
+    const isCancel = e.type === 'pointercancel'
     const tapSlop = dragIsTouch ? 10 : 6
-    const wasClick = dragMoved <= tapSlop && (e.button === 0 || dragIsTouch)
+    const wasClick = !isCancel && dragMoved <= tapSlop && (e.button === 0 || dragIsTouch)
     dragPointerId = null
     dragIsTouch = false
     if (!wasClick || opts.isPaused()) return
@@ -1776,11 +1778,27 @@ export function mountDungeon3DScene(opts: MountDungeon3DOptions) {
     e.preventDefault()
   }
 
+  function onBlur() {
+    keys.clear()
+    dragPointerId = null
+    dragIsTouch = false
+    dragMoved = 0
+    touchMove.x = 0
+    touchMove.y = 0
+  }
+
+  function onVisibilityChange() {
+    if (document.hidden) onBlur()
+  }
+
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', onBlur)
+  document.addEventListener('visibilitychange', onVisibilityChange)
   renderer.domElement.addEventListener('pointerdown', onPointerDown)
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
   renderer.domElement.addEventListener('wheel', onWheel, { passive: false })
   renderer.domElement.addEventListener('contextmenu', onContextMenu)
 
@@ -2447,17 +2465,20 @@ export function mountDungeon3DScene(opts: MountDungeon3DOptions) {
       ro.disconnect()
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       renderer.domElement.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
       renderer.domElement.removeEventListener('wheel', onWheel)
       renderer.domElement.removeEventListener('contextmenu', onContextMenu)
       sconcePool.dispose(scene)
       physics.dispose()
       post.dispose()
+      disposeObject3D(scene)
       for (const d of disposables) d.dispose()
-      renderer.dispose()
-      renderer.domElement.remove()
+      disposeRenderer(renderer)
     },
   }
 }

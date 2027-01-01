@@ -58,12 +58,20 @@ async function readAllBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Ar
   const reader = stream.getReader()
   const parts: Uint8Array[] = []
   let total = 0
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (value) {
-      parts.push(value)
-      total += value.byteLength
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value) {
+        parts.push(value)
+        total += value.byteLength
+      }
+    }
+  } finally {
+    try {
+      reader.releaseLock()
+    } catch {
+      /* ignore */
     }
   }
   const merged = new Uint8Array(total)
@@ -80,8 +88,20 @@ async function gzipBytes(input: Uint8Array): Promise<Uint8Array | null> {
   try {
     const cs = new CompressionStream('gzip')
     const writer = cs.writable.getWriter()
-    void writer.write(input as unknown as BufferSource).then(() => writer.close())
-    return await readAllBytes(cs.readable)
+    const readPromise = readAllBytes(cs.readable)
+    const writePromise = Promise.resolve()
+      .then(() => writer.write(input as unknown as BufferSource))
+      .then(() => writer.close())
+      .finally(() => {
+        try {
+          writer.releaseLock()
+        } catch {
+          /* ignore */
+        }
+      })
+    const [readResult, writeResult] = await Promise.allSettled([readPromise, writePromise])
+    if (readResult.status === 'rejected' || writeResult.status === 'rejected') return null
+    return readResult.value
   } catch {
     return null
   }
@@ -93,8 +113,21 @@ async function gunzipBytes(input: Uint8Array): Promise<Uint8Array> {
   }
   const ds = new DecompressionStream('gzip')
   const writer = ds.writable.getWriter()
-  void writer.write(input as unknown as BufferSource).then(() => writer.close())
-  return await readAllBytes(ds.readable)
+  const readPromise = readAllBytes(ds.readable)
+  const writePromise = Promise.resolve()
+    .then(() => writer.write(input as unknown as BufferSource))
+    .then(() => writer.close())
+    .finally(() => {
+      try {
+        writer.releaseLock()
+      } catch {
+        /* ignore */
+      }
+    })
+  const [readResult, writeResult] = await Promise.allSettled([readPromise, writePromise])
+  if (readResult.status === 'rejected') throw readResult.reason
+  if (writeResult.status === 'rejected') throw writeResult.reason
+  return readResult.value
 }
 
 export function minifySaveJson(text: string): string {

@@ -1,7 +1,7 @@
 // NPC 實際位置與遊戲時鐘的可序列化控制器。呼叫者負責目標、地圖載入及日程切換。
 import { contentRevision, specialKey, specialMaps } from './data'
 import { cellAt, gridLayoutRevision, walkable, type Area } from './grid'
-import { findSmoothPath, hasClearLine, isPointWalkable, type Vec2 } from './freeMove'
+import { findSmoothPath, hasClearLine, isPointWalkable, nearestWalkablePoint, type Vec2 } from './freeMove'
 import { createNpcTransitGraph, npcTransitEdges, planNpcTransit, type NpcTransitEdge, type NpcTransitGraph, type NpcTransitPosition } from './npcTransit'
 
 interface MovementPathCache {
@@ -552,7 +552,16 @@ export function advanceNpcMovement(
       const point = pts[ptIdx]!
       const d = Math.hypot(point.x - result.position.x, point.y - result.position.y)
       if (d > remaining) {
-        if (remaining > 0) result.position = { area: pos.area, x: result.position.x + (point.x - result.position.x) * remaining / d, y: result.position.y + (point.y - result.position.y) * remaining / d }
+        if (remaining > 0) {
+          const nx = result.position.x + (point.x - result.position.x) * remaining / d
+          const ny = result.position.y + (point.y - result.position.y) * remaining / d
+          if (isPointWalkable(area, nx, ny)) {
+            result.position = { area: pos.area, x: nx, y: ny }
+          } else {
+            const safe = nearestWalkablePoint(area, { x: nx, y: ny })
+            if (safe) result.position = { area: pos.area, x: safe.x, y: safe.y }
+          }
+        }
         const nextCache: MovementPathCache = { ...cache!, position: { ...result.position }, points: pts.slice(ptIdx) }
         verifiedCaches.add(nextCache)
         result.pathCache = nextCache

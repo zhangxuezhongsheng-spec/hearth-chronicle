@@ -356,6 +356,7 @@ export function tickBossTurnStart(
   effects: Effect[],
   rng?: Rng,
   host?: TriggerHost,
+  opts?: { stunned?: boolean },
 ) {
   const db = dungeonBossProfileFor(actor)
   const bs = actor.bossState ?? (db ? ensureBossState(actor, db.key) : undefined)
@@ -386,7 +387,7 @@ export function tickBossTurnStart(
   // 執行地牢層主專屬回合開始機制
   const mech = db?.def.mechanic
   if (!db || !mech || !rng || !host || !isBossMechanicEnabled(actor) || !host.isActive(actor)) return
-  if (host.controls(actor).has('stun')) return
+  if (opts?.stunned || host.controls(actor).has('stun')) return
 
   const activeFoes = combat.combatants.filter((u) => u.side !== actor.side && host.isActive(u))
   if (activeFoes.length === 0) return
@@ -475,10 +476,10 @@ export function tickBossTurnStart(
         }
         let nextPos: BattlePos | null = null
         if (pullTurn && d >= 3 && d <= 7) {
-          const res = pullDestination(combat.grid, actor.pos, foe.pos, dist, occ)
+          const res = pullDestination(combat.grid, actor.pos, foe.pos, dist, occ, foe.footprint)
           if (res.moved > 0) nextPos = res.pos
         } else if (!pullTurn && d <= 2) {
-          const res = pushDestination(combat.grid, actor.pos, foe.pos, dist, occ)
+          const res = pushDestination(combat.grid, actor.pos, foe.pos, dist, occ, foe.footprint)
           if (res.moved > 0) nextPos = res.pos
         }
         if (nextPos) {

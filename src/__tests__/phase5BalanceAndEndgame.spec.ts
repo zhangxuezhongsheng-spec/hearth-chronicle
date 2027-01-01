@@ -12,7 +12,7 @@ import { collectEquippedTriggersAndSets, rollCraftTrigger } from '@/engine/gearT
 import { Rng } from '@/engine/rng'
 import { learnFromMentor, mentorCatalogFor, mentorLearnBlocked } from '@/engine/skillTracks'
 import { newGame } from '@/engine/state'
-import { unlockSubClass } from '@/engine/subclasses'
+import { chooseSubclass, grantSubclassMilestoneAbilities, revokeSubclassAbilities } from '@/engine/subclasses'
 import { ALL_WORLD_BOSSES, MYTHIC_WORLD_BOSSES, WORLD_BOSSES, worldBossById } from '@/engine/worldBoss'
 import { loreItems, pickLore, type Worldbook } from '@/narrator/lore'
 import type { Character, GameState } from '@/engine/types'
@@ -59,7 +59,7 @@ function buildHero(
   name: string,
   classId: string,
   level: number,
-  subClassId?: string,
+  subclassId?: string,
   gearPreset?: { bossId?: string },
   seed = 101,
 ): Character {
@@ -70,9 +70,10 @@ function buildHero(
   )
   c.isPlayer = id === 'pc'
   c.gear = generateLoadout(classId, level, rng, 'human')
-  if (subClassId) {
-    c.subClasses = [{ classId: subClassId, xp: 5000, unlocked: true }]
-    c.activeSubClass = subClassId
+  if (subclassId) {
+    revokeSubclassAbilities(c, subclassId)
+    c.subclass = subclassId
+    grantSubclassMilestoneAbilities(c)
   }
   if (level >= 22) {
     const mythic = Object.values(abilities).find((a) => a.quality === 'mythic' && a.classes.includes(classId))
@@ -128,15 +129,15 @@ describe('Phase 5: Endgame Content, Mythic Skills, Gear Triggers, Boss Phases & 
     // Lv.20 生命層級 5 不可學神話技
     expect(mentorLearnBlocked(state, pc, fighterMythic)).toContain('生命層級不足')
 
-    // 升到 Lv.22 並解鎖法師副職
+    // 升到 Lv.22 並覺醒本命 5E 子職業（戰鬥大師）
     pc.level = 22
     recalc(pc)
-    unlockSubClass(state, pc.id, 'wizard', { free: true })
+    chooseSubclass(state, pc.id, 'fighter_battle_master')
 
-    // 副職法師的神話技被鎖死（副職最高僅 epic）
-    const subBlocked = mentorLearnBlocked(state, pc, wizardMythic)
-    expect(subBlocked).toBeTruthy()
-    expect(subBlocked).toMatch(/副職|最高|主職/)
+    // 他職（法師）的神話技嚴格鎖死，不可跨主職學習
+    const crossBlocked = mentorLearnBlocked(state, pc, wizardMythic)
+    expect(crossBlocked).toBeTruthy()
+    expect(crossBlocked).toMatch(/不屬於主職業/)
 
     // 主職戰士的神話技可於導師清單中正常習得
     const offers = mentorCatalogFor(state, pc, 'martial')
@@ -183,7 +184,7 @@ describe('Phase 5: Endgame Content, Mythic Skills, Gear Triggers, Boss Phases & 
 
   it('activates Boss multi-phase shields, clamps one-shot phase skipping, and triggers Shield Break vulnerability', () => {
     const state = newGame({ name: '勇者', race: 'human', classId: 'fighter', birthplace: 'soriel', seed: 505 })
-    state.party = [buildHero('pc', '勇者', 'fighter', 26, 'paladin', { bossId: 'wb_mythic_ashen_sovereign' }, 11)]
+    state.party = [buildHero('pc', '勇者', 'fighter', 26, 'fighter_battle_master', { bossId: 'wb_mythic_ashen_sovereign' }, 11)]
 
     const combat = startCombat(state, [['wb_mythic_astral_architect', 1]], { skipDeploy: true, surprise: 'party' })
     const pc = combatant(combat, 'pc')
@@ -220,7 +221,7 @@ describe('Phase 5: Endgame Content, Mythic Skills, Gear Triggers, Boss Phases & 
   })
 
   it('activates 2-piece Mythic gear sets, combat trigger affixes, and high-tier craft infusion', () => {
-    const hero = buildHero('pc', '星耀騎士', 'fighter', 25, 'paladin', { bossId: 'wb_mythic_astral_architect' }, 22)
+    const hero = buildHero('pc', '星耀騎士', 'fighter', 25, 'fighter_battle_master', { bossId: 'wb_mythic_astral_architect' }, 22)
     const { triggers, activeSets } = collectEquippedTriggersAndSets(hero)
     expect(activeSets.map((s) => s.id)).toContain('set_astral_architect')
     expect(triggers).toContain('turn_regen_shield')
@@ -305,10 +306,10 @@ describe('Phase 5: Endgame Content, Mythic Skills, Gear Triggers, Boss Phases & 
     for (let i = 0; i < 4; i++) {
       const st = newGame({ name: '隊長', race: 'human', classId: 'fighter', birthplace: 'dawnlight', seed: 2000 + i })
       st.party = [
-        buildHero('pc', '隊長', 'fighter', 15, 'barbarian', undefined, 200 + i),
-        buildHero('m2', '聖騎', 'paladin', 15, 'cleric', undefined, 210 + i),
-        buildHero('m3', '法師', 'wizard', 15, 'xianshi', undefined, 220 + i),
-        buildHero('m4', '牧師', 'cleric', 15, 'bard', undefined, 230 + i),
+        buildHero('pc', '隊長', 'fighter', 15, 'fighter_battle_master', undefined, 200 + i),
+        buildHero('m2', '聖騎', 'paladin', 15, 'paladin_devotion', undefined, 210 + i),
+        buildHero('m3', '法師', 'wizard', 15, 'wizard_evocation', undefined, 220 + i),
+        buildHero('m4', '牧師', 'cleric', 15, 'cleric_life', undefined, 230 + i),
       ]
       startCombat(st, [['wb_dawnlight_forest_king', 1]], { skipDeploy: true })
       const res = autoBattle(st, 220)
@@ -317,17 +318,17 @@ describe('Phase 5: Endgame Content, Mythic Skills, Gear Triggers, Boss Phases & 
       if (res.shieldBroken) wb14Broken++
     }
 
-    // 3. Lv.24 終局神話小隊（雙職＋神話奧義＋2件套）vs Lv.22「灰燼皇冠・索拉里斯」
+    // 3. Lv.24 終局神話小隊（5E 子職業＋神話奧義＋2件套）vs Lv.22「灰燼皇冠・索拉里斯」
     let solarisWins = 0
     let solarisRounds = 0
     let solarisPhases = 0
     for (let i = 0; i < 4; i++) {
       const st = newGame({ name: '破曉領袖', race: 'human', classId: 'fighter', birthplace: 'soriel', seed: 3000 + i })
       st.party = [
-        buildHero('pc', '破曉領袖', 'fighter', 24, 'paladin', { bossId: 'wb_dawnlight_forest_king' }, 300 + i),
-        buildHero('m2', '影刃', 'rogue', 24, 'ranger', { bossId: 'wb_soriel_star_paladin' }, 310 + i),
-        buildHero('m3', '秘法師', 'wizard', 24, 'xianshi', { bossId: 'wb_mythic_chronos_wyrm' }, 320 + i),
-        buildHero('m4', '大牧首', 'cleric', 24, 'bard', { bossId: 'wb_dawnlight_forest_king' }, 330 + i),
+        buildHero('pc', '破曉領袖', 'fighter', 24, 'fighter_battle_master', { bossId: 'wb_dawnlight_forest_king' }, 300 + i),
+        buildHero('m2', '影刃', 'rogue', 24, 'rogue_assassin', { bossId: 'wb_soriel_star_paladin' }, 310 + i),
+        buildHero('m3', '秘法師', 'wizard', 24, 'wizard_evocation', { bossId: 'wb_mythic_chronos_wyrm' }, 320 + i),
+        buildHero('m4', '大牧首', 'cleric', 24, 'cleric_life', { bossId: 'wb_dawnlight_forest_king' }, 330 + i),
       ]
       startCombat(st, [['wb_mythic_ashen_sovereign', 1]], { skipDeploy: true })
       const res = autoBattle(st, 260)
@@ -343,10 +344,10 @@ describe('Phase 5: Endgame Content, Mythic Skills, Gear Triggers, Boss Phases & 
     for (let i = 0; i < 4; i++) {
       const st = newGame({ name: '神域聖君', race: 'human', classId: 'fighter', birthplace: 'soriel', seed: 4000 + i })
       st.party = [
-        buildHero('pc', '神域聖君', 'fighter', 30, 'barbarian', { bossId: 'wb_mythic_ashen_sovereign' }, 400 + i),
-        buildHero('m2', '永夜刺客', 'rogue', 30, 'monk', { bossId: 'wb_mythic_crimson_empress' }, 410 + i),
-        buildHero('m3', '編年法王', 'wizard', 30, 'xianshi', { bossId: 'wb_mythic_chronos_wyrm' }, 420 + i),
-        buildHero('m4', '星穹牧首', 'cleric', 30, 'paladin', { bossId: 'wb_mythic_astral_architect' }, 430 + i),
+        buildHero('pc', '神域聖君', 'fighter', 30, 'fighter_champion', { bossId: 'wb_mythic_ashen_sovereign' }, 400 + i),
+        buildHero('m2', '永夜刺客', 'rogue', 30, 'rogue_assassin', { bossId: 'wb_mythic_crimson_empress' }, 410 + i),
+        buildHero('m3', '編年法王', 'wizard', 30, 'wizard_evocation', { bossId: 'wb_mythic_chronos_wyrm' }, 420 + i),
+        buildHero('m4', '星穹牧首', 'cleric', 30, 'cleric_life', { bossId: 'wb_mythic_astral_architect' }, 430 + i),
       ]
       startCombat(st, [['wb_mythic_astral_architect', 1]], { skipDeploy: true })
       const res = autoBattle(st, 320)

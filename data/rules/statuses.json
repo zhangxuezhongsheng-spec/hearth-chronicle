@@ -916,6 +916,81 @@
       "no_climax": true,
       "lust_dump": true,
       "no_cleanse": true
+    },
+    "vow_nemesis": {
+      "name": "誓敵標記",
+      "kind": "debuff",
+      "attacked_advantage": true,
+      "mods": {
+        "evade": -1
+      }
+    },
+    "spore_rot": {
+      "name": "腐孢侵蝕",
+      "kind": "debuff",
+      "dot": {
+        "dice": "1d6",
+        "type": "necrotic"
+      },
+      "mods": {
+        "save": -1
+      }
+    },
+    "totem_wolf_aura": {
+      "name": "狼靈獵群",
+      "kind": "buff",
+      "mods": {
+        "hit": 2,
+        "crit": 1
+      }
+    },
+    "blade_flourish": {
+      "name": "劍舞華步",
+      "kind": "buff",
+      "mods": {
+        "evade": 3,
+        "dr": 2
+      }
+    },
+    "solar_flare": {
+      "name": "耀目灼傷",
+      "kind": "debuff",
+      "disadvantage": [
+        "attack"
+      ],
+      "resist": {
+        "radiant": 0.25
+      }
+    },
+    "meridian_seal": {
+      "name": "封脈滯氣",
+      "kind": "debuff",
+      "mods": {
+        "ap_regen": -1,
+        "hit": -2
+      },
+      "control": "silence"
+    },
+    "talisman_hex": {
+      "name": "五行鎮煞",
+      "kind": "debuff",
+      "resist": {
+        "elemental": 0.25
+      },
+      "mods": {
+        "save": -2
+      }
+    },
+    "iron_unyielding": {
+      "name": "橫練霸體",
+      "kind": "buff",
+      "mods": {
+        "dr": 3,
+        "save": 2
+      },
+      "resist": {
+        "physical": -0.25
+      }
     }
   }
 }

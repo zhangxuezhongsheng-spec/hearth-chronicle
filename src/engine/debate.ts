@@ -9,6 +9,7 @@ import { attrOf, mod, snapshot } from './character'
 import { abilities, locationById, regionById } from './data'
 import { currentArea } from './grid'
 import { gainLifeSkillXp, lifeSkillLevel } from './lifeSkills'
+import { listOwnedManors } from './manor'
 import { npcRecord } from './npcs'
 import { addWorldFame } from './nobility'
 import { recordPlayerAntic } from './newspaperActions'
@@ -321,10 +322,6 @@ export function syncContentDebateUnlocks(state: GameState, collection: Record<st
   const rosterMembers = [...(state.party ?? []), ...(state.campReserve ?? [])]
 
   const knownClasses = new Set<string>([pc.class])
-  for (const sc of pc.subClasses ?? []) {
-    if (sc.unlocked) knownClasses.add(sc.classId)
-  }
-  if ( pc.activeSubClass ) knownClasses.add(pc.activeSubClass)
   for (const m of rosterMembers) {
     if (m.class) knownClasses.add(m.class)
   }
@@ -340,15 +337,25 @@ export function syncContentDebateUnlocks(state: GameState, collection: Record<st
     if (t > maxNobleTier) maxNobleTier = t
   }
 
-  const ownsManor = Object.values(state.homes ?? {}).some(
-    (h) => h.district === 'manor' || (h as { kind?: string }).kind === 'manor',
-  )
+  const ownedManorsList = listOwnedManors(state)
+  const extraOwnedManors = (state as { ownedManors?: Record<string, unknown> | unknown[] }).ownedManors
+  const hasExtraOwnedManors = Array.isArray(extraOwnedManors)
+    ? extraOwnedManors.length > 0
+    : Boolean(extraOwnedManors && Object.keys(extraOwnedManors).length > 0)
+  const ownsManor =
+    ownedManorsList.length > 0 ||
+    hasExtraOwnedManors ||
+    Object.values(state.homes ?? {}).some(
+      (h) => h.district === 'manor' || (h as { kind?: string }).kind === 'manor',
+    )
   const fameScore = state.worldFame?.score ?? 0
   const slewBoss = (state.worldFame?.deeds ?? []).some((d) => d.category === 'boss')
   const hasDeepBond =
     Object.values(state.relationships ?? {}).some(
       (r) =>
         (r.affinity ?? 0) >= 60 ||
+        Boolean(r.romance) ||
+        ['confidant', 'lover', 'spouse', 'kin'].includes(r.bond?.type ?? '') ||
         ['best_friend', 'lover', 'spouse', 'family'].includes((r as { tier?: string }).tier ?? ''),
     ) || ((state as { marriages?: unknown[] }).marriages?.length ?? 0) > 0
   const visitedPark =
@@ -359,8 +366,10 @@ export function syncContentDebateUnlocks(state: GameState, collection: Record<st
   for (const card of Object.values(DEBATE_CARDS)) {
     if (collection[card.id] !== undefined) continue
     let ok = false
-    if (card.source === 'class' && card.classes?.some((c) => knownClasses.has(c))) {
-      ok = true
+    if (card.source === 'class') {
+      ok =
+        Boolean(card.classes?.some((c) => knownClasses.has(c))) ||
+        (card.id === 'nt_street_network' && lifeSkillLevel(pc, 'social_street') >= 25)
     } else if (card.source === 'heritage' && card.races?.some((r) => knownRaces.has(r))) {
       ok = true
     } else if (card.source === 'content' && card.contentUnlock) {
@@ -381,12 +390,18 @@ export function syncContentDebateUnlocks(state: GameState, collection: Record<st
         const fk = rule.key ?? 'human_alliance'
         if (fk === 'yanhua') {
           const repY = Math.max(
+            reputationOf(state, 'yanye_court'),
+            reputationOf(state, 'tidan_khanate'),
+            state.reputation?.yanye_court ?? 0,
+            state.reputation?.tidan_khanate ?? 0,
             state.reputation?.yanhua ?? 0,
             state.reputation?.yanhua_south ?? 0,
             state.reputation?.yanhua_north ?? 0,
           )
           const beenEast = (state.visitedTowns ?? []).some((t) =>
-            /linjing|yunzhou|beishuo|yanhua|tianjing|jiangzhou/.test(t),
+            /longan|pingjiang|quanzhou|qingqiu|jinzhang|yinghe|linjing|yunzhou|beishuo|yanhua|tianjing|jiangzhou/.test(
+              t,
+            ),
           )
           ok = repY >= min || beenEast
         } else if (fk === 'guild') {
@@ -595,9 +610,9 @@ export function inferDebateSocialTier(rec: NpcRecord): DebateSocialTier {
   if (tags.has('royal') || /國王|女王|親王|王子|公主|皇帝|教宗|大主教|公爵|侯爵/.test(text)) return 4
   if (rec.nobleRank) {
     const idx = NOBLE_RANK_ORDER.indexOf(rec.nobleRank)
-    if (idx >= 3) return 4 // marquis / duke
-    if (idx >= 1) return 3 // viscount / count
-    return 2 // baron
+    if (idx >= 4) return 4 // duke
+    if (idx >= 2) return 3 // viscount / earl
+    return 2 // knight / baron
   }
   if (/領主|伯爵|子爵|團長|大商會長|大祭司/.test(text)) return 3
   if (tags.has('noble') || /男爵|騎士|隊長|百夫長|執事|院長|市長/.test(text)) return 2
@@ -1026,15 +1041,33 @@ export function createDebateSession(
     const compRel = state.relationships?.[activeCompanion.id]
     const compAff = compRel?.affinity ?? 0
     const compTier = (compRel as { tier?: string } | undefined)?.tier ?? ''
-    if (compAff >= 65 || ['best_friend', 'lover', 'spouse', 'family'].includes(compTier)) {
+    const compBondType = compRel?.bond?.type ?? ''
+    if (
+      compAff >= 65 ||
+      Boolean(compRel?.romance) ||
+      ['confidant', 'lover', 'spouse', 'kin'].includes(compBondType) ||
+      ['best_friend', 'lover', 'spouse', 'family'].includes(compTier)
+    ) {
       drawPile.push({ uid: nextUid('card'), cardId: 'tmp_sweet_vow', upgradeLevel: 0, isTemp: true })
     }
   }
-  const hasLocalOrNobleManor = Object.values(state.homes ?? {}).some(
-    (h) =>
-      (h.district === 'manor' || (h as { kind?: string }).kind === 'manor') &&
-      (h.location === state.location || socialTier >= 2),
-  )
+  const extraOwnedManors = (state as { ownedManors?: Record<string, { cityId?: string; location?: string }> | Array<{ cityId?: string; location?: string }> }).ownedManors
+  const hasExtraLocalOrNobleManor = Array.isArray(extraOwnedManors)
+    ? extraOwnedManors.some((m) => (m?.cityId ?? m?.location) === state.location || socialTier >= 2)
+    : Boolean(
+        extraOwnedManors &&
+          Object.entries(extraOwnedManors).some(
+            ([k, m]) => k === state.location || (m?.cityId ?? m?.location) === state.location || socialTier >= 2,
+          ),
+      )
+  const hasLocalOrNobleManor =
+    listOwnedManors(state).some((m) => m.cityId === state.location || socialTier >= 2) ||
+    hasExtraLocalOrNobleManor ||
+    Object.values(state.homes ?? {}).some(
+      (h) =>
+        (h.district === 'manor' || (h as { kind?: string }).kind === 'manor') &&
+        (h.location === state.location || socialTier >= 2),
+    )
   if (hasLocalOrNobleManor && DEBATE_CARDS.tmp_manor_deed) {
     drawPile.push({ uid: nextUid('card'), cardId: 'tmp_manor_deed', upgradeLevel: 0, isTemp: true })
   }
@@ -1728,18 +1761,32 @@ export function playDebateCard(
       notes.push(`敵本回合攻 -${atkReduce}`)
     }
 
+    // 3b. 若此牌同時會塞敵方論點並按敵方論點數增傷（如《請君入甕》），先塞入破綻再計算傷害！
+    let spawnedEnemyArgEarly = false
+    if (eff.spawnEnemyArg && eff.bonusDmgPerEnemyArg && session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
+      const arg = makeArgInstance(eff.spawnEnemyArg, 'enemy', 1)
+      session.enemyArgs.push(arg)
+      notes.push(`令敵露破綻【${arg.name}】`)
+      spawnedEnemyArgEarly = true
+    }
+
+    // 久辯生疲／焦灼加壓：超過第 14 回合後，每回合雙方攻防壓力額外 +2*(round-14)
+    const overtimeBonus = session.round > 14 ? 2 * (session.round - 14) : 0
+
     // 計算組裝後的動態邏輯／威懾／心防數值
-    const totalLogicRaw =
+    const baseLogicRaw =
       (eff.logicDmg ?? 0) +
       (eff.perClueLogicDmg ? session.clues * eff.perClueLogicDmg : 0) +
       (eff.bonusDmgPerEnemyArg ? session.enemyArgs.length * eff.bonusDmgPerEnemyArg : 0)
+    const totalLogicRaw = baseLogicRaw > 0 ? baseLogicRaw + overtimeBonus : 0
 
-    const totalIntimRaw =
+    const baseIntimRaw =
       (eff.intimidateDmg ?? 0) +
       (eff.shieldBreakToIntimidate ? shatteredShieldAmt : 0) +
       (isGritActive ? (eff.gritBonusIntimidate ?? 0) : 0) +
       burnedJunkBonus +
       (eff.perExhaustIntimidateDmg ? Math.min(6, session.exhaustPile.length) * eff.perExhaustIntimidateDmg : 0)
+    const totalIntimRaw = baseIntimRaw > 0 ? baseIntimRaw + overtimeBonus : 0
 
     let auraEnemyAtk = 0
     for (const a of [...session.playerArgs, ...session.enemyArgs]) {
@@ -1749,11 +1796,12 @@ export function playDebateCard(
       session.enemyBaseAtk + session.enemyPermAtkBonus + session.enemyTempAtkDelta + auraEnemyAtk
     const isEnemyDisarmed = enemyEffectiveAtkNow <= 0
 
-    const totalCharmRaw =
+    const baseCharmRaw =
       (eff.charmGain ?? 0) +
       (eff.perAllureCharmBonus ? session.allure * eff.perAllureCharmBonus : 0) +
       (isEnemyDisarmed ? (eff.bonusCharmIfDisarmed ?? 0) : 0) +
       (eff.convertAtkDropToCharm ? Math.round(Math.max(0, -session.enemyTempAtkDelta) * eff.convertAtkDropToCharm) : 0)
+    const totalCharmRaw = baseCharmRaw > 0 ? baseCharmRaw + overtimeBonus : 0
 
     // 4. 目標為敵方外圍論點（邏輯系低費拆場核心）
     const hitEnemyArg = targetArgUid ? session.enemyArgs.find((a) => a.uid === targetArgUid) : undefined
@@ -1779,7 +1827,7 @@ export function playDebateCard(
         }
       }
     } else {
-      // 5. 直接打擊敵方主體三條防線
+      // 5. 直接打擊敵方主體邏輯／威懾防線
       if (totalLogicRaw > 0) {
         const r = applyDamageToEnemyBar(session, 'logic', totalLogicRaw)
         notes.push(r.immune ? '🔒 邏輯免疫（對此目的無效）' : `邏輯 -${r.dealt}${r.blocked ? `（盾擋 ${r.blocked}）` : ''}`)
@@ -1789,16 +1837,18 @@ export function playDebateCard(
         const r = applyDamageToEnemyBar(session, 'intimidate', totalIntimRaw + domBonus)
         notes.push(r.immune ? '🔒 威懾免疫（無法靠恐嚇達成此目的！）' : `威懾 -${r.dealt}${r.blocked ? `（盾擋 ${r.blocked}）` : ''}`)
       }
-      if (totalCharmRaw > 0) {
-        const wavering = session.enemyCharm >= session.enemyMaxCharm * 0.5 ? (eff.charmBonusIfWavering ?? 0) : 0
-        const r = applyCharmToEnemy(session, totalCharmRaw + wavering)
-        notes.push(r.immune ? '🔒 魅惑免疫（對方此刻不吃這套！）' : `心防 +${r.gained}`)
-      }
       if (!totalLogicRaw && !totalIntimRaw && !totalCharmRaw && eff.argDmg && session.enemyArgs[0]) {
         const res = damageEnemyArg(session, session.enemyArgs[0].uid, eff.argDmg)
         if (res.broken) brokeEnemyArg = true
         notes.push(res.broken ? `粉碎【${res.argName}】` : `削弱【${res.argName}】-${res.dealt}`)
       }
+    }
+
+    // 5a. 心防（魅惑）攻勢作用於敵方本體心防條，即使目標為外圍論點（如《慈悲與戒律》）亦應正常生效！
+    if (totalCharmRaw > 0 && session.status === 'ongoing') {
+      const wavering = session.enemyCharm >= session.enemyMaxCharm * 0.5 ? (eff.charmBonusIfWavering ?? 0) : 0
+      const r = applyCharmToEnemy(session, totalCharmRaw + wavering)
+      notes.push(r.immune ? '🔒 魅惑免疫（對方此刻不吃這套！）' : `心防 +${r.gained}`)
     }
 
     // 5b. 🔎 消耗全部【證據】打出無視護盾的穿甲邏輯終審！
@@ -1857,7 +1907,7 @@ export function playDebateCard(
       session.playerArgs.push(arg)
       notes.push(`立起【${arg.name}】`)
     }
-    if (eff.spawnEnemyArg && session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
+    if (eff.spawnEnemyArg && !spawnedEnemyArgEarly && session.enemyArgs.length < MAX_DEBATE_ARG_SLOTS) {
       const arg = makeArgInstance(eff.spawnEnemyArg, 'enemy', 1)
       session.enemyArgs.push(arg)
       notes.push(`令敵露破綻【${arg.name}】`)
@@ -2127,8 +2177,10 @@ export function endPlayerTurnAndResolveEnemy(session: DebateSession): void {
     session.enemyComposure = 0
     for (const ea of session.enemyArgs) ea.composure = 0
 
-    // 計算敵方本回合攻擊修正
-    let auraAtkDelta = session.enemyTempAtkDelta
+    // 計算敵方本回合攻擊修正（含第 15 回合起的「久辯生疲／焦灼加壓」增壓）
+    const overtimeRounds = Math.max(0, session.round - 14)
+    const overtimeAtkBonus = overtimeRounds * 2
+    let auraAtkDelta = session.enemyTempAtkDelta + overtimeAtkBonus
     for (const a of [...session.playerArgs, ...session.enemyArgs]) {
       auraAtkDelta += DEBATE_ARGUMENTS[a.defId]?.aura?.enemyAtkDelta ?? 0
     }
@@ -2262,6 +2314,42 @@ export function endPlayerTurnAndResolveEnemy(session: DebateSession): void {
           text: `💖【迷情餘韻】在${session.npcName}心頭縈繞（心防 +${cr.gained}）`,
         })
       }
+      if (session.status !== 'ongoing') return
+    }
+
+    // 5c. ⏳ 久辯生疲／焦灼加壓（第 15 回合起生效，確保被動太極對耗戰必在 40 回合內俐落分出勝負）
+    if (session.status === 'ongoing' && overtimeRounds > 0) {
+      const fatigue = 1 + Math.floor(overtimeRounds / 3)
+      // 削弱雙方冷靜並施加焦灼定力壓力
+      session.playerComposure = Math.max(0, session.playerComposure - fatigue)
+      session.enemyComposure = Math.max(0, session.enemyComposure - fatigue)
+      session.playerResolve = Math.max(0, session.playerResolve - fatigue)
+      // 同步消耗敵方最脆弱的未鎖定防線，避免雙方純拖延
+      const activeBars: Array<{ bar: DebateAttackStyle; remPct: number }> = []
+      if (!session.blockedStyles.includes('logic')) {
+        activeBars.push({ bar: 'logic', remPct: session.enemyLogic / Math.max(1, session.enemyMaxLogic) })
+      }
+      if (!session.blockedStyles.includes('intimidate')) {
+        activeBars.push({ bar: 'intimidate', remPct: session.enemyIntimidate / Math.max(1, session.enemyMaxIntimidate) })
+      }
+      if (!session.blockedStyles.includes('charm')) {
+        activeBars.push({ bar: 'charm', remPct: 1 - session.enemyCharm / Math.max(1, session.enemyMaxCharm) })
+      }
+      activeBars.sort((a, b) => a.remPct - b.remPct)
+      const weakest = activeBars[0]?.bar
+      if (weakest === 'logic') {
+        session.enemyLogic = Math.max(0, session.enemyLogic - fatigue)
+      } else if (weakest === 'intimidate') {
+        session.enemyIntimidate = Math.max(0, session.enemyIntimidate - fatigue)
+      } else if (weakest === 'charm') {
+        session.enemyCharm = Math.min(session.enemyMaxCharm, session.enemyCharm + fatigue)
+      }
+      session.logs.push({
+        round: session.round,
+        actor: 'system',
+        text: `⏳【久辯生疲・焦灼加壓】舌戰已至第 ${session.round} 回合，雙方攻防壓力 +${overtimeAtkBonus}，焦灼耗損 ${fatigue} 點定力與防線！`,
+      })
+      checkDebateEnd(session)
       if (session.status !== 'ongoing') return
     }
 

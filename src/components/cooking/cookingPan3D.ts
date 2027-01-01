@@ -6,6 +6,7 @@
 
 import * as THREE from 'three'
 import { buildTableShutters, type TableShutterRig } from '@/components/tabletop/tableShutters'
+import { disposeObject3D, disposeRenderer } from '@/components/worldmap/threeDispose'
 import { FLAVOR_FACES, type FlavorFaceNum } from '@/engine/cookingDice'
 import {
   playAttackDiceClack,
@@ -1224,7 +1225,8 @@ export function createCookingPan3D(
       dieGeo.dispose()
       ringGeo.dispose()
       ringMat.dispose()
-      renderer.dispose()
+      disposeObject3D(scene)
+      disposeRenderer(renderer)
       host.innerHTML = ''
     },
   }
